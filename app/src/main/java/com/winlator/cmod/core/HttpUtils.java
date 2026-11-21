@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public abstract class HttpUtils {
     private static void downloadAsync(String url, Callback<String> onDownloadComplete) {
         try {
-            HttpURLConnection connection = (HttpURLConnection)(new URL(url)).openConnection();
+            HttpURLConnection connection = GitHubMirrorManager.openConnectionWithFallback(url, 15000, 60000);
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 onDownloadComplete.call(null);
                 return;
@@ -40,7 +40,7 @@ public abstract class HttpUtils {
     private static void downloadAsync(String url, File destination, AtomicBoolean interruptRef, Callback<Integer> onPublishProgress, Callback<Boolean> onDownloadComplete) {
         try {
             interruptRef.set(false);
-            HttpURLConnection connection = (HttpURLConnection)(new URL(url)).openConnection();
+            HttpURLConnection connection = GitHubMirrorManager.openConnectionWithFallback(url, 15000, 60000);
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 onDownloadComplete.call(false);
                 return;

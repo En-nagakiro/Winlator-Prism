@@ -124,8 +124,7 @@ public abstract class ProtonPackageManager {
                 long expectedPartSize = packageInfo.partSizes[i];
                 long downloadedPartSize = 0;
 
-                Request request = new Request.Builder().url(address).build();
-                try (Response response = HTTP.newCall(request).execute()) {
+                try (Response response = GitHubMirrorManager.executeWithFallback(HTTP, address)) {
                     ResponseBody body = response.body();
                     if (!response.isSuccessful() || body == null) {
                         throw new IllegalStateException("HTTP " + response.code() + " while downloading " + packageInfo.fileName);

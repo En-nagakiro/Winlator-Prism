@@ -3,6 +3,7 @@ package com.winlator.cmod;
 import android.app.Application;
 import android.content.res.Configuration;
 import android.os.LocaleList;
+import com.winlator.cmod.core.GitHubMirrorManager;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.ui.UiStrings;
 
@@ -12,6 +13,7 @@ public final class WinlatorApplication extends Application {
     public void onCreate() {
         super.onCreate();
         ProcessHelper.initNativeLibDir(getApplicationInfo().nativeLibraryDir);
+        GitHubMirrorManager.init(this);
         UiStrings.install(this);
         locales = getResources().getConfiguration().getLocales();
     }

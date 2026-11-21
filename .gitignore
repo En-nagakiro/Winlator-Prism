@@ -12,6 +12,7 @@ app/src/main/assets/imagefs.tar.zst
 app/src/main/assets/proton-*.txz
 app/src/main/assets/proton-*.tar.zst
 release/*.apk
+release/*.sha256
 *.jks
 *.p12
 keystore-password.txt

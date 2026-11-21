@@ -13,8 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.winlator.cmod.R
 import com.winlator.cmod.components.ComponentDownloads
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,25 +70,25 @@ object UpstreamUpdates {
     @Composable private fun UpdatePage(activity: Activity, close: () -> Unit) {
         val scope = rememberCoroutineScope()
         var info by remember { mutableStateOf<JSONObject?>(null) }
-        var status by remember { mutableStateOf("Check for an upstream update.") }
+        var status by remember { mutableStateOf(uiStr(R.string.leopard_upd_intro)) }
         var busy by remember { mutableStateOf(false) }
         var progress by remember { mutableFloatStateOf(0f) }
         val cancelled = remember { AtomicBoolean(false) }
         DisposableEffect(Unit) { onDispose { cancelled.set(true) } }
         fun checkUpdate() {
-            busy = true; info = null; status = "Checking…"
+            busy = true; info = null; status = uiStr(R.string.leopard_upd_checking)
             scope.launch {
                 try {
                     val next = withContext(Dispatchers.IO) {
-                        JSONObject(ComponentDownloads.downloadString(MANIFEST) ?: error("Could not check for updates"))
+                        JSONObject(ComponentDownloads.downloadString(MANIFEST) ?: error(uiStr(R.string.leopard_upd_no_channel)))
                     }
                     val current = activity.packageManager.getPackageInfo(activity.packageName, 0).longVersionCode
-                    check(next.getString("packageName") == activity.packageName) { "No update channel for this app variant" }
+                    check(next.getString("packageName") == activity.packageName) { uiStr(R.string.leopard_upd_no_channel) }
                     if (next.getLong("versionCode") > current) {
-                        check(next.optString("apkUrl").startsWith("https://")) { "This release is not available yet" }
-                        info = next; status = "${next.getString("versionName")} is available.\n${next.optString("notes")}"
-                    } else status = "You are up to date."
-                } catch (e: Exception) { status = e.message ?: "Update check failed" }
+                        check(next.optString("apkUrl").startsWith("https://")) { uiStr(R.string.leopard_upd_no_channel) }
+                        info = next; status = "${next.getString("versionName")}\n${next.optString("notes")}"
+                    } else status = uiStr(R.string.leopard_upd_latest)
+                } catch (e: Exception) { status = e.message ?: uiStr(R.string.leopard_upd_no_channel) }
                 finally { busy = false }
             }
         }
@@ -133,13 +135,13 @@ object UpstreamUpdates {
         androidx.activity.compose.BackHandler { if (!busy) close() }
         Surface {
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("App Updates", style = MaterialTheme.typography.titleLarge)
+                Text(uiStr(R.string.leopard_upd_title), style = MaterialTheme.typography.titleLarge)
                 Text(status)
                 if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                info?.let { next -> Button(onClick = { update(next) }, enabled = !busy) { Text("Update") } }
+                info?.let { next -> Button(onClick = { update(next) }, enabled = !busy) { Text(uiStr(R.string.leopard_upd_update)) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = ::checkUpdate, enabled = !busy) { Text("Check for Updates") }
-                    TextButton(onClick = close, enabled = !busy) { Text("Close") }
+                    TextButton(onClick = ::checkUpdate, enabled = !busy) { Text(uiStr(R.string.leopard_upd_check)) }
+                    TextButton(onClick = close, enabled = !busy) { Text(uiStr(R.string.leopard_upd_close)) }
                 }
             }
         }

@@ -48,6 +48,7 @@ public abstract class WineUtils {
      */
     public static void ensureChineseFontSupport(Context context, Container container) {
         if (context == null || container == null) return;
+        WinePeLocalizer.ensureLocalized(context, container);
         File wineDir = new File(container.getRootDir(), ".wine");
         File fontsDir = new File(wineDir, "drive_c/windows/Fonts");
         if (!fontsDir.isDirectory() && !fontsDir.mkdirs()) return;
@@ -297,7 +298,7 @@ public static void changeServicesStatus(Container container, String startupSelec
         "NDIS:2", "nsiproxy:3", "PlugPlay:2", "RpcSs:3",
         "scardsvr:3", "Schedule:3", "SharedGpuResources:2",
         "Spooler:3", "StiSvc:3", "TermService:3",
-        "TrkWks:3", "W32Time:3", "Winmgmt:3", "wuauserv:3"
+        "TrkWks:3", "W32Time:3", "winebus:2", "winehid:2", "Winmgmt:3", "wuauserv:3"
     };
 
     File systemRegFile = new File(container.getRootDir(), ".wine/system.reg");

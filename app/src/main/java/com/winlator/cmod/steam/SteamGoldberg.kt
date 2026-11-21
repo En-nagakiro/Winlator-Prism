@@ -17,10 +17,11 @@ object SteamGoldberg {
             File(root(context), "regular/x86/steam_api.dll").isFile) return
         val archive = File(context.cacheDir, "goldberg-download.tzst")
         try {
-            val connection = URL(downloadUrl).openConnection().apply {
-                connectTimeout = 15000
-                readTimeout = 60000
-            }
+            val connection = com.winlator.cmod.core.GitHubMirrorManager.openConnectionWithFallback(
+                downloadUrl,
+                15000,
+                60000,
+            )
             val expected = connection.contentLengthLong
             var received = 0L
             progress?.invoke("download", 0L, expected)

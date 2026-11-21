@@ -23,9 +23,7 @@ public class Downloader {
         if (!com.winlator.cmod.core.ContainerSessionGate.transfer()) return false;
         active.incrementAndGet();
         try {
-            URL url = new URL(address);
-            URLConnection connection = url.openConnection();
-            connection.connect();
+            java.net.HttpURLConnection connection = com.winlator.cmod.core.GitHubMirrorManager.openConnectionWithFallback(address, 15000, 60000);
 
             long contentLength = connection.getContentLengthLong();
             long downloadedSize = 0;
@@ -58,11 +56,9 @@ public class Downloader {
 
     public static String downloadString(String address) {
         try {
-            URL url = new URL(address);
-            URLConnection connection = url.openConnection();
-            connection.connect();
+            java.net.HttpURLConnection connection = com.winlator.cmod.core.GitHubMirrorManager.openConnectionWithFallback(address, 15000, 60000);
 
-            InputStream input = url.openStream();
+            InputStream input = connection.getInputStream();
             BufferedReader reader = new BufferedReader(new InputStreamReader(input));
             StringBuilder sb = new StringBuilder();
             String line = null;

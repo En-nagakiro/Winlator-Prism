@@ -328,25 +328,18 @@ public class ContainerSectionFragment extends Fragment {
         }, "winz-driver-catalog").start();
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(requireContext());
         String url = preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES);
-        http.newCall(new Request.Builder().url(url).build()).enqueue(new okhttp3.Callback() {
-            @Override
-            public void onFailure(@NonNull okhttp3.Call call, @NonNull java.io.IOException error) {
-            }
-
-            @Override
-            public void onResponse(@NonNull okhttp3.Call call, @NonNull Response response) {
-                try (Response closeable = response) {
-                    if (!closeable.isSuccessful() || closeable.body() == null) return;
-                    contentsManager.setRemoteProfiles(closeable.body().string());
+        new Thread(() -> {
+            try (Response closeable = com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(http, url)) {
+                if (!closeable.isSuccessful() || closeable.body() == null) return;
+                contentsManager.setRemoteProfiles(closeable.body().string());
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (!isAdded()) return;
-                    requireActivity().runOnUiThread(() -> {
-                        if (!isAdded()) return;
-                        refreshSection(contentsManager, root);
-                    });
-                } catch (Exception ignored) {
-                }
+                    refreshSection(contentsManager, root);
+                });
+            } catch (Exception ignored) {
             }
-        });
+        }, "winz-remote-profiles").start();
     }
 
     private void refreshSection(ContentsManager contentsManager, FrameLayout root) {

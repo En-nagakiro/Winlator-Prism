@@ -1,8 +1,8 @@
 package com.winlator.cmod.components
 
+import com.winlator.cmod.core.GitHubMirrorManager
 import java.io.File
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /** Downloads for the component catalog; keep its fraction progress separate from the old percent API. */
@@ -12,7 +12,7 @@ object ComponentDownloads {
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     fun downloadString(url: String): String? = runCatching {
         require(url.startsWith("https://"))
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        GitHubMirrorManager.executeWithFallback(client, url).use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             response.body?.string()
         }
@@ -22,7 +22,7 @@ object ComponentDownloads {
         transfers.incrementAndGet()
         return try {
             require(url.startsWith("https://"))
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            GitHubMirrorManager.executeWithFallback(client, url).use { response ->
                 check(response.isSuccessful) { "HTTP ${response.code}" }
                 val body = response.body ?: error("Empty response")
                 target.parentFile?.mkdirs()

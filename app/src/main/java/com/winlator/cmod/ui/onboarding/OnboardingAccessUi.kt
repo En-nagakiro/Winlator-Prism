@@ -27,8 +27,8 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun OnboardingAccessScreen(back: () -> Unit, next: () -> Unit) {
-    val title = "Per" + "mis" + "sions"
-    val action = "Grant " + "per" + "mis" + "sions"
+    val title = uiStr(R.string.leopard_permissions_title)
+    val action = uiStr(R.string.leopard_permissions_grant)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.Security, null, modifier = Modifier.size(52.dp))

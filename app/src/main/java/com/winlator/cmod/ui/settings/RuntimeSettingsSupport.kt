@@ -101,7 +101,7 @@ private suspend fun syncRemoteContents(context: Context, manager: ContentsManage
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val url = prefs.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES)
                 ?: ContentsManager.REMOTE_PROFILES
-            OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { response ->
+            com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(OkHttpClient(), url).use { response ->
                 if (response.isSuccessful) response.body?.string()?.let(manager::setRemoteProfiles)
             }
             manager.syncContents()
@@ -304,7 +304,7 @@ internal suspend fun installRuntimeComponent(
     val archive = File(context.cacheDir, "winz-${System.nanoTime()}")
     val downloaded = withContext(Dispatchers.IO) {
         try {
-            OkHttpClient().newCall(Request.Builder().url(profile.remoteUrl).build()).execute().use { response ->
+            com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(OkHttpClient(), profile.remoteUrl).use { response ->
                 if (!response.isSuccessful || response.body == null) {
                     false
                 } else {

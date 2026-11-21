@@ -285,7 +285,7 @@ public class OnboardingActivity extends AppCompatActivity {
         io.execute(() -> {
             try {
                 String url = preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES);
-                try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
+                try (Response response = com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(http, url)) {
                     if (response.isSuccessful() && response.body() != null) {
                         contentsManager.setRemoteProfiles(response.body().string());
                     }
@@ -556,7 +556,7 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     private boolean download(String url, File out, String displayName) {
-        try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
+        try (Response response = com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(http, url)) {
             if (!response.isSuccessful() || response.body() == null) return false;
             long total = response.body().contentLength();
             long copied = 0;

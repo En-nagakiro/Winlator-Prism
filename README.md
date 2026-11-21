@@ -1,77 +1,69 @@
+# Winlator 雪豹 (Winlator Leopard 5.0)
 
+基于 [StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi) 开源代码构建的独立中文社区发行版，使用独立包名 `com.winlator.leopard`，可与原版 Winlator / Winlator Ludashi / CMOD 并存安装，遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
 
-<p align="center">
-  <img src="logo.png" alt="Winlator Bionic" width="600">
-</p>
+## 核心改动与特性
 
-# Winlator Bionic
+1. **独立共存架构与签名**
+   - 包名 `com.winlator.leopard`，桌面名称 `Winlator 雪豹`（英文环境为 `Winlator Leopard`），应用内 `FileProvider`、`DocumentsProvider`、快捷方式广播与外置数据路径均已隔离。
+   - 配套独立冷色调雪豹自适应图标与独立正式版签名体系，支持与 `com.ludashi.benchmark` / `com.winlator.cmod` 同机并存。
 
-[![Downloads](https://img.shields.io/github/downloads/StevenMXZ/Winlator-Ludashi/total.svg?style=flat-square&label=downloads)](https://github.com/StevenMXZ/Winlator-Ludashi/releases) [![Stars](https://img.shields.io/github/stars/StevenMXZ/Winlator-Ludashi?style=flat-square&logo=github&color=ffb300)](https://github.com/StevenMXZ/Winlator-Ludashi/stargazers) [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/JWdQqXkayG)
+2. **ARM64 原生 Subreaper 进程回收防孤儿 (`libsubreaper.so`)**
+   - 在 `app/src/main/cpp/subreaper/` 下以纯原生 ARM64 静态 PIE C 源码构建 `libsubreaper.so`（64KB 段对齐、零 `PT_INTERP` 与外部动态库依赖）。
+   - 启动容器时通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等派生守护子进程统一挂载在同一父进程树下，避免被系统回收或逃逸为 PID 1 孤儿进程，同时对进程列表做了适配防止误判。
+   - *说明：已在 Android 14（小米平板 5 Pro）完成进程树挂载与孤儿回收实测；Android 16 / Flyme 12.6 真机兼容性待对应机型复测确认。*
 
-Winlator is an Android application that lets you run Windows (x86\_64) applications with Wine. It supports standard `x86_64` containers using Box86/Box64, as well as `Arm64EC` containers which utilize FEXCore (for 64/32-bit) or an optional WowBox64 (for 32-bit).
+3. **5.0 全量简体中文界面 + Wine 中文运行环境**
+   - 完整补齐 5.0 全部中文字符串资源（涵盖 X++ 原生显示后端、LSFG/WFG 帧生成、Steam/GOG/itch.io 商店、存储管理、游戏内侧边栏与性能 HUD），排查并本地化 Compose / Java 硬编码英文界面，支持应用内一键切换语言（简体中文 / 跟随系统 / English 等）。
+   - 严格保持 Wine 注册表键名、驱动标识符与底层配置键值不被误翻。
+   - 内置文泉驿微米黑（`wqy-microhei.ttc`）并自动写入容器字体替代项；通过纯 Kotlin 运行时 PE `.rsrc` `RT_STRING` 本地化器（`WinePeLocalizer.kt`）在不改动上游 Proton 11 压缩包校验值的前提下，原地汉化 `explorer.exe`、`shell32.dll` 以及控制面板组件（`appwiz.cpl`、`desk.cpl`、`joy.cpl`、`inetcpl.cpl`），同时汉化开始菜单快捷方式并补充「控制面板」与「游戏控制器测试 (`joy.cpl`)」入口。
 
-This is a fork of the **Winlator Bionic** project by [Pipetto-crypto](https://github.com/Pipetto-crypto/winlator).
+4. **国内 GitHub 镜像一键加速引擎 (`GitHubMirrorManager`)**
+   - 统一接管应用内 GitHub 托管下载链路（组件清单、Proton/Wine、Box64/WOWBox64/FEXCore/DXVK/VKD3D `.wcp`、Turnip/AdrenoTools 驱动及 Goldberg 组件），不干扰 Steam / GOG / itch.io 自身 CDN 及 `api.github.com`。
+   - 内置多条国内加速节点 + 自定义反代前缀 + 一键并发测速；支持 HTML 错误页识别与坏节点自动回退至备用镜像及 GitHub 直连，默认智能开启。
 
-## APK Build Explanations
+5. **雪豹极客中文悬浮 HUD (`WinlatorHUD`)**
+   - 基于原生 `WinlatorHUD` 升级，保留原有拖动与底层 FPS / 功耗 / 温度 / GPU / CPU / LSFG 数据源。
+   - 新增实时 **1% Low 帧率**、**60 帧实时帧时间波形折线图**（带 16ms / 33ms 参考线）、FPS / 温度 / 功耗动态分级配色、`X++` / `X11` 与 `LSFG` 状态标签，以及可开关的「雪豹」角标。
+   - 默认以「极客波形卡片」形态展示，**单击悬浮窗即可一键切换「极客波形卡片 ↔ 单行极简条」**。
 
-### what is Ludashi?
+## 从源码构建
 
-The Ludashi Build is functionally identical to the standard Bionic app, but the package name has been renamed to mimic Ludashi, a popular benchmark app. Some Android phones — especially Xiaomi devices — may automatically enable performance mode when such apps are detected, potentially reducing throttling and boosting performance slightly.
+### 本地编译环境要求
+- JDK 17（如 Eclipse Temurin 17）
+- Android SDK `platforms;android-35`、`build-tools;35.0.0`、`cmake;3.22.1`、`ndk;29.0.14206865`
+- `glslangValidator`（用于 Vulkan 着色器编译）
+- Rust 工具链及 `aarch64-linux-android` target（用于内置 `libludashisteam.so`）
 
-### Dev-Vanilla Build
+### 编译命令
+```bash
+git clone --recursive <repository-url>
+cd winlator-leopard
+# 可选：配置正式版签名环境变量（未设置时 release 将回退为 debug 签名）
+export LEOPARD_KEYSTORE_PATH="/path/to/winlator-leopard-release.jks"
+export LEOPARD_STORE_PASSWORD="<store-password>"
+export LEOPARD_KEY_ALIAS="leopard"
 
-This is the standard, unmodified build. It uses the original package name, which allows it to be installed alongside other popular Winlator forks (like the coffincolors version) without any package conflicts.
+./gradlew :app:assembleRelease
+```
 
-### RedMagic Build
+### GitHub Actions 自动构建
+仓库 `.github/workflows/build.yml` 已适配独立签名 Secrets：
+- `LEOPARD_KEYSTORE_B64`：正式版 PKCS12 Keystore 的 Base64 编码内容
+- `LEOPARD_STORE_PASSWORD`：Keystore 密码
+- `LEOPARD_KEY_ALIAS`（可选，默认 `leopard`）
 
-This build mimics the package name of Genshin Impact. This is specifically designed for RedMagic devices, as the phone's software may detect this package name to enable hardware-specific gaming enhancements, such as built-in frame generation (framegen). Using this build may unlock these features and improve performance on supported RedMagic phones.
+## 上游致谢与开源许可 (Credits & License)
 
-# Installation
+本项目保留上游 Git 提交历史并严格遵循 **[GNU General Public License v3.0](LICENSE)**；第三方许可与原版 Winlator MIT 声明完整保留在 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 中。
 
-1.  Download and install the latest APK from this repository's [Releases section](https://github.com/StevenMXZ/Winlator-Ludashi/releases) (choose your preferred build: `dev-vanilla`, `ludashi`, or `redmagic`).
-2.  Launch the app and wait for the installation process to finish.
-
-# Useful Tips
-
-  - Here is a tutorial from ZeroKimchi channel on how to use Winlator Bionic:
-    https://youtu.be/EJDWZUGF9sk?si=e3Z-DdmMJSYKduWz
-  - If you are using an `x86_64` container and experiencing performance issues, try changing the Box86/Box64 preset to **Performance** in Container Settings -\> Advanced Tab.
-  - If you are using an `Arm64EC` container, try swapping between different FEXCore versions (2505,2507 etc) in the container settings for better compatibility or performance.
-  - For applications that use .NET Framework, try installing Wine Mono found in Start Menu -\> System Tools.
-  - If some older games don't open, try adding the environment variable MESA\_EXTENSION\_MAX\_YEAR=2003 in Container Settings -\> Environment Variables.
-  - Try running the games using the shortcut on the Winlator home screen, there you can define individual settings for each game.
-  - To speed up the installers, try changing the Box86/Box64 preset to Intermediate in Container Settings -\> Advanced Tab.
-
-# Additional Components & Updates
-
-You can find updated components (known as `wcps`) to improve compatibility and performance, as well as new drivers, at the links below:
-
-  - **Winlator Components (FEXCore, Box64/Box86, DXVK, etc.):**
-      - [StevenMXZ's Winlator-Contents Repository](https://github.com/StevenMXZ/Winlator-Contents)
-  - **Adreno GPU Drivers (Turnip):**
-      - [Kimchi's AdrenoToolsDrivers Releases](https://www.google.com/search?q=https://github.com/K11MCH1/AdrenoToolsDrivers/releases)
-
-# Credits and Third-party apps
-
-  - **Original Winlator** by [brunodev85](https://github.com/brunodev85/winlator)
-  - **Original Winlator Bionic** by [Pipetto-crypto](https://github.com/Pipetto-crypto/winlator)
-  - **Winlator (coffincolors fork)** by [coffincolors](https://github.com/coffincolors/winlator)
-  - Ubuntu RootFs (Bionic Beaver): [releases.ubuntu.com/bionic](https://www.google.com/search?q=https://releases.ubuntu.com/bionic)
-  - Wine: [winehq.org](https://www.winehq.org/)
-  - Box86/Box64 by [ptitseb](https://github.com/ptitSeb)
-  - FEX-Emu by [FEX-Emu](https://github.com/FEX-Emu/FEX)
-  - PRoot: [proot-me.github.io](https://proot-me.github.io)
-  - Mesa (Turnip/Zink/VirGL): [mesa3d.org](https://www.mesa3d.org)
-  - DXVK: [github.com/doitsujin/dxvk](https://github.com/doitsujin/dxvk)
-  - VKD3D: [gitlab.winehq.org/wine/vkd3d](https://gitlab.winehq.org/wine/vkd3d)
-  - D8VK: [github.com/AlpyneDreams/d8vk](https://github.com/AlpyneDreams/d8vk)
-  - CNC DDraw: [github.com/FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw)
-  - [ptitseb](https://github.com/ptitSeb) (Box86/Box64), [Danylo](https://blogs.igalia.com/dpiliaiev/tags/mesa/) (Turnip), [alexvorxx](https://github.com/alexvorxx) (Mods/Tips) and others.
-  - Frame Generation (LSFG): adapted from [Eden’s LSFG implementation](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/frame_gen).
-  - **WinNative**: credit for half of the Steam integration, from [WinNative](https://github.com/WinNative-Emu/WinNative).
-  - **KGSL GPU load monitoring**: adapted from [Bannerlator](https://github.com/The412Banner/Bannerlator), commit [`0ab0473`](https://github.com/The412Banner/Bannerlator/commit/0ab047311ccc55b2911d984727d2d57ac6c0ebf7), originally ported from [DroidDeck](https://github.com/Droid-Deck/DroidDeck) PRs [#1969](https://github.com/Droid-Deck/DroidDeck/pull/1969) and [#1981](https://github.com/Droid-Deck/DroidDeck/pull/1981). Ludashi uses the read-only GPU load fallback, without the GPU clock reader.
-  - **itch.io integration**: credits to [DroidDeck](https://github.com/Droid-Deck/DroidDeck) for API and implementation references: store, library and installation in PR [#1064](https://github.com/Droid-Deck/DroidDeck/pull/1064), commit [`7370145`](https://github.com/Droid-Deck/DroidDeck/commit/7370145f89d77b03badefb6f59c0e74710bf8d10); store browsing in PR [#1473](https://github.com/Droid-Deck/DroidDeck/pull/1473); and version selection and free-game installation in PR [#1503](https://github.com/Droid-Deck/DroidDeck/pull/1503).
-
-# License
-
-Winlator Ludashi is licensed under the [GNU General Public License v3.0](LICENSE). Third-party licenses and the original Winlator MIT notice are preserved in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+特别致谢以下上游项目与开发者：
+- **[StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi)** — 本发行版直接上游底座（X++ 原生渲染后端、Proton 11 ARM64EC、Compose 新 UI、游戏商店与帧生成框架）
+- **[brunodev85/winlator](https://github.com/brunodev85/winlator)** — Winlator 原版作者
+- **[Pipetto-crypto/winlator](https://github.com/Pipetto-crypto/winlator)** — Winlator Bionic 原作者
+- **[coffincolors/winlator](https://github.com/coffincolors/winlator)** — Winlator CMOD 维护者
+- **Wine** ([winehq.org](https://www.winehq.org/))、**Box86/Box64** ([ptitSeb](https://github.com/ptitSeb))、**FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX))、**PRoot** ([proot-me.github.io](https://proot-me.github.io))
+- **Mesa (Turnip/Zink/VirGL)** ([mesa3d.org](https://www.mesa3d.org))、**DXVK** ([doitsujin/dxvk](https://github.com/doitsujin/dxvk))、**VKD3D** ([gitlab.winehq.org/wine/vkd3d](https://gitlab.winehq.org/wine/vkd3d))、**D8VK** ([AlpyneDreams/d8vk](https://github.com/AlpyneDreams/d8vk))、**CNC DDraw** ([FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw))
+- **Frame Generation (LSFG)**：改编自 [Eden LSFG 实现](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/frame_gen)
+- **WinNative** ([WinNative-Emu/WinNative](https://github.com/WinNative-Emu/WinNative))、**Bannerlator** ([The412Banner/Bannerlator](https://github.com/The412Banner/Bannerlator))、**DroidDeck** ([Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck))
+- **文泉驿微米黑 (WenQuanYi Micro Hei)** — 开源中文字体（GPLv3 with font exception / Apache 2.0 双许可）

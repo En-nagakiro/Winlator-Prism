@@ -384,6 +384,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             setHudMode(1);
         } else if (rating instanceof WinlatorHUD) {
             modernHud = (WinlatorHUD) rating;
+            modernHud.setIsNative(true);
             modernHud.setFrameGenerationSource(this);
             setHudMode(2);
         }

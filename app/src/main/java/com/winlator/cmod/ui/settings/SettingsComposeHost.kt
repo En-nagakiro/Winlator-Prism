@@ -189,6 +189,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("appearance-title") { SectionTitle(uiStr(R.string.ui_appearance)) }
             item("theme") { WinlatorThemePreferenceCard() }
             item("language") { GroupCard { AppLanguagePreference() } }
+            item("github_mirror") { GroupCard { GitHubMirrorPreference() } }
 
             item("stores") {
                 NavigationRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
