@@ -34,12 +34,78 @@ public abstract class WineUtils {
         for (String[] drive : container.drivesIterator()) {
             File linkTarget = new File(drive[1]);
             String path = linkTarget.getAbsolutePath();
-            if (!linkTarget.isDirectory() && path.endsWith("/com.winlator.cmod/storage")) {
+            if (!linkTarget.isDirectory() && (path.endsWith("/com.winlator.cmod/storage") || path.endsWith("/com.winlator.leopard/storage"))) {
                 linkTarget.mkdirs();
                 FileUtils.chmod(linkTarget, 0771);
             }
             FileUtils.symlink(path, dosdevicesPath+"/"+drive[0].toLowerCase(Locale.ENGLISH)+":");
         }
+    }
+
+    /**
+     * Installs the bundled WenQuanYi Micro Hei CJK font into the container prefix and
+     * configures Wine font substitution/fallback so Chinese UI and games never show tofu boxes.
+     */
+    public static void ensureChineseFontSupport(Context context, Container container) {
+        if (context == null || container == null) return;
+        File wineDir = new File(container.getRootDir(), ".wine");
+        File fontsDir = new File(wineDir, "drive_c/windows/Fonts");
+        if (!fontsDir.isDirectory() && !fontsDir.mkdirs()) return;
+
+        File fontFile = new File(fontsDir, "wqy-microhei.ttc");
+        boolean freshlyCopied = false;
+        if (!fontFile.isFile() || fontFile.length() < 100_000) {
+            try (java.io.InputStream in = context.getAssets().open("fonts/wqy-microhei.ttc");
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(fontFile)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                freshlyCopied = true;
+            } catch (Exception e) {
+                android.util.Log.w("WineUtils", "Unable to install bundled CJK font", e);
+                return;
+            }
+        }
+
+        File marker = new File(wineDir, ".leopard_cjk_fonts_v1");
+        if (!freshlyCopied && marker.isFile()) return;
+
+        File systemRegFile = new File(wineDir, "system.reg");
+        if (systemRegFile.isFile()) {
+            try (WineRegistryEditor reg = new WineRegistryEditor(systemRegFile)) {
+                final String fontsKey = "Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts";
+                reg.setStringValue(fontsKey, "WenQuanYi Micro Hei (TrueType)", "wqy-microhei.ttc");
+                final String substKey = "Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes";
+                reg.setStringValue(substKey, "MS Shell Dlg", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "MS Shell Dlg 2", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "SimSun", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "NSimSun", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "SimHei", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "Microsoft YaHei", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "Microsoft YaHei UI", "WenQuanYi Micro Hei");
+                reg.setStringValue(substKey, "Tahoma", "WenQuanYi Micro Hei");
+            } catch (Exception e) {
+                android.util.Log.w("WineUtils", "Unable to write CJK font registry entries", e);
+            }
+        }
+
+        File userRegFile = new File(wineDir, "user.reg");
+        if (userRegFile.isFile()) {
+            try (WineRegistryEditor reg = new WineRegistryEditor(userRegFile)) {
+                final String replKey = "Software\\Wine\\Fonts\\Replacements";
+                reg.setStringValue(replKey, "SimSun", "WenQuanYi Micro Hei");
+                reg.setStringValue(replKey, "NSimSun", "WenQuanYi Micro Hei");
+                reg.setStringValue(replKey, "SimHei", "WenQuanYi Micro Hei");
+                reg.setStringValue(replKey, "Microsoft YaHei", "WenQuanYi Micro Hei");
+                reg.setStringValue(replKey, "Microsoft YaHei UI", "WenQuanYi Micro Hei");
+                reg.setStringValue(replKey, "MingLiU", "WenQuanYi Micro Hei");
+                reg.setStringValue(replKey, "PMingLiU", "WenQuanYi Micro Hei");
+            } catch (Exception e) {
+                android.util.Log.w("WineUtils", "Unable to write user CJK font replacements", e);
+            }
+        }
+
+        try { marker.createNewFile(); } catch (Exception ignored) {}
     }
 
     private static void setWindowMetrics(WineRegistryEditor registryEditor) {

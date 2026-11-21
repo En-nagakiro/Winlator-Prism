@@ -1183,6 +1183,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container);
+        WineUtils.ensureChineseFontSupport(this, container);
 
         int inputType = container.getInputType();
         if (shortcut != null) {

@@ -3,5 +3,6 @@
     <string name="app_language">App language</string>
     <string name="app_language_system">Follow system language</string>
     <string name="app_language_english" translatable="false">English</string>
+    <string name="app_language_zh_cn" translatable="false">简体中文</string>
     <string name="app_language_pt_br" translatable="false">Português (Brasil)</string>
 </resources>

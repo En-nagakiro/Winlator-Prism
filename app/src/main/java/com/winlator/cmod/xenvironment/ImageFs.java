@@ -34,6 +34,9 @@ public class ImageFs {
     }
 
     public static ImageFs find(Context context) {
+        if (context != null && context.getApplicationInfo() != null) {
+            com.winlator.cmod.core.ProcessHelper.initNativeLibDir(context.getApplicationInfo().nativeLibraryDir);
+        }
         return new ImageFs(new File(context.getFilesDir(), "imagefs"));
     }
 

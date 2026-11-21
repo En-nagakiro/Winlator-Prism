@@ -3,6 +3,7 @@ package com.winlator.cmod;
 import android.app.Application;
 import android.content.res.Configuration;
 import android.os.LocaleList;
+import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.ui.UiStrings;
 
 public final class WinlatorApplication extends Application {
@@ -10,6 +11,7 @@ public final class WinlatorApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        ProcessHelper.initNativeLibDir(getApplicationInfo().nativeLibraryDir);
         UiStrings.install(this);
         locales = getResources().getConfiguration().getLocales();
     }

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="binding_type_entries">
+        <item>键盘</item>
+        <item>鼠标</item>
+        <item>手柄</item>
+    </string-array>
+    <string-array name="button_options">
+        <item>A</item>
+        <item>B</item>
+        <item>X</item>
+        <item>Y</item>
+        <item>R1（右肩键）</item>
+        <item>R2（右扳机）</item>
+        <item>L1（左肩键）</item>
+        <item>L2（左扳机）</item>
+        <item>Start（开始）</item>
+        <item>Select（选择）</item>
+        <item>R3（右摇杆按下）</item>
+        <item>L3（左摇杆按下）</item>
+    </string-array>
+    <string-array name="touchscreenInputModesEntries">
+        <item>触控板模式</item>
+        <item>模拟触摸屏</item>
+        <item>直接触控</item>
+    </string-array>
+    <string-array name="transformCapturedPointerEntries">
+        <item>不旋转</item>
+        <item>顺时针 90°</item>
+        <item>逆时针 90°</item>
+        <item>倒置 180°</item>
+        <item>自动（适配触控板）</item>
+    </string-array>
+</resources>

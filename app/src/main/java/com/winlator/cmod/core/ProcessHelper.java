@@ -19,10 +19,41 @@ import java.util.concurrent.Executors;
 public abstract class ProcessHelper {
     public static final boolean PRINT_DEBUG = true; // FIXME change to false
     private static final ArrayList<Callback<String>> debugCallbacks = new ArrayList<>();
+    private static volatile String nativeLibDir = null;
     private static final byte SIGCONT = 18;
     private static final byte SIGSTOP = 19;
     private static final byte SIGTERM = 15;
     private static final byte SIGKILL = 9;
+
+    public static void initNativeLibDir(String dir) {
+        if (dir != null && !dir.isEmpty()) {
+            nativeLibDir = dir;
+        }
+    }
+
+    public static String getSubreaperPath() {
+        String dir = nativeLibDir;
+        if (dir == null || dir.isEmpty()) return null;
+        File subreaper = new File(dir, "libsubreaper.so");
+        return (subreaper.isFile() && subreaper.canExecute()) ? subreaper.getAbsolutePath() : null;
+    }
+
+    public static boolean isSubreaperAvailable() {
+        return getSubreaperPath() != null;
+    }
+
+    private static String[] wrapWithSubreaper(String[] command) {
+        if (command == null || command.length == 0) return command;
+        String target = command[0];
+        if (target == null || !target.startsWith("/")) return command;
+        String subreaperPath = getSubreaperPath();
+        if (subreaperPath == null || subreaperPath.equals(target)) return command;
+        String[] wrapped = new String[command.length + 1];
+        wrapped[0] = subreaperPath;
+        System.arraycopy(command, 0, wrapped, 1, command.length);
+        Log.i("ProcessHelper", "Using Android 15/16 subreaper wrapper: " + subreaperPath);
+        return wrapped;
+    }
 
     public static void suspendProcess(int pid) {
         Process.sendSignal(pid, SIGSTOP);
@@ -89,7 +120,7 @@ public abstract class ProcessHelper {
         int pid = -1;
         try {
             Log.d("ProcessHelper", "Splitting command: " + command);
-            String[] splitCommand = splitCommand(command);
+            String[] splitCommand = wrapWithSubreaper(splitCommand(command));
             Log.d("ProcessHelper", "Split command result: " + Arrays.toString(splitCommand));
             Log.d("ProcessHelper", "Starting process...");
             ProcessBuilder pb = new ProcessBuilder(splitCommand);
