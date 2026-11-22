@@ -74,9 +74,9 @@ public final class PrismLiveEditToolbar extends LinearLayout {
         setElevation(dp(12));
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xEB0A1424);
+        bg.setColor(0xEE141310);
         bg.setCornerRadius(dp(22));
-        bg.setStroke(Math.max(1, dp(1)), 0x667DD3FC);
+        bg.setStroke(Math.max(1, dp(0.75f)), 0x88D4BA8B);
         setBackground(bg);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -90,7 +90,7 @@ public final class PrismLiveEditToolbar extends LinearLayout {
         // Drag handle
         TextView handle = new TextView(context);
         handle.setText("⋮⋮");
-        handle.setTextColor(0x9994B8D8);
+        handle.setTextColor(0x99D4BA8B);
         handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         handle.setPadding(dp(4), dp(4), dp(6), dp(4));
         handle.setOnTouchListener(this::handleDragTouch);
@@ -98,7 +98,7 @@ public final class PrismLiveEditToolbar extends LinearLayout {
 
         // Selection label
         tvSelection = new TextView(context);
-        tvSelection.setTextColor(0xFFEAF3FF);
+        tvSelection.setTextColor(0xFFF3EFE7);
         tvSelection.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tvSelection.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         tvSelection.setSingleLine(true);
@@ -109,22 +109,22 @@ public final class PrismLiveEditToolbar extends LinearLayout {
         addView(tvSelection);
 
         // Scale - / +
-        btnScaleDown = createActionChip("－", 0x267DD3FC, 0xFFEAF3FF, v -> stepSelectedScale(-0.05f));
+        btnScaleDown = createActionChip("－", 0x26D4BA8B, 0xFFF3EFE7, v -> stepSelectedScale(-0.05f));
         addView(btnScaleDown, chipParams(dp(4)));
 
-        btnScaleUp = createActionChip("＋", 0x267DD3FC, 0xFFEAF3FF, v -> stepSelectedScale(0.05f));
+        btnScaleUp = createActionChip("＋", 0x26D4BA8B, 0xFFF3EFE7, v -> stepSelectedScale(0.05f));
         addView(btnScaleUp, chipParams(dp(6)));
 
         // Live style cycle chip
-        btnStyle = createActionChip("", 0x267DD3FC, 0xFF7DD3FC, v -> cycleStyle());
+        btnStyle = createActionChip("", 0x26D4BA8B, 0xFFE8D5B0, v -> cycleStyle());
         addView(btnStyle, chipParams(dp(6)));
 
         // Undo chip
-        btnUndo = createActionChip(context.getString(R.string.ui_undo), 0x22FFFFFF, 0xFFCBD5E1, v -> restoreInitialSnapshot());
+        btnUndo = createActionChip(context.getString(R.string.ui_undo), 0x20F3EFE7, 0xFFD0C9BC, v -> restoreInitialSnapshot());
         addView(btnUndo, chipParams(dp(6)));
 
-        // Done primary pill
-        TextView btnDone = createActionChip(context.getString(R.string.prism_live_edit_done), 0xFF0EA5E9, 0xFFFFFFFF, v -> finishEditing());
+        // Done primary champagne pill
+        TextView btnDone = createActionChip(context.getString(R.string.prism_live_edit_done), 0xFFD4BA8B, 0xFF1A1610, v -> finishEditing());
         btnDone.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         btnDone.setPadding(dp(13), dp(6), dp(13), dp(6));
         addView(btnDone, chipParams(0));

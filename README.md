@@ -11,9 +11,9 @@
 
 ## 核心改动与特性
 
-1. **独立共存架构与签名**
+1. **独立共存架构、画廊极简视觉与签名**
    - 包名 `com.winlator.prism`，桌面名称 `Winlator Prism`，应用内 `FileProvider`、`DocumentsProvider`、快捷方式广播与外置数据路径均已隔离。
-   - 配套独立冷色调几何棱镜自适应图标与独立正式版签名体系，支持与 `com.ludashi.benchmark` / `com.winlator.cmod` 同机并存。
+   - **人文暖纸风（Editorial Ivory & Charcoal）全栈视觉体系**：默认「跟随系统」日间暖象牙纸白 / 夜间徕卡炭墨黑，配克制拉丝香槟青铜点缀（`#8C6D46` / `#D4BA8B`）、`0.5dp` 极细线分组合卡、精简容器卡片、无缝融合顶栏与浮岛底栏、统一色调的游戏内侧边栏 / 虚拟按键 / HUD，以及全新哑光炭墨香槟金棱镜图标，支持与 `com.ludashi.benchmark` / `com.winlator.cmod` 同机并存。
 
 2. **ARM64 原生 Subreaper 进程回收防孤儿 (`libsubreaper.so`)**
    - 在 `app/src/main/cpp/subreaper/` 下以纯原生 ARM64 静态 PIE C 源码构建 `libsubreaper.so`（64KB 段对齐、零 `PT_INTERP` 与外部动态库依赖）。

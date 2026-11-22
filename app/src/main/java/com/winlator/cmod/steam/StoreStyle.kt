@@ -13,27 +13,27 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
 
-/** Static store artwork: adapts cleanly to both Pure White light mode and dark themes. */
+/** Editorial store theme: harmonizes cleanly with Atelier Ivory (light) and Leica Charcoal (dark). */
 @Composable internal fun StoreTheme(content: @Composable () -> Unit) {
     WinZTheme {
-        val isLight = WinlatorThemeManager.currentTheme() == WinlatorThemeType.WHITE
+        val isLight = WinlatorThemeManager.isLightTheme()
         val scheme = if (isLight) {
             MaterialTheme.colorScheme.copy(
-                primary = Color(0xFF1D6CE0), onPrimary = Color.White,
-                primaryContainer = Color(0xFFDCEBFF), onPrimaryContainer = Color(0xFF0A254D),
-                background = Color(0xFFF3F6FA), onBackground = Color(0xFF141820),
-                surface = Color.White, onSurface = Color(0xFF141820),
-                surfaceVariant = Color(0xFFE7ECF3), onSurfaceVariant = Color(0xFF525D70),
-                outline = Color(0xFF9AA5B8), outlineVariant = Color(0xFFD3DCE8)
+                primary = Color(0xFF8C6D46), onPrimary = Color(0xFFFCFBF8),
+                primaryContainer = Color(0xFFECE4D5), onPrimaryContainer = Color(0xFF3D2E1B),
+                background = Color(0xFFF6F3EC), onBackground = Color(0xFF1C1B18),
+                surface = Color(0xFFFCFBF8), onSurface = Color(0xFF1C1B18),
+                surfaceVariant = Color(0xFFEEEAE1), onSurfaceVariant = Color(0xFF6E6A60),
+                outline = Color(0xFFC5BEB0), outlineVariant = Color(0xFFE4DFD4)
             )
         } else {
             MaterialTheme.colorScheme.copy(
-                primary = Color(0xFF338FFF), onPrimary = Color.White,
-                primaryContainer = Color(0xFF164C85), onPrimaryContainer = Color.White,
-                background = Color(0xFF090F19), onBackground = Color(0xFFF1F5FC),
-                surface = Color(0xFF111A27), onSurface = Color(0xFFF1F5FC),
-                surfaceVariant = Color(0xFF182332), onSurfaceVariant = Color(0xFFB6C1D1),
-                outline = Color(0xFF495568), outlineVariant = Color(0xFF293748)
+                primary = Color(0xFFD4BA8B), onPrimary = Color(0xFF1A1610),
+                primaryContainer = Color(0xFF332B1F), onPrimaryContainer = Color(0xFFF2E5CC),
+                background = Color(0xFF0F0F0D), onBackground = Color(0xFFF3EFE7),
+                surface = Color(0xFF181714), onSurface = Color(0xFFF3EFE7),
+                surfaceVariant = Color(0xFF23211D), onSurfaceVariant = Color(0xFF9E988C),
+                outline = Color(0xFF544F45), outlineVariant = Color(0xFF2C2A24)
             )
         }
         MaterialTheme(colorScheme = scheme) {
@@ -48,23 +48,23 @@ import com.winlator.cmod.ui.theme.WinlatorThemeType
 }
 
 @Composable internal fun Modifier.storeBackground(): Modifier {
-    val isLight = WinlatorThemeManager.currentTheme() == WinlatorThemeType.WHITE
+    val isLight = WinlatorThemeManager.isLightTheme()
     val colors = if (isLight) {
-        listOf(Color(0xFFEAF1FB), Color(0xFFF6F8FB), Color(0xFFF6F8FB), Color(0xFFE5EEF9))
+        listOf(Color(0xFFF2EDE3), Color(0xFFF6F3EC), Color(0xFFF6F3EC), Color(0xFFEEE8DC))
     } else {
-        listOf(Color(0xFF142C49), Color(0xFF090F19), Color(0xFF090F19), Color(0xFF103963))
+        listOf(Color(0xFF191712), Color(0xFF0F0F0D), Color(0xFF0F0F0D), Color(0xFF161410))
     }
     return background(Brush.linearGradient(colors))
 }
 
 @Composable internal fun StoreSection(content: @Composable ColumnScope.() -> Unit) {
-    val isLight = WinlatorThemeManager.currentTheme() == WinlatorThemeType.WHITE
+    val isLight = WinlatorThemeManager.isLightTheme()
     OutlinedCard(
         Modifier.fillMaxWidth(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) .96f else .86f),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) .98f else .92f),
             contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {

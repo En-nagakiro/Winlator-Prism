@@ -83,7 +83,7 @@ import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.theme.WinZTheme
-import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
+import com.winlator.cmod.ui.theme.WinlatorThemePreferenceRow
 import kotlin.math.roundToInt
 
 @Immutable
@@ -183,35 +183,40 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         if (landscape) LandscapeMainNavigation(activity, R.id.main_menu_settings, uiStr(R.string.settings))
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item("appearance-title") { SectionTitle(uiStr(R.string.ui_appearance)) }
-            item("theme") { WinlatorThemePreferenceCard() }
-            item("language") { GroupCard { AppLanguagePreference() } }
-
-            item("stores") {
-                NavigationRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
-                    context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
+            item("appearance-group") {
+                GroupCard {
+                    WinlatorThemePreferenceRow()
+                    InsetGroupDivider()
+                    AppLanguagePreference()
+                    InsetGroupDivider()
+                    GroupedNavRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
+                        context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
+                    }
+                    InsetGroupDivider()
+                    GitHubMirrorPreference()
                 }
             }
-            item("github_mirror") { GroupCard { GitHubMirrorPreference() } }
             item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
-            item("components") {
-                NavigationRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, callbacks::onOpenComponents)
-            }
-
-            item("file-manager") {
-                NavigationRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_file_manager), null) {
-                    activity?.navigateToMainDestination(R.id.main_menu_file_manager)
+            item("environment-group") {
+                GroupCard {
+                    GroupedNavRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, callbacks::onOpenComponents)
+                    InsetGroupDivider()
+                    GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_file_manager), null) {
+                        activity?.navigateToMainDestination(R.id.main_menu_file_manager)
+                    }
+                    if (com.winlator.cmod.BuildConfig.IS_LITE) {
+                        InsetGroupDivider()
+                        GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
+                            storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
+                        }
+                    }
                 }
             }
             if (com.winlator.cmod.BuildConfig.IS_LITE) {
-                item("storage") {
-                    NavigationRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
-                        storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
-                    }
-                }
                 item("lite-lib-input-title") { SectionTitle(uiStr(R.string.prism_lite_section_library_input)) }
                 item("lite-lib-input") {
                     GroupCard {
@@ -229,9 +234,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     }
                 }
                 item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
-                item("imagefs") { NavigationRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs) }
-                item("about") {
-                    NavigationRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
+                item("lite-about-group") {
+                    GroupCard {
+                        GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs)
+                        InsetGroupDivider()
+                        GroupedNavRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
+                    }
                 }
             } else {
             item("presets-title") { SectionTitle(uiStr(R.string.ui_presets)) }
@@ -260,8 +268,13 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             }
 
             item("paths-title") { SectionTitle(uiStr(R.string.ui_path_settings)) }
-            item("winlator-path") { NavigationRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, callbacks::onChooseWinlatorPath) }
-            item("shortcut-path") { NavigationRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath) }
+            item("paths-group") {
+                GroupCard {
+                    GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, callbacks::onChooseWinlatorPath)
+                    InsetGroupDivider()
+                    GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath)
+                }
+            }
 
             item("library-title") { SectionTitle(uiStr(R.string.ui_library)) }
             item("library-artwork") {
@@ -339,27 +352,29 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("contents-url") { EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged) }
 
             item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
-            item("imagefs") { NavigationRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs) }
-
-            item("storage") {
-                NavigationRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
-                    storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
-                }
-            }
-            item("labs") {
-                NavigationRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
-                    context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
+            item("imagefs-group") {
+                GroupCard {
+                    GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs)
+                    InsetGroupDivider()
+                    GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
+                        storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
+                    }
+                    InsetGroupDivider()
+                    GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
+                        context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
+                    }
                 }
             }
 
             item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
-            item("app-updates") {
-                NavigationRow(Icons.Outlined.Refresh, uiStr(R.string.ui_app_updates), uiStr(R.string.ui_check_for_upstream_updates)) {
-                    activity?.let { com.winlator.cmod.core.UpstreamUpdates.show(it) }
+            item("about-group") {
+                GroupCard {
+                    GroupedNavRow(Icons.Outlined.Refresh, uiStr(R.string.ui_app_updates), uiStr(R.string.ui_check_for_upstream_updates)) {
+                        activity?.let { com.winlator.cmod.core.UpstreamUpdates.show(it) }
+                    }
+                    InsetGroupDivider()
+                    GroupedNavRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
                 }
-            }
-            item("about") {
-                NavigationRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
             }
             }
         }
@@ -370,9 +385,9 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
 private fun SectionTitle(text: String) {
     Text(
         text.uppercase(),
-        modifier = Modifier.padding(start = 3.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 4.dp),
         style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
@@ -381,15 +396,47 @@ private fun SectionTitle(text: String) {
 private fun GroupCard(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) { Column { content() } }
 }
 
 @Composable
 private fun GroupDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)
+    )
+}
+
+@Composable
+private fun InsetGroupDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 67.dp, end = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)
+    )
+}
+
+@Composable
+private fun GroupedNavRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SmallIcon(icon)
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+    }
 }
 
 @Composable
@@ -397,26 +444,18 @@ private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, o
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SmallIcon(icon)
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        GroupedNavRow(icon, title, subtitle, onClick)
     }
 }
 
 @Composable
 private fun SmallIcon(icon: ImageVector) {
-    Surface(Modifier.size(38.dp), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(21.dp)) }
+    Surface(Modifier.size(38.dp), shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(20.dp)) }
     }
 }
 

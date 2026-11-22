@@ -27,16 +27,17 @@ import androidx.compose.foundation.verticalScroll
 @Composable fun accentSwitchColors() = SwitchDefaults.colors()
 @Composable fun WinZOverlayTheme(content: @Composable () -> Unit) {
     com.winlator.cmod.ui.UiStrings.install(androidx.compose.ui.platform.LocalContext.current)
-    MaterialTheme(colorScheme = winlatorColorScheme(WinlatorThemeManager.currentTheme()), typography = WinlatorTypography, shapes = WinlatorShapes, content = content)
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    MaterialTheme(colorScheme = winlatorColorScheme(WinlatorThemeManager.currentTheme(), systemDark), typography = WinlatorTypography, shapes = WinlatorShapes, content = content)
 }
 object WinZShapes {
-    val ExtraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
-    val Small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-    val Medium = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val ExtraSmall = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+    val Small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val Medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     val Large = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    val ExtraLarge = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    val ExtraLarge = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
 }
-val DialogScrimColor = Color.Black.copy(alpha = 0.5f)
+val DialogScrimColor = Color(0xFF0E0D0B).copy(alpha = 0.45f)
 @Composable fun isCompactDialogHeight() = LocalConfiguration.current.screenHeightDp < 480
 @Composable fun ThemedDialog(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest) { ThemedDialogSurface(modifier, content) }
@@ -48,7 +49,7 @@ val DialogScrimColor = Color.Black.copy(alpha = 0.5f)
     val scale by animateFloatAsState(if (entered) 1f else .96f, WinZMotion.enter(160), label = "dialogScale")
     Surface(modifier.widthIn(max = if (isCompactDialogHeight()) 560.dp else 420.dp).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale },
         shape = WinZShapes.Large, color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, hairlineColor())) {
+        border = BorderStroke(0.5.dp, hairlineColor())) {
         Column(Modifier.padding(20.dp), content = content)
     }
 }

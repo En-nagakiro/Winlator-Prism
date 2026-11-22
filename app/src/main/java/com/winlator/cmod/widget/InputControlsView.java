@@ -486,43 +486,43 @@ public class InputControlsView extends View {
         float cy = Mathf.roundTo(height * 0.5f, snappingSize);
 
         if (liveOverlayEditMode) {
-            // Subtle dark translucent scrim right over the live game frame!
-            canvas.drawColor(0x38050B16);
+            // Subtle warm charcoal scrim right over the live game frame!
+            canvas.drawColor(0x38100F0C);
             paint.setStyle(Paint.Style.STROKE);
             paint.setAntiAlias(false);
             paint.setStrokeWidth(1f);
-            paint.setColor(0x2294B8D8);
+            paint.setColor(0x22D4BA8B);
             int step = Math.max(1, snappingSize * 2);
             for (int x = step; x < width; x += step) canvas.drawLine(x, 0, x, height, paint);
             for (int y = step; y < height; y += step) canvas.drawLine(0, y, width, y, paint);
 
-            // Subtle center guide crosshair; lights up cyan when magnetically snapped!
+            // Subtle center guide crosshair; lights up brushed champagne when magnetically snapped!
             paint.setStrokeWidth(snapGuideX ? 2f : 1f);
-            paint.setColor(snapGuideX ? 0xCC38BDF8 : 0x3894B8D8);
+            paint.setColor(snapGuideX ? 0xCCD4BA8B : 0x38D4BA8B);
             canvas.drawLine(cx, 0, cx, height, paint);
             paint.setStrokeWidth(snapGuideY ? 2f : 1f);
-            paint.setColor(snapGuideY ? 0xCC38BDF8 : 0x3894B8D8);
+            paint.setColor(snapGuideY ? 0xCCD4BA8B : 0x38D4BA8B);
             canvas.drawLine(0, cy, width, cy, paint);
             paint.setAntiAlias(true);
             return;
         }
 
         if (controlsStyle != PrismControlsConfig.STYLE_CLASSIC) {
-            // Sleek Prism blueprint canvas for the full Controls Editor
-            canvas.drawColor(0xFF0A101B);
+            // Sleek Atelier charcoal blueprint canvas for the full Controls Editor
+            canvas.drawColor(0xFF0F0F0D);
             paint.setStyle(Paint.Style.STROKE);
             paint.setAntiAlias(false);
             paint.setStrokeWidth(1f);
-            paint.setColor(0xFF172233);
+            paint.setColor(0xFF1D1B17);
             for (int i = 0; i < width; i += snappingSize) {
                 canvas.drawLine(i, 0, i, height, paint);
                 canvas.drawLine(0, i, width, i, paint);
             }
             paint.setStrokeWidth(snapGuideX ? 2f : 1.2f);
-            paint.setColor(snapGuideX ? 0xCC38BDF8 : 0xFF283B54);
+            paint.setColor(snapGuideX ? 0xCCD4BA8B : 0xFF332E25);
             canvas.drawLine(cx, 0, cx, height, paint);
             paint.setStrokeWidth(snapGuideY ? 2f : 1.2f);
-            paint.setColor(snapGuideY ? 0xCC38BDF8 : 0xFF283B54);
+            paint.setColor(snapGuideY ? 0xCCD4BA8B : 0xFF332E25);
             canvas.drawLine(0, cy, width, cy, paint);
             paint.setAntiAlias(true);
             return;
@@ -555,7 +555,7 @@ public class InputControlsView extends View {
         if (liveOverlayEditMode) return; // Clean live overlay without placement crosshair clutter
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeWidth(snappingSize * 0.0625f);
-        paint.setColor(controlsStyle != PrismControlsConfig.STYLE_CLASSIC ? 0x8838BDF8 : 0xffc62828);
+        paint.setColor(controlsStyle != PrismControlsConfig.STYLE_CLASSIC ? 0x88D4BA8B : 0xffc62828);
 
         paint.setAntiAlias(false);
         canvas.drawLine(0, cursor.y, getMaxWidth(), cursor.y, paint);

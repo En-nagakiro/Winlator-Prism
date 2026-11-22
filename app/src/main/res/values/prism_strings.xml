@@ -129,4 +129,13 @@
     <string name="prism_live_edit_done">Done</string>
     <string name="prism_live_edit_select_profile_first">Select a control profile first</string>
     <string name="prism_notif_running">Running in background</string>
+
+    <!-- Atelier Editorial Theme System -->
+    <string name="prism_theme_auto_name">Follow System (Ivory / Charcoal)</string>
+    <string name="prism_theme_auto_desc">Warm Ivory paper by day, Leica Charcoal by night with Champagne Bronze accents</string>
+    <string name="prism_theme_ivory_name">Editorial Ivory</string>
+    <string name="prism_theme_ivory_desc">Warm archival ivory paper with charcoal ink and brushed champagne bronze</string>
+    <string name="prism_theme_charcoal_name">Leica Charcoal</string>
+    <string name="prism_theme_charcoal_desc">Matte obsidian charcoal with soft ivory text and brushed champagne gold</string>
+    <string name="prism_more_actions">More actions</string>
 </resources>

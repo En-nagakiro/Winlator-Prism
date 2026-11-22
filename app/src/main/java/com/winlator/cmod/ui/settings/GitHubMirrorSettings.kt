@@ -42,12 +42,12 @@ fun GitHubMirrorPreference() {
         modifier = Modifier
             .fillMaxWidth()
             .clickable { showDialog = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             modifier = Modifier.size(38.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(11.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -55,11 +55,11 @@ fun GitHubMirrorPreference() {
                     Icons.Outlined.Bolt,
                     contentDescription = null,
                     tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 uiStr(R.string.prism_mirror_title),
@@ -111,10 +111,10 @@ private fun GitHubMirrorConfigDialog(
     onSaved: (Boolean, String, String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val isLight = WinlatorThemeManager.currentTheme() == WinlatorThemeType.WHITE
-    val okColor = if (isLight) Color(0xFF15803D) else Color(0xFF4ADE80)
-    val failColor = if (isLight) Color(0xFFDC2626) else Color(0xFFF87171)
-    val accentColor = if (isLight) Color(0xFF1D6CE0) else Color(0xFF38BDF8)
+    val isLight = WinlatorThemeManager.isLightTheme()
+    val okColor = if (isLight) Color(0xFF2D6A4F) else Color(0xFF6EE7B7)
+    val failColor = if (isLight) Color(0xFFB4413A) else Color(0xFFE58C86)
+    val accentColor = MaterialTheme.colorScheme.primary
 
     var enabled by remember { mutableStateOf(initialEnabled) }
     var mode by remember { mutableStateOf(initialMode) }

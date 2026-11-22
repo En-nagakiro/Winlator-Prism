@@ -72,28 +72,28 @@ public class WinlatorHUD extends View {
             | SHOW_POWER | SHOW_RENDERER | SHOW_RAM | SHOW_GPU_NAME | SHOW_CPU_TEMP
             | SHOW_BATTERY_TEMP | SHOW_CHARGE_STATE | SHOW_GRAPH | SHOW_BADGE;
 
-    private static final int C_BG = Color.argb(205, 0x0B, 0x13, 0x20);
-    private static final int C_BORDER = Color.argb(120, 0x38, 0xBD, 0xF8);
-    private static final int C_BADGE_BG = Color.argb(190, 0x16, 0x2E, 0x4A);
-    private static final int C_BADGE_FG = Color.rgb(0x38, 0xBD, 0xF8);
-    private static final int C_LSFG_BG = Color.argb(190, 0x11, 0x3B, 0x2A);
+    private static final int C_BG = Color.argb(212, 0x13, 0x12, 0x0F);
+    private static final int C_BORDER = Color.argb(128, 0xD4, 0xBA, 0x8B);
+    private static final int C_BADGE_BG = Color.argb(200, 0x29, 0x24, 0x1B);
+    private static final int C_BADGE_FG = Color.rgb(0xD4, 0xBA, 0x8B);
+    private static final int C_LSFG_BG = Color.argb(190, 0x14, 0x35, 0x26);
     private static final int C_LSFG_FG = Color.rgb(0x4A, 0xDE, 0x80);
-    private static final int C_GRAPH_BG = Color.argb(165, 0x11, 0x1E, 0x33);
-    private static final int C_GRAPH_GRID60 = Color.argb(90, 0x4A, 0xDE, 0x80);
-    private static final int C_GRAPH_GRID30 = Color.argb(90, 0xFB, 0xBF, 0x24);
-    private static final int C_WHITE = Color.rgb(0xF1, 0xF7, 0xFF);
-    private static final int C_MUTED = Color.rgb(0x94, 0xA3, 0xB8);
-    private static final int C_GPU_NAME = Color.rgb(0xA9, 0xD6, 0xFF);
-    private static final int C_GPU_USAGE = Color.rgb(0xC0, 0x84, 0xFC);
-    private static final int C_CPU = Color.rgb(0x38, 0xBD, 0xF8);
+    private static final int C_GRAPH_BG = Color.argb(178, 0x1C, 0x1A, 0x16);
+    private static final int C_GRAPH_GRID60 = Color.argb(86, 0x4A, 0xDE, 0x80);
+    private static final int C_GRAPH_GRID30 = Color.argb(86, 0xFB, 0xBF, 0x24);
+    private static final int C_WHITE = Color.rgb(0xF3, 0xEF, 0xE7);
+    private static final int C_MUTED = Color.rgb(0x9E, 0x98, 0x8C);
+    private static final int C_GPU_NAME = Color.rgb(0xE8, 0xD5, 0xB0);
+    private static final int C_GPU_USAGE = Color.rgb(0xC9, 0xA8, 0xF5);
+    private static final int C_CPU = Color.rgb(0x93, 0xC5, 0xFD);
     private static final int C_BATT = Color.rgb(0xFB, 0x92, 0x3C);
     private static final int C_CHG = Color.rgb(0x4A, 0xDE, 0x80);
     private static final int C_TEMP = Color.rgb(0xFB, 0x71, 0x85);
     private static final int C_FPS = Color.rgb(0x4A, 0xDE, 0x80);
     private static final int C_FPS_FG = Color.rgb(0x00, 0xE6, 0x76);
-    private static final int C_REND = Color.rgb(0xFD, 0xE0, 0x47);
+    private static final int C_REND = Color.rgb(0xE8, 0xD5, 0xB0);
     private static final int C_RAM = Color.rgb(0x86, 0xEF, 0xAC);
-    private static final int C_SEP = Color.rgb(0x47, 0x55, 0x69);
+    private static final int C_SEP = Color.rgb(0x4A, 0x45, 0x3C);
     private static final int C_WARN = Color.rgb(0xFB, 0xBF, 0x24);
     private static final int C_HOT = Color.rgb(0xF8, 0x71, 0x71);
 

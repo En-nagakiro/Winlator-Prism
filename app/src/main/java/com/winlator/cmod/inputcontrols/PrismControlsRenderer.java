@@ -17,22 +17,22 @@ import com.winlator.cmod.widget.InputControlsView;
  * allocation-free per draw frame and 100% compatible with existing .icp profiles.
  */
 public final class PrismControlsRenderer {
-    // Prism architectural color tokens
-    private static final int GLASS_BODY = 0xFF0A1424;
-    private static final int GLASS_BODY_CAP = 0xFF111F36;
-    private static final int MINIMAL_VEIL = 0xFF070E1A;
+    // Atelier Editorial Leica Charcoal + Brushed Champagne Gold tokens
+    private static final int GLASS_BODY = 0xFF141310;
+    private static final int GLASS_BODY_CAP = 0xFF201E19;
+    private static final int MINIMAL_VEIL = 0xFF0E0D0A;
     private static final int SHADOW_COLOR = 0xFF000000;
-    private static final int RIM_FROST = 0xFFA6CBEF;
-    private static final int SPECULAR_WHITE = 0xFFFFFFFF;
-    private static final int PRISM_CYAN = 0xFF38BDF8;
-    private static final int PRISM_ICE = 0xFF7DD3FC;
+    private static final int RIM_FROST = 0xFFD8CCB8;
+    private static final int SPECULAR_WHITE = 0xFFFAF6EE;
+    private static final int PRISM_CYAN = 0xFFD4BA8B; // Brushed Champagne Gold
+    private static final int PRISM_ICE = 0xFFE8D5B0;  // Warm Champagne Highlight
 
     // Semantic Xbox face-button accents (tasteful, high-legibility tones)
     private static final int ACCENT_A = 0xFF34D399; // Emerald mint
     private static final int ACCENT_B = 0xFFF87171; // Coral red
-    private static final int ACCENT_X = 0xFF38BDF8; // Prism cyan
+    private static final int ACCENT_X = 0xFF60A5FA; // Clear azure
     private static final int ACCENT_Y = 0xFFFBBF24; // Warm amber
-    private static final int ACCENT_TRIGGER = 0xFF60A5FA; // Cool shoulder blue
+    private static final int ACCENT_TRIGGER = 0xFFD4BA8B; // Brushed champagne shoulder
 
     private final InputControlsView view;
     private final float dp;
@@ -776,7 +776,7 @@ public final class PrismControlsRenderer {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.8f * dp);
         paint.setPathEffect(selectionDashEffect);
-        paint.setColor(0xEE38BDF8);
+        paint.setColor(0xEED4BA8B);
         if (element.getType() == ControlElement.Type.STICK
                 || (element.getType() == ControlElement.Type.BUTTON && element.getShape() == ControlElement.Shape.CIRCLE)) {
             float r = Math.min(bounds.width(), bounds.height()) * 0.5f + pad;

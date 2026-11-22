@@ -118,7 +118,7 @@ private val sections = listOf(
 @Composable
 private fun Sidebar(state: ModernSidebarController) {
     Surface(Modifier.fillMaxSize().padding(start = 6.dp, top = 10.dp, end = 10.dp, bottom = 10.dp).pointerInput(Unit) { },
-        shape = WinZShapes.ExtraLarge, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, hairlineColor()), shadowElevation = 8.dp) {
+        shape = WinZShapes.ExtraLarge, color = MaterialTheme.colorScheme.surface, border = BorderStroke(0.5.dp, hairlineColor()), shadowElevation = 8.dp) {
         Row(Modifier.fillMaxSize()) {
             // Two independent tap buttons are always reachable; on short screens the rail scrolls.
             BoxWithConstraints(Modifier.width(58.dp).fillMaxHeight()) {
@@ -333,7 +333,7 @@ private fun FullscreenModeSelector(state: ModernSidebarController) {
 @Composable
 private fun RuntimeStatusCard(rows: Array<out Array<out String>>) {
     Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, hairlineColor())) {
+        border = BorderStroke(0.5.dp, hairlineColor())) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(uiStr(R.string.ui_runtime_status), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             rows.forEach { row ->
@@ -358,7 +358,7 @@ private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit
     Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             for (i in 0 until group.childCount) {
                 val row = group.getChildAt(i)

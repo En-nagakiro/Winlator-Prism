@@ -4,6 +4,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,8 +73,8 @@ private fun ThemeChoiceRow(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.70f)
+            if (selected) 1.dp else 0.5.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
             else MaterialTheme.colorScheme.outlineVariant
         ),
         tonalElevation = 0.dp
@@ -127,6 +128,43 @@ private fun ThemePreview(colors: ThemePreviewColors) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun WinlatorThemePreferenceRow(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val current = WinlatorThemeManager.currentTheme()
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { expanded = true }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(uiStr(R.string.theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(current.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+    }
+
+    if (expanded) {
+        ThemePickerBottomSheet(current = current, onDismiss = { expanded = false }) {
+            WinlatorThemeManager.setTheme(context, it)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val current = WinlatorThemeManager.currentTheme()
@@ -135,61 +173,70 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     Surface(
         onClick = { expanded = true },
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier
-                    .size(40.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), RoundedCornerShape(10.dp)),
+                    .size(38.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(22.dp))
+                Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             }
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(uiStr(R.string.theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(current.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         }
     }
 
     if (expanded) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { expanded = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
-            tonalElevation = 0.dp
+        ThemePickerBottomSheet(current = current, onDismiss = { expanded = false }) {
+            WinlatorThemeManager.setTheme(context, it)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemePickerBottomSheet(
+    current: WinlatorThemeType,
+    onDismiss: () -> Unit,
+    onSelected: (WinlatorThemeType) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 24.dp)
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(uiStr(R.string.ui_text_41def7a0febe), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    uiStr(R.string.ui_choose_the_winlator_theme_changes_are_applied_immediately),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(Modifier.size(12.dp))
-                WinlatorThemeChoices(
-                    selected = current,
-                    onSelected = { WinlatorThemeManager.setTheme(context, it) }
-                )
-            }
+            Text(uiStr(R.string.ui_text_41def7a0febe), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                uiStr(R.string.ui_choose_the_winlator_theme_changes_are_applied_immediately),
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.size(12.dp))
+            WinlatorThemeChoices(selected = current, onSelected = onSelected)
         }
     }
 }
@@ -202,17 +249,21 @@ internal data class ThemePreviewColors(
 )
 
 internal fun winlatorThemePreview(theme: WinlatorThemeType): ThemePreviewColors = when (theme) {
+    WinlatorThemeType.AUTO -> ThemePreviewColors(
+        background = Color(0xFFF6F3EC), surface = Color(0xFF181714),
+        accent = Color(0xFFD4BA8B), outline = Color(0xFFC5BEB0)
+    )
     WinlatorThemeType.WHITE -> ThemePreviewColors(
-        background = Color(0xFFF5F6F8), surface = Color.White,
-        accent = Color(0xFF25272D), outline = Color(0xFFB9BBC2)
+        background = Color(0xFFF6F3EC), surface = Color(0xFFFCFBF8),
+        accent = Color(0xFF8C6D46), outline = Color(0xFFD6CFC2)
     )
     WinlatorThemeType.BLACK -> ThemePreviewColors(
-        background = Color(0xFF06070A), surface = Color(0xFF17181E),
-        accent = Color(0xFFF2F2F4), outline = Color(0xFF41434D)
+        background = Color(0xFF0F0F0D), surface = Color(0xFF1C1B17),
+        accent = Color(0xFFD4BA8B), outline = Color(0xFF454038)
     )
     WinlatorThemeType.AMOLED -> ThemePreviewColors(
-        background = Color.Black, surface = Color(0xFF080808),
-        accent = Color.White, outline = Color(0xFF2A2A2A)
+        background = Color.Black, surface = Color(0xFF0B0A08),
+        accent = Color(0xFFD4BA8B), outline = Color(0xFF2E2B25)
     )
     WinlatorThemeType.BLUE -> ThemePreviewColors(
         background = Color(0xFF050A12), surface = Color(0xFF101B2B),

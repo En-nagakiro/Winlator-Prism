@@ -129,4 +129,13 @@
     <string name="prism_live_edit_done">完成</string>
     <string name="prism_live_edit_select_profile_first">请先选择一个按键预设</string>
     <string name="prism_notif_running">正在后台运行</string>
+
+    <!-- Atelier Editorial Theme System -->
+    <string name="prism_theme_auto_name">跟随系统（暖纸 / 炭墨）</string>
+    <string name="prism_theme_auto_desc">日间自动呈现暖象牙纸白，夜间自动切换徕卡炭墨黑</string>
+    <string name="prism_theme_ivory_name">暖纸白 · Ivory</string>
+    <string name="prism_theme_ivory_desc">温润象牙纸白底色，配深墨文字与拉丝香槟青铜点缀</string>
+    <string name="prism_theme_charcoal_name">炭墨黑 · Charcoal</string>
+    <string name="prism_theme_charcoal_desc">深邃哑光炭墨底色，配柔象牙文字与温润香槟金点缀</string>
+    <string name="prism_more_actions">更多操作</string>
 </resources>

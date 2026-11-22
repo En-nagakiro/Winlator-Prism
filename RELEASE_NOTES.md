@@ -7,8 +7,9 @@
 
 ## 版本变更清单
 
-### 1. 独立共存、品牌焕新与原生 Subreaper 底座
-- 切换为独立共存包名 `com.winlator.prism` 与桌面名 `Winlator Prism`，配套全新冷色调几何棱镜自适应图标与独立 4096-bit 正式签名，可与 `com.ludashi.benchmark`、`com.winlator.cmod` 同机并存。
+### 1. 独立共存、人文暖纸极简视觉体系与原生 Subreaper 底座
+- 切换为独立共存包名 `com.winlator.prism` 与桌面名 `Winlator Prism`，配套全新 **哑光炭墨 × 拉丝香槟金棱镜** 自适应图标与独立 4096-bit 正式签名，可与 `com.ludashi.benchmark`、`com.winlator.cmod` 同机并存。
+- **全栈人文暖纸风（Editorial Ivory & Charcoal）视觉重构**：默认新增「跟随系统（暖纸 / 炭墨）」双色自适应主题，以温润象牙纸白 / 徕卡炭墨黑配合克制香槟青铜点缀（`#8C6D46` / `#D4BA8B`）贯穿 App 主界面、商店、游戏内侧边栏、虚拟按键与性能 HUD；设置页按分组合卡并配 `0.5dp` 缩进细线告别“框套框”，容器卡片精简为圆形主运行钮 + `⋯` 更多操作菜单。
 - 以原生 CMake C 源码在 `app/src/main/cpp/subreaper/` 集成 64KB 对齐静态 PIE `libsubreaper.so`（无 `PT_INTERP` 与外部共享库依赖），通过 `PR_SET_CHILD_SUBREAPER` 统一托管容器内 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等派生子进程，防止孤儿进程逃逸；同时在 `ProcessHelper` 中过滤包装器进程避免误判。
 - 修复 `aggressiveServices` 列表遗漏 `winebus:2`、`winehid:2` 导致精简启动模式下实体手柄总线服务未拉起的问题。
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -28,9 +29,13 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +45,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.text.format.Formatter
 import com.winlator.cmod.core.ProtonPackageManager
 import kotlinx.coroutines.Dispatchers
@@ -197,119 +204,125 @@ private fun ContainerCard(
     callbacks: ContainersCallbacks,
     compact: Boolean
 ) {
+    var menuExpanded by remember(container.id) { mutableStateOf(false) }
+
     Surface(
+        onClick = { callbacks.onEdit(container.id) },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f))
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.padding(
-                    start = 14.dp,
-                    top = if (compact) 10.dp else 14.dp,
-                    end = 12.dp,
-                    bottom = if (compact) 9.dp else 13.dp
-                ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier.size(if (compact) 48.dp else 56.dp),
-                    shape = RoundedCornerShape(13.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(if (compact) 25.dp else 30.dp))
-                    }
-                }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        container.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    val context = LocalContext.current
-                    val storage by produceState("…", container.rootPath) {
-                        value = withContext(Dispatchers.IO) {
-                            Formatter.formatFileSize(context, ContainerStorageUsage.measure(File(container.rootPath)).total)
-                        }
-                    }
-                    val runtime = ProtonPackageManager.getPackage(container.wineVersion)?.title ?: container.wineVersion
-                    Text(
-                        container.renderer + "  •  " + runtime,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(container.screenSize + "  •  " + storage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Surface(
-                    onClick = { callbacks.onRun(container.id) },
-                    modifier = Modifier.size(if (compact) 44.dp else 48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.run), modifier = Modifier.size(27.dp))
-                    }
-                }
-            }
-
-            Box(Modifier.fillMaxWidth().height(1.dp)) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.outlineVariant) {}
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = if (compact) 2.dp else 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (compact) {
-                    IconButton(onClick = { callbacks.onEdit(container.id) }) { Icon(Icons.Outlined.Edit, uiStr(R.string.edit)) }
-                    IconButton(onClick = { callbacks.onDuplicate(container.id) }) { Icon(Icons.Outlined.ContentCopy, uiStr(R.string.duplicate)) }
-                    IconButton(onClick = { callbacks.onRemove(container.id) }) { Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.remove)) }
-                } else {
-                    ContainerAction(Icons.Outlined.Edit, uiStr(R.string.edit)) { callbacks.onEdit(container.id) }
-                    ContainerAction(Icons.Outlined.ContentCopy, uiStr(R.string.duplicate)) { callbacks.onDuplicate(container.id) }
-                    ContainerAction(Icons.Outlined.DeleteOutline, uiStr(R.string.remove)) { callbacks.onRemove(container.id) }
-                }
-                IconButton(onClick = { callbacks.onStorage(container.id) }) { Icon(Icons.Outlined.Storage, uiStr(R.string.ui_storage_usage)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContainerAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(9.dp),
-        color = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            modifier = Modifier.padding(
+                start = 16.dp,
+                top = if (compact) 13.dp else 16.dp,
+                end = 14.dp,
+                bottom = if (compact) 13.dp else 16.dp
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Surface(
+                modifier = Modifier.size(if (compact) 44.dp else 48.dp),
+                shape = RoundedCornerShape(13.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(if (compact) 22.dp else 24.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    container.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                val context = LocalContext.current
+                val storage by produceState("…", container.rootPath) {
+                    value = withContext(Dispatchers.IO) {
+                        Formatter.formatFileSize(context, ContainerStorageUsage.measure(File(container.rootPath)).total)
+                    }
+                }
+                val runtime = ProtonPackageManager.getPackage(container.wineVersion)?.title ?: container.wineVersion
+                Text(
+                    container.renderer + " · " + runtime,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    container.screenSize + " · " + storage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Outlined.MoreHoriz,
+                        contentDescription = uiStr(R.string.prism_more_actions),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = MaterialTheme.colorScheme.surface
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(19.dp)) },
+                        text = { Text(uiStr(R.string.edit)) },
+                        onClick = { menuExpanded = false; callbacks.onEdit(container.id) }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(19.dp)) },
+                        text = { Text(uiStr(R.string.duplicate)) },
+                        onClick = { menuExpanded = false; callbacks.onDuplicate(container.id) }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.Storage, null, modifier = Modifier.size(19.dp)) },
+                        text = { Text(uiStr(R.string.ui_storage_usage)) },
+                        onClick = { menuExpanded = false; callbacks.onStorage(container.id) }
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.DeleteOutline,
+                                null,
+                                modifier = Modifier.size(19.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        text = { Text(uiStr(R.string.remove), color = MaterialTheme.colorScheme.error) },
+                        onClick = { menuExpanded = false; callbacks.onRemove(container.id) }
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Surface(
+                onClick = { callbacks.onRun(container.id) },
+                modifier = Modifier.size(if (compact) 40.dp else 44.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.PlayArrow, uiStr(R.string.run), modifier = Modifier.size(23.dp))
+                }
+            }
         }
     }
 }

@@ -53,9 +53,16 @@ public class IngameSidebarThemeLayout extends FrameLayout {
 
     private static void applyChosenTheme(Context context) {
         String theme = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
-                .getString("winlator_ui_theme", "black");
+                .getString("winlator_ui_theme", "auto");
         int overlay;
-        if ("white".equals(theme)) overlay = R.style.IngameSidebarTheme_White;
+        if ("auto".equals(theme)) {
+            int nightFlags = context.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            overlay = (nightFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+                    ? R.style.IngameSidebarTheme_Black
+                    : R.style.IngameSidebarTheme_White;
+        }
+        else if ("white".equals(theme)) overlay = R.style.IngameSidebarTheme_White;
         else if ("amoled".equals(theme)) overlay = R.style.IngameSidebarTheme_Amoled;
         else if ("blue".equals(theme)) overlay = R.style.IngameSidebarTheme_Blue;
         else if ("red".equals(theme)) overlay = R.style.IngameSidebarTheme_Red;
