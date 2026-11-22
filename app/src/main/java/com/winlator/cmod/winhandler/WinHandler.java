@@ -2,6 +2,7 @@ package com.winlator.cmod.winhandler;
 
 import android.content.SharedPreferences;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
@@ -90,11 +91,24 @@ public class WinHandler {
         this.inputDeviceListener = new InputManager.InputDeviceListener() {
             @Override
             public void onInputDeviceAdded(int deviceId) {
+                InputDevice device = InputDevice.getDevice(deviceId);
+                if (device != null && ExternalController.isGameController(device)) {
+                    prioritizePhysicalController(deviceId);
+                    activity.onPhysicalControllerConnectionChanged(true);
+                }
             }
 
             @Override
             public void onInputDeviceRemoved(int deviceId) {
+                boolean wasTracked;
+                synchronized (WinHandler.this) {
+                    wasTracked = deviceToSlot.containsKey(deviceId) || controllers.containsKey(deviceId);
+                }
                 releaseSlot(deviceId);
+                boolean hasPhysical = hasConnectedPhysicalController();
+                if (wasTracked || !hasPhysical) {
+                    activity.onPhysicalControllerConnectionChanged(hasPhysical);
+                }
             }
 
             @Override
@@ -572,6 +586,28 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         });
     }
 
+    public boolean hasConnectedPhysicalController() {
+        try {
+            int[] ids = InputDevice.getDeviceIds();
+            if (ids == null) return false;
+            for (int id : ids) {
+                InputDevice dev = InputDevice.getDevice(id);
+                if (dev != null && ExternalController.isGameController(dev)) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    public synchronized void prioritizePhysicalController(int deviceId) {
+        Integer oscSlot = deviceToSlot.get(OSC_DEVICE_ID);
+        if (oscSlot != null && oscSlot == 0 && !deviceToSlot.containsKey(deviceId)) {
+            releaseSlot(OSC_DEVICE_ID);
+        }
+        if (deviceId > 0) {
+            assignSlot(deviceId);
+        }
+    }
+
     public void sendGamepadState() {
         final ControlsProfile profile = activity.getInputControlsView().getProfile();
         if (profile == null) {
@@ -598,11 +634,20 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         if (controller == null)
             return;
 
+        int devId = controller.getDeviceId();
+        synchronized (this) {
+            Integer oscSlot = deviceToSlot.get(OSC_DEVICE_ID);
+            if (oscSlot != null && oscSlot == 0 && !deviceToSlot.containsKey(devId)) {
+                // Physical controller always takes Player 1 (Slot 0) over virtual controls.
+                releaseSlot(OSC_DEVICE_ID);
+            }
+        }
+
         ControlsProfile profile = activity.getInputControlsView().getProfile();
         if (profile != null) {
-            ExternalController profileController = profile.getController(controller.getDeviceId());
+            ExternalController profileController = profile.getController(devId);
             if (profileController != null && profileController.getControllerBindingCount() > 0) {
-                int slot = assignSlot(controller.getDeviceId());
+                int slot = assignSlot(devId);
                 if (slot >= 0 && writers[slot] != null) {
                     writers[slot].writeGamepadState(controller.remappedState);
                 }
@@ -610,13 +655,13 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
             }
         }
 
-        int slot = assignSlot(controller.getDeviceId());
+        int slot = assignSlot(devId);
         if (slot >= 0 && writers[slot] != null) {
             writers[slot].writeGamepadState(controller.state);
         }
     }
 
-    private int assignSlot(int deviceId) {
+    private synchronized int assignSlot(int deviceId) {
         Integer existing = deviceToSlot.get(deviceId);
         if (existing != null)
             return existing;
@@ -637,7 +682,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         return -1;
     }
 
-    private void releaseSlot(int deviceId) {
+    private synchronized void releaseSlot(int deviceId) {
         Integer slot = deviceToSlot.remove(deviceId);
         if (slot != null) {
             if (fallbackSlot == slot) fallbackSlot = -1;

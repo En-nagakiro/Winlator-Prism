@@ -59,23 +59,40 @@ public class NotificationService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.winlator_mark)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running")
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.prism_notif_running))
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(contentIntent)
-                .addAction(R.drawable.icon_exit, "Exit", exitPendingIntent)
+                .addAction(R.drawable.icon_exit, getString(R.string.exit), exitPendingIntent)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setOngoing(true)
                 .build();
 
         startForeground(MainActivity.NOTIFICATION_ID, notification);
         isRunning = true;
-
-        PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
-        if (powerManager != null && wakeLock == null) {
-            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Winlator::KeepAlive");
-        }
         return START_NOT_STICKY;
+    }
+
+    public static synchronized void acquireKeepAliveWakeLock(android.content.Context context) {
+        try {
+            if (wakeLock == null && context != null) {
+                PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(POWER_SERVICE);
+                if (pm != null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WinlatorPrism::KeepAlive");
+                    wakeLock.setReferenceCounted(false);
+                }
+            }
+            if (wakeLock != null && !wakeLock.isHeld()) {
+                // Bounded 4-hour safety timeout prevents indefinite battery drain if process crashes.
+                wakeLock.acquire(4L * 60L * 60L * 1000L);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static synchronized void releaseKeepAliveWakeLock() {
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        } catch (Throwable ignored) {}
     }
 
     public static PendingIntent exitPendingIntent(android.content.Context context) {
@@ -124,10 +141,22 @@ public class NotificationService extends Service {
     public void onTaskRemoved(Intent rootIntent) {
         com.winlator.cmod.steam.SteamService.shutdown(this);
         androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.XServerDisplayActivity.NOTIFICATION_ID);
+        // Clean up Wine/Subreaper child processes so swiping the task never leaves background zombies.
+        try {
+            ProcessHelper.terminateAllWineProcesses();
+            long deadline = SystemClock.uptimeMillis() + 400;
+            while (SystemClock.uptimeMillis() < deadline
+                    && !ProcessHelper.listRunningWineProcesses().isEmpty()) {
+                Thread.sleep(40);
+            }
+            ProcessHelper.killAllWineProcesses();
+        } catch (Throwable ignored) {
+            try { ProcessHelper.killAllWineProcesses(); } catch (Throwable ignored2) {}
+        }
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
         isRunning = false;
-        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        releaseKeepAliveWakeLock();
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 
@@ -135,7 +164,7 @@ public class NotificationService extends Service {
     public void onDestroy() {
         super.onDestroy();
         isRunning = false;
-        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        releaseKeepAliveWakeLock();
         wakeLock = null;
     }
 

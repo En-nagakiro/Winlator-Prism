@@ -324,7 +324,7 @@ public class SettingsFragment extends Fragment {
         cbOpenInBrowser.setChecked(preferences.getBoolean("open_with_android_browser", false));
 
         final CheckBox cbShareClipboard = view.findViewById(R.id.CBShareAndroidClipboard);
-        cbShareClipboard.setChecked(preferences.getBoolean("share_android_clipboard", false));
+        cbShareClipboard.setChecked(preferences.getBoolean("share_android_clipboard", true));
         
         final CheckBox cbPauseWine = view.findViewById(R.id.CBPauseResumeWine);
         cbPauseWine.setChecked(preferences.getBoolean("pause_resume_wine", true));
@@ -446,7 +446,7 @@ public class SettingsFragment extends Fragment {
                 preferences.getBoolean("high_refresh_rate_mode", false),
                 preferences.getBoolean("enable_file_provider", true),
                 preferences.getBoolean("open_with_android_browser", false),
-                preferences.getBoolean("share_android_clipboard", false),
+                preferences.getBoolean("share_android_clipboard", true),
                 preferences.getBoolean("pause_resume_wine", true),
                 preferences.getBoolean("remove_loading_bar_when_booting_games", false),
                 preferences.getBoolean("game_saves_all_shortcuts", false),

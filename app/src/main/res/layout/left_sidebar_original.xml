@@ -611,6 +611,46 @@
                             android:src="@drawable/icon_settings"
                             app:tint="#0066FF" />
                     </LinearLayout>
+                    <TextView
+                        android:id="@+id/BTQuickEditControls"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/sidebar_spinner"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/prism_live_edit_button"
+                        android:tag="i18n/prism_live_edit_button"
+                        android:textColor="#38BDF8"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical"
+                        android:background="@drawable/sidebar_card"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp">
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/prism_controls_style_title"
+                            android:tag="i18n/prism_controls_style_title"
+                            android:textColor="#0055ff"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                        <Spinner
+                            android:id="@+id/SPControlsStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/sidebar_spinner"
+                            android:spinnerMode="dropdown" />
+                    </LinearLayout>
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -644,6 +684,22 @@
                         android:layout_marginTop="8dp"
                         android:text="@string/show_touchscreen_controls"
                     android:tag="i18n/show_touchscreen_controls"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+                    <Switch
+                        android:id="@+id/SWControlsIdleFade"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:text="@string/prism_controls_idle_fade"
+                        android:tag="i18n/prism_controls_idle_fade"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+                    <Switch
+                        android:id="@+id/SWControlsSlideAcross"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:text="@string/prism_controls_slide_across"
+                        android:tag="i18n/prism_controls_slide_across"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp" />
                     <Switch

@@ -52,41 +52,66 @@ public class InputControlsManager {
         return profiles;
     }
 
+    private static final int PRISM_PRESETS_VERSION = 1;
+
     private void copyAssetProfilesIfNeeded() {
         File profilesDir = InputControlsManager.getProfilesDir(context);
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        int newVersion = AppUtils.getVersionCode(context);
+
         if (FileUtils.isEmpty(profilesDir)) {
             FileUtils.copy(context, "inputcontrols/profiles", profilesDir);
+            preferences.edit()
+                    .putInt("inputcontrols_app_version", newVersion)
+                    .putInt("prism_presets_version", PRISM_PRESETS_VERSION)
+                    .apply();
             return;
         }
 
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        int newVersion = AppUtils.getVersionCode(context);
         int oldVersion = preferences.getInt("inputcontrols_app_version", 0);
-        if (oldVersion == newVersion) return;
-        preferences.edit().putInt("inputcontrols_app_version", newVersion).apply();
+        int oldPrismPresets = preferences.getInt("prism_presets_version", 0);
+        if (oldVersion == newVersion && oldPrismPresets >= PRISM_PRESETS_VERSION) return;
+        preferences.edit()
+                .putInt("inputcontrols_app_version", newVersion)
+                .putInt("prism_presets_version", PRISM_PRESETS_VERSION)
+                .apply();
 
         File[] files = profilesDir.listFiles();
-        if (files == null) return;
+        if (files == null) files = new File[0];
 
         try {
             AssetManager assetManager = context.getAssets();
             String[] assetFiles = assetManager.list("inputcontrols/profiles");
+            if (assetFiles == null) return;
             for (String assetFile : assetFiles) {
-                String assetPath = "inputcontrols/profiles/"+assetFile;
+                String assetPath = "inputcontrols/profiles/" + assetFile;
                 ControlsProfile originProfile = loadProfile(context, assetManager.open(assetPath));
+                if (originProfile == null) continue;
 
-                File targetFile = null;
+                File matchingByIdAndName = null;
+                boolean idTakenByUser = false;
+                boolean nameAlreadyExists = false;
                 for (File file : files) {
                     ControlsProfile targetProfile = loadProfile(context, file);
-                    if (originProfile.id == targetProfile.id && originProfile.getName().equals(targetProfile.getName())) {
-                        targetFile = file;
-                        break;
+                    if (targetProfile == null) continue;
+                    if (originProfile.id == targetProfile.id) {
+                        if (originProfile.getName() != null && originProfile.getName().equals(targetProfile.getName())) {
+                            matchingByIdAndName = file;
+                        } else {
+                            idTakenByUser = true;
+                        }
+                    }
+                    if (originProfile.getName() != null && originProfile.getName().equals(targetProfile.getName())) {
+                        nameAlreadyExists = true;
                     }
                 }
 
-                if (targetFile != null) {
-                    FileUtils.copy(context, assetPath, targetFile);
+                if (matchingByIdAndName != null) {
+                    FileUtils.copy(context, assetPath, matchingByIdAndName);
+                } else if (originProfile.id >= 101 && !idTakenByUser && !nameAlreadyExists) {
+                    // Safely install newly bundled Prism modern presets on upgrade without touching user profiles.
+                    File dest = ControlsProfile.getProfileFile(context, originProfile.id);
+                    FileUtils.copy(context, assetPath, dest);
                 }
             }
         }
@@ -112,8 +137,16 @@ public class InputControlsManager {
         profilesLoaded = true;
     }
 
+    private static boolean isPrismPreset(ControlsProfile p) {
+        return p != null && p.getName() != null && p.getName().startsWith("棱镜 · ");
+    }
+
     private static void sortAlphabetically(ArrayList<ControlsProfile> list) {
         Collections.sort(list, (a, b) -> {
+            boolean aPrism = isPrismPreset(a);
+            boolean bPrism = isPrismPreset(b);
+            if (aPrism != bPrism) return aPrism ? -1 : 1;
+            if (aPrism) return Integer.compare(a.id, b.id);
             String nameA = a.getName() != null ? a.getName() : "";
             String nameB = b.getName() != null ? b.getName() : "";
             int result = nameA.compareToIgnoreCase(nameB);

@@ -5,19 +5,28 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.Executor;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class WineRequestHandler {
+    private static final String TAG = "WineRequestHandler";
+    private static final int PORT = 20000;
+    private static final int MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+    private static final int CF_UNICODETEXT = 13;
 
     abstract class RequestCodes {
         static final int OPEN_URL = 1;
@@ -25,42 +34,65 @@ public class WineRequestHandler {
         static final int SET_WINE_CLIPBAORD = 3;
     }
 
-    private Context context;
-    private ServerSocket serverSocket;
+    private final Context context;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile ServerSocket serverSocket;
+    private volatile ExecutorService executor;
+    private volatile boolean running = false;
 
     public WineRequestHandler(Context context) {
-        this.context = context;
+        this.context = context.getApplicationContext();
     }
 
-    public void start() {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+    public synchronized void start() {
+        if (running) return;
+        running = true;
+        executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "WineRequestHandler"));
         executor.execute(() -> {
             try {
-                serverSocket = new ServerSocket(20000);
-                while (true) {
-                    Socket socket = serverSocket.accept();
-                    DataInputStream inputStream = new DataInputStream(socket.getInputStream());
-                    DataOutputStream outputStream = new DataOutputStream(socket.getOutputStream());
-                    int requestCode = inputStream.readInt();
-                    handleRequest(inputStream, outputStream, requestCode);
+                ServerSocket ss = new ServerSocket();
+                ss.setReuseAddress(true);
+                ss.bind(new InetSocketAddress(PORT));
+                serverSocket = ss;
+                while (running && !ss.isClosed()) {
+                    try (Socket socket = ss.accept();
+                         DataInputStream inputStream = new DataInputStream(socket.getInputStream());
+                         DataOutputStream outputStream = new DataOutputStream(socket.getOutputStream())) {
+                        socket.setSoTimeout(3000);
+                        int requestCode = inputStream.readInt();
+                        handleRequest(inputStream, outputStream, requestCode);
+                        outputStream.flush();
+                    } catch (IOException e) {
+                        if (!running || ss.isClosed()) break;
+                        Log.w(TAG, "Client request error: " + e.getMessage());
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Unexpected request failure", t);
+                    }
                 }
             } catch (IOException e) {
+                if (running) Log.w(TAG, "Unable to bind WineRequestHandler on port " + PORT + ": " + e.getMessage());
             }
         });
     }
 
-    public void stop() {
-        if (serverSocket != null) {
+    public synchronized void stop() {
+        running = false;
+        ServerSocket ss = serverSocket;
+        serverSocket = null;
+        if (ss != null) {
             try {
-                serverSocket.close();
-            } catch (IOException e) {
-            }
+                ss.close();
+            } catch (IOException ignored) {}
+        }
+        ExecutorService exec = executor;
+        executor = null;
+        if (exec != null) {
+            exec.shutdownNow();
         }
     }
 
     public void handleRequest(DataInputStream inputStream, DataOutputStream outputStream, int requestCode) throws IOException {
-
-        switch(requestCode) {
+        switch (requestCode) {
             case RequestCodes.OPEN_URL:
                 openURL(inputStream, outputStream);
                 break;
@@ -75,48 +107,85 @@ public class WineRequestHandler {
 
     private void openURL(DataInputStream inputStream, DataOutputStream outputStream) throws IOException {
         int messageLength = inputStream.readInt();
+        if (messageLength <= 0 || messageLength > MAX_PAYLOAD_BYTES) return;
         byte[] data = new byte[messageLength];
         inputStream.readFully(data);
-        String url = new String(data, "UTF-8");
-        Log.d("WineRequestHandler", "Received request code OPEN_URL with url " + url);
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        context.startActivity(intent);
+        String url = new String(data, StandardCharsets.UTF_8).trim();
+        if (url.isEmpty()) return;
+        Log.d(TAG, "Received OPEN_URL: " + url);
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "Unable to open URL: " + url, t);
+        }
     }
 
     private void getWineClipboard(DataInputStream inputStream, DataOutputStream outputStream) throws IOException {
-        String clipboardData = "";
         int format = inputStream.readInt();
         int size = inputStream.readInt();
+        if (size < 0 || size > MAX_PAYLOAD_BYTES) return;
         byte[] data = new byte[size];
-        inputStream.readFully(data);
-        if (format == 13)  {
-            clipboardData = new String(data, StandardCharsets.UTF_16LE);
-            clipboardData = clipboardData.replace("\0", "");
-            ClipboardManager clpm = (ClipboardManager)context.getSystemService(Context.CLIPBOARD_SERVICE);
-            ClipData clipData = ClipData.newPlainText("", clipboardData);
-            clpm.setPrimaryClip(clipData);
+        if (size > 0) inputStream.readFully(data);
+        if (format == CF_UNICODETEXT) {
+            final String clipboardData = new String(data, StandardCharsets.UTF_16LE).replace("\0", "");
+            runOnMainBlocking(() -> {
+                ClipboardManager clpm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clpm != null) {
+                    clpm.setPrimaryClip(ClipData.newPlainText("Wine", clipboardData));
+                }
+            });
         }
-        Log.d("WineRequestHandler", "Received request code GET_WINE_CLIPBOARD with format " + format + " and size " + size);
     }
 
     private void setWineClipboard(DataInputStream inputStream, DataOutputStream outputStream) throws IOException {
-        int format = 13;
-        ClipboardManager clipboardManager = (ClipboardManager)context.getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clipData = clipboardManager.getPrimaryClip();
-        String clipText;
-        if (clipData != null) {
-            ClipData.Item item = clipData.getItemAt(0);
-            clipText = item.getText().toString();
-        }
-        else {
-            clipText = "";
-        }
-        Log.d("WineRequestHandler", "Received request code SET_WINE_CLIPBOARD for clipboard " + clipText);
-        clipText = clipText + "\0";
-        byte[] dataByte = clipText.getBytes(StandardCharsets.UTF_16LE);
-        int size = dataByte.length;
-        outputStream.writeInt(format);
-        outputStream.writeInt(size);
+        final AtomicReference<String> clipRef = new AtomicReference<>("");
+        runOnMainBlocking(() -> {
+            ClipboardManager clipboardManager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboardManager == null) return;
+            ClipData clipData = clipboardManager.getPrimaryClip();
+            if (clipData != null && clipData.getItemCount() > 0) {
+                ClipData.Item item = clipData.getItemAt(0);
+                if (item != null) {
+                    CharSequence text = item.getText();
+                    if (text == null) {
+                        try {
+                            text = item.coerceToText(context);
+                        } catch (Throwable ignored) {}
+                    }
+                    if (text != null) clipRef.set(text.toString());
+                }
+            }
+        });
+
+        String clipText = clipRef.get();
+        if (clipText == null) clipText = "";
+        byte[] dataByte = (clipText + "\0").getBytes(StandardCharsets.UTF_16LE);
+        outputStream.writeInt(CF_UNICODETEXT);
+        outputStream.writeInt(dataByte.length);
         outputStream.write(dataByte);
+    }
+
+    private void runOnMainBlocking(Runnable task) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            try { task.run(); } catch (Throwable t) { Log.w(TAG, "Clipboard op failed", t); }
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        mainHandler.post(() -> {
+            try {
+                task.run();
+            } catch (Throwable t) {
+                Log.w(TAG, "Clipboard op failed on main thread", t);
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

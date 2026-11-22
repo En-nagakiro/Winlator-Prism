@@ -26,6 +26,7 @@ import com.winlator.cmod.core.HttpUtils;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.InputControlsManager;
+import com.winlator.cmod.inputcontrols.PrismControlsConfig;
 import com.winlator.cmod.ui.inputcontrols.InputControllerItem;
 import com.winlator.cmod.ui.inputcontrols.InputControlsCallbacks;
 import com.winlator.cmod.ui.inputcontrols.InputControlsComposeHost;
@@ -161,6 +162,30 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
+            public void onControlsStyleChanged(int style) {
+                PrismControlsConfig.setStyle(preferences, style);
+                refreshCompose();
+            }
+
+            @Override
+            public void onIdleFadeChanged(boolean enabled) {
+                PrismControlsConfig.setIdleFadeEnabled(preferences, enabled);
+                refreshCompose();
+            }
+
+            @Override
+            public void onSlideAcrossChanged(boolean enabled) {
+                PrismControlsConfig.setSlideAcrossEnabled(preferences, enabled);
+                refreshCompose();
+            }
+
+            @Override
+            public void onHapticsChanged(boolean enabled) {
+                PrismControlsConfig.setHapticsEnabled(preferences, enabled);
+                refreshCompose();
+            }
+
+            @Override
             public void onAddProfile() {
                 ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
                     currentProfile = manager.createProfile(name);
@@ -271,7 +296,11 @@ public class InputControlsFragment extends Fragment {
                 profileItems,
                 currentProfile != null ? currentProfile.id : 0,
                 opacity,
-                controllerItems
+                controllerItems,
+                PrismControlsConfig.getStyle(preferences),
+                PrismControlsConfig.isIdleFadeEnabled(preferences),
+                PrismControlsConfig.isSlideAcrossEnabled(preferences),
+                PrismControlsConfig.isHapticsEnabled(preferences)
         );
     }
 

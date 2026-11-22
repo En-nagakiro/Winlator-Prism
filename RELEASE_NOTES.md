@@ -27,6 +27,19 @@
 - 保留原版拖拽定位、缩放、透明度及双电芯功耗校正（×2），新增动态 FPS / 功耗 / 温度分级配色、`X++` / `LSFG` 后端标签及可开关「PRISM」角标。
 - 默认展开「极客波形卡片」，单击悬浮窗即可一键切换「极客波形卡片 ↔ 单行极简条」。
 
+### 5. Prism 现代虚拟按键引擎（Full / Lite 双版共享）
+- 保持 `.icp` 配置格式与物理手柄映射 100% 向下兼容，重写矢量渲染与触控交互层（零静止重绘开销）。
+- **三套皮肤一键切换**：默认「棱镜玻璃」（磨砂玻璃底面 + 1px 冰锐高光边 + ABXY 语义配色 + 一体雕刻十字键 + 摇杆方向光弧 + 按压缩放与松手阻尼回弹 + 矢量 Start/Select 图标）、可选「极简线框」与「原版经典」。
+- **全面重构触控手感**：用线性马达清脆短震（`EFFECT_TICK`/`EFFECT_CLICK`）替换原版 50ms 粗震；新增 3 秒无操作平滑「静置自动柔暗」与「拇指滑按滚键」（支持在 ABXY 间无缝滑指触发），并优化圆形按键中心就近命中。
+- **游戏内实时调键位**：在游戏侧边栏点击「游戏内实时调键位」，可直接在实时游戏画面上拖拽定位（带中心磁吸辅助线）、双指捏合缩放、随时切换皮肤并一键撤销/完成保存。
+- **4 套开箱即用的现代中文预设**：新增「棱镜 · 标准手柄 (浮动左摇杆)」、「棱镜 · 经典双摇杆手柄」、「棱镜 · FPS 键鼠触控」、「棱镜 · 极简触屏辅助键」，并修复原版 `PC Gamepad` 十字键右键误绑 `KEY_3` 的缺陷。
+
+### 6. 底层运行时稳定性加固（非 GUI）
+- **修复容器启动 DNS 崩溃与国内解析**：`GuestProgramLauncherComponent` 增加 `LinkProperties` / `dnsServers` 判空保护，优先提取 IPv4 DNS，中文环境无网兜底改用 `223.5.5.5`，并跳过 `libfakeinput.so` 无变化时的重复拷贝与自动清理上次崩溃残留的 `.X*-lock` 锁文件。
+- **物理手柄热插拔自动接管 P1 (Slot 0) 与隐显虚拟按键**：补全 `WinHandler.onInputDeviceAdded()`，连上蓝牙/USB 实体手柄时自动释放虚拟手柄的 Player 1 槽位并无感隐藏虚拟按键，断开后自动恢复。
+- **修复 Android ↔ Wine 剪贴板崩溃与 FD 泄漏并默认开启**：`WineRequestHandler` 切回主线程安全读写剪贴板、非文本内容改用 `coerceToText()` 防 `NPE`、`Socket` 自动关闭防 FD 泄漏、`ServerSocket` 开启 `SO_REUSEADDR` 防重开绑端口失败；`share_android_clipboard` 默认开启，手机复制中文/账号/激活码进游戏直接 `Ctrl+V` 粘贴。
+- **修复多任务划掉残留进程、冻结顺序与后台空转**：`NotificationService.onTaskRemoved()` 先回收 Wine 子进程再退出并本地化通知栏文案；`ProcessHelper` 修复 `/proc/<pid>/stat` FD 泄漏并保证暂停时 `wineserver` 最后冻结、恢复时最先唤醒；`XServerDisplayActivity` 修复手动暂停后息屏亮屏被误解冻的问题、接通设置页既有的「后台暂停 Wine」选项并配限时 `WakeLock`、切后台停止 `WinlatorHUD` 采样轮询，同时在 `onDestroy()` 增加异常退出资源兜底释放。
+
 ## 上游致谢与许可
 
 基于 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) 5.0 开源代码二次开发，完整致谢列表与第三方声明见 `README.md` 与 `THIRD_PARTY_NOTICES.txt`。本软件遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源发布。

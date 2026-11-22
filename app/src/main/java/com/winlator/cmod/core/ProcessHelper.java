@@ -88,14 +88,36 @@ public abstract class ProcessHelper {
     }
 
     public static void pauseAllWineProcesses() {
-        for (String process : listRunningWineProcesses()) {
-            suspendProcess(Integer.parseInt(process));
-        }
+        ArrayList<Integer> clients = new ArrayList<>();
+        ArrayList<Integer> servers = new ArrayList<>();
+        partitionWineProcessesForSignal(clients, servers);
+        // Pause Wine client processes before wineserver so clients do not deadlock mid-IPC.
+        for (int pid : clients) suspendProcess(pid);
+        for (int pid : servers) suspendProcess(pid);
     }
 
     public static void resumeAllWineProcesses() {
-        for (String process : listRunningWineProcesses()) {
-            resumeProcess(Integer.parseInt(process));
+        ArrayList<Integer> clients = new ArrayList<>();
+        ArrayList<Integer> servers = new ArrayList<>();
+        partitionWineProcessesForSignal(clients, servers);
+        // Resume wineserver before clients so IPC endpoints are awake immediately.
+        for (int pid : servers) resumeProcess(pid);
+        for (int pid : clients) resumeProcess(pid);
+    }
+
+    private static void partitionWineProcessesForSignal(ArrayList<Integer> clients, ArrayList<Integer> servers) {
+        File proc = new File("/proc");
+        for (String pidStr : listRunningWineProcesses()) {
+            try {
+                int pid = Integer.parseInt(pidStr);
+                String cmd = readCmdline(proc, pidStr);
+                String stat = readStatLine(proc, pidStr);
+                String haystack = stat + " " + cmd;
+                // Keep our subreaper wrapper awake to reap children cleanly.
+                if (haystack.contains("libsubreaper")) continue;
+                if (haystack.contains("wineserver")) servers.add(pid);
+                else clients.add(pid);
+            } catch (NumberFormatException ignored) {}
         }
     }
 
@@ -307,15 +329,7 @@ public abstract class ProcessHelper {
         if (allPids == null) return filteredPids;
 
         for (int index = 0; index < allPids.length; index++){
-            String data = "";
-            try {
-                FileInputStream fr = new FileInputStream(proc + "/" + allPids[index] + "/stat");
-                BufferedReader br = new BufferedReader(new InputStreamReader(fr));
-                data = br.readLine();
-            }
-            catch (IOException e) {}
-            if (data == null) data = "";
-
+            String data = readStatLine(proc, allPids[index]);
             String cmdline = readCmdline(proc, allPids[index]);
             String haystack = data + " " + cmdline;
             for (String filter : filterList) {
@@ -326,6 +340,16 @@ public abstract class ProcessHelper {
             }
         }
         return filteredPids;
+    }
+
+    private static String readStatLine(File proc, String pid) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(new File(proc, pid + "/stat"))))) {
+            String line = br.readLine();
+            return line != null ? line : "";
+        }
+        catch (IOException e) {
+            return "";
+        }
     }
 
     private static String readCmdline(File proc, String pid) {

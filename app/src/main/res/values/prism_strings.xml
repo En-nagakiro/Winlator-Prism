@@ -107,4 +107,26 @@
     <string name="prism_lite_section_library_input">Library &amp; Controls</string>
     <string name="prism_lite_hint_container">Lite edition hides low-level expert knobs and uses curated defaults.</string>
     <string name="prism_lite_hint_shortcut">Lite edition keeps only essential per-game controls.</string>
+
+    <!-- Prism Virtual Controls Engine -->
+    <string name="prism_dynamic_stick_zone">Floating Stick Zone</string>
+    <string name="prism_controls_experience_title">Prism Virtual Controls</string>
+    <string name="prism_controls_style_title">Control Skin</string>
+    <string name="prism_controls_style_glass">Prism Glass</string>
+    <string name="prism_controls_style_glass_short">Glass</string>
+    <string name="prism_controls_style_minimal">Minimal Outline</string>
+    <string name="prism_controls_style_minimal_short">Outline</string>
+    <string name="prism_controls_style_classic">Classic</string>
+    <string name="prism_controls_style_classic_short">Classic</string>
+    <string name="prism_controls_idle_fade">Smart Idle Dimming</string>
+    <string name="prism_controls_idle_fade_desc">Smoothly dims controls after 3s idle, wakes instantly on touch</string>
+    <string name="prism_controls_slide_across">Thumb Slide-Across</string>
+    <string name="prism_controls_slide_across_desc">Roll thumb seamlessly across adjacent buttons like ABXY</string>
+    <string name="prism_controls_haptics_title">Crisp Haptic Feedback</string>
+    <string name="prism_controls_haptics_desc">Short linear-motor tick on presses and D-Pad shifts</string>
+    <string name="prism_live_edit_button">Edit Layout In-Game</string>
+    <string name="prism_live_edit_hint">Drag controls · Pinch to resize</string>
+    <string name="prism_live_edit_done">Done</string>
+    <string name="prism_live_edit_select_profile_first">Select a control profile first</string>
+    <string name="prism_notif_running">Running in background</string>
 </resources>

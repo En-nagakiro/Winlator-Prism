@@ -106,6 +106,12 @@ public class ControlElement {
     private RangeScroller scroller;
     private CubicBezierInterpolator interpolator;
     private Object touchTime;
+    // Prism smooth animation state (zero allocations per frame)
+    private float pressAnim = 0f;
+    private final float[] dpadAnim = new float[4];
+    private float visualStickX = Float.NaN;
+    private float visualStickY = Float.NaN;
+    private boolean stickSpringActive = false;
 
     public ControlElement(InputControlsView inputControlsView) {
         this.inputControlsView = inputControlsView;
@@ -501,8 +507,138 @@ public class ControlElement {
     
     
     private float getEffectiveOpacity() {
-        float combined = opacity * inputControlsView.getOverlayOpacity();
-        return inputControlsView.isEditMode() ? Math.max(0.35f, combined) : combined;
+        float base = opacity * inputControlsView.getOverlayOpacity();
+        if (inputControlsView.isEditMode()) return Math.max(0.35f, base);
+        float idleMul = (currentPointerId != -1) ? 1.0f : inputControlsView.getIdleFadeMultiplier();
+        return base * idleMul;
+    }
+
+    public float getRenderOpacity() {
+        return getEffectiveOpacity();
+    }
+
+    public float getPressAnim() {
+        return pressAnim;
+    }
+
+    public float getDpadAnim(int dir) {
+        return (dir >= 0 && dir < 4) ? dpadAnim[dir] : 0f;
+    }
+
+    public boolean isFingerDown() {
+        return currentPointerId != -1;
+    }
+
+    public int getCurrentPointerId() {
+        return currentPointerId;
+    }
+
+    public boolean isSlideEligibleButton() {
+        return type == Type.BUTTON && !mouseMoveMode && !toggleSwitch;
+    }
+
+    public float getVisualStickX() {
+        Rect b = getBoundingBox();
+        if (currentPointerId != -1 && currentPosition != null) return currentPosition.x;
+        if (stickSpringActive && !Float.isNaN(visualStickX)) return visualStickX;
+        return b.centerX();
+    }
+
+    public float getVisualStickY() {
+        Rect b = getBoundingBox();
+        if (currentPointerId != -1 && currentPosition != null) return currentPosition.y;
+        if (stickSpringActive && !Float.isNaN(visualStickY)) return visualStickY;
+        return b.centerY();
+    }
+
+    public float getDynamicAnchorX() {
+        return currentPosition != null ? currentPosition.x : x;
+    }
+
+    public float getDynamicAnchorY() {
+        return currentPosition != null ? currentPosition.y : y;
+    }
+
+    public float getDynamicThumbX() {
+        return dynamicThumbX;
+    }
+
+    public float getDynamicThumbY() {
+        return dynamicThumbY;
+    }
+
+    public String getDisplayTextInternal() {
+        return getDisplayText();
+    }
+
+    public RangeScroller getScrollerInternal() {
+        return scroller;
+    }
+
+    public static String getRangeTextForIndexInternal(Range range, int index) {
+        return getRangeTextForIndex(range, index);
+    }
+
+    public static Binding getRangeBindingForIndexInternal(Range range, int index) {
+        return getRangeBindingForIndex(range, index);
+    }
+
+    public void drawIconInternal(Canvas canvas, float cx, float cy, float width, float height, int iconId) {
+        drawIcon(canvas, cx, cy, width, height, iconId);
+    }
+
+    /**
+     * Advances press, D-Pad direction glow, and stick return-to-center spring animations.
+     * Returns true ONLY if another frame is needed; guarantees 0% CPU usage when idle.
+     */
+    public boolean stepAnimations(float dtSec) {
+        boolean dirty = false;
+        float targetPress = (!inputControlsView.isEditMode() && currentPointerId != -1) ? 1f : 0f;
+        if (Math.abs(pressAnim - targetPress) > 0.005f) {
+            float speed = targetPress > pressAnim ? 28f : 12f;
+            float factor = 1f - (float) Math.exp(-speed * dtSec);
+            pressAnim += (targetPress - pressAnim) * factor;
+            if (Math.abs(pressAnim - targetPress) <= 0.005f) pressAnim = targetPress;
+            else dirty = true;
+        } else {
+            pressAnim = targetPress;
+        }
+
+        if (type == Type.D_PAD) {
+            for (int i = 0; i < 4; i++) {
+                float target = (states.length > i && states[i]) ? 1f : 0f;
+                if (Math.abs(dpadAnim[i] - target) > 0.005f) {
+                    float speed = target > dpadAnim[i] ? 30f : 14f;
+                    float factor = 1f - (float) Math.exp(-speed * dtSec);
+                    dpadAnim[i] += (target - dpadAnim[i]) * factor;
+                    if (Math.abs(dpadAnim[i] - target) <= 0.005f) dpadAnim[i] = target;
+                    else dirty = true;
+                } else {
+                    dpadAnim[i] = target;
+                }
+            }
+        }
+
+        if (type == Type.STICK && stickSpringActive) {
+            Rect b = getBoundingBox();
+            float cx = b.centerX();
+            float cy = b.centerY();
+            if (currentPointerId != -1 || Float.isNaN(visualStickX) || Float.isNaN(visualStickY)) {
+                stickSpringActive = false;
+            } else {
+                float factor = 1f - (float) Math.exp(-22f * dtSec);
+                visualStickX += (cx - visualStickX) * factor;
+                visualStickY += (cy - visualStickY) * factor;
+                if (Math.hypot(cx - visualStickX, cy - visualStickY) < 0.75f) {
+                    visualStickX = cx;
+                    visualStickY = cy;
+                    stickSpringActive = false;
+                } else {
+                    dirty = true;
+                }
+            }
+        }
+        return dirty;
     }
 
     
@@ -555,7 +691,15 @@ public class ControlElement {
     }
 
     private void invalidateDynamicThumb(float oldX, float oldY, float newX, float newY) {
-        int pad = (int)(getDynamicStickRadiusPixels() * 0.5f) + 4;
+        int radius = getDynamicStickRadiusPixels();
+        int pad = (int)(radius * 0.6f) + 16;
+        if (currentPosition != null) {
+            int cx = (int) currentPosition.x;
+            int cy = (int) currentPosition.y;
+            int fullPad = radius + (int)(radius * 0.5f) + 20;
+            inputControlsView.invalidate(cx - fullPad, cy - fullPad, cx + fullPad, cy + fullPad);
+            return;
+        }
         inputControlsView.invalidate((int)Math.floor(Math.min(oldX, newX)) - pad,
                 (int)Math.floor(Math.min(oldY, newY)) - pad,
                 (int)Math.ceil(Math.max(oldX, newX)) + pad,
@@ -666,6 +810,15 @@ public class ControlElement {
     }
 
     public void draw(Canvas canvas) {
+        int style = inputControlsView.getControlsStyle();
+        if (style != PrismControlsConfig.STYLE_CLASSIC) {
+            inputControlsView.getPrismRenderer().drawElement(canvas, this, style);
+            return;
+        }
+        drawClassic(canvas);
+    }
+
+    private void drawClassic(Canvas canvas) {
         int snappingSize = inputControlsView.getSnappingSize();
         Paint paint = inputControlsView.getPaint();
         Rect boundingBox = getBoundingBox();
@@ -965,8 +1118,33 @@ public class ControlElement {
         }
     }
 
-    public boolean containsPoint(float x, float y) {
-        return getBoundingBox().contains((int)(x + 0.5f), (int)(y + 0.5f));
+    public boolean containsPoint(float px, float py) {
+        Rect box = getBoundingBox();
+        if (inputControlsView.isEditMode()) {
+            return box.contains((int)(px + 0.5f), (int)(py + 0.5f));
+        }
+        if (type == Type.STICK || type == Type.D_PAD
+                || (type == Type.BUTTON && shape == Shape.CIRCLE)) {
+            float cx = box.centerX();
+            float cy = box.centerY();
+            float r = Math.min(box.width(), box.height()) * 0.5f * 1.12f;
+            float dx = px - cx;
+            float dy = py - cy;
+            return dx * dx + dy * dy <= r * r;
+        }
+        if (type == Type.BUTTON) {
+            float pad = Math.max(4f, inputControlsView.getSnappingSize() * 0.45f);
+            return px >= box.left - pad && px <= box.right + pad
+                    && py >= box.top - pad && py <= box.bottom + pad;
+        }
+        return box.contains((int)(px + 0.5f), (int)(py + 0.5f));
+    }
+
+    public float distanceSquaredToCenter(float px, float py) {
+        Rect box = getBoundingBox();
+        float dx = px - box.centerX();
+        float dy = py - box.centerY();
+        return dx * dx + dy * dy;
     }
 
     private boolean isKeepButtonPressedAfterMinTime() {
@@ -985,6 +1163,8 @@ public class ControlElement {
     public boolean handleTouchDown(int pointerId, float x, float y) {
         if (currentPointerId == -1 && containsPoint(x, y)) {
             currentPointerId = pointerId;
+            stickSpringActive = false;
+            inputControlsView.startElementAnimations();
             invalidateSelf();
             if (type == Type.BUTTON) {
                 if (mouseMoveMode) {
@@ -1245,7 +1425,11 @@ public class ControlElement {
                         this.states[i] = state;
                     }
                 }
-                if (dpadStateChanged) invalidateSelf();
+                if (dpadStateChanged) {
+                    inputControlsView.triggerTickHaptic();
+                    inputControlsView.startElementAnimations();
+                    invalidateSelf();
+                }
                 return true;
             }
 
@@ -1313,6 +1497,11 @@ public class ControlElement {
                     invalidateSelf();
                 }
 
+                if (type == Type.STICK && currentPosition != null) {
+                    visualStickX = currentPosition.x;
+                    visualStickY = currentPosition.y;
+                    stickSpringActive = true;
+                }
                 if (currentPosition != null) currentPosition = null;
                 if (type == Type.DYNAMIC_STICK) {
                     dynamicThumbX = 0;
@@ -1320,6 +1509,7 @@ public class ControlElement {
                 }
             }
             currentPointerId = -1;
+            inputControlsView.startElementAnimations();
             invalidateSelf();
             return true;
         }

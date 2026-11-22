@@ -107,4 +107,26 @@
     <string name="prism_lite_section_library_input">游戏库与操控</string>
     <string name="prism_lite_hint_container">精简版已隐藏底层专家参数，默认采用验证过的推荐配置</string>
     <string name="prism_lite_hint_shortcut">精简版仅保留高频游戏参数，省去繁琐底层调参</string>
+
+    <!-- Prism Virtual Controls Engine -->
+    <string name="prism_dynamic_stick_zone">浮动摇杆区</string>
+    <string name="prism_controls_experience_title">棱镜虚拟按键体验</string>
+    <string name="prism_controls_style_title">按键皮肤风格</string>
+    <string name="prism_controls_style_glass">棱镜玻璃</string>
+    <string name="prism_controls_style_glass_short">玻璃</string>
+    <string name="prism_controls_style_minimal">极简线框</string>
+    <string name="prism_controls_style_minimal_short">线框</string>
+    <string name="prism_controls_style_classic">原版经典</string>
+    <string name="prism_controls_style_classic_short">经典</string>
+    <string name="prism_controls_idle_fade">静置自动柔暗</string>
+    <string name="prism_controls_idle_fade_desc">3 秒无操作平滑变淡不挡视野，触碰瞬间恢复清晰</string>
+    <string name="prism_controls_slide_across">拇指滑按滚键</string>
+    <string name="prism_controls_slide_across_desc">支持大拇指在 ABXY 等相邻按键间直接滑动触发</string>
+    <string name="prism_controls_haptics_title">线性马达清脆微震</string>
+    <string name="prism_controls_haptics_desc">按键与十字键切向提供轻脆短震反馈</string>
+    <string name="prism_live_edit_button">游戏内实时调键位</string>
+    <string name="prism_live_edit_hint">拖拽调位置 · 双指捏合调大小</string>
+    <string name="prism_live_edit_done">完成</string>
+    <string name="prism_live_edit_select_profile_first">请先选择一个按键预设</string>
+    <string name="prism_notif_running">正在后台运行</string>
 </resources>

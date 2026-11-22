@@ -42,7 +42,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -84,13 +86,21 @@ data class InputControlsModel(
     val profiles: List<InputProfileItem>,
     val selectedProfileId: Int,
     val opacityPercent: Int,
-    val controllers: List<InputControllerItem>
+    val controllers: List<InputControllerItem>,
+    val controlsStyle: Int = 0,
+    val idleFadeEnabled: Boolean = true,
+    val slideAcrossEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true
 )
 
 @Stable
 interface InputControlsCallbacks {
     fun onProfileSelected(profileId: Int)
     fun onOpacityChanged(percent: Int)
+    fun onControlsStyleChanged(style: Int)
+    fun onIdleFadeChanged(enabled: Boolean)
+    fun onSlideAcrossChanged(enabled: Boolean)
+    fun onHapticsChanged(enabled: Boolean)
     fun onAddProfile()
     fun onEditProfile()
     fun onDuplicateProfile()
@@ -122,7 +132,7 @@ object InputControlsComposeHost {
 
 @Composable
 private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks) {
-    val selectedName = model.profiles.firstOrNull { it.id == model.selectedProfileId }?.name ?: "-- Select Profile --"
+    val selectedName = model.profiles.firstOrNull { it.id == model.selectedProfileId }?.name ?: uiStr(R.string.ui_select_profile)
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
@@ -154,6 +164,7 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                 ) {
                     item { ProfileSection(model, selectedName, callbacks) }
                     item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
+                    item { PrismExperienceCard(model, callbacks) }
                     item { TransferActions(callbacks) }
                     item { EditorButton(callbacks) }
                 }
@@ -190,6 +201,7 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
     ) {
         item { ProfileSection(model, selectedName, callbacks) }
         item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
+        item { PrismExperienceCard(model, callbacks) }
         item { TransferActions(callbacks) }
         item { EditorButton(callbacks) }
         item {
@@ -325,6 +337,91 @@ private fun OpacityCard(initialPercent: Int, onOpacityChanged: (Int) -> Unit) {
             Spacer(Modifier.width(14.dp))
             Text("${opacity.roundToInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun PrismExperienceCard(model: InputControlsModel, callbacks: InputControlsCallbacks) {
+    val styles = listOf(
+        0 to uiStr(R.string.prism_controls_style_glass),
+        1 to uiStr(R.string.prism_controls_style_minimal),
+        2 to uiStr(R.string.prism_controls_style_classic)
+    )
+    SettingsCard(title = uiStr(R.string.prism_controls_experience_title)) {
+        Text(
+            uiStr(R.string.prism_controls_style_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            styles.forEach { (styleId, label) ->
+                val selected = model.controlsStyle == styleId
+                Surface(
+                    onClick = { callbacks.onControlsStyleChanged(styleId) },
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PrismToggleRow(
+            title = uiStr(R.string.prism_controls_idle_fade),
+            subtitle = uiStr(R.string.prism_controls_idle_fade_desc),
+            checked = model.idleFadeEnabled,
+            onCheckedChange = callbacks::onIdleFadeChanged
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PrismToggleRow(
+            title = uiStr(R.string.prism_controls_slide_across),
+            subtitle = uiStr(R.string.prism_controls_slide_across_desc),
+            checked = model.slideAcrossEnabled,
+            onCheckedChange = callbacks::onSlideAcrossChanged
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PrismToggleRow(
+            title = uiStr(R.string.prism_controls_haptics_title),
+            subtitle = uiStr(R.string.prism_controls_haptics_desc),
+            checked = model.hapticsEnabled,
+            onCheckedChange = callbacks::onHapticsChanged
+        )
+    }
+}
+
+@Composable
+private fun PrismToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

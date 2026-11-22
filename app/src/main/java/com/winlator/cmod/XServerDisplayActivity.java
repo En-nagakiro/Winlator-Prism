@@ -91,6 +91,7 @@ import com.winlator.cmod.core.WinlatorLogcatLogger;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.InputControlsManager;
+import com.winlator.cmod.inputcontrols.PrismControlsConfig;
 import com.winlator.cmod.lsfg.LosslessScaling;
 import com.winlator.cmod.math.Mathf;
 import com.winlator.cmod.math.XForm;
@@ -160,6 +161,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public static int NOTIFICATION_ID = -1;
     private XServerRendererView xServerView;
     private InputControlsView inputControlsView;
+    private com.winlator.cmod.widget.PrismLiveEditToolbar liveEditToolbar;
     private TouchpadView touchpadView;
     private XEnvironment environment;
     private DrawerLayout drawerLayout;
@@ -228,6 +230,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private boolean isMouseDisabled = false;
     private boolean isCursorHidden = false;
     private boolean simulateTouchScreen = false;
+    private boolean virtualControlsAutoHiddenByGamepad = false;
+    private boolean userManuallyShowedControlsWithGamepad = false;
+    private boolean syncingShowControlsSwitch = false;
 
     private SensorManager sensorManager;
 
@@ -344,7 +349,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         isDarkMode = preferences.getBoolean("dark_mode", false);
 
         boolean isOpenWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
-        boolean isShareAndroidClipboard = preferences.getBoolean("share_android_clipboard", false);
+        boolean isShareAndroidClipboard = preferences.getBoolean("share_android_clipboard", true);
 
         boolean xinputDisabledFromShortcut = false;
 
@@ -864,12 +869,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
+        com.winlator.cmod.services.NotificationService.releaseKeepAliveWakeLock();
 
         if (!isInPictureInPictureMode()) {
-            ProcessHelper.resumeAllWineProcesses();
-            if (environment != null) environment.onResume();
+            // Respect user's manual Pause button across screen lock/unlock cycles.
+            if (!isPaused) {
+                ProcessHelper.resumeAllWineProcesses();
+                if (environment != null) environment.onResume();
+            }
             if (xServerView != null) xServerView.onResume();
         }
+        if (modernHud != null) modernHud.onHostResume();
         startTime = System.currentTimeMillis();
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
@@ -878,15 +888,22 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onPause() {
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        if (modernHud != null) modernHud.onHostPause();
         super.onPause();
 
-        if (!isInPictureInPictureMode()) {
-            if (environment != null) {
-                if (xServerView != null) xServerView.onPause();
-                environment.onPause();
-            }
+        boolean pauseWineInBackground = preferences == null
+                || preferences.getBoolean("pause_resume_wine", true);
 
-            ProcessHelper.pauseAllWineProcesses();
+        if (!isInPictureInPictureMode()) {
+            if (xServerView != null) xServerView.onPause();
+            if (pauseWineInBackground) {
+                if (environment != null) environment.onPause();
+                ProcessHelper.pauseAllWineProcesses();
+            } else {
+                // User explicitly opted out of background pause (e.g. long installs / downloads):
+                // keep Wine running smoothly with a bounded WakeLock while backgrounded.
+                com.winlator.cmod.services.NotificationService.acquireKeepAliveWakeLock(this);
+            }
         }
 
         savePlaytimeData();
@@ -1046,6 +1063,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        com.winlator.cmod.services.NotificationService.releaseKeepAliveWakeLock();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
@@ -1055,6 +1073,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger = null;
         }
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        // Defensive teardown if Activity is destroyed abnormally without passing through exit().
+        if (!exiting.get()) {
+            try { if (midiHandler != null) midiHandler.stop(); } catch (Throwable ignored) {}
+            try { if (environment != null) environment.stopEnvironmentComponents(); } catch (Throwable ignored) {}
+            try { if (winHandler != null) winHandler.stop(); } catch (Throwable ignored) {}
+            try { if (wineRequestHandler != null) wineRequestHandler.stop(); } catch (Throwable ignored) {}
+            if (ownsPrefixLease && container != null) {
+                com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
+                ownsPrefixLease = false;
+            }
+        }
         if (ownsPrefixLease && environment == null && container != null) {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;
@@ -1079,6 +1108,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        if (liveEditToolbar != null) {
+            liveEditToolbar.finishEditing();
+            return;
+        }
         if (environment != null) {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
                 drawerLayout.openDrawer(GravityCompat.START);
@@ -2669,7 +2702,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (inputControlsView == null || inputControlsManager == null) return;
 
         Spinner spInputControlsProfile = findViewById(R.id.SPInputControlsProfile);
+        Spinner spControlsStyle = findViewById(R.id.SPControlsStyle);
+        View btQuickEditControls = findViewById(R.id.BTQuickEditControls);
         Switch swShowTouchscreenControls = findViewById(R.id.SWShowTouchscreenControls);
+        Switch swControlsIdleFade = findViewById(R.id.SWControlsIdleFade);
+        Switch swControlsSlideAcross = findViewById(R.id.SWControlsSlideAcross);
         Switch swEnableTimeout = findViewById(R.id.SWEnableTouchscreenTimeout);
         Switch swEnableHaptics = findViewById(R.id.SWEnableTouchscreenHaptics);
         View btInputControlsSettings = findViewById(R.id.BTInputControlsSettings);
@@ -2699,12 +2736,41 @@ public class XServerDisplayActivity extends AppCompatActivity {
         };
         loadProfileSpinner.run();
 
+        if (spControlsStyle != null) {
+            String[] styleNames = new String[] {
+                    getString(R.string.prism_controls_style_glass),
+                    getString(R.string.prism_controls_style_minimal),
+                    getString(R.string.prism_controls_style_classic)
+            };
+            int[] styleLabelIds = new int[] {
+                    R.string.prism_controls_style_glass,
+                    R.string.prism_controls_style_minimal,
+                    R.string.prism_controls_style_classic
+            };
+            ArrayAdapter<String> styleAdapter = createSidebarSpinnerAdapter(styleNames, styleLabelIds);
+            styleAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spControlsStyle.setAdapter(styleAdapter);
+            spControlsStyle.setSelection(PrismControlsConfig.getStyle(preferences), false);
+            spControlsStyle.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    inputControlsView.setControlsStyle(position);
+                }
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) {}
+            });
+        }
+
         if (swShowTouchscreenControls != null)
             swShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
+        if (swControlsIdleFade != null)
+            swControlsIdleFade.setChecked(PrismControlsConfig.isIdleFadeEnabled(preferences));
+        if (swControlsSlideAcross != null)
+            swControlsSlideAcross.setChecked(PrismControlsConfig.isSlideAcrossEnabled(preferences));
         if (swEnableTimeout != null)
             swEnableTimeout.setChecked(preferences.getBoolean("touchscreen_timeout_enabled", false));
         if (swEnableHaptics != null)
-            swEnableHaptics.setChecked(preferences.getBoolean("touchscreen_haptics_enabled", false));
+            swEnableHaptics.setChecked(PrismControlsConfig.isHapticsEnabled(preferences));
 
         if (sbControlsOpacity != null) {
             sbControlsOpacity.setValue(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY) * 100f);
@@ -2725,19 +2791,24 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             boolean isTimeoutEnabled = swEnableTimeout != null && swEnableTimeout.isChecked();
             boolean isHapticsEnabled = swEnableHaptics != null && swEnableHaptics.isChecked();
+            boolean isIdleFadeEnabled = swControlsIdleFade == null || swControlsIdleFade.isChecked();
+            boolean isSlideAcrossEnabled = swControlsSlideAcross == null || swControlsSlideAcross.isChecked();
             SharedPreferences.Editor editor = preferences.edit();
             editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
-            editor.putBoolean("touchscreen_haptics_enabled", isHapticsEnabled);
+            editor.putBoolean(PrismControlsConfig.KEY_HAPTICS_ENABLED, isHapticsEnabled);
+            editor.putBoolean(PrismControlsConfig.KEY_IDLE_FADE, isIdleFadeEnabled);
+            editor.putBoolean(PrismControlsConfig.KEY_SLIDE_ACROSS, isSlideAcrossEnabled);
             editor.putInt("selected_profile_index", spInputControlsProfile.getSelectedItemPosition() - 1);
             editor.apply();
 
             int position = spInputControlsProfile.getSelectedItemPosition();
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles();
+            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             if (position > 0 && position - 1 < profiles.size()) {
                 showInputControls(profiles.get(position - 1));
             } else {
                 hideInputControls();
             }
+            inputControlsView.refreshPrismPreferences();
 
             if (isTimeoutEnabled && inputControlsView.getVisibility() == View.VISIBLE) {
                 startTouchscreenTimeout();
@@ -2758,11 +2829,28 @@ public class XServerDisplayActivity extends AppCompatActivity {
         });
 
         if (swShowTouchscreenControls != null)
-            swShowTouchscreenControls.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+            swShowTouchscreenControls.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (syncingShowControlsSwitch) return;
+                if (isChecked && winHandler != null && winHandler.hasConnectedPhysicalController()) {
+                    userManuallyShowedControlsWithGamepad = true;
+                    virtualControlsAutoHiddenByGamepad = false;
+                } else if (!isChecked) {
+                    userManuallyShowedControlsWithGamepad = false;
+                }
+                applySidebarInputControls.run();
+            });
+        if (swControlsIdleFade != null)
+            swControlsIdleFade.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+        if (swControlsSlideAcross != null)
+            swControlsSlideAcross.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
         if (swEnableTimeout != null)
             swEnableTimeout.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
         if (swEnableHaptics != null)
             swEnableHaptics.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+
+        if (btQuickEditControls != null) {
+            btQuickEditControls.setOnClickListener(v -> enterLiveControlsEditMode());
+        }
 
         if (btInputControlsSettings != null) {
             btInputControlsSettings.setOnClickListener(v -> {
@@ -2770,7 +2858,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 Intent intent = new Intent(this, MainActivity.class);
                 intent.putExtra("edit_input_controls", true);
                 intent.putExtra("selected_profile_id",
-                        position > 0 ? inputControlsManager.getProfiles().get(position - 1).id : 0);
+                        position > 0 ? inputControlsManager.getProfiles(true).get(position - 1).id : 0);
                 editInputControlsCallback = () -> {
                     hideInputControls();
                     inputControlsManager.loadProfiles(true);
@@ -2779,6 +2867,57 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 };
                 controlsEditorActivityResultLauncher.launch(intent);
             });
+        }
+    }
+
+    private void enterLiveControlsEditMode() {
+        if (inputControlsView == null) return;
+        ControlsProfile activeProfile = inputControlsView.getProfile();
+        if (activeProfile == null) {
+            AppUtils.showToast(this, R.string.prism_live_edit_select_profile_first);
+            return;
+        }
+        if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.closeDrawers();
+        }
+        exitLiveControlsEditMode();
+
+        inputControlsView.setShowTouchscreenControls(true);
+        inputControlsView.setVisibility(View.VISIBLE);
+        if (!activeProfile.isElementsLoaded() && inputControlsView.getMaxWidth() > 0) {
+            activeProfile.loadElements(inputControlsView);
+        }
+        inputControlsView.setLiveOverlayEditMode(true);
+
+        ViewGroup parent = (ViewGroup) inputControlsView.getParent();
+        if (parent != null) {
+            liveEditToolbar = new com.winlator.cmod.widget.PrismLiveEditToolbar(
+                    this, inputControlsView, this::exitLiveControlsEditMode);
+            inputControlsView.setOnEditSelectionChangedListener(() -> {
+                if (liveEditToolbar != null) liveEditToolbar.refreshState();
+            });
+            parent.addView(liveEditToolbar);
+        }
+    }
+
+    private void exitLiveControlsEditMode() {
+        if (inputControlsView != null) {
+            inputControlsView.setOnEditSelectionChangedListener(null);
+            if (inputControlsView.isLiveOverlayEditMode()) {
+                inputControlsView.setLiveOverlayEditMode(false);
+            }
+        }
+        if (liveEditToolbar != null) {
+            ViewGroup parent = (ViewGroup) liveEditToolbar.getParent();
+            if (parent != null) parent.removeView(liveEditToolbar);
+            liveEditToolbar = null;
+        }
+        Spinner spControlsStyle = findViewById(R.id.SPControlsStyle);
+        if (spControlsStyle != null && preferences != null) {
+            int style = PrismControlsConfig.getStyle(preferences);
+            if (spControlsStyle.getSelectedItemPosition() != style) {
+                spControlsStyle.setSelection(style, false);
+            }
         }
     }
 
@@ -2965,6 +3104,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         inputControlsView.setProfile(profile);
+        if (winHandler != null && winHandler.hasConnectedPhysicalController() && !userManuallyShowedControlsWithGamepad) {
+            virtualControlsAutoHiddenByGamepad = true;
+            inputControlsView.setShowTouchscreenControls(false);
+            syncSidebarShowControlsSwitch(false);
+        }
         inputControlsView.setVisibility(View.VISIBLE);
         inputControlsView.requestFocus();
 
@@ -2972,10 +3116,50 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView.setPointerButtonRightEnabled(false);
 
         inputControlsView.invalidate();
-        winHandler.sendGamepadState();
+        if (winHandler != null) winHandler.sendGamepadState();
+    }
+
+    public void onPhysicalControllerConnectionChanged(boolean hasPhysicalController) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || inputControlsView == null) return;
+            ControlsProfile activeProfile = inputControlsView.getProfile();
+            if (hasPhysicalController) {
+                if (activeProfile != null && liveEditToolbar == null
+                        && !userManuallyShowedControlsWithGamepad
+                        && inputControlsView.isShowTouchscreenControls()) {
+                    virtualControlsAutoHiddenByGamepad = true;
+                    inputControlsView.setShowTouchscreenControls(false);
+                    syncSidebarShowControlsSwitch(false);
+                    inputControlsView.invalidate();
+                }
+                if (winHandler != null) winHandler.sendGamepadState();
+            } else {
+                userManuallyShowedControlsWithGamepad = false;
+                if (activeProfile != null && virtualControlsAutoHiddenByGamepad) {
+                    virtualControlsAutoHiddenByGamepad = false;
+                    inputControlsView.setShowTouchscreenControls(true);
+                    syncSidebarShowControlsSwitch(true);
+                    inputControlsView.invalidate();
+                }
+                if (winHandler != null) winHandler.sendGamepadState();
+            }
+        });
+    }
+
+    private void syncSidebarShowControlsSwitch(boolean checked) {
+        Switch sw = findViewById(R.id.SWShowTouchscreenControls);
+        if (sw == null || sw.isChecked() == checked) return;
+        syncingShowControlsSwitch = true;
+        try {
+            sw.setChecked(checked);
+        } finally {
+            syncingShowControlsSwitch = false;
+        }
     }
 
     private void hideInputControls() {
+        exitLiveControlsEditMode();
+        virtualControlsAutoHiddenByGamepad = false;
         if (timeoutHandler != null && hideControlsRunnable != null) {
             timeoutHandler.removeCallbacks(hideControlsRunnable);
         }

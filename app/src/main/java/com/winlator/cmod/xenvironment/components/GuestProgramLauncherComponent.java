@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
 import android.os.Process;
 import android.util.Log;
 
@@ -36,6 +38,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.URL;
 import java.nio.file.Files;
@@ -43,6 +46,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
@@ -341,7 +346,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         boolean enableBox64Logs = preferences.getBoolean("enable_box64_logs", false);
         boolean openWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
-        boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", false);
+        boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", true);
 
         if (openWithAndroidBrowser)
             this.envVars.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1");
@@ -402,12 +407,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         execEnvVars.put("ANDROID_SYSVSHM_SERVER", rootDir.getPath() + UnixSocketConfig.SYSVSHM_SERVER_PATH);
 
-        String primaryDNS = "8.8.4.4";
-        ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
-        if (connectivityManager.getActiveNetwork() != null) {
-            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
-            primaryDNS = dnsServers.get(0).toString().substring(1);
-        }
+        String primaryDNS = resolvePrimaryDns(context);
         execEnvVars.put("ANDROID_RESOLV_DNS", primaryDNS);
         execEnvVars.put("WINE_NEW_NDIS", "1");
 
@@ -421,21 +421,24 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         String nativeLibDir = environment.getContext().getApplicationInfo().nativeLibraryDir;
         File fakeinputSrc = new File(nativeLibDir, "libfakeinput.so");
 
-        Log.d("GuestLauncher", "nativeLibDir: " + nativeLibDir);
-        Log.d("GuestLauncher", "fakeinputSrc exists: " + fakeinputSrc.exists());
-        Log.d("GuestLauncher", "fakeinputDest: " + fakeinputDest.getAbsolutePath());
-
         try {
             if (fakeinputSrc.exists()) {
-                FileUtils.copy(fakeinputSrc, fakeinputDest);
-                Log.d("GuestLauncher", "Copied libfakeinput.so to imagefs");
+                boolean needsCopy = !fakeinputDest.isFile()
+                        || fakeinputDest.length() != fakeinputSrc.length()
+                        || fakeinputDest.lastModified() < fakeinputSrc.lastModified();
+                if (needsCopy) {
+                    FileUtils.copy(fakeinputSrc, fakeinputDest);
+                    fakeinputDest.setLastModified(fakeinputSrc.lastModified());
+                    Log.d("GuestLauncher", "Updated libfakeinput.so in imagefs");
+                }
             } else {
                 Log.e("GuestLauncher", "libfakeinput.so NOT FOUND in APK: " + fakeinputSrc.getAbsolutePath());
             }
         } catch (Exception e) {
             Log.e("GuestLauncher", "Failed to copy libfakeinput.so: " + e.getMessage());
-            e.printStackTrace();
         }
+
+        cleanupStaleTempLocks(rootDir);
 
         Log.d("GuestLauncher", "fakeinputDest exists after copy: " + fakeinputDest.exists());
         if (fakeinputDest.exists()) {
@@ -595,6 +598,54 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.putAll(Box64PresetManager.getEnvVars("box64", environment.getContext(), box64Preset));
         envVars.put("BOX64_X11GLX", "1");
         envVars.put("BOX64_NORCFILES", "1");
+    }
+
+    private static String resolvePrimaryDns(Context context) {
+        String fallback = "zh".equalsIgnoreCase(Locale.getDefault().getLanguage())
+                ? "223.5.5.5" : "8.8.4.4";
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
+            if (cm == null) return fallback;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return fallback;
+            LinkProperties props = cm.getLinkProperties(active);
+            if (props == null) return fallback;
+            List<InetAddress> dnsServers = props.getDnsServers();
+            if (dnsServers == null || dnsServers.isEmpty()) return fallback;
+
+            // Prefer IPv4 DNS first — Android 5G / China routers frequently list IPv6 first,
+            // which breaks legacy Wine/bionic resolv paths expecting an IPv4 server.
+            for (InetAddress addr : dnsServers) {
+                if (addr instanceof Inet4Address) {
+                    String host = addr.getHostAddress();
+                    if (host != null && !host.isEmpty() && !host.startsWith("127.")) return host;
+                }
+            }
+            for (InetAddress addr : dnsServers) {
+                if (addr != null) {
+                    String host = addr.getHostAddress();
+                    if (host != null && !host.isEmpty()) {
+                        int scopeIdx = host.indexOf('%');
+                        return scopeIdx > 0 ? host.substring(0, scopeIdx) : host;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w("GuestProgramLauncherComponent", "DNS resolution fallback: " + t.getMessage());
+        }
+        return fallback;
+    }
+
+    private static void cleanupStaleTempLocks(File rootDir) {
+        try {
+            if (!ProcessHelper.listRunningWineProcesses().isEmpty()) return;
+            File tmpDir = new File(rootDir, "usr/tmp");
+            if (!tmpDir.isDirectory()) return;
+            File[] locks = tmpDir.listFiles((dir, name) -> name.startsWith(".X") && name.endsWith("-lock"));
+            if (locks != null) {
+                for (File f : locks) f.delete();
+            }
+        } catch (Throwable ignored) {}
     }
 
     public void suspendProcess() {

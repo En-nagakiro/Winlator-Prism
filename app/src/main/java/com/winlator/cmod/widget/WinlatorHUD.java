@@ -1578,6 +1578,24 @@ public class WinlatorHUD extends View {
         }
     }
 
+    public void onHostPause() {
+        uiHandler.removeCallbacks(redrawRunnable);
+        redrawScheduled = false;
+        if (statsHandler != null) {
+            statsHandler.removeCallbacks(statsRunnable);
+            statsHandler.post(KgslLoadFallback::stop);
+        } else {
+            KgslLoadFallback.stop();
+        }
+    }
+
+    public void onHostResume() {
+        if (userEnabled && getVisibility() == VISIBLE) {
+            startStatsThread();
+            scheduleRedraw();
+        }
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
