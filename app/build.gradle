@@ -196,10 +196,12 @@ android {
 
     signingConfigs {
         prism {
-            def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: "A:/DevTools/keystore/winlator-prism-release.jks"
+            def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: ""
             def ksPass = System.getenv("PRISM_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
             def ksAlias = System.getenv("PRISM_KEY_ALIAS") ?: "prism"
-            storeFile file(ksPath)
+            if (!ksPath.isEmpty()) {
+                storeFile file(ksPath)
+            }
             storeType "PKCS12"
             storePassword ksPass
             keyAlias ksAlias
@@ -214,9 +216,9 @@ android {
         }
         release {
             minifyEnabled false
-            def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: "A:/DevTools/keystore/winlator-prism-release.jks"
+            def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: ""
             def ksPass = System.getenv("PRISM_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
-            if (file(ksPath).exists() && !ksPass.isEmpty()) {
+            if (!ksPath.isEmpty() && file(ksPath).exists() && !ksPass.isEmpty()) {
                 signingConfig signingConfigs.prism
             } else {
                 signingConfig signingConfigs.debug

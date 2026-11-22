@@ -1,69 +1,103 @@
-# Winlator Prism 5.0
+<p align="center">
+  <img src="logo.png" width="108" alt="Winlator Prism" />
+</p>
 
-基于 [StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi) 开源代码构建的独立中文社区发行版，遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
+<h1 align="center">Winlator Prism 5.0</h1>
 
-同一份源码通过 Gradle `productFlavors` 同时提供 **完整版（Full）** 与 **精简版（Lite）** 两个独立包名版本，可彼此共存，也可与原版 Winlator / Winlator Ludashi / CMOD 并存安装：
+<p align="center">
+  基于 <a href="https://github.com/StevenMXZ/Winlator-Ludashi">Winlator-Ludashi 5.0</a> 深度打磨的独立开源中文社区发行版（GPL-3.0）<br />
+  极简画廊外壳 · 免文件开箱插帧 · Android 15/16 防杀 · 重制虚拟按键 · Full / Lite 双版本并存
+</p>
 
-| 版本 | 包名 | 定位与差异 |
+---
+
+## 版本选择：Full 完整版 vs Lite 精简版
+
+同一份源码通过 Gradle `productFlavors` 构建两个独立包名版本，**可互相并存**，也可与原版 Winlator / Winlator-Ludashi / CMOD 同机共存安装：
+
+| 对比项 | **Winlator Prism（完整版）** | **Winlator Prism Lite（精简版）** |
 | :--- | :--- | :--- |
-| **Winlator Prism（完整版）** | `com.winlator.prism` | 完整保留 5.0 全部专业调参项（7 页容器参数、6 页单游戏参数、Box64/FEX 预设编辑器、日志调试、Labs 与实验性选项），适合重度折腾与进阶玩家 |
-| **Winlator Prism Lite（精简版）** | `com.winlator.prism.lite` | **做减法、降心智负担**：完整保留 **Steam / GOG / itch.io 游戏商店**、**国内 GitHub 镜像加速**、**Prism 极客悬浮 HUD**、**Subreaper 底座**与全量中文；将容器与单游戏设置精简为**单页直觉配置**（内置「均衡推荐 / 高帧性能 / 高兼容兜底」一键运行模式 + 分辨率/驱动/一键 2x 帧生成），隐藏 30+ 晦涩底层参数与调试菜单 |
+| **APK 文件名** | `Winlator_Prism_5.0_v1.0.apk` | `Winlator_Prism_5.0_v1.0_Lite.apk` |
+| **包名** | `com.winlator.prism` | `com.winlator.prism.lite` |
+| **适用人群** | 进阶玩家、参数调优与评测分享 | 新手与轻度玩家，追求开箱即玩、零心智负担 |
+| **游戏商店（Steam / GOG / itch.io）** | 完整保留 | 完整保留 |
+| **国内 GitHub 镜像加速 & 全量中文** | 完整保留 | 完整保留 |
+| **Subreaper 防杀 & 重制虚拟按键** | 完整保留 | 完整保留 |
+| **内置免文件 WFG 补帧** | 默认启用 WFG，保留 LSFG 可选 | 单页一键开启 2x WFG 补帧 |
+| **容器 / 单游戏配置项** | 完整 7 页容器参数 + 6 页单游戏参数 + 预设编辑器 + Labs | 精简为**单页直觉配置**（均衡推荐 / 高帧性能 / 高兼容兜底），隐藏 30+ 底层专家开关 |
+| **纯净性能报告 & Prism 配置口令** | 完整支持 | 刻意移除，保持绝对轻量纯净 |
 
-## 核心改动与特性
+---
 
-1. **独立共存架构、零底栏纯净画廊外壳与人文暖纸视觉体系**
-   - 包名 `com.winlator.prism`，桌面名称 `Winlator Prism`，应用内 `FileProvider`、`DocumentsProvider`、快捷方式广播与外置数据路径均已隔离。
-   - **方案 B · 零底栏纯净画廊外壳 (`PrismAtelierShell`)**：彻底移除底部导航栏，把全部纵向视野归还给游戏海报与功能卡片；顶部融合真实烟晶棱镜微徽标、建筑极细线 `prism` 矢量字标（香槟菱形圆点）与**轻盈微光胶囊**四页导航，竖屏/横屏/文件管理无缝统一；游戏库、容器、控制与设置四大页面全面统一为 `0.5dp` 极细线分组合卡、香槟柔底圆角微图标、微光胶囊皮肤切换与自定义香槟金开关/滑轨，同时补齐游戏库筛选条与菜单全量中文。
-   - **人文暖纸风（Editorial Ivory & Charcoal）全栈主题**：默认「跟随系统」日间暖象牙纸白 / 夜间徕卡炭墨黑，配克制拉丝香槟青铜点缀（`#8C6D46` / `#D4BA8B`），贯穿主界面、商店、游戏内侧边栏、虚拟按键与性能 HUD，以及全新哑光炭墨香槟金棱镜图标，支持与 `com.ludashi.benchmark` / `com.winlator.cmod` 同机并存。
-   - **默认免文件 WFG 帧生成引擎**：Full 与 Lite 默认帧生成引擎切为内置开源 **WFG**（开箱即用、无需导入任何第三方商业文件，Lite 版一键 2x 帧生成即开即生效，HUD 同步动态显示 `WFG` / `LSFG` 引擎角标）；Full 版仍完整保留 `LSFG` 选项，供已购 Steam Lossless Scaling 的玩家自行导入 `Lossless.dll`。
+## 核心特性与改进
 
-2. **ARM64 原生 Subreaper 进程回收防孤儿 (`libsubreaper.so`)**
-   - 在 `app/src/main/cpp/subreaper/` 下以纯原生 ARM64 静态 PIE C 源码构建 `libsubreaper.so`（64KB 段对齐、零 `PT_INTERP` 与外部动态库依赖）。
-   - 启动容器时通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等派生守护子进程统一挂载在同一父进程树下，避免被系统回收或逃逸为 PID 1 孤儿进程，同时对进程列表做了适配防止误判。
+### 1. 零底栏纯净画廊外壳 & 人文暖纸视觉体系
+- **Scheme B 零底栏架构（`PrismAtelierShell`）**：彻底移除底部导航栏与原生 Android 顶栏，把全部纵向空间还给游戏海报与功能卡片；顶部融合深色烟晶棱镜微徽标、建筑极细线 `prism` 矢量字标与**轻盈微光胶囊**四页导航，竖屏 / 横屏 / 文件管理器体验高度统一，消除浅色横屏黑块与冷启动系统栏黑闪。
+- **双色人文暖纸主题（Editorial Ivory & Charcoal）**：默认「跟随系统」日间暖象牙纸白 / 夜间徕卡炭墨黑，配拉丝香槟青铜点缀（`#8C6D46` / `#D4BA8B`）；游戏库、容器、虚拟控制与设置四大页面全面统一为 `0.5dp` 极细线分组合卡、香槟柔底微图标与自定义开关/滑轨。
+- **独立共存签名**：独立包名、应用名、`FileProvider` / `DocumentsProvider` 权限与外置路径隔离，互不覆盖。
 
-3. **5.0 全量简体中文界面、纯白主题商店修复与 Wine 中文运行环境**
-   - 完整补齐 5.0 全部中文字符串资源（涵盖 X++ 原生显示后端、LSFG/WFG 帧生成、Steam/GOG/itch.io 商店、存储管理、游戏内侧边栏与性能 HUD），排查并本地化 Compose / Java 硬编码英文界面，支持应用内一键切换语言。
-   - 修复上游「纯白」浅色主题下游戏平台（Steam / GOG / itch.io）背景强行锁死深色导致黑字看不清的问题，让商店页面与图标在浅色与深色主题下均具备高对比度可读性。
-   - 严格保持 Wine 注册表键名、驱动标识符与底层配置键值不被误翻。
-   - 内置文泉驿微米黑（`wqy-microhei.ttc`）并自动写入容器字体替代项；中文环境下自动设置默认 `LC_ALL=zh_CN.UTF-8`（CP936），修复开始菜单「控制面板 ▸」子菜单及 ANSI 中文软件显示 `？？？` 问题；通过纯 Kotlin 运行时 PE 本地化器（`WinePeLocalizer.kt`）原地汉化 `explorer.exe`、`shell32.dll` 与 4 项 `.cpl` 控制面板组件（保持上游 Proton 11 压缩包校验值不变）。
+### 2. 默认内置开源 WFG 补帧（开箱即用，无需外部文件）
+- Full 与 Lite 默认帧生成引擎统一切换为开源内置的 **WFG**，Vulkan 后端下打开开关即可直接体验 2x/3x/4x 帧生成，无需额外寻找或导入第三方文件；性能 HUD 动态显示当前引擎角标（`WFG` / `LSFG`）。
+- Full 版继续完整保留 **LSFG** 选项，供已合法购买 Steam 版 *Lossless Scaling* 的玩家自行导入本地 `Lossless.dll`（本项目严格遵守 GPL-3.0 与版权合规边界，不内置任何商业 DLL 或提取着色器缓存）。
 
-4. **国内 GitHub 镜像一键加速引擎 (`GitHubMirrorManager`)**
-   - 统一接管应用内 GitHub 托管下载链路（组件清单、Proton/Wine、Box64/WOWBox64/FEXCore/DXVK/VKD3D `.wcp`、Turnip/AdrenoTools 驱动及 Goldberg 组件），不干扰 Steam / GOG / itch.io 自身 CDN 及 `api.github.com`。
-   - 内置多条国内加速节点 + 自定义反代前缀 + 一键并发测速；支持 HTML 错误页识别与坏节点自动回退至备用镜像及 GitHub 直连，默认智能开启。
+### 3. Android 15 / 16 原生 Subreaper 防孤儿进程查杀 (`libsubreaper.so`)
+- 在 `app/src/main/cpp/subreaper/` 下以纯原生 ARM64 静态 PIE C 源码构建 `libsubreaper.so`（64KB 段对齐、零 `PT_INTERP` 与外部动态库依赖）。
+- 容器启动时通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等派生守护子进程统一收拢至受管进程树下，显著缓解 Flyme / 澎湃 OS / ColorOS 等 Android 15/16 系统后台孤儿进程查杀；同步修复精简启动模式下遗漏 `winebus:2`、`winehid:2` 导致实体手柄总线服务未拉起的问题。
 
-5. **Prism 极客中文悬浮 HUD (`WinlatorHUD`) 与性能报告 / 配置口令（Full 完整版专享）**
-   - 基于原生 `WinlatorHUD` 升级，保留原有拖动与底层 FPS / 功耗 / 温度 / GPU / CPU / WFG·LSFG 数据源。
-   - 新增实时 **1% Low 帧率**、**60 帧实时帧时间波形折线图**（带 16ms / 33ms 参考线）、FPS / 温度 / 功耗动态分级配色、`X++` / `X11` 与动态 `WFG`/`LSFG` 状态标签，以及可开关的「PRISM」角标。
-   - 默认以「极客波形卡片」形态展示，**单击悬浮窗即可一键切换「极客波形卡片 ↔ 单行极简条」**。
-   - **极简纯净「性能报告」生成（Full 完整版）**：后台静默 1Hz 极低开销采集整局数据（隐藏 HUD 时同样可用）；游戏内侧边栏一键 `PixelCopy` 抓拍实机画面，生成**纯净白 + 微蓝点缀**竖版画册性能报告（支持点击右上角 `WFG` 标签实时切换「插帧输出帧率 ↔ 原生帧率」曲线与数据，一键保存相册或分享；单局满 2 分钟退出后自动缓存最近一份报告供首页随时回看，零弹窗打扰）。
-   - **Prism 配置口令 (`PRISM1:...`)（Full 完整版）**：支持在性能报告、容器菜单或单游戏菜单中一键复制压缩文本配置口令，或粘贴评论区口令一键安全导入渲染/补帧/性能参数（自动保留本机游戏路径、存档与驱动版本）。
+### 4. 全量简体中文界面 & Wine CP936 中文运行环境
+- 100% 补齐 5.0 全部 `values-zh-rCN` 词条，排查并本地化 Compose / Java 残留英文（包含游戏库筛选条、操作弹窗、屏幕方向菜单与侧边栏），支持应用内一键切换中文。
+- 修复浅色主题下游戏商店（Steam / GOG / itch.io）背景锁死深色导致字迹不清的问题，以及上游文件管理器在 FUSE 返回重复路径时触发 Compose 重复键闪退的问题。
+- 内置文泉驿微米黑（`wqy-microhei.ttc`）并自动配置字体替代；中文环境下自动启用 `LC_ALL=zh_CN.UTF-8`（CP936），修复开始菜单「控制面板 ▸」子菜单及 ANSI 中文软件显示 `？？？`；通过纯 Kotlin 运行时 PE 本地化器（`WinePeLocalizer.kt`）原地汉化 `explorer.exe`、`shell32.dll` 与 4 项 `.cpl` 控制面板组件（不改动上游 Proton 11 压缩包校验值）。
 
-6. **Prism 现代虚拟按键引擎 (`PrismControlsRenderer` + `PrismLiveEditToolbar`)**
-   - 100% 向下兼容全部既有 `.icp` 按键配置与物理手柄映射，彻底重写上层视觉绘制、触控手感与实时编辑体验。
-   - **三套视觉皮肤一键切换**：默认「**棱镜玻璃**」（半透磨砂深色玻璃 + 1px 冰锐高光边 + ABXY 语义微光 + 一体雕刻十字键 + 摇杆方向光弧与阻尼回弹 + 矢量 Start/Select 图标）、可选「**极简线框**」（超低遮挡主机串流风）与「**原版经典**」。
-   - **现代手游级触控手感**：升级线性马达清脆微震（`EFFECT_TICK`/`EFFECT_CLICK` 替代原版 50ms 粗震）、3 秒无操作平滑**静置自动柔暗**（触碰瞬间唤醒）、支持 ABXY 等相邻按键间**拇指滑按滚键**，以及圆形/胶囊精确命中防误触。
-   - **游戏内所见即所得实时调键位**：侧边栏一键进入实时编辑模式，直接在当前运行的游戏画面上拖拽位置、双指捏合缩放、实时切换皮肤、撤销与一键保存，无需退回黑屏编辑器。
-   - **内置 4 套适配全面屏/平板的现代中文预设**：「棱镜 · 标准手柄 (浮动左摇杆)」、「棱镜 · 经典双摇杆手柄」、「棱镜 · FPS 键鼠触控」、「棱镜 · 极简触屏辅助键」，并修复上游 `PC Gamepad` 十字键右键错绑问题。
+### 5. 国内 GitHub 镜像一键加速引擎 (`GitHubMirrorManager`)
+- 统一接管应用内 GitHub 托管下载链路（组件目录、Proton/Wine、Box64/FEXCore/DXVK/VKD3D `.wcp`、Turnip/AdrenoTools 驱动与 Goldberg 组件），不干扰 Steam / GOG / itch.io 官方 CDN 及 `api.github.com`。
+- 内置多条国内加速节点 + 自定义反代前缀 + 一键并发测速，支持 HTML 拦截页识别与坏节点自动回退至备用节点及 GitHub 直连，默认智能开启。
 
-7. **底层运行时稳定性与可靠性加固（零 UI 负担）**
-   - **DNS 防崩与国内优化**：修复切网/VPN/无 DNS 时 `getLinkProperties()` 未判空与空列表越界导致的容器启动崩溃；优先选用 IPv4 DNS 避免 5G/路由器 IPv6 DNS 阻塞 Wine 解析，中文环境兜底改用国内阿里 DNS (`223.5.5.5`)。
-   - **物理手柄热插拔无感接管 P1**：接入蓝牙/USB 实体手柄时自动释放虚拟手柄占用的 Slot 0（Player 1），并自动隐去虚拟按键；所有实体手柄断开后自动恢复虚拟按键（当次手动重新开启则尊重用户选择）。
-   - **双向剪贴板防崩并默认打通中文粘贴**：修复 `WineRequestHandler` 子线程访问 `ClipboardManager` 崩溃、非文本剪贴板 `NPE`、每次请求后 `Socket` FD 泄漏与端口复用冲突，默认开启 Android ↔ Wine 原生 UTF-16LE 剪贴板共享。
-   - **生命周期与进程防残留**：修复划掉多任务卡片漏杀残留 Wine 子进程、`ProcessHelper` `/proc` FD 泄漏、`wineserver` 冻结/恢复顺序（客户端先停、`wineserver` 先醒）、切屏保留手动暂停状态、切后台停止 HUD 轮询，并接通上游设置中已存在但未生效的「后台暂停 Wine」开关与限时防漏 `WakeLock`。
+### 6. Prism 现代虚拟按键引擎
+- 100% 向下兼容既有 `.icp` 配置与手柄映射，彻底重写上层矢量渲染与触控交互：
+  - **三套视觉皮肤一键切换**：默认「棱镜玻璃」、可选「极简线框」与「原版经典」；
+  - **现代手游级触控手感**：线性马达清脆微震（`EFFECT_TICK` / `EFFECT_CLICK`）、3 秒无操作平滑**静置自动柔暗**、ABXY 相邻键**拇指滑按滚键**、精准圆形/胶囊命中判定；
+  - **游戏内所见即所得实时调键位**：侧边栏一键直接在游戏画面上拖拽定位（带中心磁吸线）、双指捏合缩放、切换皮肤与撤销保存；
+  - **内置 4 套现代中文预设**（浮动左摇杆标准手柄 / 经典双摇杆 / FPS 键鼠触控 / 极简触屏辅助键），并修复上游 `PC Gamepad` 十字键右键错绑。
+
+### 7. Prism 极客悬浮 HUD、性能报告与配置口令
+- **极客悬浮 HUD（Full / Lite）**：实时展示 FPS、**1% Low**、60 帧帧时间波形图（16ms / 33ms 参考线）、功耗（支持双电芯 ×2 校正）、温度、动态 `WFG`/`LSFG` 与 `X++` 后端标签，单击一键切换「波形卡片 ↔ 单行极简条」。已固定左上角缩放锚点并加入全链路屏幕安全边距约束，修复缩放后由方形切条形时飞出屏幕外的问题。
+- **纯净性能报告（Full 完整版专享）**：后台 1Hz 静默低开销记录整局帧率、功耗与温度（即使隐藏 HUD 同样可用）；在游戏侧边栏点击「生成性能报告」通过 `PixelCopy` 实时抓取干净画面，生成 **纯净画廊白 + 微蓝点缀** 竖版性能报告（点击卡片右上角 `WFG` 标签可实时切换「插帧输出帧率 ↔ 原生帧率」曲线与数据，一键保存至 `Pictures/WinlatorPrism` 或分享）；单局游玩满 2 分钟退出时静默缓存最近报告，可在容器页顶栏随时回看，零弹窗打扰。
+- **Prism 配置口令 `PRISM1:...`（Full 完整版专享）**：支持在性能报告、容器菜单或单游戏菜单中一键复制紧凑配置口令；导入时自动识别剪贴板口令（支持从整段评论文字中自动提取），预览完整参数对照表后一键应用，严格保留本机原有游戏路径、存档与已装驱动版本。
+
+### 8. 底层运行时稳定性加固
+- **DNS 防崩与国内优化**：修复切网 / VPN / 无 DNS 时的空指针与越界闪退，优先提取 IPv4 DNS，中文环境兜底使用 `223.5.5.5`；跳过 `libfakeinput.so` 无变更重复拷贝并自动清理残留 `.X*-lock` 锁文件。
+- **实体手柄热插拔无感接管 P1**：接入蓝牙 / USB 实体手柄时自动释放虚拟手柄占用的 Slot 0 并隐去虚拟按键，断开后自动恢复。
+- **双向剪贴板防崩并默认打通中文粘贴**：修复子线程访问 `ClipboardManager` 崩溃、非文本 `NPE`、`Socket` FD 泄漏与端口复用问题，默认开启 Android ↔ Wine 剪贴板共享。
+- **生命周期与进程防残留**：划掉多任务卡片自动回收 Wine 子进程、修复 `/proc` FD 泄漏、`wineserver` 有序冻结/唤醒、切后台停止 HUD 轮询、接通「后台暂停 Wine」设置并配限时防漏 `WakeLock`。
+
+---
+
+## 常见问题 (FAQ)
+
+- **Q：完整版和精简版怎么选？可以同时装吗？**  
+  A：两者包名独立，可同机共存。新手或只想开箱即玩推荐 **Lite 精简版**；需要折腾底层环境变量、导入/分享 `PRISM1:...` 配置口令、生成性能报告或导入自有 `Lossless.dll` 请选 **Full 完整版**。
+- **Q：为什么不直接内置 `Lossless.dll`？**  
+  A：`Lossless.dll` 属于商业软件 *Lossless Scaling* 的受版权保护二进制文件，随 GPL-3.0 开源项目打包分发构成侵权。Winlator Prism 默认采用开源内置的 **WFG** 引擎实现免文件开箱插帧，同时在 Full 版保留 LSFG 合法自导入口。
+- **Q：游戏左上角出现绿色柱状图与 `Draw calls / Barriers` 怎么关？**  
+  A：那是 DXVK 底层调试叠加层（`DXVK_HUD`），并非 Prism 性能 HUD。请编辑对应容器或游戏快捷方式，关闭「DXVK 监控叠加层」或在环境变量中删除 `DXVK_HUD`（若游戏目录自带 `dxvk.conf`，删除其中的 `dxvk.hud` 行即可）。
+
+---
 
 ## 从源码构建
 
-### 本地编译环境要求
-- JDK 17（如 Eclipse Temurin 17）
-- Android SDK `platforms;android-35`、`build-tools;35.0.0`、`cmake;3.22.1`、`ndk;29.0.14206865`
+### 环境要求
+- JDK 17（推荐 Eclipse Temurin 17）
+- Android SDK：`platforms;android-35`、`build-tools;35.0.0`、`cmake;3.22.1`、`ndk;29.0.14206865`
 - `glslangValidator`（用于 Vulkan 着色器编译）
-- Rust 工具链及 `aarch64-linux-android` target（用于内置 `libludashisteam.so`）
+- Rust 工具链及 `aarch64-linux-android` target（用于编译内置 `libludashisteam.so`）
 
 ### 编译命令
 ```bash
-git clone --recursive <repository-url>
-cd winlator-prism
-# 可选：配置正式版签名环境变量（未设置时 release 将回退为 debug 签名）
+git clone --recursive https://github.com/En-nagakiro/Winlator-Prism.git
+cd Winlator-Prism
+
+# 可选：配置正式版签名环境变量（未设置时 release 将自动回退为 debug 签名）
 export PRISM_KEYSTORE_PATH="/path/to/winlator-prism-release.jks"
 export PRISM_STORE_PASSWORD="<store-password>"
 export PRISM_KEY_ALIAS="prism"
@@ -72,23 +106,25 @@ export PRISM_KEY_ALIAS="prism"
 ./gradlew :app:assembleFullRelease :app:assembleLiteRelease
 ```
 
-### GitHub Actions 自动构建
-仓库 `.github/workflows/build.yml` 已适配独立签名 Secrets：
-- `PRISM_KEYSTORE_B64`：正式版 PKCS12 Keystore 的 Base64 编码内容
+### GitHub Actions CI 配置
+仓库 `.github/workflows/build.yml` 默认通过 GitHub Actions 手动触发（`workflow_dispatch`）运行原生 C++ 测试与 Full + Lite 双版本打包，如需正式签名请先配置以下 Repository Secrets：
+- `PRISM_KEYSTORE_B64`：PKCS12 Keystore 的 Base64 编码
 - `PRISM_STORE_PASSWORD`：Keystore 密码
 - `PRISM_KEY_ALIAS`（可选，默认 `prism`）
 
+---
+
 ## 上游致谢与开源许可 (Credits & License)
 
-本项目保留上游 Git 提交历史并严格遵循 **[GNU General Public License v3.0](LICENSE)**；第三方许可与原版 Winlator MIT 声明完整保留在 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 中。
+本项目完整保留上游 Git 提交历史并严格遵循 **[GNU General Public License v3.0](LICENSE)**；第三方组件许可与原版 Winlator MIT 声明完整保留于 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
 
-特别致谢以下上游项目与开发者：
-- **[StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi)** — 本发行版直接上游底座（X++ 原生渲染后端、Proton 11 ARM64EC、Compose 新 UI、游戏商店与帧生成框架）
+特别致谢：
+- **[StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi)** — 本发行版直接上游底座（X++ 原生渲染后端、Proton 11 ARM64EC、Compose 界面架构、游戏平台集成与 WFG/LSFG 帧生成框架）
 - **[brunodev85/winlator](https://github.com/brunodev85/winlator)** — Winlator 原版作者
 - **[Pipetto-crypto/winlator](https://github.com/Pipetto-crypto/winlator)** — Winlator Bionic 原作者
 - **[coffincolors/winlator](https://github.com/coffincolors/winlator)** — Winlator CMOD 维护者
-- **Wine** ([winehq.org](https://www.winehq.org/))、**Box86/Box64** ([ptitSeb](https://github.com/ptitSeb))、**FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX))、**PRoot** ([proot-me.github.io](https://proot-me.github.io))
-- **Mesa (Turnip/Zink/VirGL)** ([mesa3d.org](https://www.mesa3d.org))、**DXVK** ([doitsujin/dxvk](https://github.com/doitsujin/dxvk))、**VKD3D** ([gitlab.winehq.org/wine/vkd3d](https://gitlab.winehq.org/wine/vkd3d))、**D8VK** ([AlpyneDreams/d8vk](https://github.com/AlpyneDreams/d8vk))、**CNC DDraw** ([FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw))
+- **Wine** ([winehq.org](https://www.winehq.org/))、**Box86 / Box64** ([ptitSeb](https://github.com/ptitSeb))、**FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX))、**PRoot** ([proot-me.github.io](https://proot-me.github.io))
+- **Mesa (Turnip / Zink / VirGL)** ([mesa3d.org](https://www.mesa3d.org))、**DXVK** ([doitsujin/dxvk](https://github.com/doitsujin/dxvk))、**VKD3D** ([gitlab.winehq.org/wine/vkd3d](https://gitlab.winehq.org/wine/vkd3d))、**D8VK** ([AlpyneDreams/d8vk](https://github.com/AlpyneDreams/d8vk))、**CNC DDraw** ([FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw))
 - **Frame Generation (LSFG)**：改编自 [Eden LSFG 实现](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/frame_gen)
 - **WinNative** ([WinNative-Emu/WinNative](https://github.com/WinNative-Emu/WinNative))、**Bannerlator** ([The412Banner/Bannerlator](https://github.com/The412Banner/Bannerlator))、**DroidDeck** ([Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck))
 - **文泉驿微米黑 (WenQuanYi Micro Hei)** — 开源中文字体（GPLv3 with font exception / Apache 2.0 双许可）
