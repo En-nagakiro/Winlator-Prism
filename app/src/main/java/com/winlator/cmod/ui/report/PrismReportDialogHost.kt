@@ -81,8 +81,9 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.uiStr
+import androidx.compose.foundation.layout.fillMaxHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,21 +116,15 @@ object PrismReportDialogHost {
         screenshot: Bitmap?,
         onDismiss: Runnable? = null
     ) {
-        val dialog = Dialog(context)
+        val dialog = Dialog(context, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
-            setDimAmount(0.62f)
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-            addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-        }
         val composeView = ComposeView(context).apply {
             (context as? LifecycleOwner)?.let { setViewTreeLifecycleOwner(it) }
             (context as? ViewModelStoreOwner)?.let { setViewTreeViewModelStoreOwner(it) }
             (context as? SavedStateRegistryOwner)?.let { setViewTreeSavedStateRegistryOwner(it) }
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
-                WinZTheme {
+                WinZOverlayTheme {
                     PrismReportDialogSurface(
                         report = report,
                         screenshot = screenshot,
@@ -144,6 +139,17 @@ object PrismReportDialogHost {
         dialog.setContentView(composeView)
         dialog.setOnCancelListener { onDismiss?.run() }
         dialog.show()
+        dialog.window?.apply {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
+            setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            androidx.core.view.WindowInsetsControllerCompat(this, decorView).apply {
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
     }
 }
 
@@ -178,22 +184,28 @@ private fun PrismReportDialogSurface(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.66f))
             .clickable(onClick = onDismiss)
-            .padding(horizontal = if (landscape) 24.dp else 16.dp, vertical = 16.dp),
+            .padding(horizontal = if (landscape) 28.dp else 16.dp, vertical = if (landscape) 12.dp else 18.dp),
         contentAlignment = Alignment.Center
     ) {
         if (landscape) {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 580.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
                     .clickable(enabled = false) {},
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .weight(1.15f)
+                        .weight(1f)
+                        .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.Center
                 ) {
                     StyleBReportCard(
                         report = report,
@@ -203,7 +215,7 @@ private fun PrismReportDialogSurface(
                     )
                 }
                 Column(
-                    modifier = Modifier.width(210.dp),
+                    modifier = Modifier.width(196.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ReportActionsColumn(
@@ -559,25 +571,17 @@ private fun PureFpsCurveCanvas(
         samples.map { if (showFrameGen) it.outputFps else it.nativeFps }
     }
     val peak = primaryVals.maxOrNull() ?: 60f
-    val maxY = when {
-        peak > 125f -> 180f
-        peak > 95f -> 144f
-        peak > 66f -> 120f
-        peak > 36f -> 65f
-        else -> 40f
-    }
-    val refTop = if (maxY >= 120f) 120 else if (maxY >= 65f) 60 else 30
-    val refMid = refTop / 2
+    val (maxY, refTop, refMid) = computeFpsScale(peak)
 
     Column(modifier = modifier) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier.width(24.dp).fillMaxSize().padding(vertical = 2.dp),
+                    modifier = Modifier.width(34.dp).fillMaxSize().padding(vertical = 2.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(refTop.toString(), fontSize = 8.5.sp, color = PureFaint, style = TextStyle(fontFeatureSettings = "tnum"))
-                    Text(refMid.toString(), fontSize = 8.5.sp, color = PureFaint, style = TextStyle(fontFeatureSettings = "tnum"))
+                    Text(refTop.toString(), fontSize = 8.5.sp, color = PureFaint, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                    Text(refMid.toString(), fontSize = 8.5.sp, color = PureFaint, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
                     Spacer(Modifier.height(1.dp))
                 }
                 Canvas(Modifier.weight(1f).fillMaxSize()) {
@@ -637,7 +641,7 @@ private fun PureFpsCurveCanvas(
         }
         Spacer(Modifier.height(4.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 34.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("00:00", fontSize = 8.5.sp, color = PureFaint, style = TextStyle(fontFeatureSettings = "tnum"))

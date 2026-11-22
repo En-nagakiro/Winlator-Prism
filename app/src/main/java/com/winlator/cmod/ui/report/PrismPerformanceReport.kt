@@ -224,8 +224,8 @@ class PrismSessionRecorder(
 
     private fun appendPoint(nativeFps: Float, outputFps: Float, powerW: Float, tempC: Float, fgActive: Boolean) {
         if (nativeFps < 1.5f && outputFps < 1.5f) return
-        val cleanNative = nativeFps.coerceIn(0f, 360f)
-        val cleanOutput = max(cleanNative, outputFps.coerceIn(0f, 480f))
+        val cleanNative = nativeFps.coerceIn(0f, 2400f)
+        val cleanOutput = max(cleanNative, outputFps.coerceIn(0f, 2400f))
         val elapsedSec = max(1, ((SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L).toInt())
         if (points.size >= 7200) points.removeAt(0)
         points.add(
@@ -663,22 +663,14 @@ object PrismReportPosterRenderer {
     }
 
     private fun drawFpsCurve(canvas: Canvas, bounds: RectF, report: PrismReportSnapshot, showFrameGen: Boolean) {
-        val labelPadL = 62f
+        val labelPadL = 78f
         val labelPadB = 34f
         val plot = RectF(bounds.left + labelPadL, bounds.top + 8f, bounds.right, bounds.bottom - labelPadB)
 
         val samples = report.points
         val primaryVals = samples.map { if (showFrameGen) it.outputFps else it.nativeFps }
         val peak = primaryVals.maxOrNull() ?: 60f
-        val maxY = when {
-            peak > 125f -> 180f
-            peak > 95f -> 144f
-            peak > 66f -> 120f
-            peak > 36f -> 65f
-            else -> 40f
-        }
-        val refTop = if (maxY >= 120f) 120 else if (maxY >= 65f) 60 else 30
-        val refMid = refTop / 2
+        val (maxY, refTop, refMid) = computeFpsScale(peak)
 
         val pGrid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -844,6 +836,17 @@ object PrismReportPosterRenderer {
         val s = max(0, sec) % 60
         return String.format(Locale.US, "%02d:%02d", m, s)
     }
+}
+
+internal fun computeFpsScale(peak: Float): Triple<Float, Int, Int> {
+    if (peak <= 36f) return Triple(40f, 30, 15)
+    if (peak <= 66f) return Triple(68f, 60, 30)
+    if (peak <= 125f) return Triple(130f, 120, 60)
+    if (peak <= 180f) return Triple(190f, 180, 90)
+    if (peak <= 260f) return Triple(260f, 240, 120)
+    val step = if (peak > 800f) 200 else 100
+    val refTop = (ceil((peak * 1.08f) / step).toInt() * step).coerceAtLeast(300)
+    return Triple(refTop * 1.05f, refTop, refTop / 2)
 }
 
 object PrismReportExporter {
