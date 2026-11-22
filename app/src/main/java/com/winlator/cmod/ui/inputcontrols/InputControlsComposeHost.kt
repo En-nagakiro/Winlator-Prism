@@ -1,9 +1,9 @@
 package com.winlator.cmod.ui.inputcontrols
 
-import com.winlator.cmod.ui.uiStr
 import android.content.Context
 import android.view.View
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,33 +18,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -57,6 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -64,10 +58,20 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.AtelierGroupCard
+import com.winlator.cmod.ui.AtelierHairlineDivider
+import com.winlator.cmod.ui.AtelierIconBadge
+import com.winlator.cmod.ui.AtelierSectionEyebrow
+import com.winlator.cmod.ui.AtelierSilkSegmentedPills
+import com.winlator.cmod.ui.AtelierSlider
+import com.winlator.cmod.ui.AtelierSwitch
+import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.theme.tabularNumbers
+import com.winlator.cmod.ui.uiStr
 import kotlin.math.roundToInt
 
 @Immutable
@@ -132,271 +136,298 @@ object InputControlsComposeHost {
 
 @Composable
 private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks) {
-    val selectedName = model.profiles.firstOrNull { it.id == model.selectedProfileId }?.name ?: uiStr(R.string.ui_select_profile)
+    val selectedName = model.profiles.firstOrNull { it.id == model.selectedProfileId }?.name
+        ?: uiStr(R.string.ui_select_profile)
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
+    val editOnlyMode = activity?.isEditInputControlsMode() == true
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
+    DisposableEffect(activity) {
+        activity?.setBottomNavigationVisible(false)
+        activity?.setMainToolbarVisible(false)
+        onDispose { }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        if (landscape) LandscapeMainNavigation(activity, R.id.main_menu_input_controls, uiStr(R.string.input_controls))
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        PrismAtelierStudioHeader(
+            activity = activity,
+            selectedDestination = R.id.main_menu_input_controls,
+            backTitle = if (editOnlyMode) uiStr(R.string.input_controls) else null,
+            onBack = if (editOnlyMode) { { activity?.onBackPressed() } } else null
+        )
+
         if (landscape) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    item { ProfileSection(model, selectedName, callbacks) }
-                    item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
-                    item { PrismExperienceCard(model, callbacks) }
-                    item { TransferActions(callbacks) }
-                    item { EditorButton(callbacks) }
+                    item { AtelierSectionEyebrow(uiStr(R.string.prism_controls_section_profile)) }
+                    item { ProfileGroupCard(model, selectedName, callbacks) }
+                    item { AtelierSectionEyebrow(uiStr(R.string.prism_controls_section_visuals)) }
+                    item { VisualsAndHapticsGroupCard(model, callbacks) }
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    item {
-                        Text(
-                            uiStr(R.string.ui_external_controllers),
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (model.controllers.isEmpty()) item { EmptyControllers() }
-                    else items(model.controllers, key = { "controller-${it.index}-${it.name}" }) { ControllerCard(it, callbacks) }
+                    item { AtelierSectionEyebrow(uiStr(R.string.ui_external_controllers)) }
+                    item { ExternalControllersGroupCard(model.controllers, callbacks) }
                 }
             }
         } else {
-            PortraitContent(model, selectedName, callbacks)
-        }
-    }
-}
-
-@Composable
-private fun PortraitContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item { ProfileSection(model, selectedName, callbacks) }
-        item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
-        item { PrismExperienceCard(model, callbacks) }
-        item { TransferActions(callbacks) }
-        item { EditorButton(callbacks) }
-        item {
-            Text(
-                uiStr(R.string.ui_external_controllers),
-                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (model.controllers.isEmpty()) item { EmptyControllers() }
-        else items(model.controllers, key = { "controller-${it.index}-${it.name}" }) { ControllerCard(it, callbacks) }
-    }
-}
-
-@Composable
-private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks) {
-    SettingsCard(title = uiStr(R.string.profile)) {
-        ProfilePicker(model, selectedName, callbacks)
-        Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            RoundAction(Icons.Outlined.Add, uiStr(R.string.ui_add_profile), callbacks::onAddProfile)
-            Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.Edit, uiStr(R.string.ui_edit_profile), callbacks::onEditProfile)
-            Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.ui_duplicate_profile), callbacks::onDuplicateProfile)
-            Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.Delete, uiStr(R.string.ui_remove_profile), callbacks::onRemoveProfile)
-        }
-    }
-}
-
-@Composable
-private fun TransferActions(callbacks: InputControlsCallbacks) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(
-            onClick = callbacks::onImportProfile,
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.ui_import)) }
-        OutlinedButton(
-            onClick = callbacks::onExportProfile,
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.export)) }
-    }
-}
-
-@Composable
-private fun EditorButton(callbacks: InputControlsCallbacks) {
-    Button(
-        onClick = callbacks::onOpenEditor,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-    ) {
-        Icon(Icons.Outlined.SportsEsports, null)
-        Spacer(Modifier.width(10.dp))
-        Text(uiStr(R.string.controls_editor), style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ProfilePicker(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(selectedName, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                item("profile-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.prism_controls_section_profile)) }
+                item("profile-group") { ProfileGroupCard(model, selectedName, callbacks) }
+                item("visuals-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.prism_controls_section_visuals)) }
+                item("visuals-group") { VisualsAndHapticsGroupCard(model, callbacks) }
+                item("controllers-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.ui_external_controllers)) }
+                item("controllers-group") { ExternalControllersGroupCard(model.controllers, callbacks) }
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.fillMaxWidth(0.82f)) {
-            DropdownMenuItem(text = { Text(uiStr(R.string.ui_select_profile)) }, onClick = { expanded = false; callbacks.onProfileSelected(0) })
-            model.profiles.forEach { profile ->
-                DropdownMenuItem(
-                    text = { Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = { expanded = false; callbacks.onProfileSelected(profile.id) }
+    }
+}
+
+@Composable
+private fun ProfileGroupCard(
+    model: InputControlsModel,
+    selectedName: String,
+    callbacks: InputControlsCallbacks
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    AtelierGroupCard {
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AtelierIconBadge(icon = Icons.Outlined.SportsEsports)
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = selectedName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = uiStr(R.string.prism_controls_profile_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 )
             }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth(0.84f)
+            ) {
+                DropdownMenuItem(
+                    text = { Text(uiStr(R.string.ui_select_profile)) },
+                    onClick = { expanded = false; callbacks.onProfileSelected(0) }
+                )
+                model.profiles.forEach { profile ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                profile.name,
+                                fontWeight = if (profile.id == model.selectedProfileId) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (profile.id == model.selectedProfileId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        onClick = { expanded = false; callbacks.onProfileSelected(profile.id) }
+                    )
+                }
+            }
+        }
+
+        AtelierHairlineDivider(insetStart = 16.dp)
+
+        // Harmonized inline profile actions (replaces cluttered bordered circles & OutlinedButtons)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            InlineProfileAction(Icons.Outlined.Add, uiStr(R.string.prism_controls_act_new), false, Modifier.weight(1f), callbacks::onAddProfile)
+            InlineProfileAction(Icons.Outlined.Edit, uiStr(R.string.prism_controls_act_rename), false, Modifier.weight(1f), callbacks::onEditProfile)
+            InlineProfileAction(Icons.Outlined.ContentCopy, uiStr(R.string.prism_controls_act_copy), false, Modifier.weight(1f), callbacks::onDuplicateProfile)
+            InlineProfileAction(Icons.Outlined.FileDownload, uiStr(R.string.prism_controls_act_import), false, Modifier.weight(1f), callbacks::onImportProfile)
+            InlineProfileAction(Icons.Outlined.FileUpload, uiStr(R.string.prism_controls_act_export), false, Modifier.weight(1f), callbacks::onExportProfile)
+            InlineProfileAction(Icons.Outlined.DeleteOutline, uiStr(R.string.prism_controls_act_delete), true, Modifier.weight(1f), callbacks::onRemoveProfile)
+        }
+
+        AtelierHairlineDivider(insetStart = 16.dp)
+
+        // Refined Champagne Atelier primary button
+        Box(Modifier.fillMaxWidth().padding(12.dp)) {
+            Surface(
+                onClick = callbacks::onOpenEditor,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        uiStr(R.string.controls_editor),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.size(44.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+private fun InlineProfileAction(
+    icon: ImageVector,
+    label: String,
+    destructive: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val iconColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val textColor = if (destructive) MaterialTheme.colorScheme.error.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        IconButton(onClick = onClick) { Icon(icon, description, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(18.dp))
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
 @Composable
-private fun OpacityCard(initialPercent: Int, onOpacityChanged: (Int) -> Unit) {
-    var opacity by remember(initialPercent) { mutableFloatStateOf(initialPercent.toFloat()) }
-    SettingsCard(title = uiStr(R.string.overlay_opacity)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(
-                value = opacity,
-                onValueChange = { opacity = (it / 5f).roundToInt() * 5f },
-                onValueChangeFinished = { onOpacityChanged(opacity.roundToInt()) },
-                modifier = Modifier.weight(1f), valueRange = 0f..100f, steps = 19
-            )
-            Spacer(Modifier.width(14.dp))
-            Text("${opacity.roundToInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun PrismExperienceCard(model: InputControlsModel, callbacks: InputControlsCallbacks) {
+private fun VisualsAndHapticsGroupCard(
+    model: InputControlsModel,
+    callbacks: InputControlsCallbacks
+) {
     val styles = listOf(
         0 to uiStr(R.string.prism_controls_style_glass),
         1 to uiStr(R.string.prism_controls_style_minimal),
         2 to uiStr(R.string.prism_controls_style_classic)
     )
-    SettingsCard(title = uiStr(R.string.prism_controls_experience_title)) {
-        Text(
-            uiStr(R.string.prism_controls_style_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            styles.forEach { (styleId, label) ->
-                val selected = model.controlsStyle == styleId
-                Surface(
-                    onClick = { callbacks.onControlsStyleChanged(styleId) },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+    var opacity by remember(model.opacityPercent) { mutableFloatStateOf(model.opacityPercent.toFloat()) }
+
+    AtelierGroupCard {
+        // Skin selector reusing Floating Silk Pills finish
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    uiStr(R.string.prism_controls_style_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    styles.firstOrNull { it.first == model.controlsStyle }?.second.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
+                )
             }
+            Spacer(Modifier.height(10.dp))
+            AtelierSilkSegmentedPills(
+                options = styles,
+                selected = model.controlsStyle,
+                onSelect = callbacks::onControlsStyleChanged
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PrismToggleRow(
+
+        AtelierHairlineDivider(insetStart = 16.dp)
+
+        // Opacity Slider
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    uiStr(R.string.overlay_opacity),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "${opacity.roundToInt()}%",
+                    style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            AtelierSlider(
+                value = opacity,
+                onValueChange = { opacity = (it / 5f).roundToInt() * 5f },
+                onValueChangeFinished = { callbacks.onOpacityChanged(opacity.roundToInt()) },
+                modifier = Modifier.fillMaxWidth(),
+                valueRange = 0f..100f,
+                steps = 19
+            )
+        }
+
+        AtelierHairlineDivider(insetStart = 16.dp)
+
+        AtelierControlToggleRow(
             title = uiStr(R.string.prism_controls_idle_fade),
             subtitle = uiStr(R.string.prism_controls_idle_fade_desc),
             checked = model.idleFadeEnabled,
             onCheckedChange = callbacks::onIdleFadeChanged
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PrismToggleRow(
+        AtelierHairlineDivider(insetStart = 16.dp)
+        AtelierControlToggleRow(
             title = uiStr(R.string.prism_controls_slide_across),
             subtitle = uiStr(R.string.prism_controls_slide_across_desc),
             checked = model.slideAcrossEnabled,
             onCheckedChange = callbacks::onSlideAcrossChanged
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PrismToggleRow(
+        AtelierHairlineDivider(insetStart = 16.dp)
+        AtelierControlToggleRow(
             title = uiStr(R.string.prism_controls_haptics_title),
             subtitle = uiStr(R.string.prism_controls_haptics_desc),
             checked = model.hapticsEnabled,
@@ -406,62 +437,100 @@ private fun PrismExperienceCard(model: InputControlsModel, callbacks: InputContr
 }
 
 @Composable
-private fun PrismToggleRow(
+private fun AtelierControlToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        AtelierSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
-private fun EmptyControllers() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Outlined.Gamepad, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(10.dp))
-            Text(uiStr(R.string.ui_no_controllers_connected), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ControllerCard(controller: InputControllerItem, callbacks: InputControlsCallbacks) {
-    Surface(
-        onClick = { callbacks.onOpenController(controller.index) },
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Gamepad, null, tint = if (controller.connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+private fun ExternalControllersGroupCard(
+    controllers: List<InputControllerItem>,
+    callbacks: InputControlsCallbacks
+) {
+    AtelierGroupCard {
+        if (controllers.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AtelierIconBadge(icon = Icons.Outlined.Gamepad, active = false)
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        uiStr(R.string.ui_no_controllers_connected),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        uiStr(R.string.prism_controls_empty_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-            Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f)) {
-                Text(controller.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(uiStr(R.string.ui_1_s_bindings, controller.bindings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            controllers.forEachIndexed { idx, controller ->
+                if (idx > 0) AtelierHairlineDivider(insetStart = 65.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { callbacks.onOpenController(controller.index) }
+                        .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AtelierIconBadge(icon = Icons.Outlined.Gamepad, active = controller.connected)
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            controller.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            uiStr(R.string.ui_1_s_bindings, controller.bindings),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (controller.bindings > 0) {
+                        IconButton(onClick = { callbacks.onRemoveController(controller.index) }) {
+                            Icon(
+                                Icons.Outlined.DeleteOutline,
+                                contentDescription = uiStr(R.string.ui_remove_controller),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    )
+                }
             }
-            if (controller.bindings > 0) IconButton(onClick = { callbacks.onRemoveController(controller.index) }) { Icon(Icons.Outlined.Delete, uiStr(R.string.ui_remove_controller)) }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
         }
     }
 }

@@ -140,14 +140,7 @@ fun WinlatorThemePreferenceRow(modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-        }
+        com.winlator.cmod.ui.AtelierIconBadge(icon = Icons.Outlined.Palette)
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(uiStr(R.string.theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)

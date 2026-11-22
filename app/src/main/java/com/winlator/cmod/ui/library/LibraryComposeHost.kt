@@ -68,6 +68,7 @@ interface LibraryCallbacks {
     fun onGridViewChanged(gridView: Boolean)
     fun onAction(shortcutPath: String, action: String)
     fun onArtworkNeeded(shortcutPath: String, kind: String)
+    fun onImportShortcut() {}
 }
 
 class LibraryComposeController internal constructor(
@@ -204,17 +205,27 @@ object LibraryComposeHost {
                             override fun onGridViewChanged(value: Boolean) = callbacks.onGridViewChanged(value)
                             override fun onAction(path: String, action: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.open(context, path) else if (GogLibrary.id(path) != null) GogLibrary.openGame(context, path) else if (LudashiStore.fromPath(path) != null) StoreSessions.openGame(context, path) else callbacks.onAction(path, action) }
                             override fun onArtworkNeeded(path: String, kind: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.requestArtwork(context, path, kind) else if (GogLibrary.id(path) != null) GogLibrary.requestArt(context, path) else if (LudashiStore.fromPath(path) != null) StoreSessions.requestArt(context, path) else callbacks.onArtworkNeeded(path, kind) }
+                            override fun onImportShortcut() = callbacks.onImportShortcut()
                         } }
-                        Column(Modifier.fillMaxSize()) {
-                            val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-                            if (configuration.screenWidthDp <= configuration.screenHeightDp) {
-                                SteamDownloadPanel(steam)
-                                if (gogEnabled && gog.busy) GogDownloadPanel(gog, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                                if (itchEnabled && itch.busy) StoreTransferPanel(LudashiStore.ITCH, itch, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                            }
-                            Box(Modifier.weight(1f)) {
-                                LibraryRootWithoutEmptyDescription(merged, grid.value, query.value, selectedShortcutPath, combined, showAddGames, steamFilterAvailable)
-                            }
+                        Box(Modifier.fillMaxSize()) {
+                            LibraryRootWithoutEmptyDescription(
+                                items = merged,
+                                grid = grid.value,
+                                query = query.value,
+                                onQueryChanged = { query.value = it },
+                                selectedShortcutPath = selectedShortcutPath,
+                                callbacks = combined,
+                                showAddGames = showAddGames,
+                                steamFilterAvailable = steamFilterAvailable,
+                                downloadBanner = {
+                                    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+                                    if (configuration.screenWidthDp <= configuration.screenHeightDp) {
+                                        SteamDownloadPanel(steam)
+                                        if (gogEnabled && gog.busy) GogDownloadPanel(gog, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                                        if (itchEnabled && itch.busy) StoreTransferPanel(LudashiStore.ITCH, itch, Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                                    }
+                                }
+                            )
                         }
                     }
                 }

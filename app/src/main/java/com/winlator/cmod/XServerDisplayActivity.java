@@ -1544,7 +1544,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (frameGenTargetRate < -1) frameGenTargetRate = -1;
             if (frameGenFlowScale < 25 || frameGenFlowScale > 100) frameGenFlowScale = 70;
 
-            String containerEngine = container != null ? container.getExtra("frameGenEngine", "lsfg") : "lsfg";
+            String containerEngine = container != null ? container.getExtra("frameGenEngine", "wfg") : "wfg";
             String frameGenEngine = shortcut != null
                     ? shortcut.getExtra("frameGenEngine", containerEngine) : containerEngine;
             boolean useWfg = "wfg".equals(frameGenEngine);

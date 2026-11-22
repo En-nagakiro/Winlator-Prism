@@ -80,13 +80,19 @@ fun FrameGenerationSettings(
     }
 
     SettingsCard {
-        val useWfg = engine == "wfg"
-        SettingChoice(uiStr(R.string.ui_frame_generation_engine), if (useWfg) "WFG" else "LSFG", listOf("LSFG", "WFG")) { selected ->
+        val useWfg = engine != "lsfg"
+        SettingChoice(uiStr(R.string.ui_frame_generation_engine), if (useWfg) "WFG" else "LSFG", listOf("WFG", "LSFG")) { selected ->
             enableAfterImport = false
             onEngineChanged(if (selected == "WFG") "wfg" else "lsfg")
             // Switching to LSFG must not arm it without its imported shaders.
             if (selected == "LSFG" && enabled && !refreshStatus()) onEnabledChanged(false)
         }
+        Text(
+            text = uiStr(if (useWfg) R.string.prism_fg_wfg_note else R.string.prism_fg_lsfg_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+        )
         SettingsDivider()
         SettingToggle(if (useWfg) uiStr(R.string.ui_enable_wfg_frame_generation) else uiStr(R.string.ui_enable_lsfg_frame_generation), enabled) { requested ->
             if (!requested) {

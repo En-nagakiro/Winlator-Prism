@@ -81,9 +81,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.AtelierGroupCard
+import com.winlator.cmod.ui.AtelierHairlineDivider
+import com.winlator.cmod.ui.AtelierIconBadge
+import com.winlator.cmod.ui.AtelierSectionEyebrow
+import com.winlator.cmod.ui.AtelierSlider
+import com.winlator.cmod.ui.AtelierSwitch
+import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceRow
+import com.winlator.cmod.ui.theme.tabularNumbers
 import kotlin.math.roundToInt
 
 @Immutable
@@ -166,25 +173,18 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         if (result.data?.getStringExtra("storage_action") == "containers") activity?.navigateToMainDestination(R.id.main_menu_containers)
     }
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
+    DisposableEffect(activity) {
+        activity?.setBottomNavigationVisible(false)
+        activity?.setMainToolbarVisible(false)
+        onDispose { }
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (landscape) LandscapeMainNavigation(activity, R.id.main_menu_settings, uiStr(R.string.settings))
+        PrismAtelierStudioHeader(activity, R.id.main_menu_settings)
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item("appearance-title") { SectionTitle(uiStr(R.string.ui_appearance)) }
             item("appearance-group") {
@@ -383,41 +383,22 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(
-        text.uppercase(),
-        modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    AtelierSectionEyebrow(text)
 }
 
 @Composable
 private fun GroupCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) { Column { content() } }
+    AtelierGroupCard { content() }
 }
 
 @Composable
 private fun GroupDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)
-    )
+    AtelierHairlineDivider(insetStart = 16.dp, insetEnd = 16.dp)
 }
 
 @Composable
 private fun InsetGroupDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 67.dp, end = 16.dp),
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)
-    )
+    AtelierHairlineDivider(insetStart = 65.dp, insetEnd = 16.dp)
 }
 
 @Composable
@@ -441,22 +422,14 @@ private fun GroupedNavRow(icon: ImageVector, title: String, subtitle: String?, o
 
 @Composable
 private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    AtelierGroupCard {
         GroupedNavRow(icon, title, subtitle, onClick)
     }
 }
 
 @Composable
 private fun SmallIcon(icon: ImageVector) {
-    Surface(Modifier.size(38.dp), shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(20.dp)) }
-    }
+    AtelierIconBadge(icon = icon)
 }
 
 @Composable
@@ -467,11 +440,14 @@ private fun ToggleRow(
     onChecked: (Boolean) -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable { onChecked(!checked) }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
@@ -480,19 +456,24 @@ private fun ToggleRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
+        AtelierSwitch(checked = checked, onCheckedChange = onChecked)
     }
 }
 
 @Composable
 private fun CursorSpeedRow(value: Int, onChanged: (Int) -> Unit) {
     var draft by remember(value) { mutableFloatStateOf(value.coerceIn(10, 200).toFloat()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(uiStr(R.string.ui_cursor_speed), modifier = Modifier.weight(1f))
-            Text("${draft.roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(uiStr(R.string.ui_cursor_speed), modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text(
+                "${draft.roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
         }
-        Slider(
+        AtelierSlider(
             value = draft,
             onValueChange = { draft = it },
             onValueChangeFinished = { onChanged(draft.roundToInt()) },
@@ -523,23 +504,27 @@ private fun PresetChoiceRow(
                 color = androidx.compose.ui.graphics.Color.Transparent
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 14.dp, top = 11.dp, bottom = 11.dp),
+                    Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SmallIcon(icon)
-                    Spacer(Modifier.width(11.dp))
+                    Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(title, fontWeight = FontWeight.Medium)
-                        Text(selected?.name.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                        Text(selected?.name.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Box {
                 IconButton(onClick = { actionsOpen = true }) {
-                    Icon(Icons.Outlined.MoreVert, uiStr(R.string.ui_preset_actions))
+                    Icon(Icons.Outlined.MoreVert, uiStr(R.string.ui_preset_actions), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                DropdownMenu(
+                    expanded = actionsOpen,
+                    onDismissRequest = { actionsOpen = false },
+                    containerColor = MaterialTheme.colorScheme.surface
+                ) {
                     DropdownMenuItem(
                         text = { Text(uiStr(R.string.ui_create_new)) },
                         leadingIcon = { Icon(Icons.Outlined.Add, null) },

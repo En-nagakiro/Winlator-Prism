@@ -60,15 +60,8 @@ class WinZBottomNavigationView @JvmOverloads constructor(
     }
 
     private fun restoreForCurrentOrientation() {
-        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
-        val activity = context.findMainActivity() ?: return
-        val current = activity.supportFragmentManager.findFragmentById(R.id.FLFragmentContainer)
-        val topLevel = current is ShortcutsFragment ||
-            current is ContainersFragment ||
-            current is InputControlsFragment ||
-            current is SettingsFragment ||
-            current is FileManagerFragment
-        if (topLevel && visibility != View.VISIBLE) visibility = View.VISIBLE
+        // Scheme B uses the top Floating Silk Pills studio header; keep bottom bar hidden.
+        if (visibility != View.GONE) visibility = View.GONE
     }
 }
 

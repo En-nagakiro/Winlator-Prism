@@ -170,11 +170,7 @@ internal fun FileManagerScreen(model: FileManagerModel, callbacks: FileManagerCa
     var driveSheetOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (landscape) {
-            LandscapeMainNavigation(activity, 0, uiStr(R.string.ui_file_manager))
-        } else {
-            // The existing MainActivity toolbar owns portrait navigation.
-        }
+        com.winlator.cmod.ui.PrismAtelierStudioHeader(activity, 0)
 
         Row(
             modifier = Modifier

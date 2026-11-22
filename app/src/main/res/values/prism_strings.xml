@@ -103,7 +103,7 @@
     <string name="prism_lite_mode_compat">High Compatibility</string>
     <string name="prism_lite_mode_compat_desc">Safest fallback for older games or crashes</string>
     <string name="prism_lite_framegen_title">2x Frame Generation</string>
-    <string name="prism_lite_framegen_desc">Smooth frame interpolation on Vulkan backend</string>
+    <string name="prism_lite_framegen_desc">Smooth 2x frame generation via built-in WFG (no external files)</string>
     <string name="prism_lite_section_library_input">Library &amp; Controls</string>
     <string name="prism_lite_hint_container">Lite edition hides low-level expert knobs and uses curated defaults.</string>
     <string name="prism_lite_hint_shortcut">Lite edition keeps only essential per-game controls.</string>
@@ -138,4 +138,40 @@
     <string name="prism_theme_charcoal_name">Leica Charcoal</string>
     <string name="prism_theme_charcoal_desc">Matte obsidian charcoal with soft ivory text and brushed champagne gold</string>
     <string name="prism_more_actions">More actions</string>
+
+    <!-- Frame Generation Engine Guidance -->
+    <string name="prism_fg_wfg_note">Built-in open-source WFG engine — works out of the box with no external files.</string>
+    <string name="prism_fg_lsfg_note">LSFG requires importing your own licensed Lossless.dll from Steam Lossless Scaling.</string>
+
+    <!-- Atelier Scheme B Shell & Unified Panels -->
+    <string name="prism_nav_library_short">Library</string>
+    <string name="prism_nav_containers_short">Containers</string>
+    <string name="prism_nav_controls_short">Controls</string>
+    <string name="prism_nav_settings_short">Settings</string>
+    <string name="prism_lib_add_games_title">Add Games</string>
+    <string name="prism_lib_stores_sub">Steam · GOG · itch.io</string>
+    <string name="prism_lib_file_manager_sub">Scan local folders for .exe games</string>
+    <string name="prism_lib_filter_all">All</string>
+    <string name="prism_lib_filter_favorites">Favorites</string>
+    <string name="prism_lib_filter_recent">Recent</string>
+    <string name="prism_lib_action_favorite">Favorite</string>
+    <string name="prism_lib_action_unfavorite">Unfavorite</string>
+    <string name="prism_lib_action_configure">Configure</string>
+    <string name="prism_lib_action_artwork">Artwork</string>
+    <string name="prism_lib_action_home">Home screen</string>
+    <string name="prism_lib_action_clone">Clone</string>
+    <string name="prism_lib_action_export">Export</string>
+    <string name="prism_lib_action_remove">Remove from library</string>
+    <string name="prism_section_containers">Environments</string>
+    <string name="prism_containers_count">%1$d containers</string>
+    <string name="prism_controls_section_profile">Layout Profile</string>
+    <string name="prism_controls_section_visuals">Visuals &amp; Haptics</string>
+    <string name="prism_controls_profile_hint">Tap to switch profile</string>
+    <string name="prism_controls_act_new">New</string>
+    <string name="prism_controls_act_rename">Rename</string>
+    <string name="prism_controls_act_copy">Copy</string>
+    <string name="prism_controls_act_import">Import</string>
+    <string name="prism_controls_act_export">Export</string>
+    <string name="prism_controls_act_delete">Delete</string>
+    <string name="prism_controls_empty_hint">Connect a Bluetooth or USB gamepad to auto-takeover P1 and hide touch controls</string>
 </resources>

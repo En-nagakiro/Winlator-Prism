@@ -94,13 +94,6 @@ fun KeepLandscapeChromeHidden(activity: MainActivity?, restoreChromeOnPortrait: 
             if (decor?.viewTreeObserver?.isAlive == true) {
                 decor.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
             }
-            if (restoreChromeOnPortrait &&
-                activity?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE
-            ) {
-                toolbar?.visibility = View.VISIBLE
-                bottomNavigation?.visibility = View.VISIBLE
-                drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-            }
         }
     }
 
@@ -126,63 +119,18 @@ fun LandscapeMainNavigation(
     onAction: (() -> Unit)? = null
 ) {
     KeepLandscapeChromeHidden(activity)
-    Row(
+    PrismAtelierStudioHeader(
+        activity = activity,
+        selectedDestination = selected,
         modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .padding(start = 20.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Spacer(Modifier.weight(1f))
         if (actionIcon != null && onAction != null) {
-            Destination(actionIcon, actionDescription, false, onAction)
-        }
-        Destination(Icons.Outlined.Home, uiStr(R.string.library), selected == R.id.main_menu_shortcuts) {
-            activity?.navigateToMainDestination(R.id.main_menu_shortcuts)
-        }
-        Destination(Icons.Outlined.Dns, uiStr(R.string.containers), selected == R.id.main_menu_containers) {
-            activity?.navigateToMainDestination(R.id.main_menu_containers)
-        }
-        Destination(Icons.Outlined.SportsEsports, uiStr(R.string.input_controls), selected == R.id.main_menu_input_controls) {
-            activity?.navigateToMainDestination(R.id.main_menu_input_controls)
-        }
-        Destination(Icons.Outlined.Settings, uiStr(R.string.settings), selected == R.id.main_menu_settings) {
-            activity?.navigateToMainDestination(R.id.main_menu_settings)
-        }
-    }
-}
-
-@Composable
-private fun Destination(
-    icon: ImageVector,
-    description: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val whiteTheme = MaterialTheme.colorScheme.background.luminance() > .65f
-    val normalIcon = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onBackground.copy(alpha = .68f)
-    val iconColor = if (whiteTheme) Color.White else normalIcon
-    val selectedBackground = MaterialTheme.colorScheme.primary.copy(alpha = .12f)
-    val background = if (whiteTheme) {
-        Color.Black.copy(alpha = if (selected) .90f else .78f)
-    } else if (selected) selectedBackground else Color.Transparent
-
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.padding(horizontal = 3.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = background,
-        contentColor = iconColor
-    ) {
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, description, modifier = Modifier.size(23.dp))
+            AtelierActionButton(
+                icon = actionIcon,
+                contentDescription = actionDescription,
+                accented = true,
+                onClick = onAction
+            )
         }
     }
 }

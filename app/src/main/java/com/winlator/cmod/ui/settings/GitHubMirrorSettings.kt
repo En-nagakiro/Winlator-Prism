@@ -45,20 +45,7 @@ fun GitHubMirrorPreference() {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            modifier = Modifier.size(38.dp),
-            shape = RoundedCornerShape(11.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.Bolt,
-                    contentDescription = null,
-                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+        com.winlator.cmod.ui.AtelierIconBadge(icon = Icons.Outlined.Bolt, active = enabled)
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -73,7 +60,7 @@ fun GitHubMirrorPreference() {
             )
         }
         Spacer(Modifier.width(8.dp))
-        Switch(
+        com.winlator.cmod.ui.AtelierSwitch(
             checked = enabled,
             onCheckedChange = { checked ->
                 enabled = checked

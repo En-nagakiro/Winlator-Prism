@@ -127,10 +127,10 @@ internal fun LandscapePagerCore(
         PagerImage(userArtworkPath(item) ?: item.bannerPath ?: item.coverPath, item.fallbackIcon, Modifier.fillMaxSize().kenBurns(amplitude = 0.04f, pan = 0.5f))
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.84f), Color.Black.copy(.48f), Color.Black.copy(.20f)))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.18f), Color.Transparent, Color.Black.copy(.72f)))))
-        Column(Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxSize()) {
             header()
-            Spacer(Modifier.size(9.dp))
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(6.dp))
+            Row(Modifier.fillMaxWidth().weight(1f).padding(start = 26.dp, end = 26.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1.16f)

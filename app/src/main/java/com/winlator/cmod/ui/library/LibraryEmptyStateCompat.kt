@@ -8,10 +8,22 @@ internal fun LibraryRootWithoutEmptyDescription(
     items: List<LibraryItem>,
     grid: Boolean,
     query: String,
+    onQueryChanged: (String) -> Unit,
     selectedShortcutPath: MutableState<String?>,
     callbacks: LibraryCallbacks,
     showAddGames: MutableState<Boolean>,
-    steamFilterAvailable: Boolean
+    steamFilterAvailable: Boolean,
+    downloadBanner: (@Composable () -> Unit)? = null
 ) {
-    LibraryRoot(items, grid, query, selectedShortcutPath, callbacks, showAddGames, steamFilterAvailable)
+    LibraryRoot(
+        items = items,
+        grid = grid,
+        query = query,
+        onQueryChanged = onQueryChanged,
+        selectedShortcutPath = selectedShortcutPath,
+        cb = callbacks,
+        showAddGames = showAddGames,
+        steamFilterAvailable = steamFilterAvailable,
+        downloadBanner = downloadBanner
+    )
 }

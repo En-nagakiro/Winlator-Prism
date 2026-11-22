@@ -249,6 +249,11 @@ public class ShortcutsFragment extends Fragment {
                         Shortcut shortcut = findShortcut(shortcutPath);
                         if (shortcut != null) requestArtwork(shortcut, kind);
                     }
+
+                    @Override
+                    public void onImportShortcut() {
+                        shortcutImportLauncher.launch("*/*");
+                    }
                 }
         );
         libraryController = binding.getController();

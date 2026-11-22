@@ -75,7 +75,7 @@ public final class OrientationOverflowView extends AppCompatImageButton {
         popup.setClippingEnabled(true);
 
         content.addView(createRow(
-                "Lock screen orientation",
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_lock_screen_orientation),
                 activity.isOrientationLocked(),
                 false,
                 v -> {
@@ -84,7 +84,7 @@ public final class OrientationOverflowView extends AppCompatImageButton {
                 }
         ));
         content.addView(createRow(
-                "Vertical mode",
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_vertical_mode),
                 activity.isVerticalModeEnabled(),
                 true,
                 v -> {
@@ -93,7 +93,7 @@ public final class OrientationOverflowView extends AppCompatImageButton {
                 }
         ));
         content.addView(createRow(
-                "Horizontal mode",
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_horizontal_mode),
                 activity.isHorizontalModeEnabled(),
                 true,
                 v -> {
@@ -142,52 +142,11 @@ public final class OrientationOverflowView extends AppCompatImageButton {
     }
 
     private void refreshPalette() {
-        String theme = PreferenceManager.getDefaultSharedPreferences(getContext().getApplicationContext())
-                .getString("winlator_ui_theme", "black");
-        switch (theme) {
-            case "white":
-                surface = Color.rgb(255, 255, 255);
-                onSurface = Color.rgb(24, 25, 29);
-                onSurfaceVariant = Color.rgb(96, 99, 107);
-                primary = Color.rgb(35, 37, 43);
-                outline = Color.rgb(209, 211, 216);
-                break;
-            case "amoled":
-                surface = Color.rgb(5, 5, 5);
-                onSurface = Color.rgb(247, 247, 247);
-                onSurfaceVariant = Color.rgb(170, 170, 170);
-                primary = Color.WHITE;
-                outline = Color.rgb(32, 32, 32);
-                break;
-            case "blue":
-                surface = Color.rgb(12, 19, 32);
-                onSurface = Color.rgb(242, 246, 252);
-                onSurfaceVariant = Color.rgb(169, 185, 205);
-                primary = Color.rgb(130, 184, 255);
-                outline = Color.rgb(37, 56, 79);
-                break;
-            case "red":
-                surface = Color.rgb(22, 11, 13);
-                onSurface = Color.rgb(255, 242, 242);
-                onSurfaceVariant = Color.rgb(205, 176, 178);
-                primary = Color.rgb(255, 138, 143);
-                outline = Color.rgb(69, 41, 44);
-                break;
-            case "purple":
-                surface = Color.rgb(23, 17, 30);
-                onSurface = Color.rgb(233, 225, 236);
-                onSurfaceVariant = Color.rgb(204, 194, 220);
-                primary = Color.rgb(208, 188, 255);
-                outline = Color.rgb(73, 65, 81);
-                break;
-            default:
-                surface = Color.rgb(16, 17, 22);
-                onSurface = Color.rgb(245, 245, 247);
-                onSurfaceVariant = Color.rgb(168, 169, 177);
-                primary = Color.rgb(244, 244, 246);
-                outline = Color.rgb(42, 43, 50);
-                break;
-        }
+        surface = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.surface(getContext());
+        onSurface = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.onSurface(getContext());
+        onSurfaceVariant = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.onSurfaceVariant(getContext());
+        primary = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.primary(getContext());
+        outline = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.outlineVariant(getContext());
     }
 
     private int dp(int value) {

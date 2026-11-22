@@ -192,7 +192,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var displayXPresentMode by mutableStateOf(shortcut.getDisplayXPresentMode())
     var displayXPrecisePresentation by mutableStateOf(shortcut.getDisplayXPrecisePresentation())
     var frameGenEngine by mutableStateOf(
-        if (shortcut.getExtra("frameGenEngine", container.getExtra("frameGenEngine", "lsfg")) == "wfg") "wfg" else "lsfg"
+        if (shortcut.getExtra("frameGenEngine", container.getExtra("frameGenEngine", "wfg")) == "lsfg") "lsfg" else "wfg"
     )
     var frameGenEnabled by mutableStateOf(
         shortcut.getExtra("frameGen", container.getExtra("frameGen", "0")) == "1"
@@ -874,9 +874,13 @@ private fun LiteShortcutBodyV2(
                 SettingToggle(uiStr(R.string.prism_lite_framegen_title), s.frameGenEnabled) { enabled ->
                     s.frameGenEnabled = enabled
                     s.extra("frameGen", if (enabled) "1" else "0")
-                    if (enabled && s.frameGenMultiplier < 2) {
-                        s.frameGenMultiplier = 2
-                        s.extra("frameGenMultiplier", "2")
+                    if (enabled) {
+                        s.frameGenEngine = "wfg"
+                        s.extra("frameGenEngine", "wfg")
+                        if (s.frameGenMultiplier < 2) {
+                            s.frameGenMultiplier = 2
+                            s.extra("frameGenMultiplier", "2")
+                        }
                     }
                 }
             }

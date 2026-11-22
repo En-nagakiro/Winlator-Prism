@@ -196,7 +196,7 @@ private class ContainerEditorStateV2(
     var displayXDynamicRange by mutableStateOf(editing?.getDisplayXDynamicRange() ?: "sdr")
     var displayXPresentMode by mutableStateOf(editing?.getDisplayXPresentMode() ?: "auto")
     var displayXPrecisePresentation by mutableStateOf(editing?.getDisplayXPrecisePresentation() ?: false)
-    var frameGenEngine by mutableStateOf(if (editing?.getExtra("frameGenEngine", "lsfg") == "wfg") "wfg" else "lsfg")
+    var frameGenEngine by mutableStateOf(if (editing?.getExtra("frameGenEngine", "wfg") == "lsfg") "lsfg" else "wfg")
     var frameGenEnabled by mutableStateOf((editing?.getExtra("frameGen", "0") ?: "0") == "1")
     var frameGenMultiplier by mutableIntStateOf(
         (editing?.getExtra("frameGenMultiplier", "2") ?: "2").toIntOrNull()?.coerceIn(2, 4) ?: 2
@@ -814,7 +814,10 @@ private fun LiteContainerBodyV2(
                 SettingsDivider()
                 SettingToggle(uiStr(R.string.prism_lite_framegen_title), s.frameGenEnabled) { enabled ->
                     s.frameGenEnabled = enabled
-                    if (enabled && s.frameGenMultiplier < 2) s.frameGenMultiplier = 2
+                    if (enabled) {
+                        s.frameGenEngine = "wfg"
+                        if (s.frameGenMultiplier < 2) s.frameGenMultiplier = 2
+                    }
                 }
             }
             SettingsDivider()

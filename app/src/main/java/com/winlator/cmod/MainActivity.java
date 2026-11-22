@@ -86,6 +86,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private ContainerManager containerManager;
     private boolean isDarkMode;
     private boolean syncingBottomNavigation;
+    private boolean detailMode;
     private boolean orientationLocked;
     private String orientationMode = ORIENTATION_MODE_AUTO;
     private static final String PREF_ORIENTATION_LOCKED = "library_orientation_locked";
@@ -177,12 +178,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             return onNavigationItemSelected(destination);
         });
         updateStorageFooter();
+        int initialBg = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.background(this);
+        boolean initialLight = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.isLight(this);
+        getWindow().getDecorView().setBackgroundColor(initialBg);
+        drawerLayout.setBackgroundColor(initialBg);
+        if (drawerLayout.getChildCount() > 0) drawerLayout.getChildAt(0).setBackgroundColor(initialBg);
+        View fragmentContainer = findViewById(R.id.FLFragmentContainer);
+        if (fragmentContainer != null) fragmentContainer.setBackgroundColor(initialBg);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            getWindow().setStatusBarColor(Color.BLACK);
-            getWindow().setNavigationBarColor(Color.BLACK);
+            getWindow().setStatusBarColor(initialBg);
+            getWindow().setNavigationBarColor(initialBg);
         }
+        androidx.core.view.WindowInsetsControllerCompat insetsCtrl =
+                new androidx.core.view.WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+        insetsCtrl.setAppearanceLightStatusBars(initialLight);
+        insetsCtrl.setAppearanceLightNavigationBars(initialLight);
 
         mainToolbar = findViewById(R.id.Toolbar);
+        if (bottomNavigation != null) bottomNavigation.setVisibility(View.GONE);
+        if (mainToolbar != null) mainToolbar.setVisibility(View.GONE);
         setSupportActionBar((androidx.appcompat.widget.Toolbar) mainToolbar);
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -453,14 +467,19 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
     }
 
+    public boolean isEditInputControlsMode() {
+        return editInputControls;
+    }
+
     public void setBottomNavigationVisible(boolean visible) {
         if (bottomNavigation == null) return;
-        bottomNavigation.setVisibility((visible && !isLandscapeOrientation()) ? View.VISIBLE : View.GONE);
+        // Scheme B (Zero-Bottom-Bar Pure Gallery): bottom navigation stays hidden permanently.
+        bottomNavigation.setVisibility(View.GONE);
     }
 
     public void setMainToolbarVisible(boolean visible) {
         if (mainToolbar == null) return;
-        mainToolbar.setVisibility((visible && !isLandscapeOrientation()) ? View.VISIBLE : View.GONE);
+        mainToolbar.setVisibility((visible && detailMode && !isLandscapeOrientation()) ? View.VISIBLE : View.GONE);
     }
 
     public void navigateToMainDestination(int menuItemId) {
@@ -488,7 +507,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void setDetailMode(boolean detail) {
-        setBottomNavigationVisible(!detail);
+        this.detailMode = detail;
+        setBottomNavigationVisible(false);
+        setMainToolbarVisible(detail);
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(detail);

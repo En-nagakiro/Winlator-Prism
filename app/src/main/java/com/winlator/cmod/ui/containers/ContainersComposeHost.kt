@@ -1,9 +1,10 @@
 package com.winlator.cmod.ui.containers
 
-import com.winlator.cmod.ui.uiStr
 import android.content.Context
-import android.content.res.Configuration
+import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,9 +31,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -43,16 +43,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import android.text.format.Formatter
-import com.winlator.cmod.core.ProtonPackageManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -64,9 +59,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.core.ProtonPackageManager
+import com.winlator.cmod.ui.AtelierActionButton
+import com.winlator.cmod.ui.AtelierIconBadge
+import com.winlator.cmod.ui.AtelierSectionEyebrow
+import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.uiStr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 class ContainerUiModel(
     val id: Int,
@@ -118,31 +121,24 @@ private fun ContainersScreen(
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape && activity?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
+    DisposableEffect(activity) {
+        activity?.setBottomNavigationVisible(false)
+        activity?.setMainToolbarVisible(false)
+        onDispose { }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        if (landscape) {
-            LandscapeMainNavigation(
-                activity = activity,
-                selected = R.id.main_menu_containers,
-                title = uiStr(R.string.containers),
-                actionIcon = Icons.Outlined.Add,
-                actionDescription = uiStr(R.string.ui_add_container),
-                onAction = callbacks::onAdd
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        PrismAtelierStudioHeader(
+            activity = activity,
+            selectedDestination = R.id.main_menu_containers
+        ) {
+            AtelierActionButton(
+                icon = Icons.Outlined.Add,
+                contentDescription = uiStr(R.string.ui_add_container),
+                accented = true,
+                onClick = callbacks::onAdd
             )
         }
-
 
         if (containers.isEmpty()) {
             Box(
@@ -151,32 +147,38 @@ private fun ContainersScreen(
                     .padding(28.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(
-                        modifier = Modifier.size(if (landscape) 62.dp else 76.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                Surface(
+                    onClick = callbacks::onAdd,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 0.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(if (landscape) 30.dp else 38.dp))
-                        }
+                        AtelierIconBadge(icon = Icons.Outlined.Dns, size = 56.dp)
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            uiStr(R.string.ui_no_containers_yet),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            uiStr(R.string.ui_create_a_container_to_prepare_your_first_windows_environment),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Text(uiStr(R.string.ui_no_containers_yet), style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        uiStr(R.string.ui_create_a_container_to_prepare_your_first_windows_environment),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         } else if (landscape) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(460.dp),
+                columns = GridCells.Adaptive(440.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -187,9 +189,15 @@ private fun ContainersScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item("containers-eyebrow") {
+                    AtelierSectionEyebrow(
+                        title = uiStr(R.string.prism_section_containers),
+                        trailing = uiStr(R.string.prism_containers_count, containers.size)
+                    )
+                }
                 items(items = containers, key = { it.id }) { container ->
                     ContainerCard(container, callbacks, compact = false)
                 }
@@ -218,23 +226,17 @@ private fun ContainerCard(
         Row(
             modifier = Modifier.padding(
                 start = 16.dp,
-                top = if (compact) 13.dp else 16.dp,
+                top = if (compact) 13.dp else 15.dp,
                 end = 14.dp,
-                bottom = if (compact) 13.dp else 16.dp
+                bottom = if (compact) 13.dp else 15.dp
             ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(if (compact) 44.dp else 48.dp),
-                shape = RoundedCornerShape(13.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(if (compact) 22.dp else 24.dp))
-                }
-            }
-            Spacer(Modifier.width(14.dp))
+            AtelierIconBadge(
+                icon = Icons.Outlined.Dns,
+                size = if (compact) 40.dp else 44.dp
+            )
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     container.name,
@@ -243,7 +245,7 @@ private fun ContainerCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 val context = LocalContext.current
                 val storage by produceState("…", container.rootPath) {
                     value = withContext(Dispatchers.IO) {
@@ -262,12 +264,12 @@ private fun ContainerCard(
                 Text(
                     container.screenSize + " · " + storage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
@@ -314,13 +316,13 @@ private fun ContainerCard(
             Spacer(Modifier.width(4.dp))
             Surface(
                 onClick = { callbacks.onRun(container.id) },
-                modifier = Modifier.size(if (compact) 40.dp else 44.dp),
+                modifier = Modifier.size(if (compact) 38.dp else 42.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.PlayArrow, uiStr(R.string.run), modifier = Modifier.size(23.dp))
+                    Icon(Icons.Outlined.PlayArrow, uiStr(R.string.run), modifier = Modifier.size(22.dp))
                 }
             }
         }

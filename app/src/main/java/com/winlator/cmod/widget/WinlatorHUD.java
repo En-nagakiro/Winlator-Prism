@@ -237,6 +237,7 @@ public class WinlatorHUD extends View {
     private long lastGeneratedFrames = 0;
     private boolean generatedCounterPrimed = false;
     private boolean frameGenerationActive = false;
+    private String frameGenTag = "WFG";
 
     private int snapGpu = -1, snapCpu = -1, snapCpuTemp = -1, snapMw = -1;
     private int snapTmp = -1, snapPct = -1, snapRam = -1;
@@ -1146,7 +1147,7 @@ public class WinlatorHUD extends View {
                 }
             }
             if (frameGenerationActive) {
-                drawLeftPill(canvas, "LSFG", pillX, y, C_LSFG_BG, C_LSFG_FG);
+                drawLeftPill(canvas, frameGenTag, pillX, y, C_LSFG_BG, C_LSFG_FG);
             }
             if ((showMask & SHOW_BADGE) != 0) {
                 drawBadgePill(canvas, lblBadge, width - PAD, y, C_BADGE_BG, C_BADGE_FG);
@@ -1420,7 +1421,7 @@ public class WinlatorHUD extends View {
             headerW += pBadgeText.measureText("X++") + 14f * DENSITY + wDynRend + 10f * DENSITY;
         }
         if (frameGenerationActive) {
-            headerW += pBadgeText.measureText("LSFG") + 14f * DENSITY;
+            headerW += pBadgeText.measureText(frameGenTag) + 14f * DENSITY;
         }
         if ((showMask & SHOW_BADGE) != 0) {
             headerW += pBadgeText.measureText(lblBadge) + 16f * DENSITY;
@@ -1974,6 +1975,10 @@ public class WinlatorHUD extends View {
     private long sampleGeneratedFrames() {
         VulkanRendererControls source = frameGenerationSource;
         boolean active = source != null && source.isFrameGenerationEnabled();
+        if (source != null) {
+            String eng = source.getFrameGenerationEngine();
+            frameGenTag = "lsfg".equalsIgnoreCase(eng) ? "LSFG" : "WFG";
+        }
         if (active != frameGenerationActive) {
             frameGenerationActive = active;
             pFps.setColor(C_FPS);

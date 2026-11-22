@@ -16,9 +16,9 @@ object FileManagerFragmentHost {
             val config = LocalConfiguration.current
             val landscape = config.screenWidthDp > config.screenHeightDp
             if (landscape) KeepLandscapeChromeHidden(activity)
-            DisposableEffect(landscape) {
-                activity.setBottomNavigationVisible(!landscape)
-                activity.setMainToolbarVisible(!landscape)
+            DisposableEffect(activity) {
+                activity.setBottomNavigationVisible(false)
+                activity.setMainToolbarVisible(false)
                 onDispose { }
             }
             state.model?.let { FileManagerScreen(it, remember(controller) { controller.createCallbacks() }) }

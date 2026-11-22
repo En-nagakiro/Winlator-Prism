@@ -7,9 +7,11 @@
 
 ## 版本变更清单
 
-### 1. 独立共存、人文暖纸极简视觉体系与原生 Subreaper 底座
+### 1. 零底栏纯净画廊外壳、人文暖纸视觉体系与默认免文件 WFG 帧生成
 - 切换为独立共存包名 `com.winlator.prism` 与桌面名 `Winlator Prism`，配套全新 **哑光炭墨 × 拉丝香槟金棱镜** 自适应图标与独立 4096-bit 正式签名，可与 `com.ludashi.benchmark`、`com.winlator.cmod` 同机并存。
-- **全栈人文暖纸风（Editorial Ivory & Charcoal）视觉重构**：默认新增「跟随系统（暖纸 / 炭墨）」双色自适应主题，以温润象牙纸白 / 徕卡炭墨黑配合克制香槟青铜点缀（`#8C6D46` / `#D4BA8B`）贯穿 App 主界面、商店、游戏内侧边栏、虚拟按键与性能 HUD；设置页按分组合卡并配 `0.5dp` 缩进细线告别“框套框”，容器卡片精简为圆形主运行钮 + `⋯` 更多操作菜单。
+- **方案 B · 零底栏纯净画廊外壳 (`PrismAtelierShell`)**：彻底移除底部导航栏与原生 Android 顶栏，改为自研 Compose 建筑感顶栏（真实烟晶棱镜微徽标 + 建筑极细线 `prism` 矢量字标 + 轻盈微光胶囊四页导航，竖屏/横屏/文件管理完全一致，根治浅色横屏黑块）；全站游戏库、容器、控制与设置四页视觉语言 100% 统一（香槟柔底微图标、`0.5dp` 极细线分组合卡、同源微光胶囊皮肤切换、自定义香槟金开关/滑轨，并补全游戏库内联搜索、筛选胶囊、添加游戏、游戏菜单及屏幕方向菜单全量中文）。
+- **全栈人文暖纸风（Editorial Ivory & Charcoal）**：默认「跟随系统（暖纸 / 炭墨）」双色自适应主题，以温润象牙纸白 / 徕卡炭墨黑配克制香槟青铜点缀（`#8C6D46` / `#D4BA8B`）贯穿主壳、商店、游戏内侧边栏、虚拟按键与 HUD；同时修复启动首帧系统栏黑闪。
+- **默认切换内置开源 WFG 补帧引擎**：Full 与 Lite 默认帧生成引擎从 `LSFG` 切换为内置开源 **WFG**（免导入外部文件、开箱即用，修复 Lite 一键 2x 补帧并同步更新 HUD 动态显示 `WFG` / `LSFG` 角标）；Full 版保留 `LSFG` 可选，附清晰合法导入提示（严守 GPL-3.0 与版权边界，绝不内置商业 `Lossless.dll`）。
 - 以原生 CMake C 源码在 `app/src/main/cpp/subreaper/` 集成 64KB 对齐静态 PIE `libsubreaper.so`（无 `PT_INTERP` 与外部共享库依赖），通过 `PR_SET_CHILD_SUBREAPER` 统一托管容器内 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等派生子进程，防止孤儿进程逃逸；同时在 `ProcessHelper` 中过滤包装器进程避免误判。
 - 修复 `aggressiveServices` 列表遗漏 `winebus:2`、`winehid:2` 导致精简启动模式下实体手柄总线服务未拉起的问题。
 
