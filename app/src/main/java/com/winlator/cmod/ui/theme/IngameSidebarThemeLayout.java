@@ -124,17 +124,17 @@ public class IngameSidebarThemeLayout extends FrameLayout {
     private void applyCompactPremiumLayout() {
         Context ctx = getContext();
         FpsLimiterControl fps = findFirstFpsLimiter(this);
-        insertSectionLabelBefore(fps, ctx.getString(R.string.leopard_sb_performance));
+        insertSectionLabelBefore(fps, ctx.getString(R.string.prism_sb_performance));
 
         View imageQuality = findViewById(R.id.LLStandardOptions);
-        insertSectionLabelBefore(imageQuality, ctx.getString(R.string.leopard_sb_image_quality));
+        insertSectionLabelBefore(imageQuality, ctx.getString(R.string.prism_sb_image_quality));
         flattenSection(imageQuality);
 
         View frameGen = findViewById(R.id.LLFrameGenOptions);
         flattenSection(frameGen);
 
         View savePreset = findViewById(R.id.BTSaveGraphicsPreset);
-        insertSectionLabelBefore(savePreset, ctx.getString(R.string.leopard_sb_presets));
+        insertSectionLabelBefore(savePreset, ctx.getString(R.string.prism_sb_presets));
         compactActionRow(savePreset);
 
         View hudStyle = findViewById(R.id.LLHudStyleRow);
@@ -142,8 +142,8 @@ public class IngameSidebarThemeLayout extends FrameLayout {
             LinearLayout hudParent = (LinearLayout) hudStyle.getParent();
             int styleIndex = hudParent.indexOfChild(hudStyle);
             View enableHud = previousContentChild(hudParent, styleIndex);
-            insertSectionLabelBefore(enableHud, ctx.getString(R.string.leopard_sb_general));
-            insertSectionLabelBefore(hudStyle, ctx.getString(R.string.leopard_sb_appearance));
+            insertSectionLabelBefore(enableHud, ctx.getString(R.string.prism_sb_general));
+            insertSectionLabelBefore(hudStyle, ctx.getString(R.string.prism_sb_appearance));
 
             flattenSection(enableHud);
             flattenSection(hudStyle);
@@ -151,7 +151,7 @@ public class IngameSidebarThemeLayout extends FrameLayout {
             TextView resetText = findTextView(this, ctx.getString(R.string.sidebar_reset_hud));
             if (resetText == null) resetText = findTextView(this, "Reset HUD");
             View resetRow = directChildUnder(hudParent, resetText);
-            insertSectionLabelBefore(resetRow, ctx.getString(R.string.leopard_sb_actions));
+            insertSectionLabelBefore(resetRow, ctx.getString(R.string.prism_sb_actions));
             compactActionRow(resetRow);
         }
     }

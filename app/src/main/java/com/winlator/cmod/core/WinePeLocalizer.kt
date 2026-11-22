@@ -23,7 +23,7 @@ import java.util.Locale
 object WinePeLocalizer {
     private const val TAG = "WinePeLocalizer"
     private const val RT_STRING = 6
-    private const val MARKER_NAME = ".leopard_pe_zh_v2"
+    private const val MARKER_NAME = ".prism_pe_zh_v2"
 
     private val EXPLORER_ZH: Map<Int, String> = mapOf(
         1 to "Wine 资源管理器",

@@ -213,6 +213,10 @@ private fun prepareInitialContainer(
             put("fexcoreVersion", DefaultVersion.FEXCORE)
             put("fexcorePreset", FEXCorePreset.INTERMEDIATE)
             put("wineVersion", runtimeIdentifier)
+            val sysLocale = java.util.Locale.getDefault()
+            if (sysLocale.language.equals("zh", ignoreCase = true)) {
+                put("lc_all", if (sysLocale.country.equals("TW", true) || sysLocale.country.equals("HK", true)) "zh_TW.UTF-8" else "zh_CN.UTF-8")
+            }
         }
 
         manager.createContainerAsync(data, contents) { created ->

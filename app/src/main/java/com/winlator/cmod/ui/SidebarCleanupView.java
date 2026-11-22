@@ -132,29 +132,29 @@ public class SidebarCleanupView extends View implements SharedPreferences.OnShar
 
             Context ctx = getContext();
             addHudOptionRow(metrics,
-                    ctx.getString(R.string.leopard_hud_fps), WinlatorHUD.SHOW_FPS,
-                    ctx.getString(R.string.leopard_hud_renderer), WinlatorHUD.SHOW_RENDERER);
+                    ctx.getString(R.string.prism_hud_fps), WinlatorHUD.SHOW_FPS,
+                    ctx.getString(R.string.prism_hud_renderer), WinlatorHUD.SHOW_RENDERER);
             addHudOptionRow(metrics,
-                    ctx.getString(R.string.leopard_hud_gpu_usage), WinlatorHUD.SHOW_GPU_USAGE,
-                    ctx.getString(R.string.leopard_hud_gpu_name), WinlatorHUD.SHOW_GPU_NAME);
+                    ctx.getString(R.string.prism_hud_gpu_usage), WinlatorHUD.SHOW_GPU_USAGE,
+                    ctx.getString(R.string.prism_hud_gpu_name), WinlatorHUD.SHOW_GPU_NAME);
             addHudOptionRow(metrics,
-                    ctx.getString(R.string.leopard_hud_cpu_usage), WinlatorHUD.SHOW_CPU_USAGE,
-                    ctx.getString(R.string.leopard_hud_cpu_temp), WinlatorHUD.SHOW_CPU_TEMP);
+                    ctx.getString(R.string.prism_hud_cpu_usage), WinlatorHUD.SHOW_CPU_USAGE,
+                    ctx.getString(R.string.prism_hud_cpu_temp), WinlatorHUD.SHOW_CPU_TEMP);
             addHudOptionRow(metrics,
-                    ctx.getString(R.string.leopard_hud_ram), WinlatorHUD.SHOW_RAM,
-                    ctx.getString(R.string.leopard_hud_power), WinlatorHUD.SHOW_POWER);
+                    ctx.getString(R.string.prism_hud_ram), WinlatorHUD.SHOW_RAM,
+                    ctx.getString(R.string.prism_hud_power), WinlatorHUD.SHOW_POWER);
             addHudOptionRow(metrics,
-                    ctx.getString(R.string.leopard_hud_batt_temp), WinlatorHUD.SHOW_BATTERY_TEMP,
-                    ctx.getString(R.string.leopard_hud_charge_state), WinlatorHUD.SHOW_CHARGE_STATE);
+                    ctx.getString(R.string.prism_hud_batt_temp), WinlatorHUD.SHOW_BATTERY_TEMP,
+                    ctx.getString(R.string.prism_hud_charge_state), WinlatorHUD.SHOW_CHARGE_STATE);
             addHudOptionRow(metrics,
-                    ctx.getString(R.string.leopard_hud_graph), WinlatorHUD.SHOW_GRAPH,
-                    ctx.getString(R.string.leopard_hud_badge), WinlatorHUD.SHOW_BADGE);
+                    ctx.getString(R.string.prism_hud_graph), WinlatorHUD.SHOW_GRAPH,
+                    ctx.getString(R.string.prism_hud_badge), WinlatorHUD.SHOW_BADGE);
 
             SharedPreferences hudPrefs = getContext().getSharedPreferences(
                     WinlatorHUD.PREFS, Context.MODE_PRIVATE);
             Switch dualCell = new Switch(getContext());
             dualCell.setTag("dual_cell");
-            dualCell.setText(ctx.getString(R.string.leopard_hud_dual_cell));
+            dualCell.setText(ctx.getString(R.string.prism_hud_dual_cell));
             dualCell.setTextColor(resolveColor(R.attr.ingameSidebarOnSurface, 0xFFFFFFFF));
             dualCell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             dualCell.setGravity(Gravity.CENTER_VERTICAL);

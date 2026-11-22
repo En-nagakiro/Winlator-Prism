@@ -34,7 +34,7 @@ public abstract class WineUtils {
         for (String[] drive : container.drivesIterator()) {
             File linkTarget = new File(drive[1]);
             String path = linkTarget.getAbsolutePath();
-            if (!linkTarget.isDirectory() && (path.endsWith("/com.winlator.cmod/storage") || path.endsWith("/com.winlator.leopard/storage"))) {
+            if (!linkTarget.isDirectory() && (path.endsWith("/com.winlator.cmod/storage") || path.endsWith("/com.winlator.prism/storage"))) {
                 linkTarget.mkdirs();
                 FileUtils.chmod(linkTarget, 0771);
             }
@@ -68,7 +68,7 @@ public abstract class WineUtils {
             }
         }
 
-        File marker = new File(wineDir, ".leopard_cjk_fonts_v1");
+        File marker = new File(wineDir, ".prism_cjk_fonts_v1");
         if (!freshlyCopied && marker.isFile()) return;
 
         File systemRegFile = new File(wineDir, "system.reg");

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="store_library_subtitle">你在 Winlator 雪豹中的 %1$s 游戏库</string>
+    <string name="store_library_subtitle">你在 Winlator Prism中的 %1$s 游戏库</string>
     <string name="store_sign_in">登录 %1$s</string>
     <string name="store_sign_out">退出 %1$s</string>
     <string name="store_add">添加</string>

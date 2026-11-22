@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onboarding permissions -->
+    <string name="prism_permissions_title">Permissions</string>
+    <string name="prism_permissions_grant">Grant permissions</string>
+
+    <!-- Windows Components -->
+    <string name="prism_wc_title">Windows Components</string>
+    <string name="prism_wc_save_first">Save first</string>
+    <string name="prism_wc_manage">Manage</string>
+    <string name="prism_wc_remove_all">Remove all</string>
+    <string name="prism_wc_shared_hint">%1$s · shared by all games in this container</string>
+    <string name="prism_wc_search">Search components</string>
+    <string name="prism_wc_installed">Installed</string>
+    <string name="prism_wc_offline_ok">Installs without Wine</string>
+    <string name="prism_wc_needs_wine">Requires a Wine installer</string>
+    <string name="prism_wc_remove">Remove</string>
+    <string name="prism_wc_reinstall">Reinstall</string>
+    <string name="prism_wc_install">Install</string>
+    <string name="prism_wc_remove_one_title">Remove %1$s?</string>
+    <string name="prism_wc_remove_one_body">Restore the files and registry recorded for this component in %1$s. Every game in this container is affected.</string>
+    <string name="prism_wc_remove_all_title">Remove all?</string>
+    <string name="prism_wc_remove_all_body">Remove all components installed by this manager in %1$s and restore their recorded files and registry.</string>
+    <string name="prism_wc_catalog_failed">Could not load the component catalog. Check your connection or mirror settings and reopen this page.</string>
+    <string name="prism_wc_close_session">Close this container\'s Wine session before changing components.</string>
+    <string name="prism_wc_stage_restore">Restoring files and registry…</string>
+    <string name="prism_wc_stage_prepare">Preparing installation…</string>
+    <string name="prism_wc_installed_msg">Component installed. Applies to every game in this container.</string>
+    <string name="prism_wc_removed_msg">Component removed. Original files and registry restored.</string>
+    <string name="prism_wc_removed_all_msg">Components removed. Original files and registry restored.</string>
+
+    <!-- App Updates -->
+    <string name="prism_upd_title">App Updates</string>
+    <string name="prism_upd_intro">Check for Winlator Prism updates.</string>
+    <string name="prism_upd_checking">Checking…</string>
+    <string name="prism_upd_check">Check for Updates</string>
+    <string name="prism_upd_update">Update</string>
+    <string name="prism_upd_close">Close</string>
+    <string name="prism_upd_latest">You are up to date.</string>
+    <string name="prism_upd_no_channel">No automatic update channel configured for Winlator Prism yet. Check the GitHub Releases page.</string>
+
+    <!-- GitHub Mirror Accelerator -->
+    <string name="prism_mirror_title">China GitHub Mirror Accelerator</string>
+    <string name="prism_mirror_summary_auto">Smart Auto · %1$s (fallback to direct)</string>
+    <string name="prism_mirror_summary_custom">Custom Proxy · %1$s (fallback to direct)</string>
+    <string name="prism_mirror_summary_off">Disabled · Direct GitHub connection</string>
+    <string name="prism_mirror_dialog_title">GitHub Mirror Acceleration</string>
+    <string name="prism_mirror_enable">Enable GitHub Mirror Acceleration</string>
+    <string name="prism_mirror_enable_help">Accelerates GitHub downloads for Proton, Turnip drivers, Box64, FEXCore and components. Automatically falls back to direct GitHub on failure. Steam uses its own CDN and is unaffected.</string>
+    <string name="prism_mirror_node_section">Mirror Node</string>
+    <string name="prism_mirror_mode_auto">Smart Auto (Recommended)</string>
+    <string name="prism_mirror_mode_auto_desc">Tries verified mirrors in order and falls back to direct GitHub</string>
+    <string name="prism_mirror_mode_custom">Custom Proxy Prefix</string>
+    <string name="prism_mirror_custom_hint">e.g. https://gh-proxy.org/</string>
+    <string name="prism_mirror_custom_label">Custom mirror prefix URL</string>
+    <string name="prism_mirror_speedtest">Test Latency &amp; Connectivity</string>
+    <string name="prism_mirror_testing">Testing mirror nodes…</string>
+    <string name="prism_mirror_direct_label">Direct GitHub</string>
+    <string name="prism_mirror_ok_ms">OK · %1$d ms</string>
+    <string name="prism_mirror_fail">Failed</string>
+    <string name="prism_mirror_fastest_applied">Applied fastest node: %1$s (%2$d ms)</string>
+    <string name="prism_mirror_save">Save</string>
+
+    <!-- Prism Geek HUD & Sidebar -->
+    <string name="prism_hud_fps">FPS</string>
+    <string name="prism_hud_renderer">Renderer</string>
+    <string name="prism_hud_gpu_usage">GPU Usage</string>
+    <string name="prism_hud_gpu_name">GPU Name</string>
+    <string name="prism_hud_cpu_usage">CPU Usage</string>
+    <string name="prism_hud_cpu_temp">CPU Temp</string>
+    <string name="prism_hud_ram">RAM</string>
+    <string name="prism_hud_power">Power (W)</string>
+    <string name="prism_hud_batt_temp">Battery Temp</string>
+    <string name="prism_hud_charge_state">Charge State</string>
+    <string name="prism_hud_graph">Frametime Graph &amp; 1% Low</string>
+    <string name="prism_hud_badge">PRISM Badge</string>
+    <string name="prism_hud_dual_cell">Dual-cell power correction (2x)</string>
+    <string name="prism_hud_badge_text">PRISM</string>
+    <string name="prism_hud_label_pwr">PWR</string>
+    <string name="prism_hud_label_bat">BAT</string>
+    <string name="prism_hud_label_ram">RAM</string>
+    <string name="prism_hud_label_chg">CHG</string>
+
+    <!-- In-game sidebar section headers -->
+    <string name="prism_sb_performance">PERFORMANCE</string>
+    <string name="prism_sb_image_quality">IMAGE QUALITY</string>
+    <string name="prism_sb_presets">PRESETS</string>
+    <string name="prism_sb_general">GENERAL</string>
+    <string name="prism_sb_appearance">APPEARANCE</string>
+    <string name="prism_sb_actions">ACTIONS</string>
+
+    <!-- About -->
+    <string name="prism_about_header">Winlator Prism 5.0 (GPL-3.0) · Subreaper: %1$s</string>
+    <string name="prism_subreaper_active">Active</string>
+    <string name="prism_subreaper_inactive">Unavailable</string>
+</resources>

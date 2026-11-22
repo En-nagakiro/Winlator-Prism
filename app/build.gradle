@@ -161,13 +161,13 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.winlator.leopard"
+        applicationId "com.winlator.prism"
         minSdkVersion 28
         // We’re preserving Winlator’s request to keep targetSdkVersion at 28
         targetSdkVersion 28
 
         versionCode 68
-        versionName "5.0-leopard-1.0"
+        versionName "5.0-prism-1.0"
 
         // External native build from Winlator
         externalNativeBuild {
@@ -195,10 +195,10 @@ android {
     }
 
     signingConfigs {
-        leopard {
-            def ksPath = System.getenv("LEOPARD_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: "A:/DevTools/keystore/winlator-leopard-release.jks"
-            def ksPass = System.getenv("LEOPARD_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
-            def ksAlias = System.getenv("LEOPARD_KEY_ALIAS") ?: "leopard"
+        prism {
+            def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: "A:/DevTools/keystore/winlator-prism-release.jks"
+            def ksPass = System.getenv("PRISM_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
+            def ksAlias = System.getenv("PRISM_KEY_ALIAS") ?: "prism"
             storeFile file(ksPath)
             storeType "PKCS12"
             storePassword ksPass
@@ -214,10 +214,10 @@ android {
         }
         release {
             minifyEnabled false
-            def ksPath = System.getenv("LEOPARD_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: "A:/DevTools/keystore/winlator-leopard-release.jks"
-            def ksPass = System.getenv("LEOPARD_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
+            def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: "A:/DevTools/keystore/winlator-prism-release.jks"
+            def ksPass = System.getenv("PRISM_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
             if (file(ksPath).exists() && !ksPass.isEmpty()) {
-                signingConfig signingConfigs.leopard
+                signingConfig signingConfigs.prism
             } else {
                 signingConfig signingConfigs.debug
             }

@@ -181,7 +181,7 @@ public class WinlatorHUD extends View {
     private final Path graphPath = new Path();
     private final Path graphFillPath = new Path();
 
-    private String lblRam = "RAM ", lblPwr = "PWR ", lblBat = "BAT ", lblChg = "CHG", lblBadge = "雪豹";
+    private String lblRam = "RAM ", lblPwr = "PWR ", lblBat = "BAT ", lblChg = "CHG", lblBadge = "PRISM";
     private float wLabelGpu, wLabelCpu, wLabelRam, wLabelPwr, wLabelTmp, wLabelFps, wSep;
     private float wVal100pct, wValCpuTemp, wValFps, wValWatt, wValTemp, wChg, wChgStandalone;
     private float wInnerSpace;
@@ -294,11 +294,11 @@ public class WinlatorHUD extends View {
         GRAPH_H = 40f * density;
         CARD_MIN_W = 248f * density;
 
-        lblRam = safeStr(context, R.string.leopard_hud_label_ram, "RAM") + " ";
-        lblPwr = safeStr(context, R.string.leopard_hud_label_pwr, "PWR") + " ";
-        lblBat = safeStr(context, R.string.leopard_hud_label_bat, "BAT") + " ";
-        lblChg = safeStr(context, R.string.leopard_hud_label_chg, "CHG");
-        lblBadge = safeStr(context, R.string.leopard_hud_badge_text, "雪豹");
+        lblRam = safeStr(context, R.string.prism_hud_label_ram, "RAM") + " ";
+        lblPwr = safeStr(context, R.string.prism_hud_label_pwr, "PWR") + " ";
+        lblBat = safeStr(context, R.string.prism_hud_label_bat, "BAT") + " ";
+        lblChg = safeStr(context, R.string.prism_hud_label_chg, "CHG");
+        lblBadge = safeStr(context, R.string.prism_hud_badge_text, "PRISM");
 
         initPaints(density);
         detectGpuPathsOnce();
@@ -1133,7 +1133,7 @@ public class WinlatorHUD extends View {
 
         float y = PAD;
 
-        // Top header bar: X++/X11 + LSFG pill + optional tiny Snow Leopard badge
+        // Top header bar: X++/X11 + LSFG pill + optional tiny Snow Prism badge
         boolean hasHeader = ((showMask & SHOW_RENDERER) != 0) || ((showMask & SHOW_BADGE) != 0) || frameGenerationActive;
         if (hasHeader) {
             float pillX = PAD;
@@ -1414,7 +1414,7 @@ public class WinlatorHUD extends View {
     private float measureVerticalReserved() {
         float width = CARD_MIN_W;
 
-        // Guarantee header row (X++ + renderer + LSFG + Snow Leopard badge) never collides
+        // Guarantee header row (X++ + renderer + LSFG + Snow Prism badge) never collides
         float headerW = PAD * 2;
         if ((showMask & SHOW_RENDERER) != 0) {
             headerW += pBadgeText.measureText("X++") + 14f * DENSITY + wDynRend + 10f * DENSITY;

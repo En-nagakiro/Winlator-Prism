@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Winlator 雪豹</string>
+    <string name="app_name">Winlator Prism</string>
     <string name="run">运行</string>
     <string name="edit">编辑</string>
     <string name="remove">删除</string>
@@ -691,7 +691,7 @@
     <string name="storage_backup">备份数据</string>
     <string name="storage_restore">恢复备份</string>
     <string name="storage_backup_done">备份已保存。</string>
-    <string name="storage_restore_done">备份已恢复，请重启 Winlator 雪豹以重新加载全部设置。</string>
+    <string name="storage_restore_done">备份已恢复，请重启 Winlator Prism以重新加载全部设置。</string>
     <string name="storage_restore_confirm">确定恢复组件、游戏、存档与设置？现有文件将被覆盖（不包含容器本体）。</string>
     <string name="storage_remove_container">该容器内的游戏与存档也将一并删除。</string>
     <string name="ui_hide_cursor">隐藏鼠标指针</string>

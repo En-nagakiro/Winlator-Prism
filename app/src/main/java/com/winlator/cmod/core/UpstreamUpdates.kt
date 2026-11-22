@@ -70,25 +70,25 @@ object UpstreamUpdates {
     @Composable private fun UpdatePage(activity: Activity, close: () -> Unit) {
         val scope = rememberCoroutineScope()
         var info by remember { mutableStateOf<JSONObject?>(null) }
-        var status by remember { mutableStateOf(uiStr(R.string.leopard_upd_intro)) }
+        var status by remember { mutableStateOf(uiStr(R.string.prism_upd_intro)) }
         var busy by remember { mutableStateOf(false) }
         var progress by remember { mutableFloatStateOf(0f) }
         val cancelled = remember { AtomicBoolean(false) }
         DisposableEffect(Unit) { onDispose { cancelled.set(true) } }
         fun checkUpdate() {
-            busy = true; info = null; status = uiStr(R.string.leopard_upd_checking)
+            busy = true; info = null; status = uiStr(R.string.prism_upd_checking)
             scope.launch {
                 try {
                     val next = withContext(Dispatchers.IO) {
-                        JSONObject(ComponentDownloads.downloadString(MANIFEST) ?: error(uiStr(R.string.leopard_upd_no_channel)))
+                        JSONObject(ComponentDownloads.downloadString(MANIFEST) ?: error(uiStr(R.string.prism_upd_no_channel)))
                     }
                     val current = activity.packageManager.getPackageInfo(activity.packageName, 0).longVersionCode
-                    check(next.getString("packageName") == activity.packageName) { uiStr(R.string.leopard_upd_no_channel) }
+                    check(next.getString("packageName") == activity.packageName) { uiStr(R.string.prism_upd_no_channel) }
                     if (next.getLong("versionCode") > current) {
-                        check(next.optString("apkUrl").startsWith("https://")) { uiStr(R.string.leopard_upd_no_channel) }
+                        check(next.optString("apkUrl").startsWith("https://")) { uiStr(R.string.prism_upd_no_channel) }
                         info = next; status = "${next.getString("versionName")}\n${next.optString("notes")}"
-                    } else status = uiStr(R.string.leopard_upd_latest)
-                } catch (e: Exception) { status = e.message ?: uiStr(R.string.leopard_upd_no_channel) }
+                    } else status = uiStr(R.string.prism_upd_latest)
+                } catch (e: Exception) { status = e.message ?: uiStr(R.string.prism_upd_no_channel) }
                 finally { busy = false }
             }
         }
@@ -135,13 +135,13 @@ object UpstreamUpdates {
         androidx.activity.compose.BackHandler { if (!busy) close() }
         Surface {
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(uiStr(R.string.leopard_upd_title), style = MaterialTheme.typography.titleLarge)
+                Text(uiStr(R.string.prism_upd_title), style = MaterialTheme.typography.titleLarge)
                 Text(status)
                 if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                info?.let { next -> Button(onClick = { update(next) }, enabled = !busy) { Text(uiStr(R.string.leopard_upd_update)) } }
+                info?.let { next -> Button(onClick = { update(next) }, enabled = !busy) { Text(uiStr(R.string.prism_upd_update)) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = ::checkUpdate, enabled = !busy) { Text(uiStr(R.string.leopard_upd_check)) }
-                    TextButton(onClick = close, enabled = !busy) { Text(uiStr(R.string.leopard_upd_close)) }
+                    TextButton(onClick = ::checkUpdate, enabled = !busy) { Text(uiStr(R.string.prism_upd_check)) }
+                    TextButton(onClick = close, enabled = !busy) { Text(uiStr(R.string.prism_upd_close)) }
                 }
             }
         }

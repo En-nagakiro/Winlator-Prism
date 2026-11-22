@@ -235,13 +235,14 @@ internal fun FileManagerScreen(model: FileManagerModel, callbacks: FileManagerCa
                     Text(uiStr(R.string.ui_this_folder_is_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
+                val uniqueEntries = remember(model.entries) { model.entries.distinctBy { it.path } }
                 val listState = remember(model.currentPath) { LazyListState() }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 92.dp + navClearance)
                 ) {
-                    items(model.entries, key = { it.path }) { entry ->
+                    items(uniqueEntries, key = { it.path }) { entry ->
                         FileRow(entry = entry, callbacks = callbacks)
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 73.dp),

@@ -1,30 +1,30 @@
-# Winlator 雪豹 (Winlator Leopard 5.0)
+# Winlator Prism 5.0
 
-基于 [StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi) 开源代码构建的独立中文社区发行版，使用独立包名 `com.winlator.leopard`，可与原版 Winlator / Winlator Ludashi / CMOD 并存安装，遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
+基于 [StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi) 开源代码构建的独立中文社区发行版，使用独立包名 `com.winlator.prism`，可与原版 Winlator / Winlator Ludashi / CMOD 并存安装，遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
 
 ## 核心改动与特性
 
 1. **独立共存架构与签名**
-   - 包名 `com.winlator.leopard`，桌面名称 `Winlator 雪豹`（英文环境为 `Winlator Leopard`），应用内 `FileProvider`、`DocumentsProvider`、快捷方式广播与外置数据路径均已隔离。
-   - 配套独立冷色调雪豹自适应图标与独立正式版签名体系，支持与 `com.ludashi.benchmark` / `com.winlator.cmod` 同机并存。
+   - 包名 `com.winlator.prism`，桌面名称 `Winlator Prism`，应用内 `FileProvider`、`DocumentsProvider`、快捷方式广播与外置数据路径均已隔离。
+   - 配套独立冷色调几何棱镜自适应图标与独立正式版签名体系，支持与 `com.ludashi.benchmark` / `com.winlator.cmod` 同机并存。
 
 2. **ARM64 原生 Subreaper 进程回收防孤儿 (`libsubreaper.so`)**
    - 在 `app/src/main/cpp/subreaper/` 下以纯原生 ARM64 静态 PIE C 源码构建 `libsubreaper.so`（64KB 段对齐、零 `PT_INTERP` 与外部动态库依赖）。
    - 启动容器时通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等派生守护子进程统一挂载在同一父进程树下，避免被系统回收或逃逸为 PID 1 孤儿进程，同时对进程列表做了适配防止误判。
-   - *说明：已在 Android 14（小米平板 5 Pro）完成进程树挂载与孤儿回收实测；Android 16 / Flyme 12.6 真机兼容性待对应机型复测确认。*
 
-3. **5.0 全量简体中文界面 + Wine 中文运行环境**
-   - 完整补齐 5.0 全部中文字符串资源（涵盖 X++ 原生显示后端、LSFG/WFG 帧生成、Steam/GOG/itch.io 商店、存储管理、游戏内侧边栏与性能 HUD），排查并本地化 Compose / Java 硬编码英文界面，支持应用内一键切换语言（简体中文 / 跟随系统 / English 等）。
+3. **5.0 全量简体中文界面、纯白主题商店修复与 Wine 中文运行环境**
+   - 完整补齐 5.0 全部中文字符串资源（涵盖 X++ 原生显示后端、LSFG/WFG 帧生成、Steam/GOG/itch.io 商店、存储管理、游戏内侧边栏与性能 HUD），排查并本地化 Compose / Java 硬编码英文界面，支持应用内一键切换语言。
+   - 修复上游「纯白」浅色主题下游戏平台（Steam / GOG / itch.io）背景强行锁死深色导致黑字看不清的问题，让商店页面与图标在浅色与深色主题下均具备高对比度可读性。
    - 严格保持 Wine 注册表键名、驱动标识符与底层配置键值不被误翻。
-   - 内置文泉驿微米黑（`wqy-microhei.ttc`）并自动写入容器字体替代项；通过纯 Kotlin 运行时 PE `.rsrc` `RT_STRING` 本地化器（`WinePeLocalizer.kt`）在不改动上游 Proton 11 压缩包校验值的前提下，原地汉化 `explorer.exe`、`shell32.dll` 以及控制面板组件（`appwiz.cpl`、`desk.cpl`、`joy.cpl`、`inetcpl.cpl`），同时汉化开始菜单快捷方式并补充「控制面板」与「游戏控制器测试 (`joy.cpl`)」入口。
+   - 内置文泉驿微米黑（`wqy-microhei.ttc`）并自动写入容器字体替代项；中文环境下自动设置默认 `LC_ALL=zh_CN.UTF-8`（CP936），修复开始菜单「控制面板 ▸」子菜单及 ANSI 中文软件显示 `？？？` 问题；通过纯 Kotlin 运行时 PE 本地化器（`WinePeLocalizer.kt`）原地汉化 `explorer.exe`、`shell32.dll` 与 4 项 `.cpl` 控制面板组件（保持上游 Proton 11 压缩包校验值不变）。
 
 4. **国内 GitHub 镜像一键加速引擎 (`GitHubMirrorManager`)**
    - 统一接管应用内 GitHub 托管下载链路（组件清单、Proton/Wine、Box64/WOWBox64/FEXCore/DXVK/VKD3D `.wcp`、Turnip/AdrenoTools 驱动及 Goldberg 组件），不干扰 Steam / GOG / itch.io 自身 CDN 及 `api.github.com`。
    - 内置多条国内加速节点 + 自定义反代前缀 + 一键并发测速；支持 HTML 错误页识别与坏节点自动回退至备用镜像及 GitHub 直连，默认智能开启。
 
-5. **雪豹极客中文悬浮 HUD (`WinlatorHUD`)**
+5. **Prism 极客中文悬浮 HUD (`WinlatorHUD`)**
    - 基于原生 `WinlatorHUD` 升级，保留原有拖动与底层 FPS / 功耗 / 温度 / GPU / CPU / LSFG 数据源。
-   - 新增实时 **1% Low 帧率**、**60 帧实时帧时间波形折线图**（带 16ms / 33ms 参考线）、FPS / 温度 / 功耗动态分级配色、`X++` / `X11` 与 `LSFG` 状态标签，以及可开关的「雪豹」角标。
+   - 新增实时 **1% Low 帧率**、**60 帧实时帧时间波形折线图**（带 16ms / 33ms 参考线）、FPS / 温度 / 功耗动态分级配色、`X++` / `X11` 与 `LSFG` 状态标签，以及可开关的「PRISM」角标。
    - 默认以「极客波形卡片」形态展示，**单击悬浮窗即可一键切换「极客波形卡片 ↔ 单行极简条」**。
 
 ## 从源码构建
@@ -38,20 +38,20 @@
 ### 编译命令
 ```bash
 git clone --recursive <repository-url>
-cd winlator-leopard
+cd winlator-prism
 # 可选：配置正式版签名环境变量（未设置时 release 将回退为 debug 签名）
-export LEOPARD_KEYSTORE_PATH="/path/to/winlator-leopard-release.jks"
-export LEOPARD_STORE_PASSWORD="<store-password>"
-export LEOPARD_KEY_ALIAS="leopard"
+export PRISM_KEYSTORE_PATH="/path/to/winlator-prism-release.jks"
+export PRISM_STORE_PASSWORD="<store-password>"
+export PRISM_KEY_ALIAS="prism"
 
 ./gradlew :app:assembleRelease
 ```
 
 ### GitHub Actions 自动构建
 仓库 `.github/workflows/build.yml` 已适配独立签名 Secrets：
-- `LEOPARD_KEYSTORE_B64`：正式版 PKCS12 Keystore 的 Base64 编码内容
-- `LEOPARD_STORE_PASSWORD`：Keystore 密码
-- `LEOPARD_KEY_ALIAS`（可选，默认 `leopard`）
+- `PRISM_KEYSTORE_B64`：正式版 PKCS12 Keystore 的 Base64 编码内容
+- `PRISM_STORE_PASSWORD`：Keystore 密码
+- `PRISM_KEY_ALIAS`（可选，默认 `prism`）
 
 ## 上游致谢与开源许可 (Credits & License)
 

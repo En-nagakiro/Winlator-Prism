@@ -61,7 +61,7 @@
     <string name="steam_ui_options">Steam 选项</string>
     <string name="steam_ui_profile">Steam 资料</string>
     <string name="steam_ui_view_game">查看游戏</string>
-    <string name="steam_ui_subtitle">你在 Winlator 雪豹中的 Steam 游戏库</string>
+    <string name="steam_ui_subtitle">你在 Winlator Prism中的 Steam 游戏库</string>
     <string name="steam_ui_download">下载</string>
     <string name="steam_ui_connect">连接 Steam</string>
     <string name="steam_ui_favorite">收藏</string>

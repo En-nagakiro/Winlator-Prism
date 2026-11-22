@@ -909,6 +909,11 @@ public class OnboardingActivity extends AppCompatActivity {
             data.put("fexcoreVersion", DefaultVersion.FEXCORE);
             data.put("fexcorePreset", FEXCorePreset.INTERMEDIATE);
             data.put("wineVersion", runtime);
+            java.util.Locale sysLocale = java.util.Locale.getDefault();
+            if (sysLocale != null && "zh".equalsIgnoreCase(sysLocale.getLanguage())) {
+                String country = sysLocale.getCountry();
+                data.put("lc_all", ("TW".equalsIgnoreCase(country) || "HK".equalsIgnoreCase(country)) ? "zh_TW.UTF-8" : "zh_CN.UTF-8");
+            }
             OpenGLDriverDefaults.initialize(this, data);
 
             manager.createContainerAsync(data, contentsManager, created -> {

@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 object GitHubMirrorManager {
     private const val TAG = "GitHubMirror"
-    private const val PREFS_NAME = "leopard_mirror_prefs"
+    private const val PREFS_NAME = "prism_mirror_prefs"
     private const val KEY_ENABLED = "mirror_enabled"
     private const val KEY_MODE = "mirror_mode"
     private const val KEY_CUSTOM_PREFIX = "mirror_custom_prefix"
@@ -194,7 +194,7 @@ object GitHubMirrorManager {
                 Log.i(TAG, "Fetch [${index + 1}/${candidates.size}] ${if (isDirect) "DIRECT" else "MIRROR"} -> $targetUrl")
                 val req = Request.Builder()
                     .url(targetUrl)
-                    .header("User-Agent", "Winlator-Leopard/5.0")
+                    .header("User-Agent", "Winlator-Prism/5.0")
                     .build()
                 val resp = client.newCall(req).execute()
                 val ct = resp.header("Content-Type")
@@ -236,7 +236,7 @@ object GitHubMirrorManager {
                     instanceFollowRedirects = true
                     connectTimeout = if (isDirect) connectTimeoutMs else minOf(connectTimeoutMs, 10_000)
                     readTimeout = readTimeoutMs
-                    setRequestProperty("User-Agent", "Winlator-Leopard/5.0")
+                    setRequestProperty("User-Agent", "Winlator-Prism/5.0")
                 }
                 val code = conn.responseCode
                 val ct = conn.contentType
@@ -280,7 +280,7 @@ object GitHubMirrorManager {
             val url = if (prefix.isEmpty()) PROBE_URL else prefix + PROBE_URL
             val t0 = System.nanoTime()
             try {
-                val req = Request.Builder().url(url).header("User-Agent", "Winlator-Leopard/5.0").build()
+                val req = Request.Builder().url(url).header("User-Agent", "Winlator-Prism/5.0").build()
                 probeClient.newCall(req).execute().use { resp ->
                     val bodyStr = resp.body?.string().orEmpty()
                     val ok = resp.isSuccessful && bodyStr.contains("GNU GENERAL PUBLIC LICENSE")

@@ -241,7 +241,10 @@ public class FileManagerController {
         });
 
         List<FileEntryUiModel> result = new ArrayList<>();
+        java.util.HashSet<String> seenPaths = new java.util.HashSet<>();
         for (File file : fileList) {
+            String absPath = file.getAbsolutePath();
+            if (!seenPaths.add(absPath)) continue;
             boolean isDir = file.isDirectory();
             boolean executable = !isDir && isExecutable(file);
             FileManagerIcon icon;
@@ -255,7 +258,7 @@ public class FileManagerController {
                 icon = FileManagerIcon.FILE;
             }
             result.add(new FileEntryUiModel(
-                    file.getAbsolutePath(), file.getName(), isDir, executable,
+                    absPath, file.getName(), isDir, executable,
                     file.length(), file.lastModified(), icon, iconCachePath
             ));
         }

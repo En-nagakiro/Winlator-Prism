@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
@@ -16,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.core.GitHubMirrorManager
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.WinlatorThemeType
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,33 +33,46 @@ fun GitHubMirrorPreference() {
     var showDialog by remember { mutableStateOf(false) }
 
     val subtitle = when {
-        !enabled -> uiStr(R.string.leopard_mirror_summary_off)
-        mode == GitHubMirrorManager.MODE_CUSTOM -> uiStr(R.string.leopard_mirror_summary_custom, activeLabel)
-        else -> uiStr(R.string.leopard_mirror_summary_auto, activeLabel)
+        !enabled -> uiStr(R.string.prism_mirror_summary_off)
+        mode == GitHubMirrorManager.MODE_CUSTOM -> uiStr(R.string.prism_mirror_summary_custom, activeLabel)
+        else -> uiStr(R.string.prism_mirror_summary_auto, activeLabel)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { showDialog = true }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Outlined.Bolt,
-            contentDescription = null,
-            tint = if (enabled) Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
+        Surface(
+            modifier = Modifier.size(38.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Outlined.Bolt,
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(uiStr(R.string.leopard_mirror_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                uiStr(R.string.prism_mirror_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+            )
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Switch(
             checked = enabled,
             onCheckedChange = { checked ->
@@ -95,6 +111,11 @@ private fun GitHubMirrorConfigDialog(
     onSaved: (Boolean, String, String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isLight = WinlatorThemeManager.currentTheme() == WinlatorThemeType.WHITE
+    val okColor = if (isLight) Color(0xFF15803D) else Color(0xFF4ADE80)
+    val failColor = if (isLight) Color(0xFFDC2626) else Color(0xFFF87171)
+    val accentColor = if (isLight) Color(0xFF1D6CE0) else Color(0xFF38BDF8)
+
     var enabled by remember { mutableStateOf(initialEnabled) }
     var mode by remember { mutableStateOf(initialMode) }
     var customPrefix by remember { mutableStateOf(initialCustom) }
@@ -102,11 +123,11 @@ private fun GitHubMirrorConfigDialog(
     var probeResults by remember { mutableStateOf<List<GitHubMirrorManager.ProbeResult>>(emptyList()) }
     var probeBanner by remember { mutableStateOf<String?>(null) }
 
-    val directLabel = uiStr(R.string.leopard_mirror_direct_label)
+    val directLabel = uiStr(R.string.prism_mirror_direct_label)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(uiStr(R.string.leopard_mirror_dialog_title)) },
+        title = { Text(uiStr(R.string.prism_mirror_dialog_title)) },
         text = {
             Column(
                 modifier = Modifier
@@ -119,7 +140,7 @@ private fun GitHubMirrorConfigDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        uiStr(R.string.leopard_mirror_enable),
+                        uiStr(R.string.prism_mirror_enable),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
@@ -128,7 +149,7 @@ private fun GitHubMirrorConfigDialog(
                 }
 
                 Text(
-                    uiStr(R.string.leopard_mirror_enable_help),
+                    uiStr(R.string.prism_mirror_enable_help),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -136,16 +157,18 @@ private fun GitHubMirrorConfigDialog(
                 HorizontalDivider()
 
                 Text(
-                    uiStr(R.string.leopard_mirror_node_section),
+                    uiStr(R.string.prism_mirror_node_section),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color(0xFF38BDF8),
+                    color = accentColor,
                 )
 
                 // Smart Auto
                 MirrorRadioRow(
                     selected = mode == GitHubMirrorManager.MODE_AUTO,
-                    title = uiStr(R.string.leopard_mirror_mode_auto),
-                    subtitle = uiStr(R.string.leopard_mirror_mode_auto_desc),
+                    title = uiStr(R.string.prism_mirror_mode_auto),
+                    subtitle = uiStr(R.string.prism_mirror_mode_auto_desc),
+                    okColor = okColor,
+                    failColor = failColor,
                     enabled = enabled,
                     onClick = { mode = GitHubMirrorManager.MODE_AUTO },
                 )
@@ -158,10 +181,12 @@ private fun GitHubMirrorConfigDialog(
                         title = node.label,
                         subtitle = node.prefix,
                         badge = res?.let {
-                            if (it.ok) uiStr(R.string.leopard_mirror_ok_ms, it.latencyMs)
-                            else uiStr(R.string.leopard_mirror_fail)
+                            if (it.ok) uiStr(R.string.prism_mirror_ok_ms, it.latencyMs)
+                            else uiStr(R.string.prism_mirror_fail)
                         },
                         badgeOk = res?.ok,
+                        okColor = okColor,
+                        failColor = failColor,
                         enabled = enabled,
                         onClick = { mode = node.id },
                     )
@@ -171,13 +196,15 @@ private fun GitHubMirrorConfigDialog(
                 val customRes = probeResults.firstOrNull { it.id == GitHubMirrorManager.MODE_CUSTOM }
                 MirrorRadioRow(
                     selected = mode == GitHubMirrorManager.MODE_CUSTOM,
-                    title = uiStr(R.string.leopard_mirror_mode_custom),
-                    subtitle = uiStr(R.string.leopard_mirror_custom_hint),
+                    title = uiStr(R.string.prism_mirror_mode_custom),
+                    subtitle = uiStr(R.string.prism_mirror_custom_hint),
                     badge = customRes?.let {
-                        if (it.ok) uiStr(R.string.leopard_mirror_ok_ms, it.latencyMs)
-                        else uiStr(R.string.leopard_mirror_fail)
+                        if (it.ok) uiStr(R.string.prism_mirror_ok_ms, it.latencyMs)
+                        else uiStr(R.string.prism_mirror_fail)
                     },
                     badgeOk = customRes?.ok,
+                    okColor = okColor,
+                    failColor = failColor,
                     enabled = enabled,
                     onClick = { mode = GitHubMirrorManager.MODE_CUSTOM },
                 )
@@ -186,8 +213,8 @@ private fun GitHubMirrorConfigDialog(
                     OutlinedTextField(
                         value = customPrefix,
                         onValueChange = { customPrefix = it },
-                        label = { Text(uiStr(R.string.leopard_mirror_custom_label)) },
-                        placeholder = { Text(uiStr(R.string.leopard_mirror_custom_hint)) },
+                        label = { Text(uiStr(R.string.prism_mirror_custom_label)) },
+                        placeholder = { Text(uiStr(R.string.prism_mirror_custom_hint)) },
                         singleLine = true,
                         enabled = enabled,
                         modifier = Modifier.fillMaxWidth(),
@@ -209,10 +236,10 @@ private fun GitHubMirrorConfigDialog(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            if (directRes.ok) uiStr(R.string.leopard_mirror_ok_ms, directRes.latencyMs)
-                            else uiStr(R.string.leopard_mirror_fail),
+                            if (directRes.ok) uiStr(R.string.prism_mirror_ok_ms, directRes.latencyMs)
+                            else uiStr(R.string.prism_mirror_fail),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (directRes.ok) Color(0xFF4ADE80) else Color(0xFFF87171),
+                            color = if (directRes.ok) okColor else failColor,
                         )
                     }
                 }
@@ -232,7 +259,7 @@ private fun GitHubMirrorConfigDialog(
                             val fastest = list.filter { it.ok }.minByOrNull { it.latencyMs }
                             if (fastest != null) {
                                 probeBanner = uiStr(
-                                    R.string.leopard_mirror_fastest_applied,
+                                    R.string.prism_mirror_fastest_applied,
                                     fastest.label,
                                     fastest.latencyMs,
                                 )
@@ -246,11 +273,11 @@ private fun GitHubMirrorConfigDialog(
                     if (probing) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(uiStr(R.string.leopard_mirror_testing))
+                        Text(uiStr(R.string.prism_mirror_testing))
                     } else {
                         Icon(Icons.Outlined.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(uiStr(R.string.leopard_mirror_speedtest))
+                        Text(uiStr(R.string.prism_mirror_speedtest))
                     }
                 }
 
@@ -258,14 +285,14 @@ private fun GitHubMirrorConfigDialog(
                     Text(
                         banner,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF38BDF8),
+                        color = accentColor,
                     )
                 }
             }
         },
         confirmButton = {
             Button(onClick = { onSaved(enabled, mode, customPrefix) }) {
-                Text(uiStr(R.string.leopard_mirror_save))
+                Text(uiStr(R.string.prism_mirror_save))
             }
         },
         dismissButton = {
@@ -283,6 +310,8 @@ private fun MirrorRadioRow(
     subtitle: String,
     badge: String? = null,
     badgeOk: Boolean? = null,
+    okColor: Color,
+    failColor: Color,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
@@ -307,7 +336,7 @@ private fun MirrorRadioRow(
                 badge,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                color = if (badgeOk == true) Color(0xFF4ADE80) else Color(0xFFF87171),
+                color = if (badgeOk == true) okColor else failColor,
             )
         }
     }

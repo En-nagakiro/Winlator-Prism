@@ -39,8 +39,8 @@ object WindowsComponents {
     val context = androidx.compose.ui.platform.LocalContext.current
     TextButton(onClick = { container?.let { WindowsComponents.show(context, it) } },
         enabled = container != null, modifier = Modifier.fillMaxWidth()) {
-        Text(uiStr(R.string.leopard_wc_title), Modifier.weight(1f))
-        Text(if (container == null) uiStr(R.string.leopard_wc_save_first) else uiStr(R.string.leopard_wc_manage))
+        Text(uiStr(R.string.prism_wc_title), Modifier.weight(1f))
+        Text(if (container == null) uiStr(R.string.prism_wc_save_first) else uiStr(R.string.prism_wc_manage))
     }
 }
 
@@ -68,12 +68,12 @@ object WindowsComponents {
         refreshInstalled()
         catalog = withContext(Dispatchers.IO) { ComponentCatalog.load() }
         refreshInstalled(); loading = false
-        if (catalog.isEmpty()) message = uiStr(R.string.leopard_wc_catalog_failed)
+        if (catalog.isEmpty()) message = uiStr(R.string.prism_wc_catalog_failed)
     }
     fun operate(component: Component, remove: Boolean) {
         if (busy != null) return
-        if (!ContainerSessionGate.edit(container.id)) { message = uiStr(R.string.leopard_wc_close_session); return }
-        busy = component.name; progress = 0f; stage = if (remove) uiStr(R.string.leopard_wc_stage_restore) else uiStr(R.string.leopard_wc_stage_prepare)
+        if (!ContainerSessionGate.edit(container.id)) { message = uiStr(R.string.prism_wc_close_session); return }
+        busy = component.name; progress = 0f; stage = if (remove) uiStr(R.string.prism_wc_stage_restore) else uiStr(R.string.prism_wc_stage_prepare)
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -84,7 +84,7 @@ object WindowsComponents {
                         check(journals.isNotEmpty()) { "No restore history. Reinstall this component once before removing it." }
                         val notes = journals.flatMap { ComponentUndo.revert(container.rootDir, it) }
                         prefs.edit().putStringSet("c${container.id}", prefs.getStringSet("c${container.id}", emptySet()).orEmpty() - setOf(component.name, "${component.name}_dll")).commit()
-                        if (notes.isEmpty()) uiStr(R.string.leopard_wc_removed_msg) else notes.joinToString("\n")
+                        if (notes.isEmpty()) uiStr(R.string.prism_wc_removed_msg) else notes.joinToString("\n")
                     } else {
                         val error = OfflineComponentInstaller.install(context, container, component,
                             onProgress = { value -> scope.launch { progress = value.coerceIn(0f, 1f) } },
@@ -92,7 +92,7 @@ object WindowsComponents {
                         check(error == null) { error.orEmpty() }
                         val now = prefs.getStringSet("c${container.id}", emptySet()).orEmpty()
                         prefs.edit().putStringSet("c${container.id}", now + component.name).commit()
-                        uiStr(R.string.leopard_wc_installed_msg)
+                        uiStr(R.string.prism_wc_installed_msg)
                     }
                 }
                 message = result
@@ -102,8 +102,8 @@ object WindowsComponents {
     }
     fun removeAll() {
         if (busy != null) return
-        if (!ContainerSessionGate.edit(container.id)) { message = uiStr(R.string.leopard_wc_close_session); return }
-        busy = uiStr(R.string.leopard_wc_remove_all); progress = 0f; stage = uiStr(R.string.leopard_wc_stage_restore)
+        if (!ContainerSessionGate.edit(container.id)) { message = uiStr(R.string.prism_wc_close_session); return }
+        busy = uiStr(R.string.prism_wc_remove_all); progress = 0f; stage = uiStr(R.string.prism_wc_stage_restore)
         scope.launch {
             try {
                 val notes = withContext(Dispatchers.IO) {
@@ -117,22 +117,22 @@ object WindowsComponents {
                         prefs.edit().putStringSet(key, have - removed).commit()
                     }, onProgress = { value -> scope.launch { progress = value } })
                 }
-                message = if (notes.isEmpty()) uiStr(R.string.leopard_wc_removed_all_msg) else notes.joinToString("\n")
+                message = if (notes.isEmpty()) uiStr(R.string.prism_wc_removed_all_msg) else notes.joinToString("\n")
             } catch (e: Exception) { message = e.message ?: "Component removal failed" }
             finally { ContainerSessionGate.edited(container.id); refreshInstalled(); busy = null }
         }
     }
     androidx.activity.compose.BackHandler { if (busy == null) close() }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(uiStr(R.string.leopard_wc_title)) }, navigationIcon = {
+        TopAppBar(title = { Text(uiStr(R.string.prism_wc_title)) }, navigationIcon = {
             TextButton(onClick = close, enabled = busy == null) { Text(uiStr(R.string.ui_back)) }
         }, actions = {
-            TextButton(onClick = { removingAll = true }, enabled = busy == null && managed.isNotEmpty()) { Text(uiStr(R.string.leopard_wc_remove_all)) }
+            TextButton(onClick = { removingAll = true }, enabled = busy == null && managed.isNotEmpty()) { Text(uiStr(R.string.prism_wc_remove_all)) }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(uiStr(R.string.leopard_wc_shared_hint, container.name), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(query, { query = it }, label = { Text(uiStr(R.string.leopard_wc_search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text(uiStr(R.string.prism_wc_shared_hint, container.name), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(query, { query = it }, label = { Text(uiStr(R.string.prism_wc_search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (busy != null) {
                 Text(stage, style = MaterialTheme.typography.bodySmall)
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -148,11 +148,11 @@ object WindowsComponents {
                             Text(component.name, style = MaterialTheme.typography.titleSmall)
                             Text(component.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (have) uiStr(R.string.leopard_wc_installed) else if (supported) uiStr(R.string.leopard_wc_offline_ok) else uiStr(R.string.leopard_wc_needs_wine),
+                                Text(if (have) uiStr(R.string.prism_wc_installed) else if (supported) uiStr(R.string.prism_wc_offline_ok) else uiStr(R.string.prism_wc_needs_wine),
                                     Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                                if (have) TextButton(onClick = { removing = component }, enabled = busy == null) { Text(uiStr(R.string.leopard_wc_remove)) }
+                                if (have) TextButton(onClick = { removing = component }, enabled = busy == null) { Text(uiStr(R.string.prism_wc_remove)) }
                                 TextButton(onClick = { operate(component, false) }, enabled = supported && busy == null) {
-                                    Text(if (have) uiStr(R.string.leopard_wc_reinstall) else uiStr(R.string.leopard_wc_install))
+                                    Text(if (have) uiStr(R.string.prism_wc_reinstall) else uiStr(R.string.prism_wc_install))
                                 }
                             }
                         }
@@ -161,14 +161,14 @@ object WindowsComponents {
             }
         }
     }
-    message?.let { text -> AlertDialog(onDismissRequest = { message = null }, title = { Text(uiStr(R.string.leopard_wc_title)) },
+    message?.let { text -> AlertDialog(onDismissRequest = { message = null }, title = { Text(uiStr(R.string.prism_wc_title)) },
         text = { Text(text) }, confirmButton = { TextButton(onClick = { message = null }) { Text(uiStr(R.string.ok)) } }) }
-    removing?.let { component -> AlertDialog(onDismissRequest = { removing = null }, title = { Text(uiStr(R.string.leopard_wc_remove_one_title, component.name)) },
-        text = { Text(uiStr(R.string.leopard_wc_remove_one_body, container.name)) },
-        confirmButton = { TextButton(onClick = { removing = null; operate(component, true) }) { Text(uiStr(R.string.leopard_wc_remove)) } },
+    removing?.let { component -> AlertDialog(onDismissRequest = { removing = null }, title = { Text(uiStr(R.string.prism_wc_remove_one_title, component.name)) },
+        text = { Text(uiStr(R.string.prism_wc_remove_one_body, container.name)) },
+        confirmButton = { TextButton(onClick = { removing = null; operate(component, true) }) { Text(uiStr(R.string.prism_wc_remove)) } },
         dismissButton = { TextButton(onClick = { removing = null }) { Text(uiStr(R.string.cancel)) } }) }
-    if (removingAll) AlertDialog(onDismissRequest = { removingAll = false }, title = { Text(uiStr(R.string.leopard_wc_remove_all_title)) },
-        text = { Text(uiStr(R.string.leopard_wc_remove_all_body, container.name)) },
-        confirmButton = { TextButton(onClick = { removingAll = false; removeAll() }) { Text(uiStr(R.string.leopard_wc_remove_all)) } },
+    if (removingAll) AlertDialog(onDismissRequest = { removingAll = false }, title = { Text(uiStr(R.string.prism_wc_remove_all_title)) },
+        text = { Text(uiStr(R.string.prism_wc_remove_all_body, container.name)) },
+        confirmButton = { TextButton(onClick = { removingAll = false; removeAll() }) { Text(uiStr(R.string.prism_wc_remove_all)) } },
         dismissButton = { TextButton(onClick = { removingAll = false }) { Text(uiStr(R.string.cancel)) } })
 }

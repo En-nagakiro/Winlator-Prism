@@ -149,7 +149,7 @@ class StorageActivity : ImmersiveSteamActivity() {
                     }
                 } else {
                     val category = selected!!
-                    val entries = data.entries.filter { it.target.category == category }.sortedByDescending { it.bytes }
+                    val entries = data.entries.filter { it.target.category == category }.distinctBy { it.target.file.path }.sortedByDescending { it.bytes }
                     item {
                         Text(bytes(data.bytes(category)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }

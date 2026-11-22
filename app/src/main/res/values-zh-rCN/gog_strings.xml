@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="gog_library_subtitle">你在 Winlator 雪豹中的 GOG 游戏库</string>
+    <string name="gog_library_subtitle">你在 Winlator Prism中的 GOG 游戏库</string>
     <string name="gog_sign_in">登录 GOG</string>
     <string name="gog_sign_out">退出 GOG 登录</string>
     <string name="gog_games">游戏</string>

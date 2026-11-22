@@ -17,7 +17,7 @@ import java.io.File
     var all by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(current.ifBlank { StoreExecutables.default(paths, title) }) }
     val ordered = remember(paths, title) { StoreExecutables.ordered(paths, title) }
-    val visible = remember(ordered, all, current) { ordered.filter { (all || !StoreExecutables.helper(it) || it == current) } }
+    val visible = remember(ordered, all, current) { ordered.filter { (all || !StoreExecutables.helper(it) || it == current) }.distinct() }
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text(uiStr(R.string.gog_choose_executable)) }, text = {
         Column(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(all, { all = it }); Text(uiStr(R.string.store_show_all_executables), style = MaterialTheme.typography.bodySmall) }

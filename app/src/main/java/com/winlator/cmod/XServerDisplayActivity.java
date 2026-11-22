@@ -1215,7 +1215,24 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void setupXEnvironment() throws PackageManager.NameNotFoundException {
 
-        envVars.put("LC_ALL", lc_all);
+        String effectiveLocale = (lc_all != null) ? lc_all.trim() : "";
+        if (effectiveLocale.isEmpty()) {
+            java.util.Locale appLoc = getResources().getConfiguration().getLocales().isEmpty()
+                    ? java.util.Locale.getDefault()
+                    : getResources().getConfiguration().getLocales().get(0);
+            if (appLoc != null && "zh".equalsIgnoreCase(appLoc.getLanguage())) {
+                String country = appLoc.getCountry();
+                if ("TW".equalsIgnoreCase(country) || "HK".equalsIgnoreCase(country) || "MO".equalsIgnoreCase(country)) {
+                    effectiveLocale = "zh_TW.UTF-8";
+                } else {
+                    effectiveLocale = "zh_CN.UTF-8";
+                }
+            }
+        }
+        envVars.put("LC_ALL", effectiveLocale);
+        if (!effectiveLocale.isEmpty()) {
+            envVars.put("LANG", effectiveLocale);
+        }
         envVars.put("WINEPREFIX", imageFs.wineprefix);
 
         boolean enableWineDebug = preferences.getBoolean("enable_wine_debug", false);

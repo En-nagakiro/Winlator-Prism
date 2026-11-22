@@ -533,11 +533,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             ((TextView) dialog.findViewById(R.id.TVAppVersion)).setText(getString(R.string.version) + " " + pInfo.versionName);
 
             String subreaperStatus = com.winlator.cmod.core.ProcessHelper.isSubreaperAvailable()
-                    ? getString(R.string.leopard_subreaper_active)
-                    : getString(R.string.leopard_subreaper_inactive);
+                    ? getString(R.string.prism_subreaper_active)
+                    : getString(R.string.prism_subreaper_inactive);
 
             String creditsAndThirdPartyAppsHTML = String.join("<br />",
-                    "<b>" + getString(R.string.leopard_about_header, subreaperStatus) + "</b>",
+                    "<b>" + getString(R.string.prism_about_header, subreaperStatus) + "</b>",
                     "Based on Winlator Ludashi 5.0 by StevenMX, pipetto-crypto (<a href=\"https://github.com/StevenMXZ/Winlator-Ludashi\">Upstream</a>, <a href=\"https://github.com/Pipetto-crypto/winlator\">Bionic</a>)",
                     "Winlator CMOD by coffincolors (<a href=\"https://github.com/coffincolors/winlator\">GitHub</a>) · Original Winlator by brunodev85",
                     com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_big_picture_mode_music_by),
