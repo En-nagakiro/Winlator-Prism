@@ -82,6 +82,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ShortcutsFragment
 import com.winlator.cmod.XrActivity
 import com.winlator.cmod.XServerDisplayActivity
+import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
@@ -93,6 +94,7 @@ import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GameSaveManager
 import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.core.StringUtils
+import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.midi.MidiManager
@@ -614,7 +616,24 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
             )
         }
     ) { padding ->
-        if (landscape) {
+        if (com.winlator.cmod.BuildConfig.IS_LITE) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = if (landscape) 24.dp else 14.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item("lite-shortcut") {
+                    LiteShortcutBodyV2(
+                        state, catalog, screenEntries, localeEntries, profiles, containers,
+                        ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
+                        ::installDriver, context
+                    )
+                }
+            }
+        } else if (landscape) {
             Row(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -743,6 +762,156 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                 }) { Text(uiStr(R.string.ui_apply)) }
             },
             dismissButton = { TextButton(onClick = { importDialog = null }) { Text(uiStr(R.string.ui_preset_cancel)) } }
+        )
+    }
+}
+
+@Composable
+private fun LiteShortcutBodyV2(
+    s: ShortcutEditorStateV2,
+    catalog: SettingsCatalog?,
+    screenEntries: List<String>,
+    localeEntries: List<String>,
+    profiles: Map<String, String>,
+    containers: List<Container>,
+    environmentLabel: (Container) -> String,
+    changeContainer: (Int) -> Unit,
+    createContainer: () -> Unit,
+    enterContainer: () -> Unit,
+    installDriver: (DriverOption) -> Unit,
+    context: Context
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard { SettingText(uiStr(R.string.name), s.name) { s.name = it } }
+
+        SettingsCard {
+            val currentLabel = environmentLabel(s.container)
+            if (containers.size > 1) {
+                val labels = containers.associate { it.id to environmentLabel(it) }
+                SettingChoice(uiStr(R.string.ui_environment), currentLabel, labels.values.toList()) { selected ->
+                    labels.entries.firstOrNull { it.value == selected }?.key?.let(changeContainer)
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(uiStr(R.string.ui_environment), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(currentLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    }
+                    IconButton(onClick = createContainer) { Icon(Icons.Outlined.Add, uiStr(R.string.ui_create_container)) }
+                }
+            }
+            SettingsDivider()
+            Button(onClick = enterContainer, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Icon(Icons.Outlined.PlayArrow, null)
+                Spacer(Modifier.size(7.dp))
+                Text(uiStr(R.string.ui_enter_container))
+            }
+        }
+
+        val currentProfile = com.winlator.cmod.ui.settings.detectLiteProfile(s.fexPreset, s.boxPreset, s.arm64)
+        com.winlator.cmod.ui.settings.LitePerformanceProfileCard(selected = currentProfile) { picked ->
+            when (picked) {
+                com.winlator.cmod.ui.settings.LitePerfProfile.BALANCED -> {
+                    s.fexPreset = FEXCorePreset.INTERMEDIATE; s.extra("fexcorePreset", s.fexPreset)
+                    s.boxPreset = Box64Preset.INTERMEDIATE; s.extra("box64Preset", s.boxPreset)
+                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt(); s.extra("startupSelection", s.startup.toString())
+                    s.presentMode = "fifo"; s.saveRenderer()
+                }
+                com.winlator.cmod.ui.settings.LitePerfProfile.PERFORMANCE -> {
+                    s.fexPreset = FEXCorePreset.PERFORMANCE; s.extra("fexcorePreset", s.fexPreset)
+                    s.boxPreset = Box64Preset.PERFORMANCE; s.extra("box64Preset", s.boxPreset)
+                    s.startup = Container.STARTUP_SELECTION_AGGRESSIVE.toInt(); s.extra("startupSelection", s.startup.toString())
+                    s.presentMode = "mailbox"; s.saveRenderer()
+                }
+                com.winlator.cmod.ui.settings.LitePerfProfile.COMPATIBILITY -> {
+                    s.fexPreset = FEXCorePreset.COMPATIBILITY; s.extra("fexcorePreset", s.fexPreset)
+                    s.boxPreset = Box64Preset.COMPATIBILITY; s.extra("box64Preset", s.boxPreset)
+                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt(); s.extra("startupSelection", s.startup.toString())
+                    s.presentMode = "fifo"; s.saveRenderer()
+                }
+            }
+        }
+
+        SettingsCard {
+            var customScreenSelected by remember {
+                mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
+            }
+            val screenChoice = if (customScreenSelected) "Custom"
+            else screenEntries.firstOrNull { normalizeResolution(it).equals(s.screen, true) } ?: "Custom"
+            SettingChoice(uiStr(R.string.screen_size), screenChoice, screenEntries) {
+                if (it.equals("Custom", true)) {
+                    customScreenSelected = true
+                } else {
+                    customScreenSelected = false
+                    s.screen = normalizeResolution(it)
+                    s.extra("screenSize", s.screen)
+                }
+            }
+            if (screenChoice == "Custom") {
+                SettingsDivider()
+                SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { value ->
+                    s.screen = value
+                    if (Regex("\\d{2,5}x\\d{2,5}").matches(value.trim())) s.extra("screenSize", normalizeResolution(value))
+                }
+            }
+            SettingsDivider()
+            SettingText(uiStr(R.string.frame_rate), s.frameRate) {
+                s.frameRate = it.filter(Char::isDigit).take(4)
+                s.wrapperValue("framerate", s.frameRate.ifBlank { "0" })
+            }
+            catalog?.let { c ->
+                SettingsDivider()
+                SettingDriverChoice(uiStr(R.string.ui_driver_version), s.driverVersion, c.drivers, s.installing, installDriver) {
+                    s.driverVersion = it
+                    s.graphics("version", it)
+                }
+            }
+            if (s.renderer == "Vulkan") {
+                SettingsDivider()
+                SettingToggle(uiStr(R.string.prism_lite_framegen_title), s.frameGenEnabled) { enabled ->
+                    s.frameGenEnabled = enabled
+                    s.extra("frameGen", if (enabled) "1" else "0")
+                    if (enabled && s.frameGenMultiplier < 2) {
+                        s.frameGenMultiplier = 2
+                        s.extra("frameGenMultiplier", "2")
+                    }
+                }
+            }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) {
+                s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
+            }
+        }
+
+        SettingsCard {
+            SettingMappedChoice(uiStr(R.string.ui_controls_profile), s.controlsProfile, profiles) {
+                s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" })
+            }
+            SettingsDivider()
+            val hudEntries = listOf("Off", "Modern")
+            val currentHud = if (s.winlatorHudMode == 0) "Off" else "Modern"
+            SettingChoice(uiStr(R.string.ui_winlator_hud), currentHud, hudEntries) {
+                s.winlatorHudMode = if (it == "Off") 0 else 2
+                s.extra("hudMode", s.winlatorHudMode.toString())
+            }
+            SettingsDivider()
+            val locale = localeDisplayValue(s.lcAll)
+            SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
+                s.lcAll = normalizeLocaleValue(it)
+                s.extra("lc_all", s.lcAll.ifBlank { null })
+            }
+        }
+
+        ShortcutGameSavesCard(s, context)
+
+        Text(
+            uiStr(R.string.prism_lite_hint_shortcut),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp)
         )
     }
 }

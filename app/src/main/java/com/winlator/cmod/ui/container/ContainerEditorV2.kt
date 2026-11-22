@@ -648,7 +648,23 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
             }
         }
     ) { padding ->
-        if (landscape) {
+        if (com.winlator.cmod.BuildConfig.IS_LITE) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = if (landscape) 24.dp else 14.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item("lite-container") {
+                    LiteContainerBodyV2(
+                        state, runtimeChoices, arm64, screenEntries, graphicsEntries,
+                        localeEntries, catalog, installing, ::installWine, ::installDriver
+                    )
+                }
+            }
+        } else if (landscape) {
             Row(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -713,6 +729,118 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiteContainerBodyV2(
+    s: ContainerEditorStateV2,
+    runtimes: List<WineRuntimeOption>,
+    arm64: Boolean,
+    screenEntries: List<String>,
+    graphicsEntries: List<String>,
+    localeEntries: List<String>,
+    catalog: SettingsCatalog?,
+    installing: Set<String>,
+    installWine: (WineRuntimeOption) -> Unit,
+    installDriver: (DriverOption) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
+            SettingText(uiStr(R.string.name), s.name) { s.name = it }
+            SettingsDivider()
+            SettingWineRuntimeChoice(uiStr(R.string.ui_wine_proton), s.runtime, runtimes, installing, installWine) { s.runtime = it }
+        }
+
+        val currentProfile = com.winlator.cmod.ui.settings.detectLiteProfile(s.fexPreset, s.boxPreset, arm64)
+        com.winlator.cmod.ui.settings.LitePerformanceProfileCard(selected = currentProfile) { picked ->
+            when (picked) {
+                com.winlator.cmod.ui.settings.LitePerfProfile.BALANCED -> {
+                    s.fexPreset = FEXCorePreset.INTERMEDIATE
+                    s.boxPreset = Box64Preset.INTERMEDIATE
+                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
+                    s.rendererPresentMode = "fifo"
+                    s.driverPresentMode = "mailbox"; s.graphics("presentMode", "mailbox")
+                }
+                com.winlator.cmod.ui.settings.LitePerfProfile.PERFORMANCE -> {
+                    s.fexPreset = FEXCorePreset.PERFORMANCE
+                    s.boxPreset = Box64Preset.PERFORMANCE
+                    s.startup = Container.STARTUP_SELECTION_AGGRESSIVE.toInt()
+                    s.rendererPresentMode = "mailbox"
+                    s.driverPresentMode = "mailbox"; s.graphics("presentMode", "mailbox")
+                }
+                com.winlator.cmod.ui.settings.LitePerfProfile.COMPATIBILITY -> {
+                    s.fexPreset = FEXCorePreset.COMPATIBILITY
+                    s.boxPreset = Box64Preset.COMPATIBILITY
+                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
+                    s.rendererPresentMode = "fifo"
+                    s.driverPresentMode = "fifo"; s.graphics("presentMode", "fifo")
+                }
+            }
+        }
+
+        SettingsCard {
+            var customScreenSelected by remember {
+                mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
+            }
+            val shownScreen = if (customScreenSelected) "Custom"
+            else screenEntries.firstOrNull { normalizeResolution(it).equals(s.screen, true) } ?: "Custom"
+            SettingChoice(uiStr(R.string.screen_size), shownScreen, screenEntries) {
+                if (it.equals("Custom", true)) {
+                    customScreenSelected = true
+                } else {
+                    customScreenSelected = false
+                    s.screen = normalizeResolution(it)
+                }
+            }
+            if (shownScreen == "Custom") {
+                SettingsDivider()
+                SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { s.screen = it }
+            }
+            SettingsDivider()
+            SettingChoice(
+                uiStr(R.string.graphics_driver),
+                graphicsEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.graphicsDriver, true) } ?: s.graphicsDriver,
+                graphicsEntries
+            ) { s.selectGraphicsDriver(StringUtils.parseIdentifier(it)) }
+            catalog?.let { c ->
+                SettingsDivider()
+                SettingDriverChoice(uiStr(R.string.ui_driver_version), s.driverVersion, c.drivers, installing, installDriver) {
+                    s.driverVersion = it
+                    s.graphics("version", it)
+                }
+            }
+            if (s.renderer == "Vulkan") {
+                SettingsDivider()
+                SettingToggle(uiStr(R.string.prism_lite_framegen_title), s.frameGenEnabled) { enabled ->
+                    s.frameGenEnabled = enabled
+                    if (enabled && s.frameGenMultiplier < 2) s.frameGenMultiplier = 2
+                }
+            }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) { s.fullscreen = it }
+        }
+
+        SettingsCard {
+            val hudEntries = listOf("Off", "Modern")
+            val currentHud = if (s.hudMode == 0) "Off" else "Modern"
+            SettingChoice(uiStr(R.string.ui_winlator_hud), currentHud, hudEntries) {
+                s.hudMode = if (it == "Off") 0 else 2
+            }
+            SettingsDivider()
+            SettingChoice(uiStr(R.string.ui_locale_lc_all), localeDisplayValue(s.locale), localeEntries) {
+                s.locale = normalizeLocaleValue(it)
+            }
+            SettingsDivider()
+            SettingChoice(uiStr(R.string.ui_desktop_theme), s.desktopTheme, listOf("Dark", "Light")) { s.desktopTheme = it }
+        }
+
+        Text(
+            uiStr(R.string.prism_lite_hint_container),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
     }
 }
 

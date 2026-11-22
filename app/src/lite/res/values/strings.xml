@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Winlator Prism Lite</string>
+    <string name="prism_about_header">Winlator Prism Lite 5.0 (GPL-3.0) · Subreaper: %1$s</string>
+</resources>

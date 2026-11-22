@@ -93,4 +93,18 @@
     <string name="prism_about_header">Winlator Prism 5.0 (GPL-3.0) · Subreaper: %1$s</string>
     <string name="prism_subreaper_active">Active</string>
     <string name="prism_subreaper_inactive">Unavailable</string>
+
+    <!-- Lite edition streamlined controls -->
+    <string name="prism_lite_mode_title">Performance Profile</string>
+    <string name="prism_lite_mode_balanced">Balanced (Recommended)</string>
+    <string name="prism_lite_mode_balanced_desc">Balanced frame rate and stability for most games</string>
+    <string name="prism_lite_mode_performance">High Performance</string>
+    <string name="prism_lite_mode_performance_desc">Higher FPS and lower latency with lean background services</string>
+    <string name="prism_lite_mode_compat">High Compatibility</string>
+    <string name="prism_lite_mode_compat_desc">Safest fallback for older games or crashes</string>
+    <string name="prism_lite_framegen_title">2x Frame Generation</string>
+    <string name="prism_lite_framegen_desc">Smooth frame interpolation on Vulkan backend</string>
+    <string name="prism_lite_section_library_input">Library &amp; Controls</string>
+    <string name="prism_lite_hint_container">Lite edition hides low-level expert knobs and uses curated defaults.</string>
+    <string name="prism_lite_hint_shortcut">Lite edition keeps only essential per-game controls.</string>
 </resources>

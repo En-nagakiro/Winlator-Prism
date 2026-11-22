@@ -225,6 +225,20 @@ android {
         }
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        full {
+            dimension "edition"
+            buildConfigField "boolean", "IS_LITE", "false"
+        }
+        lite {
+            dimension "edition"
+            applicationIdSuffix ".lite"
+            versionNameSuffix "-lite"
+            buildConfigField "boolean", "IS_LITE", "true"
+        }
+    }
+
     ndkVersion '29.0.14206865'
 
     externalNativeBuild {
@@ -249,6 +263,7 @@ android {
     buildFeatures {
         prefab = true
         compose = true
+        buildConfig = true
     }
 }
 

@@ -206,6 +206,34 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     activity?.navigateToMainDestination(R.id.main_menu_file_manager)
                 }
             }
+            if (com.winlator.cmod.BuildConfig.IS_LITE) {
+                item("storage") {
+                    NavigationRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
+                        storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
+                    }
+                }
+                item("lite-lib-input-title") { SectionTitle(uiStr(R.string.prism_lite_section_library_input)) }
+                item("lite-lib-input") {
+                    GroupCard {
+                        ToggleRow(
+                            uiStr(R.string.ui_download_game_artwork_automatically),
+                            model.autoDownloadGameArtwork,
+                            null
+                        ) { callbacks.onBooleanChanged("auto_download_game_artwork", it) }
+                        GroupDivider()
+                        CursorSpeedRow(model.cursorSpeedPercent, callbacks::onCursorSpeedChanged)
+                        GroupDivider()
+                        ToggleRow(uiStr(R.string.ui_capture_external_pointer), model.cursorLock) {
+                            callbacks.onBooleanChanged("cursor_lock", it)
+                        }
+                    }
+                }
+                item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
+                item("imagefs") { NavigationRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs) }
+                item("about") {
+                    NavigationRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
+                }
+            } else {
             item("presets-title") { SectionTitle(uiStr(R.string.ui_presets)) }
             item("presets") {
                 GroupCard {
@@ -332,6 +360,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             }
             item("about") {
                 NavigationRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
+            }
             }
         }
     }

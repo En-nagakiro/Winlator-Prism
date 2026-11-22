@@ -1,7 +1,9 @@
 # Winlator Prism 5.0 v1.0 (`5.0-prism-1.0`) 发布说明
 
 > **构建基准**：基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支（GPL-3.0 开源）。  
-> **包名与版本**：`com.winlator.prism` | `versionCode 68` | `versionName 5.0-prism-1.0`
+> **双版本发布**（同源双构建，可互不冲突并存安装）：
+> - **完整版**：`Winlator_Prism_5.0_v1.0.apk`（`com.winlator.prism` | `5.0-prism-1.0`）— 全量保留 5.0 专业参数与工具
+> - **精简版**：`Winlator_Prism_5.0_v1.0_Lite.apk`（`com.winlator.prism.lite` | `5.0-prism-1.0-lite`）— 保留 Steam/GOG/itch.io 商店、镜像加速与 Prism HUD，砍掉 30+ 晦涩底层参数，改为单页一键「均衡推荐 / 高帧性能 / 高兼容兜底」运行模式
 
 ## 版本变更清单
 

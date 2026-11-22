@@ -1,6 +1,13 @@
 # Winlator Prism 5.0
 
-基于 [StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi) 开源代码构建的独立中文社区发行版，使用独立包名 `com.winlator.prism`，可与原版 Winlator / Winlator Ludashi / CMOD 并存安装，遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
+基于 [StevenMXZ/Winlator-Ludashi (5.0)](https://github.com/StevenMXZ/Winlator-Ludashi) 开源代码构建的独立中文社区发行版，遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
+
+同一份源码通过 Gradle `productFlavors` 同时提供 **完整版（Full）** 与 **精简版（Lite）** 两个独立包名版本，可彼此共存，也可与原版 Winlator / Winlator Ludashi / CMOD 并存安装：
+
+| 版本 | 包名 | 定位与差异 |
+| :--- | :--- | :--- |
+| **Winlator Prism（完整版）** | `com.winlator.prism` | 完整保留 5.0 全部专业调参项（7 页容器参数、6 页单游戏参数、Box64/FEX 预设编辑器、日志调试、Labs 与实验性选项），适合重度折腾与进阶玩家 |
+| **Winlator Prism Lite（精简版）** | `com.winlator.prism.lite` | **做减法、降心智负担**：完整保留 **Steam / GOG / itch.io 游戏商店**、**国内 GitHub 镜像加速**、**Prism 极客悬浮 HUD**、**Subreaper 底座**与全量中文；将容器与单游戏设置精简为**单页直觉配置**（内置「均衡推荐 / 高帧性能 / 高兼容兜底」一键运行模式 + 分辨率/驱动/一键 2x 帧生成），隐藏 30+ 晦涩底层参数与调试菜单 |
 
 ## 核心改动与特性
 
@@ -44,7 +51,8 @@ export PRISM_KEYSTORE_PATH="/path/to/winlator-prism-release.jks"
 export PRISM_STORE_PASSWORD="<store-password>"
 export PRISM_KEY_ALIAS="prism"
 
-./gradlew :app:assembleRelease
+# 同时编译完整版（Full）与精简版（Lite）
+./gradlew :app:assembleFullRelease :app:assembleLiteRelease
 ```
 
 ### GitHub Actions 自动构建

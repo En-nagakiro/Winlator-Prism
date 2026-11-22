@@ -93,4 +93,18 @@
     <string name="prism_about_header">Winlator Prism 5.0（GPL-3.0 开源）· Android 15/16 Subreaper：%1$s</string>
     <string name="prism_subreaper_active">已就绪</string>
     <string name="prism_subreaper_inactive">未检测到</string>
+
+    <!-- Lite edition streamlined controls -->
+    <string name="prism_lite_mode_title">运行模式</string>
+    <string name="prism_lite_mode_balanced">均衡推荐</string>
+    <string name="prism_lite_mode_balanced_desc">兼顾帧率与稳定性，适合绝大多数游戏</string>
+    <string name="prism_lite_mode_performance">高帧性能</string>
+    <string name="prism_lite_mode_performance_desc">优先释放帧率与低延迟，精简后台服务</string>
+    <string name="prism_lite_mode_compat">高兼容兜底</string>
+    <string name="prism_lite_mode_compat_desc">遇到闪退、黑屏或老游戏异常时推荐切换</string>
+    <string name="prism_lite_framegen_title">一键 2x 帧生成</string>
+    <string name="prism_lite_framegen_desc">在 Vulkan 渲染下开启流畅 2 倍补帧</string>
+    <string name="prism_lite_section_library_input">游戏库与操控</string>
+    <string name="prism_lite_hint_container">精简版已隐藏底层专家参数，默认采用验证过的推荐配置</string>
+    <string name="prism_lite_hint_shortcut">精简版仅保留高频游戏参数，省去繁琐底层调参</string>
 </resources>
