@@ -315,6 +315,8 @@ public class WinlatorHUD extends View {
         initPaints(density);
         detectGpuPathsOnce();
         detectGpuNameOnce();
+        setPivotX(0f);
+        setPivotY(0f);
         loadPrefs();
         refreshBackendRenderer(false);
         setLayerType(LAYER_TYPE_HARDWARE, null);
@@ -1520,6 +1522,45 @@ public class WinlatorHUD extends View {
         setMeasuredDimension((int) Math.ceil(width), (int) Math.ceil(height));
     }
 
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        setPivotX(0f);
+        setPivotY(0f);
+        post(() -> clampToParentBounds(true));
+    }
+
+    private void clampToParentBounds(boolean persist) {
+        if (!(getParent() instanceof View)) return;
+        View parent = (View) getParent();
+        int parentW = parent.getWidth();
+        int parentH = parent.getHeight();
+        if (parentW <= 0 || parentH <= 0) return;
+
+        int viewW = getWidth() > 0 ? getWidth() : getMeasuredWidth();
+        int viewH = getHeight() > 0 ? getHeight() : getMeasuredHeight();
+        if (viewW <= 0 || viewH <= 0) return;
+
+        setPivotX(0f);
+        setPivotY(0f);
+        float sx = getScaleX() > 0.05f ? getScaleX() : 1f;
+        float sy = getScaleY() > 0.05f ? getScaleY() : 1f;
+        float visW = viewW * sx;
+        float visH = viewH * sy;
+
+        float margin = Math.max(4f, 6f * DENSITY);
+        float maxX = Math.max(margin, parentW - visW - margin);
+        float maxY = Math.max(margin, parentH - visH - margin);
+        float clampedX = Math.max(margin, Math.min(getX(), maxX));
+        float clampedY = Math.max(margin, Math.min(getY(), maxY));
+
+        if (Math.abs(clampedX - getX()) > 0.5f || Math.abs(clampedY - getY()) > 0.5f) {
+            setX(clampedX);
+            setY(clampedY);
+            if (persist) savePosition();
+        }
+    }
+
     private float countVerticalRows() {
         float rows = 0;
         if ((showMask & SHOW_RENDERER) != 0) rows++;
@@ -1554,6 +1595,7 @@ public class WinlatorHUD extends View {
                 if (dragging) {
                     setX(startX + dx);
                     setY(startY + dy);
+                    clampToParentBounds(false);
                 }
                 return true;
 
@@ -1570,12 +1612,14 @@ public class WinlatorHUD extends View {
                 }
 
                 if (dragging) {
+                    clampToParentBounds(false);
                     savePosition();
                 } else if (touchDownMs > 0
                         && System.currentTimeMillis() - touchDownMs < 300) {
                     vertical = !vertical;
                     prefs.edit().putBoolean(KEY_VERT, vertical).apply();
                     requestRelayout();
+                    post(() -> clampToParentBounds(true));
                     uiHandler.postDelayed(this::ensureVisible, 250);
                 }
                 dragging = false;
@@ -1590,6 +1634,7 @@ public class WinlatorHUD extends View {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         prefs.registerOnSharedPreferenceChangeListener(prefListener);
+        post(() -> clampToParentBounds(true));
         if (userEnabled) {
             uiHandler.removeCallbacks(redrawRunnable);
             redrawScheduled = false;
@@ -1933,8 +1978,11 @@ public class WinlatorHUD extends View {
     }
 
     public void setHudScale(float scale, boolean isFinalInput) {
+        setPivotX(0f);
+        setPivotY(0f);
         setScaleX(scale);
         setScaleY(scale);
+        clampToParentBounds(isFinalInput);
         if (isFinalInput) prefs.edit().putFloat(KEY_SCALE, scale).apply();
     }
 
