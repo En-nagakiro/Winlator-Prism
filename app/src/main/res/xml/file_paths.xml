@@ -1,5 +1,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="upstream_internal_updates" path="upstream-update/" />
+    <cache-path name="prism_reports" path="prism-reports/" />
     <external-cache-path name="upstream_updates" path="upstream-update/" />
     <external-path name="external_files" path="." />
 </paths>

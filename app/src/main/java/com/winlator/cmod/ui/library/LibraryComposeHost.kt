@@ -69,6 +69,7 @@ interface LibraryCallbacks {
     fun onAction(shortcutPath: String, action: String)
     fun onArtworkNeeded(shortcutPath: String, kind: String)
     fun onImportShortcut() {}
+    fun onImportConfigCode(shortcutPath: String, payload: com.winlator.cmod.ui.report.PrismConfigPayload) {}
 }
 
 class LibraryComposeController internal constructor(
@@ -125,6 +126,7 @@ object LibraryComposeHost {
     const val ACTION_EXPORT = "export"
     const val ACTION_REMOVE = "remove"
     const val ACTION_FAVORITE = "favorite"
+    const val ACTION_EXPORT_CODE = "export_code"
 
     @JvmStatic
     fun create(
@@ -206,6 +208,7 @@ object LibraryComposeHost {
                             override fun onAction(path: String, action: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.open(context, path) else if (GogLibrary.id(path) != null) GogLibrary.openGame(context, path) else if (LudashiStore.fromPath(path) != null) StoreSessions.openGame(context, path) else callbacks.onAction(path, action) }
                             override fun onArtworkNeeded(path: String, kind: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.requestArtwork(context, path, kind) else if (GogLibrary.id(path) != null) GogLibrary.requestArt(context, path) else if (LudashiStore.fromPath(path) != null) StoreSessions.requestArt(context, path) else callbacks.onArtworkNeeded(path, kind) }
                             override fun onImportShortcut() = callbacks.onImportShortcut()
+                            override fun onImportConfigCode(path: String, payload: com.winlator.cmod.ui.report.PrismConfigPayload) = callbacks.onImportConfigCode(path, payload)
                         } }
                         Box(Modifier.fillMaxSize()) {
                             LibraryRootWithoutEmptyDescription(

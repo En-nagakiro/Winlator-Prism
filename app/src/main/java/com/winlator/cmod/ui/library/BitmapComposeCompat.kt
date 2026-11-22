@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Favorite
@@ -272,7 +273,29 @@ internal fun LibraryRoot(
                 }
             }
         )
-        menu?.let { LibraryItemMenuCompat(it, cb) { menu = null } }
+        var importTarget by remember { mutableStateOf<LibraryItem?>(null) }
+        menu?.let { target ->
+            LibraryItemMenuCompat(
+                item = target,
+                cb = cb,
+                onRequestImportConfig = { menu = null; importTarget = target },
+                close = { menu = null }
+            )
+        }
+        if (!com.winlator.cmod.BuildConfig.IS_LITE) {
+            importTarget?.let { target ->
+                com.winlator.cmod.ui.report.PrismConfigImportDialog(
+                    targets = emptyList(),
+                    initialTargetId = 0,
+                    targetSubtitle = target.name,
+                    onDismiss = { importTarget = null },
+                    onApply = { _, payload ->
+                        importTarget = null
+                        cb.onImportConfigCode(target.shortcutPath, payload)
+                    }
+                )
+            }
+        }
         return
     }
 
@@ -767,6 +790,7 @@ private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks, overlay: Boolean
 @Composable
 private fun MenuButtonCompat(item: LibraryItem, cb: LibraryCallbacks, light: Boolean) {
     var open by remember { mutableStateOf(false) }
+    var importCodeOpen by remember { mutableStateOf(false) }
     if (light) {
         Surface(
             onClick = { open = true },
@@ -783,12 +807,36 @@ private fun MenuButtonCompat(item: LibraryItem, cb: LibraryCallbacks, light: Boo
             Icon(Icons.Outlined.MoreHoriz, uiStr(R.string.ui_more_options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (open) LibraryItemMenuCompat(item, cb) { open = false }
+    if (open) {
+        LibraryItemMenuCompat(
+            item = item,
+            cb = cb,
+            onRequestImportConfig = { open = false; importCodeOpen = true },
+            close = { open = false }
+        )
+    }
+    if (!com.winlator.cmod.BuildConfig.IS_LITE && importCodeOpen) {
+        com.winlator.cmod.ui.report.PrismConfigImportDialog(
+            targets = emptyList(),
+            initialTargetId = 0,
+            targetSubtitle = item.name,
+            onDismiss = { importCodeOpen = false },
+            onApply = { _, payload ->
+                importCodeOpen = false
+                cb.onImportConfigCode(item.shortcutPath, payload)
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, close: () -> Unit) {
+internal fun LibraryItemMenuCompat(
+    item: LibraryItem,
+    cb: LibraryCallbacks,
+    onRequestImportConfig: (() -> Unit)? = null,
+    close: () -> Unit
+) {
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -884,6 +932,35 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 ) {
                     close()
                     cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT)
+                }
+            }
+            val isLocalShortcut = !item.shortcutPath.startsWith("steam://") &&
+                !item.shortcutPath.startsWith("gog://") &&
+                com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
+            if (!com.winlator.cmod.BuildConfig.IS_LITE && isLocalShortcut) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LibraryActionTileCompat(
+                        Icons.Outlined.ContentCopy,
+                        uiStr(R.string.prism_config_export),
+                        Modifier.weight(1f),
+                        horizontal = landscape
+                    ) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT_CODE)
+                    }
+                    if (onRequestImportConfig != null) {
+                        LibraryActionTileCompat(
+                            Icons.Outlined.ContentPaste,
+                            uiStr(R.string.prism_config_import),
+                            Modifier.weight(1f),
+                            horizontal = landscape
+                        ) {
+                            onRequestImportConfig()
+                        }
+                    }
                 }
             }
             LibraryActionTileCompat(

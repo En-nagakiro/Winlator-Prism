@@ -174,4 +174,43 @@
     <string name="prism_controls_act_export">导出</string>
     <string name="prism_controls_act_delete">删除</string>
     <string name="prism_controls_empty_hint">接入蓝牙或 USB 实体手柄后自动接管 P1 并隐藏虚拟按键</string>
+
+    <!-- Performance Report & Prism Config Code -->
+    <string name="prism_report_btn">生成性能报告</string>
+    <string name="prism_report_title">性能报告</string>
+    <string name="prism_report_last">查看最近性能报告</string>
+    <string name="prism_report_curve_label">整局帧率曲线 (FPS)</string>
+    <string name="prism_report_native_mode">原生帧率</string>
+    <string name="prism_report_native_baseline">原生 %1$d · %2$s %3$dx</string>
+    <string name="prism_report_tap_switch_hint">点击标签切换插帧 / 原生</string>
+    <string name="prism_report_avg_fps">平均帧率</string>
+    <string name="prism_report_one_pct_low">1% Low</string>
+    <string name="prism_report_avg_power">平均功耗</string>
+    <string name="prism_report_peak_temp">峰值温度</string>
+    <string name="prism_report_duration_min">%1$d 分钟</string>
+    <string name="prism_report_duration_sec">%1$d 秒</string>
+    <string name="prism_report_save">保存相册</string>
+    <string name="prism_report_share">分享报告</string>
+    <string name="prism_report_saved_toast">已保存至相册 Pictures/WinlatorPrism</string>
+    <string name="prism_report_save_failed">性能报告保存失败</string>
+    <string name="prism_report_no_data">请稍作游玩后再生成性能报告</string>
+    <string name="prism_config_code_title">Prism 配置口令</string>
+    <string name="prism_config_copy">复制口令</string>
+    <string name="prism_config_copied">已复制 Prism 配置口令</string>
+    <string name="prism_config_import">导入配置口令</string>
+    <string name="prism_config_export">复制配置口令</string>
+    <string name="prism_config_paste_hint">粘贴 PRISM1:... 配置口令</string>
+    <string name="prism_config_paste_clipboard">一键粘贴剪贴板口令</string>
+    <string name="prism_config_invalid">无效或不受支持的 Prism 配置口令</string>
+    <string name="prism_config_safe_note">仅同步渲染、补帧与性能参数，保留您本机原有游戏路径、存档与已装驱动版本。</string>
+    <string name="prism_config_apply">应用配置</string>
+    <string name="prism_config_applied">已应用 Prism 配置口令</string>
+    <string name="prism_config_select_target">应用到目标容器</string>
+    <string name="prism_config_row_res">分辨率</string>
+    <string name="prism_config_row_render">显示 / 渲染</string>
+    <string name="prism_config_row_fg">补帧引擎</string>
+    <string name="prism_config_row_driver">图形驱动</string>
+    <string name="prism_config_row_dx">DX 翻译层</string>
+    <string name="prism_config_row_emu">运行预设</string>
+    <string name="prism_config_fg_off">未开启（原生输出）</string>
 </resources>

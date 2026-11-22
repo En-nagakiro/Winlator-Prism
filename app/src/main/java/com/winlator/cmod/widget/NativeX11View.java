@@ -389,13 +389,22 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             setHudMode(2);
         }
     }
+    private boolean silentTelemetry = false;
+    public synchronized void setSilentTelemetryEnabled(boolean enabled) {
+        silentTelemetry = enabled;
+        if (handle != 0 && !destroyed) nativeHudEnabled(handle, hudMode != 0 || silentTelemetry);
+    }
+    public synchronized String[] sampleHudSnapshot() {
+        if (destroyed || handle == 0) return null;
+        return nativeHudSnapshot(handle);
+    }
     public synchronized void setHudMode(int mode) {
         removeCallbacks(hudCheck);
         hudMode = mode; hudWindow = 0; hudFrames = 0; hudTime = 0;
         hudRenderer = ""; hudGpu = "";
         if (classicHud != null) classicHud.reset();
         if (handle == 0 || destroyed) return;
-        nativeHudEnabled(handle, mode != 0);
+        nativeHudEnabled(handle, mode != 0 || silentTelemetry);
         if (mode != 0) post(hudCheck);
     }
     private void applyVisualOptions() {

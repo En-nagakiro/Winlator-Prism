@@ -254,6 +254,16 @@ public class ShortcutsFragment extends Fragment {
                     public void onImportShortcut() {
                         shortcutImportLauncher.launch("*/*");
                     }
+
+                    @Override
+                    public void onImportConfigCode(@NonNull String shortcutPath, @NonNull com.winlator.cmod.ui.report.PrismConfigPayload payload) {
+                        if (BuildConfig.IS_LITE) return;
+                        Shortcut shortcut = findShortcut(shortcutPath);
+                        if (shortcut == null) return;
+                        com.winlator.cmod.ui.report.PrismConfigCode.applyToShortcut(shortcut, payload);
+                        loadShortcutsList();
+                        Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(R.string.prism_config_applied), Toast.LENGTH_SHORT).show();
+                    }
                 }
         );
         libraryController = binding.getController();
@@ -823,6 +833,11 @@ public class ShortcutsFragment extends Fragment {
         }
         else if (LibraryComposeHost.ACTION_EXPORT.equals(action)) {
             exportShortcut(shortcut);
+        }
+        else if (!BuildConfig.IS_LITE && LibraryComposeHost.ACTION_EXPORT_CODE.equals(action)) {
+            String code = com.winlator.cmod.ui.report.PrismConfigCode.encodeFromShortcut(shortcut);
+            com.winlator.cmod.ui.report.PrismConfigCode.copyToClipboard(requireContext(), code);
+            Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(R.string.prism_config_copied), Toast.LENGTH_SHORT).show();
         }
     }
 

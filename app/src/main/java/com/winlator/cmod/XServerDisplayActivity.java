@@ -172,6 +172,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private ImageFs imageFs;
     private FrameRating classicHud = null;
     private WinlatorHUD modernHud = null;
+    private com.winlator.cmod.ui.report.PrismSessionRecorder prismSessionRecorder = null;
+    private boolean prismTelemetrySaved = false;
+    private long prismLastFallbackFrames = -1L;
+    private long prismLastFallbackGenFrames = -1L;
+    private long prismLastFallbackTs = 0L;
+    private final Runnable prismFallbackTick = new Runnable() {
+        @Override
+        public void run() {
+            if (BuildConfig.IS_LITE || prismSessionRecorder == null || exiting.get()) return;
+            sampleFallbackTelemetry();
+            handler.postDelayed(this, 1000L);
+        }
+    };
     private boolean graphicsControlsReady;
     private Runnable editInputControlsCallback;
     private Shortcut shortcut;
@@ -880,6 +893,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (xServerView != null) xServerView.onResume();
         }
         if (modernHud != null) modernHud.onHostResume();
+        if (!BuildConfig.IS_LITE && prismSessionRecorder != null) {
+            prismSessionRecorder.setPaused(false);
+            handler.removeCallbacks(prismFallbackTick);
+            handler.postDelayed(prismFallbackTick, 1000L);
+        }
         startTime = System.currentTimeMillis();
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
@@ -889,6 +907,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public void onPause() {
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
         if (modernHud != null) modernHud.onHostPause();
+        if (!BuildConfig.IS_LITE && prismSessionRecorder != null) {
+            prismSessionRecorder.setPaused(true);
+            handler.removeCallbacks(prismFallbackTick);
+        }
         super.onPause();
 
         boolean pauseWineInBackground = preferences == null
@@ -980,6 +1002,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         savePlaytimeData();
         handler.removeCallbacks(savePlaytimeRunnable);
+        persistPrismSessionTelemetryOnce();
 
         if (launchCancelled) {
             new Thread(() -> {
@@ -1073,6 +1096,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger = null;
         }
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        persistPrismSessionTelemetryOnce();
         // Defensive teardown if Activity is destroyed abnormally without passing through exit().
         if (!exiting.get()) {
             try { if (midiHandler != null) midiHandler.stop(); } catch (Throwable ignored) {}
@@ -1622,6 +1646,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 renderer.setFrameRating(modernHud);
             }
         }
+        if (!BuildConfig.IS_LITE) initPrismSessionTelemetry();
 
         String shortcutFullscreenStretched = shortcut != null ? shortcut.getExtra("fullscreenStretched") : null;
 
@@ -2108,7 +2133,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
         CheckBox     cbRenderer      = findViewById(R.id.CBHudRenderer);
         SeekBar      sbScale         = findViewById(R.id.SBHudScale);
         SeekBar      sbAlpha         = findViewById(R.id.SBHudAlpha);
+        View         btPerfReport    = findViewById(R.id.BTPerformanceReport);
         View         btResetHud      = findViewById(R.id.BTResetHud);
+        if (btPerfReport != null) {
+            if (BuildConfig.IS_LITE) {
+                btPerfReport.setVisibility(View.GONE);
+            } else {
+                btPerfReport.setOnClickListener(v -> {
+                    if (drawerLayout != null) drawerLayout.closeDrawers();
+                    openPrismPerformanceReport();
+                });
+            }
+        }
 
         int currentMode = getHudMode();
         boolean hudOn = currentMode != 0;
@@ -2224,6 +2260,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             renderer.setFrameRating(modernHud);
             modernHud.enableByUser();
+            attachPrismTelemetryListenerToModernHud();
         } else {
             if (classicHud == null) {
                 classicHud = new FrameRating(this, graphicsDriverConfig);
@@ -3933,6 +3970,169 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     public void setScreenEffectProfile(String screenEffectProfile) {
         this.screenEffectProfile = screenEffectProfile;
+    }
+
+    private void initPrismSessionTelemetry() {
+        if (BuildConfig.IS_LITE || container == null) return;
+        String title = shortcut != null && shortcut.name != null && !shortcut.name.isEmpty()
+                ? shortcut.name
+                : (container.getName() != null ? container.getName() : "Winlator Prism");
+        String screen = shortcut != null
+                ? shortcut.getExtra("screenSize", container.getScreenSize())
+                : container.getScreenSize();
+        String runtimeTitle = "";
+        if (container.getWineVersion() != null) {
+            com.winlator.cmod.core.ProtonPackageManager.PackageInfo pkg =
+                    com.winlator.cmod.core.ProtonPackageManager.getPackage(container.getWineVersion());
+            runtimeTitle = pkg != null ? pkg.title : container.getWineVersion();
+        }
+        String backendTag = (xServerView instanceof com.winlator.cmod.widget.NativeX11View) ? "X++" : "X11";
+        String configCode = shortcut != null
+                ? com.winlator.cmod.ui.report.PrismConfigCode.encodeFromShortcut(shortcut)
+                : com.winlator.cmod.ui.report.PrismConfigCode.encodeFromContainer(container, title);
+        String fgEngine = shortcut != null
+                ? shortcut.getExtra("frameGenEngine", container.getExtra("frameGenEngine", "wfg"))
+                : container.getExtra("frameGenEngine", "wfg");
+        int fgMult = safeParseInt(shortcut != null
+                ? shortcut.getExtra("frameGenMultiplier", container.getExtra("frameGenMultiplier", "2"))
+                : container.getExtra("frameGenMultiplier", "2"));
+        if (fgMult < 2 || fgMult > 4) fgMult = 2;
+
+        prismSessionRecorder = new com.winlator.cmod.ui.report.PrismSessionRecorder(
+                getApplicationContext(), title, screen, runtimeTitle, backendTag, configCode, fgEngine, fgMult
+        );
+        prismTelemetrySaved = false;
+        prismLastFallbackFrames = -1L;
+        prismLastFallbackGenFrames = -1L;
+        prismLastFallbackTs = 0L;
+        if (xServerView instanceof com.winlator.cmod.widget.NativeX11View) {
+            ((com.winlator.cmod.widget.NativeX11View) xServerView).setSilentTelemetryEnabled(true);
+        }
+        attachPrismTelemetryListenerToModernHud();
+        handler.removeCallbacks(prismFallbackTick);
+        handler.postDelayed(prismFallbackTick, 1000L);
+    }
+
+    private void attachPrismTelemetryListenerToModernHud() {
+        if (BuildConfig.IS_LITE || modernHud == null || prismSessionRecorder == null) return;
+        modernHud.setTelemetryListener((nativeFps, outputFps, onePctLow, powerW, tempC, fgActive, fgTag, gpuName, rendererName) -> {
+            if (prismSessionRecorder != null) {
+                prismSessionRecorder.recordFromHud(nativeFps, outputFps, onePctLow, powerW, tempC,
+                        fgActive, fgTag, gpuName, rendererName);
+            }
+        });
+    }
+
+    private void sampleFallbackTelemetry() {
+        if (BuildConfig.IS_LITE || prismSessionRecorder == null || xServerView == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        long curFrames = -1L;
+        String gpu = null;
+        String rend = null;
+
+        if (xServerView instanceof com.winlator.cmod.widget.NativeX11View) {
+            String[] snap = ((com.winlator.cmod.widget.NativeX11View) xServerView).sampleHudSnapshot();
+            if (snap != null && snap.length == 4) {
+                long win = 0L;
+                try { win = Long.parseLong(snap[0]); } catch (Exception ignored) {}
+                if (win != 0L) {
+                    try { curFrames = Long.parseLong(snap[1]); } catch (Exception ignored) {}
+                    rend = snap[2];
+                    gpu = snap[3];
+                }
+            }
+        } else if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView) {
+            curFrames = ((com.winlator.cmod.widget.VulkanXServerView) xServerView).getSourceFrameCount();
+        }
+
+        boolean fgActive = false;
+        String fgTag = "WFG";
+        long curGen = 0L;
+        if (xServerView instanceof com.winlator.cmod.widget.VulkanRendererControls) {
+            com.winlator.cmod.widget.VulkanRendererControls ctrl = (com.winlator.cmod.widget.VulkanRendererControls) xServerView;
+            fgActive = ctrl.isFrameGenerationEnabled();
+            fgTag = "lsfg".equalsIgnoreCase(ctrl.getFrameGenerationEngine()) ? "LSFG" : "WFG";
+            curGen = ctrl.getGeneratedFrameCount();
+        }
+
+        if (curFrames >= 0L) {
+            if (prismLastFallbackFrames >= 0L && prismLastFallbackTs > 0L && now > prismLastFallbackTs && curFrames >= prismLastFallbackFrames) {
+                float dtSec = (now - prismLastFallbackTs) / 1000f;
+                if (dtSec >= 0.4f) {
+                    long df = curFrames - prismLastFallbackFrames;
+                    long dg = (fgActive && prismLastFallbackGenFrames >= 0L && curGen >= prismLastFallbackGenFrames)
+                            ? (curGen - prismLastFallbackGenFrames) : 0L;
+                    float nativeFps = df / dtSec;
+                    float outputFps = fgActive ? ((df + dg) / dtSec) : nativeFps;
+                    prismSessionRecorder.recordFallbackSample(nativeFps, outputFps, fgActive, fgTag, gpu,
+                            (rend != null && !rend.isEmpty()) ? rend : getHudGraphicsFallback());
+                }
+            }
+            prismLastFallbackFrames = curFrames;
+            prismLastFallbackGenFrames = curGen;
+            prismLastFallbackTs = now;
+        }
+    }
+
+    private void openPrismPerformanceReport() {
+        if (BuildConfig.IS_LITE) return;
+        if (prismSessionRecorder == null) initPrismSessionTelemetry();
+        if (prismSessionRecorder == null) return;
+        final com.winlator.cmod.ui.report.PrismReportSnapshot snapshot = prismSessionRecorder.buildSnapshot(null);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && xServerView != null
+                && xServerView.getWidth() > 0 && xServerView.getHeight() > 0
+                && xServerView.getHolder() != null && xServerView.getHolder().getSurface() != null
+                && xServerView.getHolder().getSurface().isValid()) {
+            int capW = Math.min(1280, xServerView.getWidth());
+            int capH = Math.max(1, Math.round(capW * (xServerView.getHeight() / (float) xServerView.getWidth())));
+            final android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(capW, capH, android.graphics.Bitmap.Config.ARGB_8888);
+            try {
+                android.view.PixelCopy.request(xServerView, bmp, copyResult -> runOnUiThread(() -> {
+                    android.graphics.Bitmap finalShot = (copyResult == android.view.PixelCopy.SUCCESS) ? bmp : loadShortcutCoverFallback();
+                    if (finalShot != bmp) bmp.recycle();
+                    if (finalShot != null) {
+                        String path = com.winlator.cmod.ui.report.PrismReportStore.saveCachedScreenshot(getApplicationContext(), finalShot);
+                        com.winlator.cmod.ui.report.PrismReportSnapshot savedSnap = prismSessionRecorder.buildSnapshot(path);
+                        com.winlator.cmod.ui.report.PrismReportStore.saveLastReport(getApplicationContext(), savedSnap);
+                        com.winlator.cmod.ui.report.PrismReportDialogHost.show(this, savedSnap, finalShot, null);
+                    } else {
+                        com.winlator.cmod.ui.report.PrismReportDialogHost.show(this, snapshot, null, null);
+                    }
+                }), handler);
+                return;
+            } catch (Throwable ignored) {
+                bmp.recycle();
+            }
+        }
+        android.graphics.Bitmap fallback = loadShortcutCoverFallback();
+        com.winlator.cmod.ui.report.PrismReportDialogHost.show(this, snapshot, fallback, null);
+    }
+
+    private android.graphics.Bitmap loadShortcutCoverFallback() {
+        if (shortcut == null || shortcut.file == null) return null;
+        try {
+            File dir = shortcut.file.getParentFile();
+            if (dir != null) {
+                String base = com.winlator.cmod.core.FileUtils.getBasename(shortcut.file.getPath());
+                File banner = new File(dir, base + ".banner.png");
+                if (banner.isFile()) return android.graphics.BitmapFactory.decodeFile(banner.getAbsolutePath());
+                File cover = new File(dir, base + ".cover.png");
+                if (cover.isFile()) return android.graphics.BitmapFactory.decodeFile(cover.getAbsolutePath());
+            }
+            return shortcut.icon;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private void persistPrismSessionTelemetryOnce() {
+        if (BuildConfig.IS_LITE || prismTelemetrySaved || prismSessionRecorder == null) return;
+        prismTelemetrySaved = true;
+        handler.removeCallbacks(prismFallbackTick);
+        try {
+            prismSessionRecorder.saveIfQualified(loadShortcutCoverFallback());
+        } catch (Throwable ignored) {}
     }
 
 }

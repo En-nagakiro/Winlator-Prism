@@ -112,6 +112,25 @@ public class ContainersFragment extends Fragment {
                 if (container != null) com.winlator.cmod.ui.containers.ContainerStorageDialog.show((AppCompatActivity) requireActivity(), container);
             }
 
+            @Override
+            public void onExportConfigCode(int containerId) {
+                if (BuildConfig.IS_LITE) return;
+                Container container = new ContainerManager(requireContext()).getContainerById(containerId);
+                if (container == null) return;
+                String code = com.winlator.cmod.ui.report.PrismConfigCode.encodeFromContainer(container, container.getName());
+                com.winlator.cmod.ui.report.PrismConfigCode.copyToClipboard(requireContext(), code);
+                Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(R.string.prism_config_copied), Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onImportConfigCode(int containerId, @NonNull com.winlator.cmod.ui.report.PrismConfigPayload payload) {
+                if (BuildConfig.IS_LITE) return;
+                Container container = new ContainerManager(requireContext()).getContainerById(containerId);
+                if (container == null) return;
+                com.winlator.cmod.ui.report.PrismConfigCode.applyToContainer(container, payload);
+                refreshContainers();
+                Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(R.string.prism_config_applied), Toast.LENGTH_SHORT).show();
+            }
 
         });
         return composeHost.createView();

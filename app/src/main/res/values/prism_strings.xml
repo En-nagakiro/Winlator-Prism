@@ -174,4 +174,43 @@
     <string name="prism_controls_act_export">Export</string>
     <string name="prism_controls_act_delete">Delete</string>
     <string name="prism_controls_empty_hint">Connect a Bluetooth or USB gamepad to auto-takeover P1 and hide touch controls</string>
+
+    <!-- Performance Report & Prism Config Code -->
+    <string name="prism_report_btn">Performance Report</string>
+    <string name="prism_report_title">Performance Report</string>
+    <string name="prism_report_last">Last Performance Report</string>
+    <string name="prism_report_curve_label">Session FPS Curve</string>
+    <string name="prism_report_native_mode">Native FPS</string>
+    <string name="prism_report_native_baseline">Native %1$d · %2$s %3$dx</string>
+    <string name="prism_report_tap_switch_hint">Tap badge to switch WFG / Native</string>
+    <string name="prism_report_avg_fps">Avg FPS</string>
+    <string name="prism_report_one_pct_low">1% Low</string>
+    <string name="prism_report_avg_power">Avg Power</string>
+    <string name="prism_report_peak_temp">Peak Temp</string>
+    <string name="prism_report_duration_min">%1$d min</string>
+    <string name="prism_report_duration_sec">%1$d sec</string>
+    <string name="prism_report_save">Save Image</string>
+    <string name="prism_report_share">Share</string>
+    <string name="prism_report_saved_toast">Saved to Pictures/WinlatorPrism</string>
+    <string name="prism_report_save_failed">Failed to save report image</string>
+    <string name="prism_report_no_data">Play a little longer to collect FPS data</string>
+    <string name="prism_config_code_title">Prism Config Code</string>
+    <string name="prism_config_copy">Copy Code</string>
+    <string name="prism_config_copied">Prism Config Code copied</string>
+    <string name="prism_config_import">Import Config Code</string>
+    <string name="prism_config_export">Copy Config Code</string>
+    <string name="prism_config_paste_hint">Paste PRISM1:... config code</string>
+    <string name="prism_config_paste_clipboard">Paste from clipboard</string>
+    <string name="prism_config_invalid">Invalid or unsupported Prism Config Code</string>
+    <string name="prism_config_safe_note">Syncs rendering, frame generation, and performance settings only. Keeps your local game paths, saves, and installed drivers intact.</string>
+    <string name="prism_config_apply">Apply Config</string>
+    <string name="prism_config_applied">Prism Config applied</string>
+    <string name="prism_config_select_target">Apply to container</string>
+    <string name="prism_config_row_res">Resolution</string>
+    <string name="prism_config_row_render">Display / Renderer</string>
+    <string name="prism_config_row_fg">Frame Generation</string>
+    <string name="prism_config_row_driver">Graphics Driver</string>
+    <string name="prism_config_row_dx">DX Translation</string>
+    <string name="prism_config_row_emu">Runtime Preset</string>
+    <string name="prism_config_fg_off">Off (Native)</string>
 </resources>

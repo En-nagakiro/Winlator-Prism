@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.core.ProtonPackageManager
@@ -65,6 +68,12 @@ import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierSectionEyebrow
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.applyAppFullscreen
+import com.winlator.cmod.ui.report.PrismConfigImportDialog
+import com.winlator.cmod.ui.report.PrismConfigPayload
+import com.winlator.cmod.ui.report.PrismImportTarget
+import com.winlator.cmod.ui.report.PrismPerformanceReportDialog
+import com.winlator.cmod.ui.report.PrismReportSnapshot
+import com.winlator.cmod.ui.report.PrismReportStore
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +96,8 @@ interface ContainersCallbacks {
     fun onDuplicate(containerId: Int)
     fun onRemove(containerId: Int)
     fun onStorage(containerId: Int)
+    fun onExportConfigCode(containerId: Int) {}
+    fun onImportConfigCode(containerId: Int, payload: PrismConfigPayload) {}
 }
 
 class ContainersComposeHost(
@@ -117,9 +128,17 @@ private fun ContainersScreen(
     containers: List<ContainerUiModel>,
     callbacks: ContainersCallbacks
 ) {
+    val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val activity = LocalContext.current as? MainActivity
+    val activity = context as? MainActivity
+
+    var importTargetId by remember { mutableStateOf<Int?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var lastReportPreview by remember { mutableStateOf<Pair<PrismReportSnapshot, android.graphics.Bitmap?>?>(null) }
+    val hasLastReport = remember(containers.size) {
+        !BuildConfig.IS_LITE && PrismReportStore.hasLastReport(context)
+    }
 
     DisposableEffect(activity) {
         activity?.setBottomNavigationVisible(false)
@@ -127,11 +146,57 @@ private fun ContainersScreen(
         onDispose { }
     }
 
+    if (!BuildConfig.IS_LITE && showImportDialog) {
+        val targets = remember(containers) { containers.map { PrismImportTarget(it.id, it.name) } }
+        val targetName = importTargetId?.let { id -> containers.firstOrNull { it.id == id }?.name }
+        PrismConfigImportDialog(
+            targets = targets,
+            initialTargetId = importTargetId,
+            targetSubtitle = targetName,
+            onDismiss = { showImportDialog = false; importTargetId = null },
+            onApply = { targetId, payload ->
+                showImportDialog = false
+                importTargetId = null
+                callbacks.onImportConfigCode(targetId, payload)
+            }
+        )
+    }
+
+    lastReportPreview?.let { (report, shot) ->
+        PrismPerformanceReportDialog(
+            report = report,
+            screenshot = shot,
+            onDismiss = { lastReportPreview = null }
+        )
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PrismAtelierStudioHeader(
             activity = activity,
             selectedDestination = R.id.main_menu_containers
         ) {
+            if (hasLastReport) {
+                AtelierActionButton(
+                    icon = Icons.Outlined.Assessment,
+                    contentDescription = uiStr(R.string.prism_report_last),
+                    onClick = {
+                        val snap = PrismReportStore.loadLastReport(context)
+                        if (snap != null) {
+                            lastReportPreview = snap to PrismReportStore.loadScreenshot(snap.screenshotPath)
+                        }
+                    }
+                )
+            }
+            if (!BuildConfig.IS_LITE && containers.isNotEmpty()) {
+                AtelierActionButton(
+                    icon = Icons.Outlined.ContentPaste,
+                    contentDescription = uiStr(R.string.prism_config_import),
+                    onClick = {
+                        importTargetId = null
+                        showImportDialog = true
+                    }
+                )
+            }
             AtelierActionButton(
                 icon = Icons.Outlined.Add,
                 contentDescription = uiStr(R.string.ui_add_container),
@@ -183,7 +248,10 @@ private fun ContainersScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 gridItems(items = containers, key = { it.id }) { container ->
-                    ContainerCard(container, callbacks, compact = true)
+                    ContainerCard(container, callbacks, compact = true) {
+                        importTargetId = container.id
+                        showImportDialog = true
+                    }
                 }
             }
         } else {
@@ -199,7 +267,10 @@ private fun ContainersScreen(
                     )
                 }
                 items(items = containers, key = { it.id }) { container ->
-                    ContainerCard(container, callbacks, compact = false)
+                    ContainerCard(container, callbacks, compact = false) {
+                        importTargetId = container.id
+                        showImportDialog = true
+                    }
                 }
             }
         }
@@ -210,7 +281,8 @@ private fun ContainersScreen(
 private fun ContainerCard(
     container: ContainerUiModel,
     callbacks: ContainersCallbacks,
-    compact: Boolean
+    compact: Boolean,
+    onRequestImportConfig: () -> Unit
 ) {
     var menuExpanded by remember(container.id) { mutableStateOf(false) }
 
@@ -298,6 +370,19 @@ private fun ContainerCard(
                         text = { Text(uiStr(R.string.ui_storage_usage)) },
                         onClick = { menuExpanded = false; callbacks.onStorage(container.id) }
                     )
+                    if (!BuildConfig.IS_LITE) {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(19.dp)) },
+                            text = { Text(uiStr(R.string.prism_config_export)) },
+                            onClick = { menuExpanded = false; callbacks.onExportConfigCode(container.id) }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.ContentPaste, null, modifier = Modifier.size(19.dp)) },
+                            text = { Text(uiStr(R.string.prism_config_import)) },
+                            onClick = { menuExpanded = false; onRequestImportConfig() }
+                        )
+                    }
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     DropdownMenuItem(
                         leadingIcon = {

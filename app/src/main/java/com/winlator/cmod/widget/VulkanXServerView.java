@@ -858,6 +858,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         return fpsLimit;
     }
     public void setFpsLimit(int limit) { this.fpsLimit = Math.max(0, Math.min(1000, limit)); }
+    public long getSourceFrameCount() { return sourceFrames.get(); }
     public void setPipMode(boolean pip) { inPipMode = pip; }
     public int getSurfaceWidth() { return surfaceWidth; }
     public int getSurfaceHeight() { return surfaceHeight; }

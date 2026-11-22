@@ -235,6 +235,17 @@ public class WinlatorHUD extends View {
     private final Paint pGenerated = new Paint(TEXT_FLAGS);
     private VulkanRendererControls frameGenerationSource = null;
     private long lastGeneratedFrames = 0;
+    public interface TelemetryListener {
+        void onSample(float nativeFps, float outputFps, float onePctLow, float powerW, float tempC,
+                      boolean fgActive, String fgTag, String gpuName, String rendererName);
+    }
+
+    private volatile TelemetryListener telemetryListener = null;
+
+    public void setTelemetryListener(TelemetryListener listener) {
+        this.telemetryListener = listener;
+    }
+
     private boolean generatedCounterPrimed = false;
     private boolean frameGenerationActive = false;
     private String frameGenTag = "WFG";
@@ -838,7 +849,8 @@ public class WinlatorHUD extends View {
         int frames = frameAccum.getAndSet(0);
         long generated = sampleGeneratedFrames();
         snapFps = frames * 1_000_000_000f / dt;
-        generatedFpsText = frameGenerationActive ? " -> " + Math.round((frames + generated) * 1_000_000_000f / dt) : "";
+        float outputFps = frameGenerationActive ? ((frames + generated) * 1_000_000_000f / dt) : snapFps;
+        generatedFpsText = frameGenerationActive ? " -> " + Math.round(outputFps) : "";
         lastFpsNs = now;
 
         // Compute real frametime & 1% Low FPS from per-frame ring buffer
@@ -888,6 +900,13 @@ public class WinlatorHUD extends View {
         if (width != wDynFps) {
             wDynFps = width;
             requestRelayout();
+        }
+        TelemetryListener tl = telemetryListener;
+        if (tl != null) {
+            float powerW = snapMw > 0 ? (snapMw / 1000f) : 0f;
+            float tempC = snapTmp > 0 ? snapTmp : 0f;
+            tl.onSample(snapFps, outputFps, snapOnePctLow, powerW, tempC,
+                    frameGenerationActive, frameGenTag, gpuNameLabel, rendererLabel);
         }
     }
 
