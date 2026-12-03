@@ -68,8 +68,29 @@ public abstract class WineUtils {
             }
         }
 
-        File marker = new File(wineDir, ".prism_cjk_fonts_v1");
+        File marker = new File(wineDir, ".prism_cjk_fonts_v2");
         if (!freshlyCopied && marker.isFile()) return;
+
+        final String[] cjkFontFaces = new String[] {
+                // Simplified Chinese
+                "SimSun", "NSimSun", "SimHei", "FangSong", "KaiTi",
+                "Microsoft YaHei", "Microsoft YaHei UI",
+                "\u5b8b\u4f53", "\u65b0\u5b8b\u4f53", "\u9ed1\u4f53", "\u5fae\u8f6f\u96c5\u9ed1",
+                "\u4eff\u5b8b", "\u6977\u4f53",
+                // Traditional Chinese
+                "MingLiU", "PMingLiU", "DFKai-SB", "Microsoft JhengHei", "Microsoft JhengHei UI",
+                "\u65b0\u7d30\u660e\u9ad4", "\u7d30\u660e\u9ad4", "\u6a19\u6977\u9ad4", "\u5fae\u8edf\u6b63\u9ed1\u9ad4",
+                // Japanese (critical for Visual Novels / Galgames & KOEI titles)
+                "MS Gothic", "MS PGothic", "MS UI Gothic", "MS Mincho", "MS PMincho",
+                "Meiryo", "Meiryo UI", "Yu Gothic", "Yu Gothic UI", "Yu Mincho",
+                "\uff2d\uff33 \u30b4\u30b7\u30c3\u30af", "\uff2d\uff33 \uff30\u30b4\u30b7\u30c3\u30af",
+                "\uff2d\uff33 \u660e\u671d", "\uff2d\uff33 \uff30\u660e\u671d",
+                "\u30e1\u30a4\u30ea\u30aa", "\u6e38\u30b4\u30b7\u30c3\u30af", "\u6e38\u660e\u671d"
+        };
+        final String[] systemLinkFaces = new String[] {
+                "Tahoma", "Segoe UI", "Arial", "Microsoft Sans Serif", "Lucida Sans Unicode",
+                "MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "SimSun", "Microsoft YaHei"
+        };
 
         File systemRegFile = new File(wineDir, "system.reg");
         if (systemRegFile.isFile()) {
@@ -79,12 +100,14 @@ public abstract class WineUtils {
                 final String substKey = "Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes";
                 reg.setStringValue(substKey, "MS Shell Dlg", "WenQuanYi Micro Hei");
                 reg.setStringValue(substKey, "MS Shell Dlg 2", "WenQuanYi Micro Hei");
-                reg.setStringValue(substKey, "SimSun", "WenQuanYi Micro Hei");
-                reg.setStringValue(substKey, "NSimSun", "WenQuanYi Micro Hei");
-                reg.setStringValue(substKey, "SimHei", "WenQuanYi Micro Hei");
-                reg.setStringValue(substKey, "Microsoft YaHei", "WenQuanYi Micro Hei");
-                reg.setStringValue(substKey, "Microsoft YaHei UI", "WenQuanYi Micro Hei");
                 reg.setStringValue(substKey, "Tahoma", "WenQuanYi Micro Hei");
+                for (String face : cjkFontFaces) {
+                    reg.setStringValue(substKey, face, "WenQuanYi Micro Hei");
+                }
+                final String linkKey = "Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink";
+                for (String face : systemLinkFaces) {
+                    reg.setStringValue(linkKey, face, "wqy-microhei.ttc,WenQuanYi Micro Hei");
+                }
             } catch (Exception e) {
                 android.util.Log.w("WineUtils", "Unable to write CJK font registry entries", e);
             }
@@ -94,13 +117,9 @@ public abstract class WineUtils {
         if (userRegFile.isFile()) {
             try (WineRegistryEditor reg = new WineRegistryEditor(userRegFile)) {
                 final String replKey = "Software\\Wine\\Fonts\\Replacements";
-                reg.setStringValue(replKey, "SimSun", "WenQuanYi Micro Hei");
-                reg.setStringValue(replKey, "NSimSun", "WenQuanYi Micro Hei");
-                reg.setStringValue(replKey, "SimHei", "WenQuanYi Micro Hei");
-                reg.setStringValue(replKey, "Microsoft YaHei", "WenQuanYi Micro Hei");
-                reg.setStringValue(replKey, "Microsoft YaHei UI", "WenQuanYi Micro Hei");
-                reg.setStringValue(replKey, "MingLiU", "WenQuanYi Micro Hei");
-                reg.setStringValue(replKey, "PMingLiU", "WenQuanYi Micro Hei");
+                for (String face : cjkFontFaces) {
+                    reg.setStringValue(replKey, face, "WenQuanYi Micro Hei");
+                }
             } catch (Exception e) {
                 android.util.Log.w("WineUtils", "Unable to write user CJK font replacements", e);
             }

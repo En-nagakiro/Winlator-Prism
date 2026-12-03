@@ -1,4 +1,57 @@
-# Winlator Prism 5.0 v1.0 (`5.0-prism-1.0`) 发布说明
+# Winlator Prism 5.0 v2.0 (`5.0-prism-2.0`) 发布说明
+
+> **构建基准**：基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支（GPL-3.0 开源）。  
+> **定位更新**：在保留 Full / Lite 双版本及 WFG 补帧、手柄、商店等全部既有能力的基础上，针对 **Galgame / 视觉小说、策略战棋与轻中度 PC 游戏** 重点重构直触屏操作、自动兼容层与中文运行库修复体验。  
+> **双版本安装包**：
+> - **完整版**：`Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `5.0-prism-2.0` | SHA-256: `92df15a50c11bc863189c0acf3c903ecbcaaed35c3041789f493ca2e115d2836`）
+> - **精简版**：`Winlator_Prism_5.0_v2.0_Lite.apk`（`com.winlator.prism.lite` | `5.0-prism-2.0-lite` | SHA-256: `5ebd30dbc515a179cae8877cb25955cb8f99f31ce875a4397fa15b540bb64cb8`）
+
+---
+
+## v2.0 核心更新
+
+### 1. Prism 原生直触引擎与触屏辅助浮丸（Full / Lite）
+- **全入口前置与游戏内热切换**：
+  - 游戏内侧边栏「输入」顶部新增三态紧凑分段条：**`直触屏 | 触控板 | 相对鼠标`**，局内实时切换并自动保存至当前游戏或容器；
+  - 容器设置、单游戏设置、游戏库卡片快捷菜单及 **Lite 精简版** 全部露出一级开关；首次引导创建的默认容器默认开启直触屏与视频软解，开箱即用。
+- **重写直触手势引擎 (`TouchpadView`)**：
+  - 移除上游固定 `50ms` 点击延迟与遗留死代码，改为 0ms 悬停定位 + 坐标边界钳制；
+  - 支持单指直点/拖拽框选、双指轻点右键、双指上下滑动滚轮（对话回看/地图缩放）、可选 400ms 单指长按带进度环触发右键，以及轻量化触点波纹反馈。
+- **新增可折叠「触屏辅助浮丸」(`PrismTouchAssistPill`)**：
+  - 直触屏模式下悬浮于屏幕边缘，提供 **`快进 (Ctrl 锁定)`、`右键`、`回看 (滚轮↑)`、`ESC`、`键盘`** 五项单手高频快捷键；支持自由拖拽记忆位置、3 秒静置自动柔暗、一键折叠为边缘微圆钮不挡立绘。
+
+### 2. 轻中度游戏与 Galgame 自动兼容层 (`PrismGameCompatEngine`)
+- **汉化/Mod 代理 DLL 自动加载**：启动前扫描游戏 `.exe` 同级目录，对 `version.dll`、`winmm.dll`、`dinput8.dll`、`dsound.dll`、`msimg32.dll`、`usp10.dll`、`binkw32.dll` 等常见代理与中间件 DLL 自动合并写入 `WINEDLLOVERRIDES="<dll>=n,b"`，同时严格排除 `d3d8/9/10/11/dxgi/ddraw/opengl32/vulkan-1`，不干扰 DXVK/VKD3D/CNC-DDraw。
+- **中 / 繁 / 日三区字体映射补齐**：在 `WineUtils`（`.prism_cjk_fonts_v2`）中补全 `MS Gothic`、`MS PGothic`、`MS Mincho`、`Meiryo`、`Yu Gothic`、全角日文字体名与简繁体字体名替换，并配置 `FontLink\SystemLink` 回退链。
+- **引擎自动识别与三大开箱场景模式**：从文件管理器添加或直接运行 `.exe` 时，自动识别 Kirikiri、BGI/Ethornell、SiglusEngine、Artemis、YU-RIS、QLIE、CatSystem2、RealLive、Ren'Py、NScripter、LiveMaker、RPG Maker 及经典策略/DDraw 特征并预配参数；单游戏编辑页（Full / Lite）顶置「视觉小说/Gal · 策略/复古老游 · 3D/动作手柄」三选一场景卡与「简体中文 / 日区原版 / 繁体中文」区域快切栏。
+
+### 3. 启动异常 / 黑屏兼容急救箱 (`PrismCrashRecovery`)
+- 支持三种触发路径：进程 15 秒内异常退出、快捷方式未检测到可见游戏窗口即退出，或游戏内侧边栏「画面渲染 → 黑屏 / 启动异常 · 兼容急救」手动触发；状态经 `SharedPreferences` 同步落盘，兼容游戏退出后的进程重启机制。
+- 返回主界面自动弹出急救弹窗，提供一键切换 `WineD3D + CNC-DDraw` / `DXVK 1.10.3`、切换日区 (`ja_JP.UTF-8`)、开启 `FFmpeg DMO` 视频软解重试，以及直达中文运行库修复中心。
+
+### 4. 中文运行库与游戏修复中心 (`WindowsComponents`)
+- 重构运行库页面为全中文名称、症状说明与关键词搜索（支持搜索 `WMP`、`BGM`、`三国志`、`VC++`、`DX9`、`OpenAL` 等），并在游戏卡片快捷菜单与 Lite 版开放入口。
+- 顶部新增 3 套**一键场景修复套餐**（走国内 GitHub 镜像加速，支持完整回滚）：
+  - **老游戏无 BGM / OP 播片黑屏修复包**：自动安装 `directshow`（`amstream`/`qasf`/`qcap`/`qdvd`/`qedit`/`quartz`）+ `devenum` + `l3codecx`（MP3 DirectShow 解码）+ `directmusic` + `gmdls` + `mediafoundation`，并自动开启容器原生 `directshow=1,directmusic=1`；
+  - **常用运行库全家桶**：自动选用 Proton 11 ARM64EC 免安装直装版 `vcredist2005–2022_dll` + `d3dx9` + `oalinst_dll`；
+  - **经典 2D / 复古策略兼容套件**：`cnc-ddraw` + `directplay` + `mfc42` + `physx`。
+
+### 5. 修复 MT 文件管理器 / SAF 替换存档损坏问题 (`WinlatorFilesProvider`)
+- 修复 `openDocument()` 在 Android 10+ 下以 `"w"` 模式覆写已有存档时不附带 `MODE_TRUNCATE`，导致新存档体积小于旧存档时尾部残留旧字节、游戏校验失败不读取的问题；
+- 修复 `deleteDocument()` / `removeDocument()` 无法删除非空存档目录（改为符号链接安全递归删除）及 `moveDocument()` 父目录判断条件写反的问题。
+
+### 6. 验证范围与已知边界
+- **已验证**：
+  - 单元测试通过（`PrismV2CoreTests`、`SidebarLocaleResourcesTest`、`ComponentRestoreTest`），覆盖 SAF `"w"` 截断/目录递归删除、代理 DLL 白名单与图形 DLL 排除、Kirikiri/KOEI 引擎识别及跨进程急救箱持久化；
+  - 真机验证（Xiaomi Pad 5 Pro / 骁龙 870 / Android 14 / 2560×1600）：Full 与 Lite 双包共存安装、Kirikiri 引擎自动识别入库、启动日志确认自动注入 `version,winmm` 并排除 `d3d9`、Wine 中文桌面直触单点与长按右键、触屏辅助浮丸快进锁定与折叠、侧边栏三态热切换、一键离线安装 6 项 BGM 修复包、跨进程重启弹出兼容急救箱，全程无崩溃。
+- **已知边界**：
+  - 强 DRM / 光盘加密壳（AlphaROM、SoftDenchi、SecuROM、在线激活保护）不在 Wine 通用兼容范围内；
+  - 微软 32 位原版 WMP10 安装包受版权与 64 位前缀限制未内置，音频修复包以 DirectShow + MP3 解码 (`l3codecx`) + DirectMusic + MIDI + Media Foundation 组合替代，具体老游戏（如《三国志10》实机音源）仍建议按实际游戏版本核验；
+  - 若使用 Root / Shizuku 模式直接替换内部 `/data/data` 文件，仍需注意文件属主权限与自带文件管理器差异。
+
+---
+
+# 历史版本：Winlator Prism 5.0 v1.0 (`5.0-prism-1.0`)
 
 > **构建基准**：基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支（GPL-3.0 开源）。  
 > **双版本发布**（同源独立包名，可彼此共存，也可与原版 Winlator / Ludashi / CMOD 并存安装）：

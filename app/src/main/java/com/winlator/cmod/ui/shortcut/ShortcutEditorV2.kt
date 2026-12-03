@@ -47,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -276,7 +278,9 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var relativeMouse by mutableStateOf(shortcut.getExtra("enableRelativeMouse", "0") == "1")
     var hideCursor by mutableStateOf(shortcut.getExtra("hideCursor", "0") == "1")
     var disableMouse by mutableStateOf(shortcut.getExtra("disableMouse", "0") == "1")
-    var simulatedTouch by mutableStateOf(shortcut.getExtra("simTouchScreen", "0") == "1")
+    var simulatedTouch by mutableStateOf(shortcut.getExtra("simTouchScreen", container.getExtra("simTouchScreen", "0")) == "1")
+    var autoProxyDlls by mutableStateOf(shortcut.getExtra("autoProxyDlls", "1") != "0")
+    var sceneProfile by mutableStateOf(shortcut.getExtra("prismSceneProfile", ""))
     var syncCpu by mutableStateOf(shortcut.getExtra("syncCpuTopology", if (container.isSyncCpuTopology()) "1" else "0") == "1")
     val cpu = mutableStateListOf<Boolean>().apply {
         val count = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
@@ -784,6 +788,8 @@ private fun LiteShortcutBodyV2(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard { SettingText(uiStr(R.string.name), s.name) { s.name = it } }
 
+        PrismSceneTemplateCard(s)
+
         SettingsCard {
             val currentLabel = environmentLabel(s.container)
             if (containers.size > 1) {
@@ -888,7 +894,15 @@ private fun LiteShortcutBodyV2(
             SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) {
                 s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
             }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) {
+                s.simulatedTouch = it
+                s.extra("simTouchScreen", if (it) "1" else "0")
+                if (it) { s.relativeMouse = false; s.extra("enableRelativeMouse", "0") }
+            }
         }
+
+        SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.container) }
 
         SettingsCard {
             SettingMappedChoice(uiStr(R.string.ui_controls_profile), s.controlsProfile, profiles) {
@@ -902,10 +916,20 @@ private fun LiteShortcutBodyV2(
                 s.extra("hudMode", s.winlatorHudMode.toString())
             }
             SettingsDivider()
+            PrismQuickLocaleBar(s.lcAll) { picked ->
+                s.lcAll = picked
+                s.extra("lc_all", picked.ifBlank { null })
+            }
+            SettingsDivider()
             val locale = localeDisplayValue(s.lcAll)
             SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
                 s.lcAll = normalizeLocaleValue(it)
                 s.extra("lc_all", s.lcAll.ifBlank { null })
+            }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.prism_compat_auto_proxy_dlls), s.autoProxyDlls) {
+                s.autoProxyDlls = it
+                s.extra("autoProxyDlls", if (it) "1" else "0")
             }
         }
 
@@ -1156,6 +1180,7 @@ private fun ShortcutCategoryV2(
     when (category) {
         "General" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard { SettingText(uiStr(R.string.name), s.name) { s.name = it } }
+            PrismSceneTemplateCard(s)
             SettingsCard {
                 val currentLabel = environmentLabel(s.container)
                 if (containers.size > 1) {
@@ -1198,6 +1223,12 @@ private fun ShortcutCategoryV2(
                 SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) {
                     s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
                 }
+                SettingsDivider()
+                SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) {
+                    s.simulatedTouch = it
+                    s.extra("simTouchScreen", if (it) "1" else "0")
+                    if (it) { s.relativeMouse = false; s.extra("enableRelativeMouse", "0") }
+                }
             }
             SettingsCard {
                 val hudEntries = listOf("Off", "Classic", "Modern")
@@ -1209,10 +1240,20 @@ private fun ShortcutCategoryV2(
                 SettingToggle(uiStr(R.string.ui_dxvk_hud), s.dxvkHud) { s.updateDxvkHud(it) }
             }
             SettingsCard {
+                PrismQuickLocaleBar(s.lcAll) { picked ->
+                    s.lcAll = picked
+                    s.extra("lc_all", picked.ifBlank { null })
+                }
+                SettingsDivider()
                 val locale = localeDisplayValue(s.lcAll)
                 SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
                     s.lcAll = normalizeLocaleValue(it)
                     s.extra("lc_all", s.lcAll.ifBlank { null })
+                }
+                SettingsDivider()
+                SettingToggle(uiStr(R.string.prism_compat_auto_proxy_dlls), s.autoProxyDlls) {
+                    s.autoProxyDlls = it
+                    s.extra("autoProxyDlls", if (it) "1" else "0")
                 }
                 SettingsDivider()
                 val sound = s.midiSoundFont.ifBlank { "Disabled" }
@@ -1717,5 +1758,148 @@ private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
     if (oldLink.isFile) {
         val newLink = File(parent, "$clean.lnk")
         if (!newLink.exists()) oldLink.renameTo(newLink)
+    }
+}
+
+@Composable
+private fun PrismSceneTemplateCard(s: ShortcutEditorStateV2) {
+    val context = LocalContext.current
+    val options = listOf(
+        Triple(
+            com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.GALGAME,
+            uiStr(R.string.prism_scene_galgame),
+            uiStr(R.string.prism_scene_galgame_sub)
+        ),
+        Triple(
+            com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.STRATEGY_RETRO,
+            uiStr(R.string.prism_scene_strategy),
+            uiStr(R.string.prism_scene_strategy_sub)
+        ),
+        Triple(
+            com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.ACTION_3D,
+            uiStr(R.string.prism_scene_action),
+            uiStr(R.string.prism_scene_action_sub)
+        )
+    )
+    SettingsCard {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                uiStr(R.string.prism_scene_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                uiStr(R.string.prism_scene_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                options.forEach { (profile, title, subtitle) ->
+                    val selected = s.sceneProfile.equals(profile.id, ignoreCase = true)
+                    Surface(
+                        onClick = {
+                            com.winlator.cmod.core.PrismGameCompatEngine.applyScenePresetToShortcut(s.shortcut, profile)
+                            s.sceneProfile = profile.id
+                            s.autoProxyDlls = true
+                            when (profile) {
+                                com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.GALGAME -> {
+                                    s.simulatedTouch = true
+                                    s.relativeMouse = false
+                                    s.frameGenEnabled = false
+                                    s.screen = "1280x720"
+                                    s.fullscreen = false
+                                    s.builtinDecoder = "gstreamer"
+                                    s.softwareDecoding = true
+                                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
+                                }
+                                com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.STRATEGY_RETRO -> {
+                                    s.simulatedTouch = true
+                                    s.relativeMouse = false
+                                    s.frameGenEnabled = false
+                                    s.screen = "1280x720"
+                                    s.fullscreen = false
+                                    s.ddrawWrapper = "cnc-ddraw"
+                                    s.wrapperValue("ddrawrapper", "cnc-ddraw")
+                                    s.builtinDecoder = "gstreamer"
+                                    s.softwareDecoding = true
+                                    s.components["directshow"] = 1
+                                    s.components["directmusic"] = 1
+                                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
+                                }
+                                com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.ACTION_3D -> {
+                                    s.simulatedTouch = false
+                                    s.frameGenEnabled = true
+                                    s.frameGenEngine = "wfg"
+                                    s.frameGenMultiplier = 2
+                                    s.fullscreen = true
+                                }
+                            }
+                            Toast.makeText(context, uiStr(R.string.prism_scene_applied, title), Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismQuickLocaleBar(currentLocale: String, onSelect: (String) -> Unit) {
+    val quickLocales = listOf(
+        "zh_CN.UTF-8" to uiStr(R.string.prism_locale_zh_cn),
+        "ja_JP.UTF-8" to uiStr(R.string.prism_locale_ja_jp),
+        "zh_TW.UTF-8" to uiStr(R.string.prism_locale_zh_tw)
+    )
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            uiStr(R.string.prism_locale_quick_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            quickLocales.forEach { (code, label) ->
+                val selected = currentLocale.equals(code, ignoreCase = true)
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelect(code) },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }

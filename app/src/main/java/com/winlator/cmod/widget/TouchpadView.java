@@ -3,15 +3,21 @@ package com.winlator.cmod.widget;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.util.Log;
 import android.os.Handler;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.PointerIcon;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
@@ -19,6 +25,8 @@ import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.R;
 import com.winlator.cmod.core.AppUtils;
+import com.winlator.cmod.inputcontrols.PrismControlsConfig;
+import com.winlator.cmod.inputcontrols.PrismTouchConfig;
 import com.winlator.cmod.math.Mathf;
 import com.winlator.cmod.math.XForm;
 import com.winlator.cmod.renderer.ViewTransformation;
@@ -34,6 +42,22 @@ public class TouchpadView extends View {
     public static final short MAX_TAP_MILLISECONDS = 200;
     public static final float CURSOR_ACCELERATION = 1.25f;
     public static final byte CURSOR_ACCELERATION_THRESHOLD = 6;
+
+    // Prism Native Direct-Touch constants
+    private static final long LONG_PRESS_RIGHT_CLICK_MS = 400L;
+    private static final long LONG_PRESS_RING_DELAY_MS = 120L;
+    private static final long TWO_FINGER_TAP_MAX_MS = 340L;
+    private static final long CLICK_PULSE_MS = 32L;
+    private static final long RIPPLE_DURATION_MS = 210L;
+    private static final int UPDATE_FORM_DELAYED_TIME = 50;
+
+    private static final int DIRECT_IDLE = 0;
+    private static final int DIRECT_PENDING = 1;
+    private static final int DIRECT_DRAGGING = 2;
+    private static final int DIRECT_TWO_FINGER = 3;
+    private static final int DIRECT_LONG_PRESS_FIRED = 4;
+    private static final int DIRECT_FOUR_FINGER = 5;
+
     private final Finger[] fingers = new Finger[MAX_FINGERS];
     private byte numFingers = 0;
     private float sensitivity = 1.0f;
@@ -47,73 +71,158 @@ public class TouchpadView extends View {
     private Runnable fourFingersTapCallback;
     private final float[] xform = XForm.getInstance();
     private boolean simTouchScreen = false;
-    private boolean continueClick = true;
-    private int lastTouchedPosX;
-    private int lastTouchedPosY;
-    private static final Byte CLICK_DELAYED_TIME = 50;
-    private static final Byte EFFECTIVE_TOUCH_DISTANCE = 20;
-    private float resolutionScale;
-    private static final int UPDATE_FORM_DELAYED_TIME = 50;
     private boolean mouseEnabled = true;
 
-    private Handler timeoutHandler; // Reference to the activity's timeout handler
-    private Runnable hideControlsRunnable; // Runnable to hide the controls
+    private final float density;
+    private final float directDragSlopPx;
+    private final float directScrollStepPx;
 
+    // Direct-touch state machine
+    private int directState = DIRECT_IDLE;
+    private int directPrimaryPointerId = MotionEvent.INVALID_POINTER_ID;
+    private int directSecondaryPointerId = MotionEvent.INVALID_POINTER_ID;
+    private float directDownRawX;
+    private float directDownRawY;
+    private int directDownX;
+    private int directDownY;
+    private long directDownTimeMs;
+    private long directTwoFingerDownMs;
+    private float directTwoFingerLastMidY;
+    private float directTwoFingerScrollAccumPx;
+    private boolean directTwoFingerScrolled;
+    private boolean directLeftHeld;
+    private boolean longPressRightClickEnabled = true;
+    private boolean touchRippleEnabled = true;
+    private boolean hapticsEnabled = true;
+
+    // Lightweight visual feedback state
+    private float rippleX;
+    private float rippleY;
+    private long rippleStartMs = -1L;
+    private boolean rippleIsRightClick = false;
+    private boolean showLongPressRing = false;
+    private final Paint ripplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ringTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ringArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF ringBounds = new RectF();
+
+    private final int[] clampedTmp = new int[2];
+
+    private Handler timeoutHandler;
+    private Runnable hideControlsRunnable;
     private SharedPreferences preferences;
 
+    private final Runnable longPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!simTouchScreen || directState != DIRECT_PENDING) return;
+            showLongPressRing = false;
+            if (longPressRightClickEnabled) {
+                directState = DIRECT_LONG_PRESS_FIRED;
+                performDirectHaptic();
+                spawnRipple(directDownRawX, directDownRawY, true);
+                fireDirectRightClick(directDownX, directDownY);
+            } else {
+                // Stationary hold becomes continuous left-press when long-press right-click is off
+                directState = DIRECT_DRAGGING;
+                xServer.injectPointerWarp(directDownX, directDownY);
+                xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
+                directLeftHeld = true;
+            }
+            invalidate();
+        }
+    };
 
-    // Flag to control touchpad vs touchscreen mode
+    private final Runnable startLongPressRingRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (simTouchScreen && directState == DIRECT_PENDING && longPressRightClickEnabled) {
+                showLongPressRing = true;
+                postInvalidateOnAnimation();
+            }
+        }
+    };
 
     @SuppressLint("ResourceType")
     public TouchpadView(Context context, XServer xServer, Handler timeoutHandler, Runnable hideControlsRunnable) {
         super(context);
         this.xServer = xServer;
-
-        this.timeoutHandler = timeoutHandler; // Store the reference to timeout handler
-        this.hideControlsRunnable = hideControlsRunnable; // Store the reference to the hide controls runnable
+        this.timeoutHandler = timeoutHandler;
+        this.hideControlsRunnable = hideControlsRunnable;
+        this.density = context.getResources().getDisplayMetrics().density;
+        this.directDragSlopPx = Math.max(ViewConfiguration.get(context).getScaledTouchSlop(), 11f * density);
+        this.directScrollStepPx = 18f * density;
 
         setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setBackground(createTransparentBg());
         setClickable(true);
         setFocusable(true);
         setFocusableInTouchMode(false);
+        setWillNotDraw(false);
         setPointerIcon(PointerIcon.load(getResources(), R.drawable.hidden_pointer_arrow));
         updateXform(AppUtils.getScreenWidth(), AppUtils.getScreenHeight(), xServer.screenInfo.width, xServer.screenInfo.height);
-        // Initialize SharedPreferences here
         this.preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        refreshPrismTouchPreferences();
 
-        this.timeoutHandler = timeoutHandler; // Store the reference to timeout handler
-        this.hideControlsRunnable = hideControlsRunnable; // Store the reference to the hide controls runnable
+        ripplePaint.setStyle(Paint.Style.STROKE);
+        ripplePaint.setStrokeWidth(2.0f * density);
 
-        // Set up the generic motion listener for hover events
-        setOnGenericMotionListener(new OnGenericMotionListener() {
-            @Override
-            public boolean onGenericMotion(View v, MotionEvent event) {
-                if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
-                    return handleStylusHoverEvent(event);
-                }
-                return false;
+        ringTrackPaint.setStyle(Paint.Style.STROKE);
+        ringTrackPaint.setStrokeWidth(2.4f * density);
+        ringTrackPaint.setColor(Color.argb(65, 255, 255, 255));
+
+        ringArcPaint.setStyle(Paint.Style.STROKE);
+        ringArcPaint.setStrokeWidth(2.8f * density);
+        ringArcPaint.setStrokeCap(Paint.Cap.ROUND);
+        ringArcPaint.setColor(Color.rgb(212, 186, 139));
+
+        setOnGenericMotionListener((v, event) -> {
+            if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
+                return handleStylusHoverEvent(event);
             }
+            return false;
         });
+    }
+
+    public void refreshPrismTouchPreferences() {
+        if (preferences == null) return;
+        longPressRightClickEnabled = PrismTouchConfig.isLongPressRightClickEnabled(preferences);
+        touchRippleEnabled = PrismTouchConfig.isTouchRippleEnabled(preferences);
+        hapticsEnabled = PrismControlsConfig.isHapticsEnabled(preferences);
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         updateXform(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
-        resolutionScale = 1000.0f / Math.min(xServer.screenInfo.width, xServer.screenInfo.height);
+    }
+
+    public void updateTransformNow() {
+        if (getWidth() > 0 && getHeight() > 0) {
+            updateXform(getWidth(), getHeight(), xServer.screenInfo.width, xServer.screenInfo.height);
+        }
     }
 
     private void updateXform(int outerWidth, int outerHeight, int innerWidth, int innerHeight) {
+        if (outerWidth <= 0 || outerHeight <= 0 || innerWidth <= 0 || innerHeight <= 0) return;
         ViewTransformation viewTransformation = new ViewTransformation();
         viewTransformation.update(outerWidth, outerHeight, innerWidth, innerHeight);
 
         float invAspect = 1.0f / viewTransformation.aspect;
-        if (!xServer.getXServerView().isFullscreen()) {
+        if (xServer.getXServerView() == null || !xServer.getXServerView().isFullscreen()) {
             XForm.makeTranslation(xform, -viewTransformation.viewOffsetX, -viewTransformation.viewOffsetY);
             XForm.scale(xform, invAspect, invAspect);
-        } else
+        } else {
             XForm.makeScale(xform, (float) innerWidth / outerWidth, (float) innerHeight / outerHeight);
+        }
+    }
+
+    private void transformAndClamp(float rawX, float rawY, int[] out) {
+        float[] transformedPoint = XForm.transformPoint(xform, rawX, rawY);
+        int maxX = Math.max(0, xServer.screenInfo.width - 1);
+        int maxY = Math.max(0, xServer.screenInfo.height - 1);
+        out[0] = Math.max(0, Math.min(maxX, Math.round(transformedPoint[0])));
+        out[1] = Math.max(0, Math.min(maxY, Math.round(transformedPoint[1])));
     }
 
     private class Finger {
@@ -127,8 +236,8 @@ public class TouchpadView extends View {
 
         public Finger(float x, float y) {
             float[] transformedPoint = XForm.transformPoint(xform, x, y);
-            this.x = this.startX = this.lastX = (int)transformedPoint[0];
-            this.y = this.startY = this.lastY = (int)transformedPoint[1];
+            this.x = this.startX = this.lastX = (int) transformedPoint[0];
+            this.y = this.startY = this.lastY = (int) transformedPoint[1];
             touchTime = System.currentTimeMillis();
         }
 
@@ -136,8 +245,8 @@ public class TouchpadView extends View {
             lastX = this.x;
             lastY = this.y;
             float[] transformedPoint = XForm.transformPoint(xform, x, y);
-            this.x = (int)transformedPoint[0];
-            this.y = (int)transformedPoint[1];
+            this.x = (int) transformedPoint[0];
+            this.y = (int) transformedPoint[1];
         }
 
         private int deltaX() {
@@ -157,56 +266,301 @@ public class TouchpadView extends View {
         }
 
         private float travelDistance() {
-            return (float)Math.hypot(x - startX, y - startY);
+            return (float) Math.hypot(x - startX, y - startY);
         }
     }
-
-//    public void setTouchscreenMode(boolean isTouchscreenMode) {
-//        this.isTouchscreenMode = isTouchscreenMode;
-//    }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        // If mouse is disabled, ignore all input
         if (!mouseEnabled) return true;
         requestFocus();
-        boolean isTouchscreenMode = preferences.getBoolean("touchscreen_toggle", false);
+        resetTouchscreenTimeout();
 
-        // Reset the timeout timer to keep controls visible
-        resetTouchscreenTimeout();  // <-- Ensure the controls stay visible
-
-        // Continue handling touch events as usual
         int toolType = event.getToolType(0);
-
         if (toolType == MotionEvent.TOOL_TYPE_STYLUS) {
             return handleStylusEvent(event);
-        } else if (isTouchscreenMode) {
-            return handleTouchscreenEvent(event);
-        } else {
-            return handleTouchpadEvent(event);
         }
+        if (simTouchScreen) {
+            return handleDirectTouchEvent(event);
+        }
+        return handleTouchpadEvent(event);
     }
 
     private void resetTouchscreenTimeout() {
-        //Log.d("TouchpadView", "Touch detected, resetting timeout.");
         if (timeoutHandler != null && hideControlsRunnable != null) {
-            // Cancel any pending hide requests
             timeoutHandler.removeCallbacks(hideControlsRunnable);
-            // Post a new request to hide the controls after 5 seconds
-            timeoutHandler.postDelayed(hideControlsRunnable, 5000); // Adjust timeout as necessary
+            timeoutHandler.postDelayed(hideControlsRunnable, 5000);
         }
     }
+
+    private boolean handleDirectTouchEvent(MotionEvent event) {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                transformAndClamp(event.getX(), event.getY(), clampedTmp);
+                xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
+            }
+            return true;
+        }
+
+        int actionMasked = event.getActionMasked();
+        int actionIndex = event.getActionIndex();
+        int pointerCount = event.getPointerCount();
+
+        switch (actionMasked) {
+            case MotionEvent.ACTION_DOWN: {
+                cancelDirectTimers();
+                releaseDirectLeftIfHeld();
+                directPrimaryPointerId = event.getPointerId(0);
+                directSecondaryPointerId = MotionEvent.INVALID_POINTER_ID;
+                directDownRawX = event.getX(0);
+                directDownRawY = event.getY(0);
+                transformAndClamp(directDownRawX, directDownRawY, clampedTmp);
+                directDownX = clampedTmp[0];
+                directDownY = clampedTmp[1];
+                directDownTimeMs = SystemClock.uptimeMillis();
+                directState = DIRECT_PENDING;
+
+                // Instant cursor hover/warp at 0ms latency
+                xServer.injectPointerWarp(directDownX, directDownY);
+                if (longPressRightClickEnabled) {
+                    postDelayed(startLongPressRingRunnable, LONG_PRESS_RING_DELAY_MS);
+                }
+                postDelayed(longPressRunnable, LONG_PRESS_RIGHT_CLICK_MS);
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                cancelDirectTimers();
+                if (pointerCount >= 4) {
+                    releaseDirectLeftIfHeld();
+                    directState = DIRECT_FOUR_FINGER;
+                    break;
+                }
+                if (pointerCount == 2 && (directState == DIRECT_PENDING || directState == DIRECT_IDLE)) {
+                    // Cancel any pending single-finger tap so 2-finger gesture never clicks dialogue
+                    directPrimaryPointerId = event.getPointerId(0);
+                    directSecondaryPointerId = event.getPointerId(1);
+                    directTwoFingerDownMs = SystemClock.uptimeMillis();
+                    directTwoFingerLastMidY = (event.getY(0) + event.getY(1)) * 0.5f;
+                    directTwoFingerScrollAccumPx = 0f;
+                    directTwoFingerScrolled = false;
+                    directState = DIRECT_TWO_FINGER;
+                } else if (directState == DIRECT_IDLE && pointerCount == 1) {
+                    int pid = event.getPointerId(actionIndex);
+                    directPrimaryPointerId = pid;
+                    directDownRawX = event.getX(actionIndex);
+                    directDownRawY = event.getY(actionIndex);
+                    transformAndClamp(directDownRawX, directDownRawY, clampedTmp);
+                    directDownX = clampedTmp[0];
+                    directDownY = clampedTmp[1];
+                    directDownTimeMs = SystemClock.uptimeMillis();
+                    directState = DIRECT_PENDING;
+                    xServer.injectPointerWarp(directDownX, directDownY);
+                }
+                break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (directState == DIRECT_PENDING) {
+                    int idx = event.findPointerIndex(directPrimaryPointerId);
+                    if (idx >= 0) {
+                        float rx = event.getX(idx);
+                        float ry = event.getY(idx);
+                        if (Math.hypot(rx - directDownRawX, ry - directDownRawY) > directDragSlopPx) {
+                            cancelDirectTimers();
+                            directState = DIRECT_DRAGGING;
+                            xServer.injectPointerWarp(directDownX, directDownY);
+                            xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
+                            directLeftHeld = true;
+                            transformAndClamp(rx, ry, clampedTmp);
+                            xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
+                        }
+                    }
+                } else if (directState == DIRECT_DRAGGING) {
+                    int idx = event.findPointerIndex(directPrimaryPointerId);
+                    if (idx >= 0) {
+                        transformAndClamp(event.getX(idx), event.getY(idx), clampedTmp);
+                        xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
+                    }
+                } else if (directState == DIRECT_TWO_FINGER && pointerCount >= 2) {
+                    int idx0 = event.findPointerIndex(directPrimaryPointerId);
+                    int idx1 = event.findPointerIndex(directSecondaryPointerId);
+                    if (idx0 >= 0 && idx1 >= 0) {
+                        float midY = (event.getY(idx0) + event.getY(idx1)) * 0.5f;
+                        float dy = midY - directTwoFingerLastMidY;
+                        directTwoFingerLastMidY = midY;
+                        directTwoFingerScrollAccumPx += dy;
+                        while (directTwoFingerScrollAccumPx >= directScrollStepPx) {
+                            // Swipe down -> scroll up (natural touch / Galgame backlog)
+                            fireScrollStep(Pointer.Button.BUTTON_SCROLL_UP);
+                            directTwoFingerScrollAccumPx -= directScrollStepPx;
+                            directTwoFingerScrolled = true;
+                        }
+                        while (directTwoFingerScrollAccumPx <= -directScrollStepPx) {
+                            fireScrollStep(Pointer.Button.BUTTON_SCROLL_DOWN);
+                            directTwoFingerScrollAccumPx += directScrollStepPx;
+                            directTwoFingerScrolled = true;
+                        }
+                    }
+                }
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_UP: {
+                int liftedId = event.getPointerId(actionIndex);
+                if (directState == DIRECT_FOUR_FINGER) {
+                    if (pointerCount == 4 && fourFingersTapCallback != null) {
+                        fourFingersTapCallback.run();
+                    }
+                    directState = DIRECT_LONG_PRESS_FIRED;
+                } else if (directState == DIRECT_TWO_FINGER && !directTwoFingerScrolled) {
+                    long elapsed = SystemClock.uptimeMillis() - directTwoFingerDownMs;
+                    if (elapsed <= TWO_FINGER_TAP_MAX_MS) {
+                        performDirectHaptic();
+                        spawnRipple(directDownRawX, directDownRawY, true);
+                        fireDirectRightClick(directDownX, directDownY);
+                        directTwoFingerScrolled = true; // prevent double-fire on final ACTION_UP
+                    }
+                } else if (directState == DIRECT_DRAGGING && liftedId == directPrimaryPointerId) {
+                    releaseDirectLeftIfHeld();
+                    directState = DIRECT_IDLE;
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP: {
+                cancelDirectTimers();
+                if (directState == DIRECT_PENDING) {
+                    int idx = event.findPointerIndex(directPrimaryPointerId);
+                    float upRawX = idx >= 0 ? event.getX(idx) : event.getX();
+                    float upRawY = idx >= 0 ? event.getY(idx) : event.getY();
+                    transformAndClamp(upRawX, upRawY, clampedTmp);
+                    spawnRipple(upRawX, upRawY, false);
+                    fireDirectLeftTap(clampedTmp[0], clampedTmp[1]);
+                } else if (directState == DIRECT_DRAGGING) {
+                    releaseDirectLeftIfHeld();
+                }
+                resetDirectState();
+                break;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                cancelDirectTimers();
+                releaseDirectLeftIfHeld();
+                resetDirectState();
+                break;
+            }
+        }
+        return true;
+    }
+
+    private void cancelDirectTimers() {
+        removeCallbacks(longPressRunnable);
+        removeCallbacks(startLongPressRingRunnable);
+        if (showLongPressRing) {
+            showLongPressRing = false;
+            invalidate();
+        }
+    }
+
+    private void releaseDirectLeftIfHeld() {
+        if (directLeftHeld) {
+            directLeftHeld = false;
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
+        }
+    }
+
+    private void resetDirectState() {
+        directState = DIRECT_IDLE;
+        directPrimaryPointerId = MotionEvent.INVALID_POINTER_ID;
+        directSecondaryPointerId = MotionEvent.INVALID_POINTER_ID;
+        directTwoFingerScrolled = false;
+        directTwoFingerScrollAccumPx = 0f;
+    }
+
+    private void fireDirectLeftTap(int x, int y) {
+        if (!pointerButtonLeftEnabled) return;
+        xServer.injectPointerWarp(x, y);
+        xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
+        postDelayed(() -> xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT), CLICK_PULSE_MS);
+    }
+
+    private void fireDirectRightClick(int x, int y) {
+        if (!pointerButtonRightEnabled) return;
+        xServer.injectPointerWarp(x, y);
+        xServer.injectPointerButtonPress(Pointer.Button.BUTTON_RIGHT);
+        postDelayed(() -> xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT), CLICK_PULSE_MS);
+    }
+
+    private void fireScrollStep(Pointer.Button button) {
+        xServer.injectPointerButtonPress(button);
+        xServer.injectPointerButtonRelease(button);
+    }
+
+    private void performDirectHaptic() {
+        if (hapticsEnabled) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
+    }
+
+    private void spawnRipple(float x, float y, boolean isRightClick) {
+        if (!touchRippleEnabled) return;
+        rippleX = x;
+        rippleY = y;
+        rippleIsRightClick = isRightClick;
+        rippleStartMs = SystemClock.uptimeMillis();
+        postInvalidateOnAnimation();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        boolean keepAnimating = false;
+        long now = SystemClock.uptimeMillis();
+
+        if (rippleStartMs >= 0L && touchRippleEnabled) {
+            long elapsed = now - rippleStartMs;
+            if (elapsed < RIPPLE_DURATION_MS) {
+                float t = elapsed / (float) RIPPLE_DURATION_MS;
+                float eased = 1f - (1f - t) * (1f - t);
+                int alpha = Math.round((1f - t) * (rippleIsRightClick ? 210f : 165f));
+                float radius = (rippleIsRightClick ? 10f : 7f) * density + eased * (rippleIsRightClick ? 24f : 18f) * density;
+                ripplePaint.setColor(rippleIsRightClick
+                        ? Color.argb(alpha, 212, 186, 139)
+                        : Color.argb(alpha, 245, 242, 236));
+                canvas.drawCircle(rippleX, rippleY, radius, ripplePaint);
+                if (rippleIsRightClick) {
+                    ripplePaint.setColor(Color.argb(alpha / 2, 212, 186, 139));
+                    canvas.drawCircle(rippleX, rippleY, radius * 0.65f, ripplePaint);
+                }
+                keepAnimating = true;
+            } else {
+                rippleStartMs = -1L;
+            }
+        }
+
+        if (showLongPressRing && simTouchScreen && directState == DIRECT_PENDING && longPressRightClickEnabled) {
+            long held = now - directDownTimeMs;
+            float progress = Math.max(0f, Math.min(1f,
+                    (held - LONG_PRESS_RING_DELAY_MS) / (float) (LONG_PRESS_RIGHT_CLICK_MS - LONG_PRESS_RING_DELAY_MS)));
+            float radius = 22f * density;
+            ringBounds.set(directDownRawX - radius, directDownRawY - radius,
+                    directDownRawX + radius, directDownRawY + radius);
+            canvas.drawCircle(directDownRawX, directDownRawY, radius, ringTrackPaint);
+            canvas.drawArc(ringBounds, -90f, progress * 360f, false, ringArcPaint);
+            keepAnimating = true;
+        }
+
+        if (keepAnimating) {
+            postInvalidateOnAnimation();
+        }
+    }
+
     private boolean handleStylusHoverEvent(MotionEvent event) {
         int action = event.getActionMasked();
-
         switch (action) {
             case MotionEvent.ACTION_HOVER_ENTER:
                 Log.d("StylusEvent", "Hover Enter");
                 break;
             case MotionEvent.ACTION_HOVER_MOVE:
-                Log.d("StylusEvent", "Hover Move: (" + event.getX() + ", " + event.getY() + ")");
-                float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
-                xServer.injectPointerMove((int) transformedPoint[0], (int) transformedPoint[1]);
+                transformAndClamp(event.getX(), event.getY(), clampedTmp);
+                xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
                 break;
             case MotionEvent.ACTION_HOVER_EXIT:
                 Log.d("StylusEvent", "Hover Exit");
@@ -236,33 +590,30 @@ public class TouchpadView extends View {
                 handleStylusUp(event);
                 break;
         }
-
         return true;
     }
 
     private void handleStylusLeftClick(MotionEvent event) {
-        float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
-        xServer.injectPointerWarp((int) transformedPoint[0], (int) transformedPoint[1]);
+        transformAndClamp(event.getX(), event.getY(), clampedTmp);
+        xServer.injectPointerWarp(clampedTmp[0], clampedTmp[1]);
         xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
     }
 
     private void handleStylusRightClick(MotionEvent event) {
-        float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
-        xServer.injectPointerWarp((int) transformedPoint[0], (int) transformedPoint[1]);
+        transformAndClamp(event.getX(), event.getY(), clampedTmp);
+        xServer.injectPointerWarp(clampedTmp[0], clampedTmp[1]);
         xServer.injectPointerButtonPress(Pointer.Button.BUTTON_RIGHT);
     }
 
     private void handleStylusMove(MotionEvent event) {
-        float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
-        xServer.injectPointerMove((int) transformedPoint[0], (int) transformedPoint[1]);
+        transformAndClamp(event.getX(), event.getY(), clampedTmp);
+        xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
     }
 
     private void handleStylusUp(MotionEvent event) {
         xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
         xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
     }
-
-
 
     private boolean handleTouchpadEvent(MotionEvent event) {
         int actionIndex = event.getActionIndex();
@@ -278,42 +629,14 @@ public class TouchpadView extends View {
                 scrolling = false;
                 fingers[pointerId] = new Finger(event.getX(actionIndex), event.getY(actionIndex));
                 numFingers++;
-                if (simTouchScreen) {
-                    final Runnable clickDelay = () -> {
-                        if (continueClick) {
-                            xServer.injectPointerWarp(lastTouchedPosX, lastTouchedPosY);
-                            xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
-                        }
-                    };
-                    if (pointerId == 0) {
-                        continueClick = true;
-                        if (Math.hypot(fingers[0].x - lastTouchedPosX, fingers[0].y - lastTouchedPosY) * resolutionScale > EFFECTIVE_TOUCH_DISTANCE) {
-                            lastTouchedPosX = fingers[0].x;
-                            lastTouchedPosY = fingers[0].y;
-                        }
-                        postDelayed(clickDelay, CLICK_DELAYED_TIME);
-                    } else if (pointerId == 1) {
-                        // When put a finger on InputControl, such as a button.
-                        // The pointerId that TouchPadView got won't increase from 1, so map 1 as 0 here.
-                        if (numFingers < 2) {
-                            continueClick = true;
-                            if (Math.hypot(fingers[1].x - lastTouchedPosX, fingers[1].y - lastTouchedPosY) * resolutionScale > EFFECTIVE_TOUCH_DISTANCE) {
-                                lastTouchedPosX = fingers[1].x;
-                                lastTouchedPosY = fingers[1].y;
-                            }
-                            postDelayed(clickDelay, CLICK_DELAYED_TIME);
-                        } else
-                            continueClick = System.currentTimeMillis() - fingers[0].touchTime > CLICK_DELAYED_TIME;
-                    }
-                }
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-                    float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
+                    transformAndClamp(event.getX(), event.getY(), clampedTmp);
                     if (xServer.isRelativeMouseMovement())
-                        xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, (int)transformedPoint[0], (int)transformedPoint[1], 0);
+                        xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, clampedTmp[0], clampedTmp[1], 0);
                     else
-                        xServer.injectPointerMove((int)transformedPoint[0], (int)transformedPoint[1]);
+                        xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
                 } else {
                     for (byte i = 0; i < MAX_FINGERS; i++) {
                         if (fingers[i] != null) {
@@ -344,117 +667,13 @@ public class TouchpadView extends View {
                 numFingers = 0;
                 break;
         }
-
         return true;
     }
-
-    private boolean handleTouchscreenEvent(MotionEvent event) {
-        int action = event.getActionMasked();
-
-        switch (action) {
-            case MotionEvent.ACTION_DOWN:
-            case MotionEvent.ACTION_POINTER_DOWN:
-                handleTouchDown(event);
-                break;
-            case MotionEvent.ACTION_MOVE:
-                if (event.getPointerCount() == 2) {
-                    handleTwoFingerScroll(event);
-                } else {
-                    handleTouchMove(event);
-                }
-                break;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_POINTER_UP:
-                if (event.getPointerCount() == 2) {
-                    handleTwoFingerTap(event);
-                } else {
-                    handleTouchUp(event);
-                }
-                break;
-            case MotionEvent.ACTION_CANCEL:
-                if (xServer.isRelativeMouseMovement()) {
-                    xServer.getWinHandler().mouseEvent(MouseEventFlags.LEFTUP, 0, 0, 0);
-                    xServer.getWinHandler().mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
-                }
-                else {
-                    xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
-                    xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
-                }
-                break;
-        }
-        return true;
-    }
-
-    private void handleTouchDown(MotionEvent event) {
-        float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
-        if (xServer.isRelativeMouseMovement())
-            xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, (int)transformedPoint[0], (int)transformedPoint[1], 0);
-        else
-            xServer.injectPointerWarp((int) transformedPoint[0], (int) transformedPoint[1]); // new touch is a jump, not raw motion
-
-        // Handle long press for right click (or use a dedicated method to detect long press)
-        if (event.getPointerCount() == 1) {
-            if (xServer.isRelativeMouseMovement())
-                xServer.getWinHandler().mouseEvent(MouseEventFlags.LEFTDOWN, 0, 0, 0);
-            else
-                xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
-        }
-    }
-
-    private void handleTouchMove(MotionEvent event) {
-        float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
-        if (xServer.isRelativeMouseMovement())
-            xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, (int)transformedPoint[0], (int)transformedPoint[1], 0);
-        else
-            xServer.injectPointerMove((int) transformedPoint[0], (int) transformedPoint[1]);
-    }
-
-    private void handleTouchUp(MotionEvent event) {
-        if (xServer.isRelativeMouseMovement())
-            xServer.getWinHandler().mouseEvent(MouseEventFlags.LEFTUP, 0, 0, 0);
-        else
-            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
-    }
-
-    private void handleTwoFingerScroll(MotionEvent event) {
-        float scrollDistance = event.getY(0) - event.getY(1);
-        if (Math.abs(scrollDistance) > 10) {
-            if (scrollDistance > 0) {
-                xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_UP);
-                xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_UP);
-            } else {
-                xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_DOWN);
-                xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_DOWN);
-            }
-        }
-    }
-
-    private void handleTwoFingerTap(MotionEvent event) {
-        if (event.getPointerCount() == 2) {
-            if (xServer.isRelativeMouseMovement()) {
-                xServer.getWinHandler().mouseEvent(MouseEventFlags.RIGHTDOWN, 0, 0, 0);
-                xServer.getWinHandler().mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
-            }
-            else {
-                xServer.injectPointerButtonPress(Pointer.Button.BUTTON_RIGHT);
-                xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
-            }
-        }
-    }
-
-
 
     private void handleFingerUp(Finger finger1) {
         switch (numFingers) {
             case 1:
-                if (simTouchScreen) {
-                    final Runnable clickDelay = () -> {
-                        if (continueClick)
-                            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
-                    };
-                    postDelayed(clickDelay, CLICK_DELAYED_TIME);
-                }
-                else if (finger1.isTap()) pressPointerButtonLeft(finger1);
+                if (finger1.isTap()) pressPointerButtonLeft(finger1);
                 break;
             case 2:
                 Finger finger2 = findSecondFinger(finger1);
@@ -480,7 +699,7 @@ public class TouchpadView extends View {
         Finger finger2 = numFingers == 2 ? findSecondFinger(finger1) : null;
         if (finger2 != null) {
             final float resolutionScale = 1000.0f / Math.min(xServer.screenInfo.width, xServer.screenInfo.height);
-            float currDistance = (float)Math.hypot(finger1.x - finger2.x, finger1.y - finger2.y) * resolutionScale;
+            float currDistance = (float) Math.hypot(finger1.x - finger2.x, finger1.y - finger2.y) * resolutionScale;
 
             if (currDistance < MAX_TWO_FINGERS_SCROLL_DISTANCE) {
                 scrollAccumY += ((finger1.y + finger2.y) * 0.5f) - (finger1.lastY + finger2.lastY) * 0.5f;
@@ -489,16 +708,14 @@ public class TouchpadView extends View {
                     xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_DOWN);
                     xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_DOWN);
                     scrollAccumY = 0;
-                }
-                else if (scrollAccumY > 100) {
+                } else if (scrollAccumY > 100) {
                     xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_UP);
                     xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_UP);
                     scrollAccumY = 0;
                 }
                 scrolling = true;
-            }
-            else if (currDistance >= MAX_TWO_FINGERS_SCROLL_DISTANCE && !xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT) &&
-                     finger2.travelDistance() < MAX_TAP_TRAVEL_DISTANCE) {
+            } else if (currDistance >= MAX_TWO_FINGERS_SCROLL_DISTANCE && !xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT) &&
+                    finger2.travelDistance() < MAX_TAP_TRAVEL_DISTANCE) {
                 pressPointerButtonLeft(finger1);
                 skipPointerMove = true;
             }
@@ -508,15 +725,12 @@ public class TouchpadView extends View {
             int dx = finger1.deltaX();
             int dy = finger1.deltaY();
 
-            if (simTouchScreen) {
-                if (System.currentTimeMillis() - finger1.touchTime > CLICK_DELAYED_TIME)
-                    xServer.injectPointerMove(finger1.x, finger1.y);
-            }
-            else if (xServer.isRelativeMouseMovement()) {
+            if (xServer.isRelativeMouseMovement()) {
                 WinHandler winHandler = xServer.getWinHandler();
                 winHandler.mouseEvent(MouseEventFlags.MOVE, dx, dy, 0);
+            } else {
+                xServer.injectPointerMoveDelta(dx, dy);
             }
-            else xServer.injectPointerMoveDelta(dx, dy);
         }
     }
 
@@ -568,8 +782,8 @@ public class TouchpadView extends View {
 
     public void mouseMove(float x, float y, int action) {
         float[] transformedPoint = XForm.transformPoint(xform, x, y);
-        int tx = (int)transformedPoint[0];
-        int ty = (int)transformedPoint[1];
+        int tx = (int) transformedPoint[0];
+        int ty = (int) transformedPoint[1];
 
         switch (action) {
             case MotionEvent.ACTION_DOWN:
@@ -666,25 +880,25 @@ public class TouchpadView extends View {
                     break;
                 case MotionEvent.ACTION_MOVE:
                 case MotionEvent.ACTION_HOVER_MOVE:
-                    float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
+                    transformAndClamp(event.getX(), event.getY(), clampedTmp);
                     if (xServer.isRelativeMouseMovement())
-                        xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, (int)transformedPoint[0], (int)transformedPoint[1], 0);
+                        xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, clampedTmp[0], clampedTmp[1], 0);
                     else
-                        xServer.injectPointerMove((int)transformedPoint[0], (int)transformedPoint[1]);
+                        xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
                     handled = true;
                     break;
                 case MotionEvent.ACTION_SCROLL:
                     float scrollY = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
                     if (scrollY <= -1.0f) {
                         if (xServer.isRelativeMouseMovement())
-                            xServer.getWinHandler().mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int)scrollY);
+                            xServer.getWinHandler().mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int) scrollY);
                         else {
                             xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_DOWN);
                             xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_DOWN);
                         }
                     } else if (scrollY >= 1.0f) {
                         if (xServer.isRelativeMouseMovement())
-                            xServer.getWinHandler().mouseEvent(MouseEventFlags.WHEEL, 0, 0,(int)scrollY);
+                            xServer.getWinHandler().mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int) scrollY);
                         else {
                             xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_UP);
                             xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_UP);
@@ -696,7 +910,6 @@ public class TouchpadView extends View {
         }
         return handled;
     }
-
 
     public float[] computeDeltaPoint(float lastX, float lastY, float x, float y) {
         final float[] result = {0, 0};
@@ -716,19 +929,22 @@ public class TouchpadView extends View {
 
     private StateListDrawable createTransparentBg() {
         StateListDrawable stateListDrawable = new StateListDrawable();
-
         ColorDrawable focusedDrawable = new ColorDrawable(Color.TRANSPARENT);
         ColorDrawable defaultDrawable = new ColorDrawable(Color.TRANSPARENT);
-
         stateListDrawable.addState(new int[]{android.R.attr.state_focused}, focusedDrawable);
         stateListDrawable.addState(new int[]{}, defaultDrawable);
-
         return stateListDrawable;
     }
 
     public void setSimTouchScreen(boolean simTouchScreen) {
+        if (this.simTouchScreen != simTouchScreen) {
+            cancelDirectTimers();
+            releaseDirectLeftIfHeld();
+            resetDirectState();
+        }
         this.simTouchScreen = simTouchScreen;
         xServer.setSimulateTouchScreen(this.simTouchScreen);
+        updateTransformNow();
     }
 
     public boolean isSimTouchScreen() {
@@ -736,10 +952,10 @@ public class TouchpadView extends View {
     }
 
     public void toggleFullscreen() {
-        new Handler().postDelayed(() -> updateXform(getWidth(), getHeight(), xServer.screenInfo.width, xServer.screenInfo.height),
+        postDelayed(() -> updateXform(getWidth(), getHeight(), xServer.screenInfo.width, xServer.screenInfo.height),
                 UPDATE_FORM_DELAYED_TIME);
     }
-    
+
     public void setMouseEnabled(boolean enabled) {
         this.mouseEnabled = enabled;
     }

@@ -127,6 +127,8 @@ object LibraryComposeHost {
     const val ACTION_REMOVE = "remove"
     const val ACTION_FAVORITE = "favorite"
     const val ACTION_EXPORT_CODE = "export_code"
+    const val ACTION_TOGGLE_TOUCH = "toggle_touch"
+    const val ACTION_RUNTIMES = "runtimes"
 
     @JvmStatic
     fun create(

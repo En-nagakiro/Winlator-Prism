@@ -2,11 +2,11 @@
   <img src="logo.png" width="108" alt="Winlator Prism" />
 </p>
 
-<h1 align="center">Winlator Prism 5.0</h1>
+<h1 align="center">Winlator Prism 5.0 (v2.0)</h1>
 
 <p align="center">
   基于 <a href="https://github.com/StevenMXZ/Winlator-Ludashi">Winlator-Ludashi 5.0</a> 深度打磨的独立开源中文社区发行版（GPL-3.0）<br />
-  极简画廊外壳 · 免文件开箱插帧 · Android 15/16 防杀 · 重制虚拟按键 · Full / Lite 双版本并存
+  原生直触屏引擎 · 轻游/Galgame 自动兼容 · 一键运行库与 BGM 修复 · 免文件开箱插帧 · Android 15/16 防杀 · Full / Lite 并存
 </p>
 
 ---
@@ -17,19 +17,28 @@
 
 | 对比项 | **Winlator Prism（完整版）** | **Winlator Prism Lite（精简版）** |
 | :--- | :--- | :--- |
-| **APK 文件名** | `Winlator_Prism_5.0_v1.0.apk` | `Winlator_Prism_5.0_v1.0_Lite.apk` |
+| **APK 文件名** | `Winlator_Prism_5.0_v2.0.apk` | `Winlator_Prism_5.0_v2.0_Lite.apk` |
 | **包名** | `com.winlator.prism` | `com.winlator.prism.lite` |
-| **适用人群** | 进阶玩家、参数调优与评测分享 | 新手与轻度玩家，追求开箱即玩、零心智负担 |
+| **适用人群** | 进阶玩家、参数调优与评测分享 | 新手与轻度/Galgame 玩家，开箱直触即玩 |
+| **原生直触屏 + 触屏浮丸 + 场景模板** | 完整支持 | 完整支持 |
+| **中文运行库 / BGM 修复 + 闪退急救箱** | 完整支持 | 完整支持 |
 | **游戏商店（Steam / GOG / itch.io）** | 完整保留 | 完整保留 |
 | **国内 GitHub 镜像加速 & 全量中文** | 完整保留 | 完整保留 |
 | **Subreaper 防杀 & 重制虚拟按键** | 完整保留 | 完整保留 |
 | **内置免文件 WFG 补帧** | 默认启用 WFG，保留 LSFG 可选 | 单页一键开启 2x WFG 补帧 |
-| **容器 / 单游戏配置项** | 完整 7 页容器参数 + 6 页单游戏参数 + 预设编辑器 + Labs | 精简为**单页直觉配置**（均衡推荐 / 高帧性能 / 高兼容兜底），隐藏 30+ 底层专家开关 |
-| **纯净性能报告 & Prism 配置口令** | 完整支持 | 刻意移除，保持绝对轻量纯净 |
+| **容器 / 单游戏配置项** | 完整 7 页容器参数 + 6 页单游戏参数 + 预设编辑器 + Labs | 精简为**单页直觉配置**（场景模板 + 性能档位 + 直触/区域/运行库） |
+| **纯净性能报告 & Prism 配置口令** | 完整支持 | 刻意移除，保持轻量纯净 |
 
 ---
 
 ## 核心特性与改进
+
+### 0. v2.0 重点新增：原生直触引擎、自动兼容层与中文运行库修复中心
+- **Prism 原生直触引擎 (`TouchpadView` + `PrismTouchAssistPill`)**：游戏内侧边栏顶置 `直触屏 | 触控板 | 相对鼠标` 实时热切换；单指直点/拖拽零额外延迟、双指轻点右键、双指上下滑回看/滚轮、可选长按右键与触点波纹反馈；配套可折叠半透明「触屏辅助浮丸」（`快进 Ctrl 锁定 / 右键 / 回看 / ESC / 键盘`），适合裸手畅玩视觉小说（Galgame）、策略战棋与轻度 PC 游戏。
+- **自动兼容层 (`PrismGameCompatEngine`)**：自动扫描游戏目录并注入常见汉化/Mod 代理 DLL（严格排除图形翻译层 DLL）；补齐简/繁/日三区字体映射与 `FontLink`；识别 Kirikiri、BGI、Siglus、Artemis、YU-RIS、QLIE、CatSystem2、RealLive、Ren'Py、RPG Maker 及经典策略特征并套用开箱场景模板；提供「简体中文 / 日区原版 / 繁体中文」快捷切换。
+- **启动异常 / 黑屏兼容急救箱 (`PrismCrashRecovery`)**：早退、黑屏无画面或侧边栏手动触发后，返回主界面一键切换 `WineD3D + CNC-DDraw`、日区区域、FFmpeg 视频软解重试，或直达运行库修复中心。
+- **中文运行库与游戏修复中心 (`WindowsComponents`)**：支持中文症状搜索（如 `WMP`、`BGM`、`三国志`、`VC++`），内置「老游戏无 BGM / OP 黑屏修复包」「常用运行库全家桶（ARM64EC 免安装直装版）」「经典 2D / 策略兼容套件」三套一键修复包。
+- **MT 文件管理器 / SAF 存档替换修复 (`WinlatorFilesProvider`)**：修复 Android 10+ `"w"` 模式覆写存档不截断导致尾部残留损坏存档，以及非空目录删除失败与移动校验反转的问题。
 
 ### 1. 零底栏纯净画廊外壳 & 人文暖纸视觉体系
 - **Scheme B 零底栏架构（`PrismAtelierShell`）**：彻底移除底部导航栏与原生 Android 顶栏，把全部纵向空间还给游戏海报与功能卡片；顶部融合深色烟晶棱镜微徽标、建筑极细线 `prism` 矢量字标与**轻盈微光胶囊**四页导航，竖屏 / 横屏 / 文件管理器体验高度统一，消除浅色横屏黑块与冷启动系统栏黑闪。

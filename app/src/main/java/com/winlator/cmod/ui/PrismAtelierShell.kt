@@ -102,7 +102,7 @@ fun PrismAtelierWordmark(
     val accentColor = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
     val badgeBg = accentColor.copy(alpha = if (onArtwork) 0.18f else 0.11f)
     val badgeRing = accentColor.copy(alpha = if (onArtwork) 0.45f else 0.34f)
-    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "v5"
+    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0"
 
     Row(
         modifier = modifier,

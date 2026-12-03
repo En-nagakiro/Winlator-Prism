@@ -839,6 +839,21 @@ public class ShortcutsFragment extends Fragment {
             com.winlator.cmod.ui.report.PrismConfigCode.copyToClipboard(requireContext(), code);
             Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(R.string.prism_config_copied), Toast.LENGTH_SHORT).show();
         }
+        else if (LibraryComposeHost.ACTION_TOGGLE_TOUCH.equals(action)) {
+            boolean cur = "1".equals(shortcut.getExtra("simTouchScreen",
+                    shortcut.container != null ? shortcut.container.getExtra("simTouchScreen", "0") : "0"));
+            boolean next = !cur;
+            shortcut.putExtra("simTouchScreen", next ? "1" : "0");
+            if (next) shortcut.putExtra("enableRelativeMouse", "0");
+            shortcut.saveData();
+            Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(
+                    next ? R.string.prism_lib_touch_enabled : R.string.prism_lib_touch_disabled), Toast.LENGTH_SHORT).show();
+        }
+        else if (LibraryComposeHost.ACTION_RUNTIMES.equals(action)) {
+            if (shortcut.container != null) {
+                com.winlator.cmod.components.WindowsComponents.show(requireContext(), shortcut.container);
+            }
+        }
     }
 
     private void chooseImportContainer(Uri uri) {

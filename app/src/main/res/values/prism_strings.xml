@@ -213,4 +213,74 @@
     <string name="prism_config_row_dx">DX Translation</string>
     <string name="prism_config_row_emu">Runtime Preset</string>
     <string name="prism_config_fg_off">Off (Native)</string>
+
+    <!-- Prism Native Direct-Touch Engine -->
+    <string name="prism_touch_mode_title">Touch &amp; Pointer Mode</string>
+    <string name="prism_touch_mode_direct">Direct Touch</string>
+    <string name="prism_touch_mode_trackpad">Trackpad</string>
+    <string name="prism_touch_mode_relative">Relative</string>
+    <string name="prism_touch_direct_toggle">Direct Touchscreen Mode (Tap &amp; Drag)</string>
+    <string name="prism_touch_assist_pill">Floating Touch Capsule (Skip / R-Click / Log)</string>
+    <string name="prism_touch_long_press_rclick">Hold finger for Right-Click</string>
+    <string name="prism_touch_visual_ripple">Touch tap ripple feedback</string>
+    <string name="prism_touch_gesture_hint">Tap/drag directly · 2-finger tap = Right-Click · 2-finger swipe = Scroll / Backlog</string>
+    <string name="prism_touch_pill_skip">Skip</string>
+    <string name="prism_touch_pill_rclick">R-Clk</string>
+    <string name="prism_touch_pill_backlog">Log ↑</string>
+    <string name="prism_touch_pill_kbd">Kbd</string>
+    <string name="prism_touch_pill_expand">Expand touch capsule</string>
+    <string name="prism_touch_pill_collapse">Collapse touch capsule</string>
+
+    <!-- Prism Scene Templates & Auto Compatibility -->
+    <string name="prism_scene_title">One-Tap Scene Preset</string>
+    <string name="prism_scene_hint">Auto-configures touch mode, rendering, video decoding, and power profile</string>
+    <string name="prism_scene_galgame">Visual Novel</string>
+    <string name="prism_scene_galgame_sub">Direct touch · Low power</string>
+    <string name="prism_scene_strategy">Strategy / 2D</string>
+    <string name="prism_scene_strategy_sub">Direct touch · DDraw/BGM</string>
+    <string name="prism_scene_action">3D / Action</string>
+    <string name="prism_scene_action_sub">2x WFG · Gamepad</string>
+    <string name="prism_scene_applied">Applied %1$s preset</string>
+    <string name="prism_locale_quick_title">Quick App Locale (Fixes Garbled Text)</string>
+    <string name="prism_locale_zh_cn">Chinese (GBK)</string>
+    <string name="prism_locale_ja_jp">Japanese (SJIS)</string>
+    <string name="prism_locale_zh_tw">Trad. CN (Big5)</string>
+    <string name="prism_compat_auto_proxy_dlls">Auto-load local patch/mod proxy DLLs</string>
+    <string name="prism_compat_detected_galgame">Added · Detected %1$s: Direct Touch &amp; VN compat enabled</string>
+    <string name="prism_compat_detected_strategy">Added · Detected %1$s: Direct Touch &amp; Classic BGM compat enabled</string>
+
+    <!-- Prism Crash Recovery & Runtime Center -->
+    <string name="prism_crash_title">Quick Compatibility Rescue</string>
+    <string name="prism_crash_summary">%1$s exited after %2$ss (code %3$d). Try a one-tap compatibility fix:</string>
+    <string name="prism_crash_fix_wined3d">Switch to WineD3D + CNC-DDraw &amp; Retry</string>
+    <string name="prism_crash_fix_wined3d_sub">Fixes black screen or instant crash on 2D / Visual Novel / classic games</string>
+    <string name="prism_crash_fix_dxvk">Switch to DXVK 1.10.3 &amp; Retry</string>
+    <string name="prism_crash_fix_dxvk_sub">Try classic Vulkan translation for DX9/DX11 games</string>
+    <string name="prism_crash_fix_locale_jp">Switch to Japanese Locale (Shift-JIS) &amp; Retry</string>
+    <string name="prism_crash_fix_locale_cn">Switch to Chinese Locale (GBK) &amp; Retry</string>
+    <string name="prism_crash_fix_locale_sub">Fixes garbled path or startup errors in Japanese/Chinese titles</string>
+    <string name="prism_crash_fix_video">Enable FFmpeg Software Video Decoding &amp; Retry</string>
+    <string name="prism_crash_fix_video_sub">Fixes crash or black screen during opening OP/ED movies</string>
+    <string name="prism_crash_fix_runtime">Open Runtime &amp; BGM Fix Center</string>
+    <string name="prism_crash_fix_runtime_sub">Install VC++, DirectX 9, OpenAL, or DirectShow/MP3 audio packs offline</string>
+    <string name="prism_crash_retrying_wined3d">Switched to WineD3D + CNC-DDraw, relaunching…</string>
+    <string name="prism_crash_retrying_dxvk">Switched to DXVK 1.10.3, relaunching…</string>
+    <string name="prism_crash_retrying_locale">Switched locale to %1$s, relaunching…</string>
+    <string name="prism_crash_retrying_video">Enabled FFmpeg software video decoding, relaunching…</string>
+    <string name="prism_crash_dismiss">Not now</string>
+    <string name="prism_wc_search_symptom">Search component or symptom (e.g. WMP, BGM, VC++, DX9)</string>
+    <string name="prism_wc_bundles_section">One-Tap Scenario Fix Packs</string>
+    <string name="prism_wc_all_section">Individual Components</string>
+    <string name="prism_wc_bundle_install">One-Tap Fix</string>
+    <string name="prism_wc_bundle_ready">All installed</string>
+    <string name="prism_wc_bundle_missing">%1$d of %2$d pending</string>
+    <string name="prism_wc_bundle_done">Completed: %1$s</string>
+    <string name="prism_wc_bundle_partial">Finished with partial issues:\n%1$s</string>
+    <string name="prism_lib_action_touch_toggle">Toggle Direct Touch</string>
+    <string name="prism_lib_action_runtimes">Runtimes / BGM Fix</string>
+    <string name="prism_lib_touch_enabled">Direct Touchscreen enabled for this game</string>
+    <string name="prism_lib_touch_disabled">Switched to Trackpad mode for this game</string>
+    <string name="prism_sidebar_rescue_btn">Black Screen / Compatibility Rescue</string>
+    <string name="prism_crash_summary_blackscreen">%1$s did not show a game window. Try a one-tap compatibility fix:</string>
+    <string name="prism_wc_launch_first">Please launch this container once to initialize its Wine environment before installing components.</string>
 </resources>

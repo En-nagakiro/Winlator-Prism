@@ -243,6 +243,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private boolean isMouseDisabled = false;
     private boolean isCursorHidden = false;
     private boolean simulateTouchScreen = false;
+    private com.winlator.cmod.widget.PrismTouchAssistPill touchAssistPill;
     private boolean virtualControlsAutoHiddenByGamepad = false;
     private boolean userManuallyShowedControlsWithGamepad = false;
     private boolean syncingShowControlsSwitch = false;
@@ -250,6 +251,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private SensorManager sensorManager;
 
     private long startTime;
+    private long guestLaunchElapsedMs = 0L;
+    private volatile boolean hasMappedGameWindow = false;
     private SharedPreferences playtimePrefs;
     private String shortcutName;
     private Handler handler;
@@ -579,10 +582,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             Log.d("XServerDisplayActivity", "XInput Disabled from Shortcut: " + xinputDisabledFromShortcut);
 
-            simulateTouchScreen = shortcut.getExtra("simTouchScreen").equals("1");
+            simulateTouchScreen = shortcut.getExtra("simTouchScreen",
+                    container != null ? container.getExtra("simTouchScreen", "0") : "0").equals("1");
             isCursorHidden = shortcut.getExtra("hideCursor").equals("1");
-            isRelativeMouseMovement = shortcut.getExtra("enableRelativeMouse").equals("1");
+            isRelativeMouseMovement = !simulateTouchScreen && shortcut.getExtra("enableRelativeMouse").equals("1");
             isMouseDisabled = shortcut.getExtra("disableMouse").equals("1");
+        } else if (container != null) {
+            simulateTouchScreen = container.getExtra("simTouchScreen", "0").equals("1");
         }
 
         this.graphicsDriverConfig = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(graphicsDriverConfig);
@@ -906,6 +912,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onPause() {
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        if (touchAssistPill != null) touchAssistPill.releaseHeldKeys();
         if (modernHud != null) modernHud.onHostPause();
         if (!BuildConfig.IS_LITE && prismSessionRecorder != null) {
             prismSessionRecorder.setPaused(true);
@@ -994,6 +1001,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
+        if (touchAssistPill != null) touchAssistPill.releaseHeldKeys();
         saveSidebarGraphicsState();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         boolean removeLoadingBar = PreferenceManager.getDefaultSharedPreferences(this)
@@ -1402,10 +1410,27 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         com.winlator.cmod.steam.SteamLaunch.apply(this, shortcut, envVars);
+        com.winlator.cmod.core.PrismGameCompatEngine.applyLaunchCompat(this, container, shortcut, envVars);
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
+        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(() -> {
+            if (!exiting.get() && !launchCancelled && shortcut != null && container != null) {
+                long runtimeMs = guestLaunchElapsedMs > 0L
+                        ? android.os.SystemClock.elapsedRealtime() - guestLaunchElapsedMs
+                        : 0L;
+                com.winlator.cmod.core.PrismCrashRecovery.recordIfEarlyCrash(
+                        this,
+                        shortcut.file != null ? shortcut.file.getAbsolutePath() : null,
+                        container.id,
+                        shortcut.name,
+                        status,
+                        runtimeMs,
+                        false);
+            }
+            exit();
+        }));
 
         environment.addComponent(guestProgramLauncherComponent);
+        guestLaunchElapsedMs = android.os.SystemClock.elapsedRealtime();
 
         File devInputDir = new File(imageFs.getRootDir(), "dev/input");
         if (devInputDir.exists() || devInputDir.mkdirs()) {
@@ -1622,6 +1647,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         inputControlsView.setVisibility(View.GONE);
         rootView.addView(inputControlsView);
 
+        touchAssistPill = new com.winlator.cmod.widget.PrismTouchAssistPill(
+                this, xServer, () -> AppUtils.showKeyboard(this));
+        rootView.addView(touchAssistPill);
+        updateTouchAssistPillVisibility();
+
         boolean isTimeoutEnabled = preferences.getBoolean("touchscreen_timeout_enabled", false);
         if (isTimeoutEnabled) {
             startTouchscreenTimeout();
@@ -1673,13 +1703,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 if (profile != null)
                     showInputControls(profile);
             }
-
-            String simTouchScreen = shortcut.getExtra("simTouchScreen");
-            touchpadView.setSimTouchScreen(simTouchScreen.equals("1"));
-            if (simulateTouchScreen) {
-                renderer.setCursorVisible(false);
-            }
         }
+
+        if (touchpadView != null) {
+            touchpadView.setSimTouchScreen(simulateTouchScreen);
+        }
+        applyCursorVisibility();
+        updateTouchAssistPillVisibility();
 
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
 
@@ -1897,6 +1927,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (btItemExit != null) {
             btItemExit.setOnClickListener(v -> {
                 drawerLayout.closeDrawers();
+                if (shortcut != null && container != null && !hasMappedGameWindow && guestLaunchElapsedMs > 0L) {
+                    long runtimeMs = android.os.SystemClock.elapsedRealtime() - guestLaunchElapsedMs;
+                    com.winlator.cmod.core.PrismCrashRecovery.recordBlackScreenExit(
+                            this,
+                            shortcut.file != null ? shortcut.file.getAbsolutePath() : null,
+                            container.id,
+                            shortcut.name,
+                            runtimeMs);
+                }
                 exit();
             });
         }
@@ -3891,11 +3930,107 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (xServerView != null) xServerView.setCursorVisible(!isCursorHidden && !simulateTouchScreen);
     }
 
+    private void updateTouchAssistPillVisibility() {
+        if (touchAssistPill == null) return;
+        boolean show = simulateTouchScreen
+                && com.winlator.cmod.inputcontrols.PrismTouchConfig.isAssistPillEnabled(preferences);
+        if (!show) touchAssistPill.releaseHeldKeys();
+        touchAssistPill.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    public int getSidebarPointerMode() {
+        if (simulateTouchScreen) return com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH;
+        if (isRelativeMouseMovement) return com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_RELATIVE_MOUSE;
+        return com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_TOUCHPAD;
+    }
+
+    public void setSidebarPointerMode(int mode) {
+        boolean directTouch = mode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH;
+        boolean relativeMouse = mode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_RELATIVE_MOUSE;
+        simulateTouchScreen = directTouch;
+        isRelativeMouseMovement = relativeMouse;
+
+        if (xServer != null) {
+            xServer.setRelativeMouseMovement(relativeMouse);
+        }
+        if (touchpadView != null) {
+            touchpadView.setSimTouchScreen(directTouch);
+            touchpadView.refreshPrismTouchPreferences();
+        }
+        Switch swRelativeMouse = findViewById(R.id.SWRelativeMouse);
+        if (swRelativeMouse != null && swRelativeMouse.isChecked() != relativeMouse) {
+            swRelativeMouse.setChecked(relativeMouse);
+        }
+        applyCursorVisibility();
+        updateTouchAssistPillVisibility();
+
+        if (shortcut != null) {
+            shortcut.putExtra("simTouchScreen", directTouch ? "1" : "0");
+            shortcut.putExtra("enableRelativeMouse", relativeMouse ? "1" : "0");
+            shortcut.saveData();
+        } else if (container != null) {
+            container.putExtra("simTouchScreen", directTouch ? "1" : "0");
+            container.saveData();
+        }
+    }
+
+    public boolean isTouchAssistPillEnabled() {
+        return com.winlator.cmod.inputcontrols.PrismTouchConfig.isAssistPillEnabled(preferences);
+    }
+
+    public void setTouchAssistPillEnabled(boolean enabled) {
+        com.winlator.cmod.inputcontrols.PrismTouchConfig.setAssistPillEnabled(preferences, enabled);
+        updateTouchAssistPillVisibility();
+    }
+
+    public boolean isTouchLongPressRightClickEnabled() {
+        return com.winlator.cmod.inputcontrols.PrismTouchConfig.isLongPressRightClickEnabled(preferences);
+    }
+
+    public void setTouchLongPressRightClickEnabled(boolean enabled) {
+        com.winlator.cmod.inputcontrols.PrismTouchConfig.setLongPressRightClickEnabled(preferences, enabled);
+        if (touchpadView != null) touchpadView.refreshPrismTouchPreferences();
+    }
+
+    public boolean isTouchVisualRippleEnabled() {
+        return com.winlator.cmod.inputcontrols.PrismTouchConfig.isTouchRippleEnabled(preferences);
+    }
+
+    public void setTouchVisualRippleEnabled(boolean enabled) {
+        com.winlator.cmod.inputcontrols.PrismTouchConfig.setTouchRippleEnabled(preferences, enabled);
+        if (touchpadView != null) touchpadView.refreshPrismTouchPreferences();
+    }
+
     private void assignTaskAffinity(Window window) {
         assignNativeTaskAffinity(window.getProcessId(), window.getClassName(), window.isWoW64());
     }
 
+    public boolean isShortcutSession() {
+        return shortcut != null && container != null;
+    }
+
+    public void triggerSidebarCrashRescue() {
+        if (drawerLayout != null) drawerLayout.closeDrawers();
+        if (shortcut != null && container != null) {
+            long runtimeMs = guestLaunchElapsedMs > 0L
+                    ? android.os.SystemClock.elapsedRealtime() - guestLaunchElapsedMs
+                    : 1000L;
+            com.winlator.cmod.core.PrismCrashRecovery.recordManualRescue(
+                    this,
+                    shortcut.file != null ? shortcut.file.getAbsolutePath() : null,
+                    container.id,
+                    shortcut.name,
+                    runtimeMs);
+        }
+        exit();
+    }
+
     public void assignNativeTaskAffinity(int processId, String className, boolean wow64) {
+        if (className != null && !className.isEmpty()
+                && !className.equalsIgnoreCase("explorer.exe")
+                && !className.equalsIgnoreCase("winhandler.exe")) {
+            hasMappedGameWindow = true;
+        }
         if (taskAffinityMask == 0 || taskAffinityMaskWoW64 == 0)
             return;
         int processAffinity = wow64 ? taskAffinityMaskWoW64 : taskAffinityMask;

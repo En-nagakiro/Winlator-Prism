@@ -217,6 +217,9 @@ private fun prepareInitialContainer(
             if (sysLocale.language.equals("zh", ignoreCase = true)) {
                 put("lc_all", if (sysLocale.country.equals("TW", true) || sysLocale.country.equals("HK", true)) "zh_TW.UTF-8" else "zh_CN.UTF-8")
             }
+            put("extraData", JSONObject()
+                .put("simTouchScreen", "1")
+                .put("softwareDecoding", "1"))
         }
 
         manager.createContainerAsync(data, contents) { created ->

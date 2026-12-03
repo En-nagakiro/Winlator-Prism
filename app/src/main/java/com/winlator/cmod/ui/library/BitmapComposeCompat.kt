@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileUpload
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -937,6 +939,31 @@ internal fun LibraryItemMenuCompat(
             val isLocalShortcut = !item.shortcutPath.startsWith("steam://") &&
                 !item.shortcutPath.startsWith("gog://") &&
                 com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
+            if (isLocalShortcut) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LibraryActionTileCompat(
+                        Icons.Outlined.TouchApp,
+                        uiStr(R.string.prism_lib_action_touch_toggle),
+                        Modifier.weight(1f),
+                        horizontal = landscape
+                    ) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_TOGGLE_TOUCH)
+                    }
+                    LibraryActionTileCompat(
+                        Icons.Outlined.Extension,
+                        uiStr(R.string.prism_lib_action_runtimes),
+                        Modifier.weight(1f),
+                        horizontal = landscape
+                    ) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_RUNTIMES)
+                    }
+                }
+            }
             if (!com.winlator.cmod.BuildConfig.IS_LITE && isLocalShortcut) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

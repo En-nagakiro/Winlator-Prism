@@ -167,6 +167,7 @@ private class ContainerEditorStateV2(
     )
     var soundFont by mutableStateOf(editing?.getMIDISoundFont().orEmpty())
     var fullscreen by mutableStateOf(editing?.isFullscreenStretched ?: false)
+    var simulatedTouch by mutableStateOf((editing?.getExtra("simTouchScreen", "0") ?: "0") == "1")
     var desktopTheme by mutableStateOf(if (editing?.desktopTheme.orEmpty().startsWith("LIGHT", true)) "Light" else "Dark")
     var desktopBackground by mutableStateOf(if (editing?.desktopTheme.orEmpty().contains(",COLOR,", true)) "Solid Color" else "Image")
     var wallpaperStamp by mutableStateOf(
@@ -341,7 +342,7 @@ private class ContainerEditorStateV2(
 
     fun fingerprint(): String = listOf(
         name, screen, audio, audioOptions.toSortedMap(), builtinDecoder, softwareDecoding, hudMode, locale, soundFont,
-        fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, drives,
+        fullscreen, simulatedTouch, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, drives,
         displayServer, renderer, rendererPresentMode, rendererDriver, filterMode, surfaceFormat, trueDisplayX,
         displayXPerformanceMode, displayXPresentAtRefreshRate, displayXPresentMode, displayXDynamicRange,
         displayXPrecisePresentation, frameGenEngine, frameGenEnabled, frameGenMultiplier,
@@ -526,6 +527,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         container.setMidiSoundFont(state.soundFont)
         container.setLC_ALL(state.locale)
         container.putExtra("hudMode", state.hudMode.toString())
+        container.putExtra("simTouchScreen", if (state.simulatedTouch) "1" else "0")
         container.putExtra("mouseWarpOverride", state.mouseWarp)
         container.putExtra("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
         container.putExtra("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0")
@@ -587,6 +589,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     .put("builtinDecoder", state.builtinDecoder)
                     .put("softwareDecoding", if (state.softwareDecoding) "1" else "0")
                     .put("hudMode", state.hudMode.toString())
+                    .put("simTouchScreen", if (state.simulatedTouch) "1" else "0")
                     .put("mouseWarpOverride", state.mouseWarp)
                     .put("displayServer", if (state.displayServer == "X++") "native" else "java")
                     .put("useDisplayX", if (state.renderer == "DisplayX") "1" else "0")
@@ -822,7 +825,11 @@ private fun LiteContainerBodyV2(
             }
             SettingsDivider()
             SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) { s.fullscreen = it }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) { s.simulatedTouch = it }
         }
+
+        SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.editing) }
 
         SettingsCard {
             val hudEntries = listOf("Off", "Modern")
@@ -938,6 +945,8 @@ private fun ContainerCategoryV2(
                 }
                 SettingsDivider()
                 SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) { s.fullscreen = it }
+                SettingsDivider()
+                SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) { s.simulatedTouch = it }
             }
             SettingsCard {
                 SettingChoice(uiStr(R.string.ui_desktop_theme), s.desktopTheme, listOf("Dark", "Light")) { s.desktopTheme = it }

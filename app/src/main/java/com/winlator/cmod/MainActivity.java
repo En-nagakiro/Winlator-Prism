@@ -106,6 +106,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onResume() {
         super.onResume();
         com.winlator.cmod.stores.StoreSessions.resumeForLibrary();
+        com.winlator.cmod.core.PrismCrashRecovery.showIfPending(this);
     }
 
     @Override

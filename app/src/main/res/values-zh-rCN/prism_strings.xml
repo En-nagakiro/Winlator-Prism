@@ -213,4 +213,74 @@
     <string name="prism_config_row_dx">DX 翻译层</string>
     <string name="prism_config_row_emu">运行预设</string>
     <string name="prism_config_fg_off">未开启（原生输出）</string>
+
+    <!-- Prism Native Direct-Touch Engine -->
+    <string name="prism_touch_mode_title">触控与指针模式</string>
+    <string name="prism_touch_mode_direct">直触屏</string>
+    <string name="prism_touch_mode_trackpad">触控板</string>
+    <string name="prism_touch_mode_relative">相对鼠标</string>
+    <string name="prism_touch_direct_toggle">直触屏模式（点哪按哪 · 推荐轻游/Gal）</string>
+    <string name="prism_touch_assist_pill">触屏辅助浮丸（快进 / 右键 / 回看 / ESC）</string>
+    <string name="prism_touch_long_press_rclick">单指长按触发右键</string>
+    <string name="prism_touch_visual_ripple">触点微光波纹反馈</string>
+    <string name="prism_touch_gesture_hint">单指直点或拖拽 · 双指轻点 = 右键 · 双指上下滑 = 滚轮 / 回看对话</string>
+    <string name="prism_touch_pill_skip">快进</string>
+    <string name="prism_touch_pill_rclick">右键</string>
+    <string name="prism_touch_pill_backlog">回看</string>
+    <string name="prism_touch_pill_kbd">键盘</string>
+    <string name="prism_touch_pill_expand">展开触屏浮丸</string>
+    <string name="prism_touch_pill_collapse">折叠触屏浮丸</string>
+
+    <!-- Prism Scene Templates & Auto Compatibility -->
+    <string name="prism_scene_title">开箱场景模式</string>
+    <string name="prism_scene_hint">一键配好直触屏、图形翻译层、视频解码与功耗策略</string>
+    <string name="prism_scene_galgame">视觉小说/Gal</string>
+    <string name="prism_scene_galgame_sub">直触屏 · 省电防黑屏</string>
+    <string name="prism_scene_strategy">策略/复古老游</string>
+    <string name="prism_scene_strategy_sub">直触屏 · DDraw/音频</string>
+    <string name="prism_scene_action">3D/动作手柄</string>
+    <string name="prism_scene_action_sub">2x 补帧 · 手柄优先</string>
+    <string name="prism_scene_applied">已套用「%1$s」开箱模式</string>
+    <string name="prism_locale_quick_title">运行区域快捷切换（解决日文/中文乱码）</string>
+    <string name="prism_locale_zh_cn">简体中文</string>
+    <string name="prism_locale_ja_jp">日区原版</string>
+    <string name="prism_locale_zh_tw">繁体中文</string>
+    <string name="prism_compat_auto_proxy_dlls">自动加载游戏目录汉化/Mod 代理 DLL</string>
+    <string name="prism_compat_detected_galgame">已入库 · 识别为 %1$s，已自动开启直触屏与视觉小说兼容优化</string>
+    <string name="prism_compat_detected_strategy">已入库 · 识别为 %1$s，已自动开启直触屏与经典老游戏音频兼容</string>
+
+    <!-- Prism Crash Recovery & Runtime Center -->
+    <string name="prism_crash_title">启动异常 · 兼容急救箱</string>
+    <string name="prism_crash_summary">《%1$s》在 %2$s 秒内异常退出（退出码 %3$d），可点选下方方案一键重试：</string>
+    <string name="prism_crash_fix_wined3d">切换 WineD3D + CNC-DDraw 高兼容模式重试</string>
+    <string name="prism_crash_fix_wined3d_sub">专治 2D 游戏、Galgame、老游戏启动黑屏或 DXVK 秒退</string>
+    <string name="prism_crash_fix_dxvk">切换 DXVK 1.10.3 经典翻译层重试</string>
+    <string name="prism_crash_fix_dxvk_sub">适合 DX9 / DX11 引擎遇到 WineD3D 花屏或报错</string>
+    <string name="prism_crash_fix_locale_jp">切换日区环境（Shift-JIS）并重试</string>
+    <string name="prism_crash_fix_locale_cn">切换简体中文环境（GBK）并重试</string>
+    <string name="prism_crash_fix_locale_sub">专治日文原版 Galgame 或中文版路径/编码错误秒退</string>
+    <string name="prism_crash_fix_video">切换视频软解模式（FFmpeg DMO）重试</string>
+    <string name="prism_crash_fix_video_sub">专治开场 OP/ED 播片黑屏、卡死或解码器崩溃</string>
+    <string name="prism_crash_fix_runtime">打开中文运行库与 BGM 修复中心</string>
+    <string name="prism_crash_fix_runtime_sub">一键离线补全 VC++、DX9、OpenAL、老游戏无 BGM 音频包</string>
+    <string name="prism_crash_retrying_wined3d">已切换 WineD3D + CNC-DDraw，正在重新启动…</string>
+    <string name="prism_crash_retrying_dxvk">已切换 DXVK 1.10.3，正在重新启动…</string>
+    <string name="prism_crash_retrying_locale">已切换运行区域为 %1$s，正在重新启动…</string>
+    <string name="prism_crash_retrying_video">已切换 FFmpeg 视频软解模式，正在重新启动…</string>
+    <string name="prism_crash_dismiss">暂不处理</string>
+    <string name="prism_wc_search_symptom">搜索组件名或症状（如 WMP、BGM、三国志、VC++、DX9）</string>
+    <string name="prism_wc_bundles_section">一键场景修复套餐</string>
+    <string name="prism_wc_all_section">全部单项运行库</string>
+    <string name="prism_wc_bundle_install">一键补齐</string>
+    <string name="prism_wc_bundle_ready">已全部就绪</string>
+    <string name="prism_wc_bundle_missing">还缺 %1$d / %2$d 项</string>
+    <string name="prism_wc_bundle_done">已完成「%1$s」安装与配置</string>
+    <string name="prism_wc_bundle_partial">部分组件未完成：\n%1$s</string>
+    <string name="prism_lib_action_touch_toggle">切换直触屏</string>
+    <string name="prism_lib_action_runtimes">运行库 / BGM</string>
+    <string name="prism_lib_touch_enabled">已为此游戏开启「直触屏模式」</string>
+    <string name="prism_lib_touch_disabled">已为此游戏切换为「触控板模式」</string>
+    <string name="prism_sidebar_rescue_btn">黑屏 / 启动异常 · 兼容急救</string>
+    <string name="prism_crash_summary_blackscreen">《%1$s》未检测到可见游戏画面，可点选下方方案一键重试：</string>
+    <string name="prism_wc_launch_first">请先运行一次该容器以初始化 Wine 环境，再安装运行库组件。</string>
 </resources>

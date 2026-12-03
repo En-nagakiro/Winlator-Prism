@@ -162,9 +162,20 @@ private fun Sidebar(state: ModernSidebarController) {
                         Text(stringResource(section.label),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold)
-                        if (panel == R.id.LLSubGraphics)
+                        if (panel == R.id.LLSubGraphics) {
                             RuntimeStatusCard(state.activity.sidebarRuntimeStatusRows)
+                            if (state.activity.isShortcutSession) {
+                                OutlinedButton(
+                                    onClick = { state.activity.triggerSidebarCrashRescue() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = WinZShapes.Medium
+                                ) {
+                                    Text(uiStr(R.string.prism_sidebar_rescue_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
                         if (panel == R.id.LLSubScreen) FullscreenModeSelector(state)
+                        if (panel == R.id.LLSubInput) PrismPointerModeCard(state)
                         if (source is ViewGroup)
                             LegacyFields(source, revision, true, state::refresh,
                                 stringResource(section.label),
@@ -230,8 +241,8 @@ private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refre
         if (view is TextView && view.id == View.NO_ID &&
             listOf(heading, uiStr(R.string.ui_rendering), uiStr(R.string.ui_display_and_effects), uiStr(R.string.sidebar_controls), "HUD")
                 .any { view.text.toString().trim().equals(it, ignoreCase = true) }) continue
-        if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch) continue
-        // Both fullscreen actions are represented by the three-way display-mode selector.
+        if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch || view.id == R.id.SWRelativeMouse) continue
+        // Display modes and pointer modes are represented by unified segmented selectors.
         when {
             view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh)
             view.tag is FpsLimiterControl -> NativeBlock(view.tag as View, active)
@@ -326,6 +337,84 @@ private fun FullscreenModeSelector(state: ModernSidebarController) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PrismPointerModeCard(state: ModernSidebarController) {
+    @Suppress("UNUSED_VARIABLE") val snap = state.revision
+    val mode = state.activity.sidebarPointerMode
+    val entries = listOf(
+        com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH to uiStr(R.string.prism_touch_mode_direct),
+        com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_TOUCHPAD to uiStr(R.string.prism_touch_mode_trackpad),
+        com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_RELATIVE_MOUSE to uiStr(R.string.prism_touch_mode_relative)
+    )
+    Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(0.5.dp, hairlineColor())) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(uiStr(R.string.prism_touch_mode_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                entries.forEach { (modeId, label) ->
+                    val selected = mode == modeId
+                    Surface(
+                        onClick = { state.activity.setSidebarPointerMode(modeId); state.refresh() },
+                        modifier = Modifier.weight(1f).height(34.dp),
+                        shape = WinZShapes.Small,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else hairlineColor()
+                        )
+                    ) {
+                        Box(Modifier.fillMaxSize().padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+            if (mode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH) {
+                HorizontalDivider(color = dividerColor())
+                PrismSidebarInlineToggle(
+                    label = uiStr(R.string.prism_touch_assist_pill),
+                    checked = state.activity.isTouchAssistPillEnabled
+                ) { state.activity.setTouchAssistPillEnabled(it); state.refresh() }
+                PrismSidebarInlineToggle(
+                    label = uiStr(R.string.prism_touch_long_press_rclick),
+                    checked = state.activity.isTouchLongPressRightClickEnabled
+                ) { state.activity.setTouchLongPressRightClickEnabled(it); state.refresh() }
+                PrismSidebarInlineToggle(
+                    label = uiStr(R.string.prism_touch_visual_ripple),
+                    checked = state.activity.isTouchVisualRippleEnabled
+                ) { state.activity.setTouchVisualRippleEnabled(it); state.refresh() }
+                Text(
+                    uiStr(R.string.prism_touch_gesture_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismSidebarInlineToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 38.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Box(Modifier.width(42.dp), contentAlignment = Alignment.Center) {
+            Switch(checked, null, Modifier.graphicsLayer { scaleX = .75f; scaleY = .75f })
         }
     }
 }

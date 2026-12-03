@@ -142,7 +142,7 @@ object OfflineComponentInstaller {
         onProgress: (Float) -> Unit = {}, onStage: (String) -> Unit = {},
     ): String? {
         val wine = File(container.rootDir, ".wine")
-        if (!wine.isDirectory) return "Container has no Wine prefix yet — launch it once first."
+        if (!wine.isDirectory) return context.getString(com.winlator.cmod.R.string.prism_wc_launch_first)
         if (!canInstall(c, all)) return "${c.name} can't be installed without opening the container"
         if (!SevenZip.isAvailable(context)) return "The bundled 7-Zip is missing"
         val prefs = context.getSharedPreferences(INSTALLS_PREFS, Context.MODE_PRIVATE)
