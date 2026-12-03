@@ -692,8 +692,6 @@ public class FileManagerController {
                 writer.println("Type=Application");
                 writer.println("container_id:" + container.id);
             }
-            com.winlator.cmod.container.Shortcut tempObj = new com.winlator.cmod.container.Shortcut(container, tempShortcut);
-            com.winlator.cmod.core.PrismGameCompatEngine.applyAutoDetectionToNewShortcut(tempObj, file);
 
             Intent intent = new Intent();
             intent.setClassName(activity.getPackageName(), "com.winlator.cmod.XServerDisplayActivity");
@@ -728,16 +726,7 @@ public class FileManagerController {
                 writer.println("Icon=" + displayName);
                 writer.println("container_id:" + container.id);
             }
-            com.winlator.cmod.container.Shortcut createdShortcut = new com.winlator.cmod.container.Shortcut(container, desktopFile);
-            com.winlator.cmod.core.PrismGameCompatEngine.GameDetectionResult detected =
-                    com.winlator.cmod.core.PrismGameCompatEngine.applyAutoDetectionToNewShortcut(createdShortcut, file);
-            if (detected.getProfile() == com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.GALGAME && detected.getEngineLabel() != null) {
-                WinToast.show(activity, UiStrings.get(R.string.prism_compat_detected_galgame, detected.getEngineLabel()), Toast.LENGTH_LONG);
-            } else if (detected.getProfile() == com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.STRATEGY_RETRO && detected.getEngineLabel() != null) {
-                WinToast.show(activity, UiStrings.get(R.string.prism_compat_detected_strategy, detected.getEngineLabel()), Toast.LENGTH_LONG);
-            } else {
-                WinToast.show(activity, UiStrings.get(R.string.ui_game_added_to_library), Toast.LENGTH_SHORT);
-            }
+            WinToast.show(activity, UiStrings.get(R.string.ui_game_added_to_library), Toast.LENGTH_SHORT);
 
             File iconDir64 = container.getIconsDir(64);
             if (!iconDir64.exists()) iconDir64.mkdirs();

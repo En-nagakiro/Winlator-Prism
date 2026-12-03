@@ -161,14 +161,14 @@ jobs:
 
       - name: Run Android tests
         run: >-
-          bash gradlew testFullDebugUnitTest --no-daemon --max-workers=2
+          bash gradlew testDebugUnitTest --no-daemon --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
           -Pkotlin.compiler.execution.strategy=in-process
           --no-configuration-cache --stacktrace
 
-      - name: Build signed release APKs (Full + Lite)
+      - name: Build signed release APK
         run: >-
-          bash gradlew assembleFullRelease assembleLiteRelease --no-daemon --max-workers=2
+          bash gradlew assembleRelease --no-daemon --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
           -Pkotlin.compiler.execution.strategy=in-process
           --no-configuration-cache --stacktrace
@@ -185,54 +185,45 @@ jobs:
             fi
           done
 
-      - name: Verify native libraries and Prism assets are packaged (Full + Lite)
+      - name: Verify native libraries and Prism assets are packaged
         run: |
           python3 - <<'PYZIP'
           import zipfile
-          for apk in ("app/build/outputs/apk/full/release/app-full-release.apk", "app/build/outputs/apk/lite/release/app-lite-release.apk"):
-              with zipfile.ZipFile(apk) as z:
-                  names = set(z.namelist())
-                  assert not any(n.lower().endswith((".p12", ".pfx", ".jks", ".keystore")) or n.rsplit("/", 1)[-1].lower() in ("password.txt", "keystore-password.txt", "prism-keystore-password.txt") for n in names), f"Signing files must not be packaged in {apk}"
-                  assert "lib/arm64-v8a/libsubreaper.so" in names, f"libsubreaper.so missing in {apk}"
-                  assert "lib/arm64-v8a/libludashisteam.so" in names, f"libludashisteam.so missing in {apk}"
-                  assert "assets/fonts/wqy-microhei.ttc" in names, f"Chinese font missing in {apk}"
-                  assert b"libludashisteam.so" not in z.read("lib/arm64-v8a/libwinlator.so"), f"Steam must not be a dependency of the emulator core in {apk}"
-          print("Both Full and Lite APK contents verified")
+          apk = "app/build/outputs/apk/release/app-release.apk"
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              assert not any(n.lower().endswith((".p12", ".pfx", ".jks", ".keystore")) or n.rsplit("/", 1)[-1].lower() in ("password.txt", "keystore-password.txt", "prism-keystore-password.txt") for n in names), f"Signing files must not be packaged in {apk}"
+              assert "lib/arm64-v8a/libsubreaper.so" in names, f"libsubreaper.so missing in {apk}"
+              assert "lib/arm64-v8a/libludashisteam.so" in names, f"libludashisteam.so missing in {apk}"
+              assert "assets/fonts/wqy-microhei.ttc" in names, f"Chinese font missing in {apk}"
+              assert b"libludashisteam.so" not in z.read("lib/arm64-v8a/libwinlator.so"), f"Steam must not be a dependency of the emulator core in {apk}"
+          print("Prism release APK contents verified")
           PYZIP
 
-      - name: Verify release identity and packages (Full + Lite)
+      - name: Verify release identity and package
         run: |
           set -euo pipefail
-          for variant in full lite; do
-            apk="app/build/outputs/apk/${variant}/release/app-${variant}-release.apk"
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/release-cert-${variant}.txt"
-            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | awk 'NR == 1' > "$RUNNER_TEMP/release-package-${variant}.txt"
-          done
+          apk="app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/release-cert.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | awk 'NR == 1' > "$RUNNER_TEMP/release-package.txt"
           python3 - "$RUNNER_TEMP" <<'PYVERIFY'
           import pathlib, re, sys
           root = pathlib.Path(sys.argv[1])
-          expected = {
-              "full": ("com.winlator.prism", "5.0-prism-"),
-              "lite": ("com.winlator.prism.lite", "5.0-prism-"),
-          }
-          for variant, (pkg, ver_prefix) in expected.items():
-              certificate = re.search(r'Signer #1 certificate SHA-256 digest: (\S+)', (root / f'release-cert-{variant}.txt').read_text()).group(1)
-              assert certificate == '42bc9dcd6eee252ee1e7e53ec32412c066f5d2ad387d56c9230afe5556323306', f'Release signing identity changed ({variant})'
-              package = (root / f'release-package-{variant}.txt').read_text()
-              assert re.search(r"name='([^']+)'", package).group(1) == pkg, f'Application ID changed ({variant})'
-              assert int(re.search(r"versionCode='(\d+)'", package).group(1)) >= 68, f'Release versionCode must be >= 68 ({variant})'
-              ver = re.search(r"versionName='([^']+)'", package).group(1)
-              assert ver.startswith(ver_prefix) and (variant == 'full' or ver.endswith('-lite')), f'Unexpected release version ({variant}): {ver}'
-          print('Winlator Prism Full + Lite release identity and packages verified')
+          certificate = re.search(r'Signer #1 certificate SHA-256 digest: (\S+)', (root / 'release-cert.txt').read_text()).group(1)
+          assert certificate == '42bc9dcd6eee252ee1e7e53ec32412c066f5d2ad387d56c9230afe5556323306', 'Release signing identity changed'
+          package = (root / 'release-package.txt').read_text()
+          assert re.search(r"name='([^']+)'", package).group(1) == 'com.winlator.prism', 'Application ID changed'
+          assert int(re.search(r"versionCode='(\d+)'", package).group(1)) >= 69, 'Release versionCode must be >= 69'
+          ver = re.search(r"versionName='([^']+)'", package).group(1)
+          assert ver.startswith('5.0-prism-'), f'Unexpected release version: {ver}'
+          print('Winlator Prism release identity and package verified')
           PYVERIFY
 
-      - name: Upload signed Full + Lite release APK artifacts
+      - name: Upload signed release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Winlator-Prism-5.0-${{ github.run_number }}-r${{ github.run_attempt }}
-          path: |
-            app/build/outputs/apk/full/release/app-full-release.apk
-            app/build/outputs/apk/lite/release/app-lite-release.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

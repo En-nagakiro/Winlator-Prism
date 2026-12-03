@@ -172,6 +172,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
     val storage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.data?.getStringExtra("storage_action") == "containers") activity?.navigateToMainDestination(R.id.main_menu_containers)
     }
+    var advancedExpanded by remember { mutableStateOf(false) }
 
     DisposableEffect(activity) {
         activity?.setBottomNavigationVisible(false)
@@ -200,6 +201,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GitHubMirrorPreference()
                 }
             }
+
             item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
             item("environment-group") {
                 GroupCard {
@@ -208,76 +210,15 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_file_manager), null) {
                         activity?.navigateToMainDestination(R.id.main_menu_file_manager)
                     }
-                    if (com.winlator.cmod.BuildConfig.IS_LITE) {
-                        InsetGroupDivider()
-                        GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
-                            storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
-                        }
-                    }
-                }
-            }
-            if (com.winlator.cmod.BuildConfig.IS_LITE) {
-                item("lite-lib-input-title") { SectionTitle(uiStr(R.string.prism_lite_section_library_input)) }
-                item("lite-lib-input") {
-                    GroupCard {
-                        ToggleRow(
-                            uiStr(R.string.ui_download_game_artwork_automatically),
-                            model.autoDownloadGameArtwork,
-                            null
-                        ) { callbacks.onBooleanChanged("auto_download_game_artwork", it) }
-                        GroupDivider()
-                        CursorSpeedRow(model.cursorSpeedPercent, callbacks::onCursorSpeedChanged)
-                        GroupDivider()
-                        ToggleRow(uiStr(R.string.ui_capture_external_pointer), model.cursorLock) {
-                            callbacks.onBooleanChanged("cursor_lock", it)
-                        }
-                    }
-                }
-                item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
-                item("lite-about-group") {
-                    GroupCard {
-                        GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs)
-                        InsetGroupDivider()
-                        GroupedNavRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
-                    }
-                }
-            } else {
-            item("presets-title") { SectionTitle(uiStr(R.string.ui_presets)) }
-            item("presets") {
-                GroupCard {
-                    PresetChoiceRow(
-                        icon = Icons.Outlined.Memory,
-                        title = stringResource(R.string.box64_preset),
-                        choices = model.box64Presets,
-                        selectedId = model.selectedBox64Preset,
-                        kind = "box64",
-                        onSelected = callbacks::onBox64PresetSelected,
-                        onAction = callbacks::onPresetAction
-                    )
-                    GroupDivider()
-                    PresetChoiceRow(
-                        icon = Icons.Outlined.Speed,
-                        title = stringResource(R.string.fexcore_preset),
-                        choices = model.fexPresets,
-                        selectedId = model.selectedFexPreset,
-                        kind = "fexcore",
-                        onSelected = callbacks::onFexPresetSelected,
-                        onAction = callbacks::onPresetAction
-                    )
-                }
-            }
-
-            item("paths-title") { SectionTitle(uiStr(R.string.ui_path_settings)) }
-            item("paths-group") {
-                GroupCard {
-                    GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, callbacks::onChooseWinlatorPath)
                     InsetGroupDivider()
-                    GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath)
+                    GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
+                        storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
+                    }
                 }
             }
 
-            item("library-title") { SectionTitle(uiStr(R.string.ui_library)) }
-            item("library-artwork") {
+            item("experience-title") { SectionTitle(uiStr(R.string.prism_settings_experience)) }
+            item("experience-group") {
                 GroupCard {
                     ToggleRow(
                         uiStr(R.string.ui_download_game_artwork_automatically),
@@ -291,77 +232,122 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         null
                     ) { callbacks.onBooleanChanged("game_saves_all_shortcuts", it) }
                     GroupDivider()
-                    ToggleRow(uiStr(R.string.ui_animated_artwork), com.winlator.cmod.ui.library.rememberArtworkMotionEnabled()) {
-                        callbacks.onBooleanChanged("animated_artwork", it)
-                    }
-                }
-            }
-
-            item("xserver-title") { SectionTitle(stringResource(R.string.xserver)) }
-            item("xserver") {
-                GroupCard {
                     CursorSpeedRow(model.cursorSpeedPercent, callbacks::onCursorSpeedChanged)
                     GroupDivider()
-                    ToggleRow(stringResource(R.string.use_dri3_extension), model.useDri3) { callbacks.onBooleanChanged("use_dri3", it) }
-                    if (model.xrSupported) {
-                        GroupDivider()
-                        ToggleRow(stringResource(R.string.use_xr), model.useXr) { callbacks.onBooleanChanged("use_xr", it) }
+                    ToggleRow(uiStr(R.string.ui_capture_external_pointer), model.cursorLock) {
+                        callbacks.onBooleanChanged("cursor_lock", it)
                     }
-                    GroupDivider()
-                    ToggleRow(uiStr(R.string.ui_capture_external_pointer), model.cursorLock) { callbacks.onBooleanChanged("cursor_lock", it) }
-                    GroupDivider()
-                    ToggleRow(uiStr(R.string.ui_disable_xinput_used_for_exclusive_m_kb_support), model.xInput) { callbacks.onBooleanChanged("xinput_toggle", it) }
                 }
             }
 
-            item("logs-title") { SectionTitle(stringResource(R.string.logs)) }
-            item("logs") {
+            item("advanced-toggle-title") { SectionTitle(uiStr(R.string.prism_advanced_section_title)) }
+            item("advanced-toggle") {
                 GroupCard {
-                    ToggleRow(stringResource(R.string.enable_wine_debug), model.wineDebug) { callbacks.onBooleanChanged("enable_wine_debug", it) }
-                    if (model.wineDebug) {
+                    GroupedNavRow(
+                        icon = Icons.Outlined.Memory,
+                        title = uiStr(if (advancedExpanded) R.string.prism_settings_advanced_collapse else R.string.prism_settings_advanced_expand),
+                        subtitle = uiStr(R.string.prism_settings_advanced_sub)
+                    ) { advancedExpanded = !advancedExpanded }
+                }
+            }
+
+            if (advancedExpanded) {
+                item("presets-title") { SectionTitle(uiStr(R.string.ui_presets)) }
+                item("presets") {
+                    GroupCard {
+                        PresetChoiceRow(
+                            icon = Icons.Outlined.Memory,
+                            title = stringResource(R.string.box64_preset),
+                            choices = model.box64Presets,
+                            selectedId = model.selectedBox64Preset,
+                            kind = "box64",
+                            onSelected = callbacks::onBox64PresetSelected,
+                            onAction = callbacks::onPresetAction
+                        )
                         GroupDivider()
-                        WineDebugChannelsRow(
-                            selectedValue = model.wineDebugChannels,
-                            options = model.wineDebugOptions,
-                            onSave = callbacks::onWineDebugChannelsChanged
+                        PresetChoiceRow(
+                            icon = Icons.Outlined.Speed,
+                            title = stringResource(R.string.fexcore_preset),
+                            choices = model.fexPresets,
+                            selectedId = model.selectedFexPreset,
+                            kind = "fexcore",
+                            onSelected = callbacks::onFexPresetSelected,
+                            onAction = callbacks::onPresetAction
                         )
                     }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.enable_winlator_logs), model.winlatorLogs) { callbacks.onBooleanChanged("enable_winlator_logs", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
                 }
-            }
 
-            item("experimental-title") { SectionTitle(stringResource(R.string.experimental)) }
-            item("experimental") {
-                GroupCard {
-                    ToggleRow(stringResource(R.string.enable_file_provider), model.fileProvider) { callbacks.onBooleanChanged("enable_file_provider", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.share_android_clipboard), model.shareClipboard) { callbacks.onBooleanChanged("share_android_clipboard", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.pause_resume_wine), model.pauseWine) { callbacks.onBooleanChanged("pause_resume_wine", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.high_refresh_rate), model.highRefreshRate) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
-                }
-            }
-            item("contents-url") { EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged) }
-
-            item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
-            item("imagefs-group") {
-                GroupCard {
-                    GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs)
-                    InsetGroupDivider()
-                    GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
-                        storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
+                item("paths-title") { SectionTitle(uiStr(R.string.ui_path_settings)) }
+                item("paths-group") {
+                    GroupCard {
+                        GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, callbacks::onChooseWinlatorPath)
+                        InsetGroupDivider()
+                        GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath)
                     }
-                    InsetGroupDivider()
-                    GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
-                        context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
+                }
+
+                item("xserver-title") { SectionTitle(stringResource(R.string.xserver)) }
+                item("xserver") {
+                    GroupCard {
+                        ToggleRow(uiStr(R.string.ui_animated_artwork), com.winlator.cmod.ui.library.rememberArtworkMotionEnabled()) {
+                            callbacks.onBooleanChanged("animated_artwork", it)
+                        }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.use_dri3_extension), model.useDri3) { callbacks.onBooleanChanged("use_dri3", it) }
+                        if (model.xrSupported) {
+                            GroupDivider()
+                            ToggleRow(stringResource(R.string.use_xr), model.useXr) { callbacks.onBooleanChanged("use_xr", it) }
+                        }
+                        GroupDivider()
+                        ToggleRow(uiStr(R.string.ui_disable_xinput_used_for_exclusive_m_kb_support), model.xInput) { callbacks.onBooleanChanged("xinput_toggle", it) }
+                    }
+                }
+
+                item("logs-title") { SectionTitle(stringResource(R.string.logs)) }
+                item("logs") {
+                    GroupCard {
+                        ToggleRow(stringResource(R.string.enable_wine_debug), model.wineDebug) { callbacks.onBooleanChanged("enable_wine_debug", it) }
+                        if (model.wineDebug) {
+                            GroupDivider()
+                            WineDebugChannelsRow(
+                                selectedValue = model.wineDebugChannels,
+                                options = model.wineDebugOptions,
+                                onSave = callbacks::onWineDebugChannelsChanged
+                            )
+                        }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.enable_winlator_logs), model.winlatorLogs) { callbacks.onBooleanChanged("enable_winlator_logs", it) }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
+                    }
+                }
+
+                item("experimental-title") { SectionTitle(stringResource(R.string.experimental)) }
+                item("experimental") {
+                    GroupCard {
+                        ToggleRow(stringResource(R.string.enable_file_provider), model.fileProvider) { callbacks.onBooleanChanged("enable_file_provider", it) }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.share_android_clipboard), model.shareClipboard) { callbacks.onBooleanChanged("share_android_clipboard", it) }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.pause_resume_wine), model.pauseWine) { callbacks.onBooleanChanged("pause_resume_wine", it) }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.high_refresh_rate), model.highRefreshRate) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
+                        GroupDivider()
+                        ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
+                    }
+                }
+                item("contents-url") { EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged) }
+
+                item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
+                item("imagefs-group") {
+                    GroupCard {
+                        GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs)
+                        InsetGroupDivider()
+                        GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
+                            context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
+                        }
                     }
                 }
             }
@@ -375,7 +361,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
                 }
-            }
             }
         }
     }

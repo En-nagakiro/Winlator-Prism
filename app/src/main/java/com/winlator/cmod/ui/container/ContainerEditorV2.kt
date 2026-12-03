@@ -623,14 +623,33 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     }
 
     val runtimeChoices = if (editing == null) runtimeOptions else runtimeOptions.filter { it.id == state.runtime }
+    var showExpertSettings by remember { mutableStateOf(false) }
+
+    androidx.activity.compose.BackHandler(enabled = showExpertSettings) {
+        showExpertSettings = false
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (editing == null) uiStr(R.string.ui_new_container) else state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, null) } }
+                title = {
+                    Text(
+                        when {
+                            showExpertSettings -> uiStr(R.string.prism_expert_settings_title)
+                            editing == null -> uiStr(R.string.ui_new_container)
+                            else -> state.name
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { if (showExpertSettings) showExpertSettings = false else onBack() }) {
+                        Icon(Icons.Outlined.ArrowBack, null)
+                    }
+                }
             )
         },
         bottomBar = {
@@ -651,19 +670,25 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
             }
         }
     ) { padding ->
-        if (com.winlator.cmod.BuildConfig.IS_LITE) {
+        if (!showExpertSettings) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = if (landscape) 24.dp else 14.dp),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item("lite-container") {
-                    LiteContainerBodyV2(
-                        state, runtimeChoices, arm64, screenEntries, graphicsEntries,
-                        localeEntries, catalog, installing, ::installWine, ::installDriver
+                item("primary-container") {
+                    PrismContainerPrimaryBodyV2(
+                        s = state,
+                        runtimes = runtimeChoices,
+                        screenEntries = screenEntries,
+                        catalog = catalog,
+                        installing = installing,
+                        installWine = ::installWine,
+                        installDriver = ::installDriver,
+                        onOpenExpert = { showExpertSettings = true }
                     )
                 }
             }
@@ -736,52 +761,26 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
 }
 
 @Composable
-private fun LiteContainerBodyV2(
+private fun PrismContainerPrimaryBodyV2(
     s: ContainerEditorStateV2,
     runtimes: List<WineRuntimeOption>,
-    arm64: Boolean,
     screenEntries: List<String>,
-    graphicsEntries: List<String>,
-    localeEntries: List<String>,
     catalog: SettingsCatalog?,
     installing: Set<String>,
     installWine: (WineRuntimeOption) -> Unit,
-    installDriver: (DriverOption) -> Unit
+    installDriver: (DriverOption) -> Unit,
+    onOpenExpert: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 1. Base runtime environment
         SettingsCard {
             SettingText(uiStr(R.string.name), s.name) { s.name = it }
             SettingsDivider()
             SettingWineRuntimeChoice(uiStr(R.string.ui_wine_proton), s.runtime, runtimes, installing, installWine) { s.runtime = it }
+            PrismSettingHint(uiStr(R.string.prism_hint_container_runtime))
         }
 
-        val currentProfile = com.winlator.cmod.ui.settings.detectLiteProfile(s.fexPreset, s.boxPreset, arm64)
-        com.winlator.cmod.ui.settings.LitePerformanceProfileCard(selected = currentProfile) { picked ->
-            when (picked) {
-                com.winlator.cmod.ui.settings.LitePerfProfile.BALANCED -> {
-                    s.fexPreset = FEXCorePreset.INTERMEDIATE
-                    s.boxPreset = Box64Preset.INTERMEDIATE
-                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
-                    s.rendererPresentMode = "fifo"
-                    s.driverPresentMode = "mailbox"; s.graphics("presentMode", "mailbox")
-                }
-                com.winlator.cmod.ui.settings.LitePerfProfile.PERFORMANCE -> {
-                    s.fexPreset = FEXCorePreset.PERFORMANCE
-                    s.boxPreset = Box64Preset.PERFORMANCE
-                    s.startup = Container.STARTUP_SELECTION_AGGRESSIVE.toInt()
-                    s.rendererPresentMode = "mailbox"
-                    s.driverPresentMode = "mailbox"; s.graphics("presentMode", "mailbox")
-                }
-                com.winlator.cmod.ui.settings.LitePerfProfile.COMPATIBILITY -> {
-                    s.fexPreset = FEXCorePreset.COMPATIBILITY
-                    s.boxPreset = Box64Preset.COMPATIBILITY
-                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
-                    s.rendererPresentMode = "fifo"
-                    s.driverPresentMode = "fifo"; s.graphics("presentMode", "fifo")
-                }
-            }
-        }
-
+        // 2. Default display & driver
         SettingsCard {
             var customScreenSelected by remember {
                 mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
@@ -800,12 +799,6 @@ private fun LiteContainerBodyV2(
                 SettingsDivider()
                 SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { s.screen = it }
             }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.graphics_driver),
-                graphicsEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.graphicsDriver, true) } ?: s.graphicsDriver,
-                graphicsEntries
-            ) { s.selectGraphicsDriver(StringUtils.parseIdentifier(it)) }
             catalog?.let { c ->
                 SettingsDivider()
                 SettingDriverChoice(uiStr(R.string.ui_driver_version), s.driverVersion, c.drivers, installing, installDriver) {
@@ -813,45 +806,98 @@ private fun LiteContainerBodyV2(
                     s.graphics("version", it)
                 }
             }
-            if (s.renderer == "Vulkan") {
-                SettingsDivider()
-                SettingToggle(uiStr(R.string.prism_lite_framegen_title), s.frameGenEnabled) { enabled ->
-                    s.frameGenEnabled = enabled
-                    if (enabled) {
-                        s.frameGenEngine = "wfg"
-                        if (s.frameGenMultiplier < 2) s.frameGenMultiplier = 2
+            PrismSettingHint(uiStr(R.string.prism_hint_container_driver))
+        }
+
+        // 3. Default touch & locale
+        SettingsCard {
+            SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) { s.simulatedTouch = it }
+            PrismSettingHint(uiStr(R.string.prism_hint_container_touch))
+            SettingsDivider()
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    uiStr(R.string.prism_locale_quick_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val quickLocales = listOf(
+                    "zh_CN.UTF-8" to uiStr(R.string.prism_locale_zh_cn),
+                    "ja_JP.UTF-8" to uiStr(R.string.prism_locale_ja_jp),
+                    "zh_TW.UTF-8" to uiStr(R.string.prism_locale_zh_tw)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    quickLocales.forEach { (code, label) ->
+                        val selected = s.locale.equals(code, ignoreCase = true)
+                        Surface(
+                            onClick = { s.locale = code },
+                            modifier = Modifier.weight(1f).height(34.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                if (selected) 1.dp else 0.5.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }
-            SettingsDivider()
-            SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) { s.fullscreen = it }
-            SettingsDivider()
-            SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) { s.simulatedTouch = it }
         }
 
-        SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.editing) }
-
+        // 4. Windows runtimes & fixes
         SettingsCard {
-            val hudEntries = listOf("Off", "Modern")
-            val currentHud = if (s.hudMode == 0) "Off" else "Modern"
-            SettingChoice(uiStr(R.string.ui_winlator_hud), currentHud, hudEntries) {
-                s.hudMode = if (it == "Off") 0 else 2
-            }
-            SettingsDivider()
-            SettingChoice(uiStr(R.string.ui_locale_lc_all), localeDisplayValue(s.locale), localeEntries) {
-                s.locale = normalizeLocaleValue(it)
-            }
-            SettingsDivider()
-            SettingChoice(uiStr(R.string.ui_desktop_theme), s.desktopTheme, listOf("Dark", "Light")) { s.desktopTheme = it }
+            com.winlator.cmod.components.WindowsComponentsEntry(s.editing)
+            PrismSettingHint(uiStr(R.string.prism_hint_runtimes_entry))
         }
 
-        Text(
-            uiStr(R.string.prism_lite_hint_container),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
+        // 5. Expert advanced settings drill-down
+        SettingsCard {
+            Surface(onClick = onOpenExpert, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            uiStr(R.string.prism_expert_settings_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            uiStr(R.string.prism_expert_container_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun PrismSettingHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+    )
 }
 
 @Composable

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -599,14 +600,29 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
         ShortcutCategoryItemV2("Advanced", Icons.Outlined.Terminal)
     )
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    var showExpertSettings by remember { mutableStateOf(false) }
+
+    androidx.activity.compose.BackHandler(enabled = showExpertSettings) {
+        showExpertSettings = false
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = ::closeEditor) { Icon(Icons.Outlined.ArrowBack, null) } },
+                title = {
+                    Text(
+                        if (showExpertSettings) uiStr(R.string.prism_expert_settings_title) else state.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { if (showExpertSettings) showExpertSettings = false else closeEditor() }) {
+                        Icon(Icons.Outlined.ArrowBack, null)
+                    }
+                },
                 actions = {
                     Box {
                         IconButton(onClick = { presetsMenu = true }) { Icon(Icons.Outlined.Share, uiStr(R.string.ui_preset_presets)) }
@@ -620,20 +636,22 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
             )
         }
     ) { padding ->
-        if (com.winlator.cmod.BuildConfig.IS_LITE) {
+        if (!showExpertSettings) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = if (landscape) 24.dp else 14.dp),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item("lite-shortcut") {
-                    LiteShortcutBodyV2(
-                        state, catalog, screenEntries, localeEntries, profiles, containers,
-                        ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
-                        ::installDriver, context
+                item("primary-shortcut") {
+                    PrismShortcutPrimaryBodyV2(
+                        s = state,
+                        screenEntries = screenEntries,
+                        profiles = profiles,
+                        context = context,
+                        onOpenExpert = { showExpertSettings = true }
                     )
                 }
             }
@@ -771,76 +789,61 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
 }
 
 @Composable
-private fun LiteShortcutBodyV2(
+private fun PrismShortcutPrimaryBodyV2(
     s: ShortcutEditorStateV2,
-    catalog: SettingsCatalog?,
     screenEntries: List<String>,
-    localeEntries: List<String>,
     profiles: Map<String, String>,
-    containers: List<Container>,
-    environmentLabel: (Container) -> String,
-    changeContainer: (Int) -> Unit,
-    createContainer: () -> Unit,
-    enterContainer: () -> Unit,
-    installDriver: (DriverOption) -> Unit,
-    context: Context
+    context: Context,
+    onOpenExpert: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard { SettingText(uiStr(R.string.name), s.name) { s.name = it } }
-
-        PrismSceneTemplateCard(s)
-
+        // 1. Name & Input Controls
         SettingsCard {
-            val currentLabel = environmentLabel(s.container)
-            if (containers.size > 1) {
-                val labels = containers.associate { it.id to environmentLabel(it) }
-                SettingChoice(uiStr(R.string.ui_environment), currentLabel, labels.values.toList()) { selected ->
-                    labels.entries.firstOrNull { it.value == selected }?.key?.let(changeContainer)
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(uiStr(R.string.ui_environment), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(currentLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                    }
-                    IconButton(onClick = createContainer) { Icon(Icons.Outlined.Add, uiStr(R.string.ui_create_container)) }
-                }
-            }
+            SettingText(uiStr(R.string.name), s.name) { s.name = it }
             SettingsDivider()
-            Button(onClick = enterContainer, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                Icon(Icons.Outlined.PlayArrow, null)
-                Spacer(Modifier.size(7.dp))
-                Text(uiStr(R.string.ui_enter_container))
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    uiStr(R.string.prism_touch_mode_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val currentMode = when {
+                    s.simulatedTouch -> 1
+                    s.relativeMouse -> 2
+                    else -> 0
+                }
+                val pointerModes = listOf(
+                    1 to uiStr(R.string.prism_touch_mode_direct),
+                    0 to uiStr(R.string.prism_touch_mode_trackpad),
+                    2 to uiStr(R.string.prism_touch_mode_relative)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pointerModes.forEach { (id, label) ->
+                        PrismCompactSegmentChip(
+                            label = label,
+                            selected = currentMode == id,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            s.simulatedTouch = id == 1
+                            s.relativeMouse = id == 2
+                            s.extra("simTouchScreen", if (id == 1) "1" else "0")
+                            s.extra("enableRelativeMouse", if (id == 2) "1" else "0")
+                        }
+                    }
+                }
             }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_pointer))
+            SettingsDivider()
+            SettingMappedChoice(uiStr(R.string.ui_controls_profile), s.controlsProfile, profiles) {
+                s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" })
+            }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_controls))
         }
 
-        val currentProfile = com.winlator.cmod.ui.settings.detectLiteProfile(s.fexPreset, s.boxPreset, s.arm64)
-        com.winlator.cmod.ui.settings.LitePerformanceProfileCard(selected = currentProfile) { picked ->
-            when (picked) {
-                com.winlator.cmod.ui.settings.LitePerfProfile.BALANCED -> {
-                    s.fexPreset = FEXCorePreset.INTERMEDIATE; s.extra("fexcorePreset", s.fexPreset)
-                    s.boxPreset = Box64Preset.INTERMEDIATE; s.extra("box64Preset", s.boxPreset)
-                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt(); s.extra("startupSelection", s.startup.toString())
-                    s.presentMode = "fifo"; s.saveRenderer()
-                }
-                com.winlator.cmod.ui.settings.LitePerfProfile.PERFORMANCE -> {
-                    s.fexPreset = FEXCorePreset.PERFORMANCE; s.extra("fexcorePreset", s.fexPreset)
-                    s.boxPreset = Box64Preset.PERFORMANCE; s.extra("box64Preset", s.boxPreset)
-                    s.startup = Container.STARTUP_SELECTION_AGGRESSIVE.toInt(); s.extra("startupSelection", s.startup.toString())
-                    s.presentMode = "mailbox"; s.saveRenderer()
-                }
-                com.winlator.cmod.ui.settings.LitePerfProfile.COMPATIBILITY -> {
-                    s.fexPreset = FEXCorePreset.COMPATIBILITY; s.extra("fexcorePreset", s.fexPreset)
-                    s.boxPreset = Box64Preset.COMPATIBILITY; s.extra("box64Preset", s.boxPreset)
-                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt(); s.extra("startupSelection", s.startup.toString())
-                    s.presentMode = "fifo"; s.saveRenderer()
-                }
-            }
-        }
-
+        // 2. Display & Performance
         SettingsCard {
             var customScreenSelected by remember {
                 mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
@@ -864,16 +867,14 @@ private fun LiteShortcutBodyV2(
                 }
             }
             SettingsDivider()
+            SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) {
+                s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
+            }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_stretch))
+            SettingsDivider()
             SettingText(uiStr(R.string.frame_rate), s.frameRate) {
                 s.frameRate = it.filter(Char::isDigit).take(4)
                 s.wrapperValue("framerate", s.frameRate.ifBlank { "0" })
-            }
-            catalog?.let { c ->
-                SettingsDivider()
-                SettingDriverChoice(uiStr(R.string.ui_driver_version), s.driverVersion, c.drivers, s.installing, installDriver) {
-                    s.driverVersion = it
-                    s.graphics("version", it)
-                }
             }
             if (s.renderer == "Vulkan") {
                 SettingsDivider()
@@ -889,24 +890,7 @@ private fun LiteShortcutBodyV2(
                         }
                     }
                 }
-            }
-            SettingsDivider()
-            SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) {
-                s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
-            }
-            SettingsDivider()
-            SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) {
-                s.simulatedTouch = it
-                s.extra("simTouchScreen", if (it) "1" else "0")
-                if (it) { s.relativeMouse = false; s.extra("enableRelativeMouse", "0") }
-            }
-        }
-
-        SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.container) }
-
-        SettingsCard {
-            SettingMappedChoice(uiStr(R.string.ui_controls_profile), s.controlsProfile, profiles) {
-                s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" })
+                PrismShortcutHint(uiStr(R.string.prism_hint_game_framegen))
             }
             SettingsDivider()
             val hudEntries = listOf("Off", "Modern")
@@ -915,32 +899,134 @@ private fun LiteShortcutBodyV2(
                 s.winlatorHudMode = if (it == "Off") 0 else 2
                 s.extra("hudMode", s.winlatorHudMode.toString())
             }
-            SettingsDivider()
-            PrismQuickLocaleBar(s.lcAll) { picked ->
+        }
+
+        // 3. Compatibility & Troubleshooting (symptom-annotated)
+        SettingsCard {
+            PrismQuickLocaleBar(s.lcAll, includeFollowContainer = true) { picked ->
                 s.lcAll = picked
                 s.extra("lc_all", picked.ifBlank { null })
             }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_locale))
             SettingsDivider()
-            val locale = localeDisplayValue(s.lcAll)
-            SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
-                s.lcAll = normalizeLocaleValue(it)
-                s.extra("lc_all", s.lcAll.ifBlank { null })
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    uiStr(R.string.prism_compat_dx_mode_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val isWineD3d = s.wrapper.equals("wined3d", ignoreCase = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PrismCompactSegmentChip(
+                        label = uiStr(R.string.prism_compat_dx_dxvk),
+                        selected = !isWineD3d,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        s.wrapper = "dxvk"
+                        s.extra("dxwrapper", "dxvk")
+                    }
+                    PrismCompactSegmentChip(
+                        label = uiStr(R.string.prism_compat_dx_wined3d),
+                        selected = isWineD3d,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        s.wrapper = "wined3d"
+                        s.extra("dxwrapper", "wined3d")
+                    }
+                }
             }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_dx))
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.prism_compat_soft_video_title), s.softwareDecoding) { enabled ->
+                s.softwareDecoding = enabled
+                s.extra("softwareDecoding", if (enabled) "1" else "0")
+                if (enabled) {
+                    s.builtinDecoder = "ffmpeg"
+                    s.extra("builtinDecoder", "ffmpeg")
+                }
+            }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_video))
             SettingsDivider()
             SettingToggle(uiStr(R.string.prism_compat_auto_proxy_dlls), s.autoProxyDlls) {
                 s.autoProxyDlls = it
                 s.extra("autoProxyDlls", if (it) "1" else "0")
             }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_proxy))
+            SettingsDivider()
+            com.winlator.cmod.components.WindowsComponentsEntry(s.container)
+            PrismShortcutHint(uiStr(R.string.prism_hint_runtimes_entry))
         }
 
+        // 4. Game Saves
         ShortcutGameSavesCard(s, context)
 
-        Text(
-            uiStr(R.string.prism_lite_hint_shortcut),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp)
+        // 5. Expert Advanced Settings Drill-Down
+        SettingsCard {
+            Surface(onClick = onOpenExpert, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            uiStr(R.string.prism_expert_settings_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            uiStr(R.string.prism_expert_game_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismShortcutHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+    )
+}
+
+@Composable
+private fun PrismCompactSegmentChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(34.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(
+            if (selected) 1.dp else 0.5.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
         )
+    ) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
@@ -1180,7 +1266,6 @@ private fun ShortcutCategoryV2(
     when (category) {
         "General" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard { SettingText(uiStr(R.string.name), s.name) { s.name = it } }
-            PrismSceneTemplateCard(s)
             SettingsCard {
                 val currentLabel = environmentLabel(s.container)
                 if (containers.size > 1) {
@@ -1762,125 +1847,17 @@ private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
 }
 
 @Composable
-private fun PrismSceneTemplateCard(s: ShortcutEditorStateV2) {
-    val context = LocalContext.current
-    val options = listOf(
-        Triple(
-            com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.GALGAME,
-            uiStr(R.string.prism_scene_galgame),
-            uiStr(R.string.prism_scene_galgame_sub)
-        ),
-        Triple(
-            com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.STRATEGY_RETRO,
-            uiStr(R.string.prism_scene_strategy),
-            uiStr(R.string.prism_scene_strategy_sub)
-        ),
-        Triple(
-            com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.ACTION_3D,
-            uiStr(R.string.prism_scene_action),
-            uiStr(R.string.prism_scene_action_sub)
-        )
-    )
-    SettingsCard {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                uiStr(R.string.prism_scene_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                uiStr(R.string.prism_scene_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                options.forEach { (profile, title, subtitle) ->
-                    val selected = s.sceneProfile.equals(profile.id, ignoreCase = true)
-                    Surface(
-                        onClick = {
-                            com.winlator.cmod.core.PrismGameCompatEngine.applyScenePresetToShortcut(s.shortcut, profile)
-                            s.sceneProfile = profile.id
-                            s.autoProxyDlls = true
-                            when (profile) {
-                                com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.GALGAME -> {
-                                    s.simulatedTouch = true
-                                    s.relativeMouse = false
-                                    s.frameGenEnabled = false
-                                    s.screen = "1280x720"
-                                    s.fullscreen = false
-                                    s.builtinDecoder = "gstreamer"
-                                    s.softwareDecoding = true
-                                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
-                                }
-                                com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.STRATEGY_RETRO -> {
-                                    s.simulatedTouch = true
-                                    s.relativeMouse = false
-                                    s.frameGenEnabled = false
-                                    s.screen = "1280x720"
-                                    s.fullscreen = false
-                                    s.ddrawWrapper = "cnc-ddraw"
-                                    s.wrapperValue("ddrawrapper", "cnc-ddraw")
-                                    s.builtinDecoder = "gstreamer"
-                                    s.softwareDecoding = true
-                                    s.components["directshow"] = 1
-                                    s.components["directmusic"] = 1
-                                    s.startup = Container.STARTUP_SELECTION_NORMAL.toInt()
-                                }
-                                com.winlator.cmod.core.PrismGameCompatEngine.SceneProfile.ACTION_3D -> {
-                                    s.simulatedTouch = false
-                                    s.frameGenEnabled = true
-                                    s.frameGenEngine = "wfg"
-                                    s.frameGenMultiplier = 2
-                                    s.fullscreen = true
-                                }
-                            }
-                            Toast.makeText(context, uiStr(R.string.prism_scene_applied, title), Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(
-                            if (selected) 1.dp else 0.5.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        )
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
+private fun PrismQuickLocaleBar(
+    currentLocale: String,
+    includeFollowContainer: Boolean = false,
+    onSelect: (String) -> Unit
+) {
+    val quickLocales = buildList {
+        if (includeFollowContainer) add("" to uiStr(R.string.prism_locale_follow))
+        add("zh_CN.UTF-8" to uiStr(R.string.prism_locale_zh_cn))
+        add("ja_JP.UTF-8" to uiStr(R.string.prism_locale_ja_jp))
+        add("zh_TW.UTF-8" to uiStr(R.string.prism_locale_zh_tw))
     }
-}
-
-@Composable
-private fun PrismQuickLocaleBar(currentLocale: String, onSelect: (String) -> Unit) {
-    val quickLocales = listOf(
-        "zh_CN.UTF-8" to uiStr(R.string.prism_locale_zh_cn),
-        "ja_JP.UTF-8" to uiStr(R.string.prism_locale_ja_jp),
-        "zh_TW.UTF-8" to uiStr(R.string.prism_locale_zh_tw)
-    )
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1892,13 +1869,13 @@ private fun PrismQuickLocaleBar(currentLocale: String, onSelect: (String) -> Uni
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             quickLocales.forEach { (code, label) ->
-                val selected = currentLocale.equals(code, ignoreCase = true)
-                FilterChip(
+                val selected = if (code.isEmpty()) currentLocale.isBlank()
+                else currentLocale.equals(code, ignoreCase = true)
+                PrismCompactSegmentChip(
+                    label = label,
                     selected = selected,
-                    onClick = { onSelect(code) },
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.weight(1f)
-                )
+                ) { onSelect(code) }
             }
         }
     }

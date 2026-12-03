@@ -283,4 +283,33 @@
     <string name="prism_sidebar_rescue_btn">Black Screen / Compatibility Rescue</string>
     <string name="prism_crash_summary_blackscreen">%1$s did not show a game window. Try a one-tap compatibility fix:</string>
     <string name="prism_wc_launch_first">Please launch this container once to initialize its Wine environment before installing components.</string>
+
+    <!-- Prism Streamlined 4-Layer Settings & Hints -->
+    <string name="prism_settings_experience">Library &amp; Controls</string>
+    <string name="prism_advanced_section_title">Advanced &amp; Maintenance</string>
+    <string name="prism_settings_advanced_expand">Expand Advanced &amp; Maintenance</string>
+    <string name="prism_settings_advanced_collapse">Collapse Advanced &amp; Maintenance</string>
+    <string name="prism_settings_advanced_sub">Box64 / FEX presets · Custom paths · XServer · Debug logs · Experimental · Reinstall ImageFS · Labs</string>
+    <string name="prism_expert_settings_title">Advanced Settings (Expert)</string>
+    <string name="prism_expert_container_sub">Display server · Vulkan &amp; driver tuning · DX translation · FEX/Box64 · Audio · CPU · Env vars · Drives</string>
+    <string name="prism_expert_game_sub">Container · GPU driver &amp; Vulkan · DXVK version/async · FEX/Box64 · Audio · CPU · Env vars · DLL overrides</string>
+    <string name="prism_hint_container_runtime">Base Windows compatibility layer; default Proton 11 works for most titles.</string>
+    <string name="prism_hint_container_driver">Turnip is recommended on Snapdragon; switch to system driver if graphics glitches occur.</string>
+    <string name="prism_hint_container_touch">Enables tap-and-drag direct touch by default; switchable live in-game anytime.</string>
+    <string name="prism_hint_runtimes_entry">Open one-tap fix packs when a game reports missing DLLs, silent BGM, or broken video.</string>
+    <string name="prism_hint_game_pointer">Direct Touch for tap-where-you-point, Trackpad for cursor sliding, Relative for 3D cameras; hot-switchable in-game.</string>
+    <string name="prism_hint_game_controls">Overlay on-screen virtual buttons when playing without a physical gamepad.</string>
+    <string name="prism_hint_game_stretch">Enable to fill black bars; turn off if artwork or UI looks stretched.</string>
+    <string name="prism_hint_game_framegen">Keep off for light/2D games to save battery; turn on 2x for smoother 3D gameplay.</string>
+    <string name="prism_locale_follow">Container</string>
+    <string name="prism_hint_game_locale">Switch locale when text appears garbled or Japanese/Chinese titles fail to find paths.</string>
+    <string name="prism_compat_dx_mode_title">Graphics Translation Layer</string>
+    <string name="prism_compat_dx_dxvk">DXVK (Default)</string>
+    <string name="prism_compat_dx_wined3d">WineD3D (2D/Legacy)</string>
+    <string name="prism_hint_game_dx">Switch to WineD3D first if a 2D or older Windows game black-screens or crashes on launch.</string>
+    <string name="prism_compat_soft_video_title">Software Video Decoding (FFmpeg)</string>
+    <string name="prism_hint_game_video">Enable when opening movies or cutscenes show a black screen or freeze.</string>
+    <string name="prism_hint_game_proxy">Auto-loads translation/mod DLLs (version, winmm, dinput8, etc.) inside the game folder.</string>
+    <string name="prism_sidebar_more_expand">More Fine-Tuning</string>
+    <string name="prism_sidebar_more_collapse">Hide Fine-Tuning</string>
 </resources>

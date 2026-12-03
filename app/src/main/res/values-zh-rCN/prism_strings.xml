@@ -283,4 +283,33 @@
     <string name="prism_sidebar_rescue_btn">黑屏 / 启动异常 · 兼容急救</string>
     <string name="prism_crash_summary_blackscreen">《%1$s》未检测到可见游戏画面，可点选下方方案一键重试：</string>
     <string name="prism_wc_launch_first">请先运行一次该容器以初始化 Wine 环境，再安装运行库组件。</string>
+
+    <!-- Prism Streamlined 4-Layer Settings & Hints -->
+    <string name="prism_settings_experience">游戏库与操控体验</string>
+    <string name="prism_advanced_section_title">进阶与系统维护</string>
+    <string name="prism_settings_advanced_expand">展开进阶与系统维护</string>
+    <string name="prism_settings_advanced_collapse">收起进阶与系统维护</string>
+    <string name="prism_settings_advanced_sub">Box64 / FEX 预设 · 自定义路径 · XServer 底层 · 调试日志 · 实验功能 · 重装 ImageFS · Labs</string>
+    <string name="prism_expert_settings_title">进阶高级设置（专家区）</string>
+    <string name="prism_expert_container_sub">显示服务 · Vulkan 与渲染细调 · DX 翻译层 · FEX/Box64 · 音频 · CPU · 环境变量 · 磁盘映射</string>
+    <string name="prism_expert_game_sub">所属容器 · 显卡驱动与 Vulkan · DXVK 版本与异步 · FEX/Box64 · 音频 · CPU · 环境变量 · DLL 覆写</string>
+    <string name="prism_hint_container_runtime">决定兼容底座，绝大多数游戏保持默认 Proton 11 即可。</string>
+    <string name="prism_hint_container_driver">骁龙机型推荐 Turnip 驱动；若遇花屏或黑屏可尝试切换其他版本。</string>
+    <string name="prism_hint_container_touch">新建/启动游戏默认启用直触屏（点哪按哪），进游戏后侧边栏随时可切换。</string>
+    <string name="prism_hint_runtimes_entry">遇到缺少 DLL 弹窗、老游戏无 BGM 或播片黑屏，点此按症状一键补齐套装。</string>
+    <string name="prism_hint_game_pointer">点哪按哪选直触屏，传统滑光标选触控板，3D 视角选相对鼠标；游戏内随时可热切换。</string>
+    <string name="prism_hint_game_controls">未接实体手柄时，可在此叠加屏幕虚拟按键。</string>
+    <string name="prism_hint_game_stretch">画面四周有黑边时可开启；若人物或界面被压扁变形请关闭。</string>
+    <string name="prism_hint_game_framegen">轻度 / 2D 游戏建议关闭更省电；3D 游戏可开启 2x 补帧提升流畅度。</string>
+    <string name="prism_locale_follow">跟随容器</string>
+    <string name="prism_hint_game_locale">文字乱码、方块字或日文游戏报找不到文件时切换对应区域。</string>
+    <string name="prism_compat_dx_mode_title">图形翻译层</string>
+    <string name="prism_compat_dx_dxvk">DXVK（默认高性能）</string>
+    <string name="prism_compat_dx_wined3d">WineD3D（老游/2D 兜底）</string>
+    <string name="prism_hint_game_dx">2D 游戏或早期老游戏黑屏、闪退时，优先切换为 WineD3D 尝试。</string>
+    <string name="prism_compat_soft_video_title">视频软解模式（FFmpeg）</string>
+    <string name="prism_hint_game_video">开场 OP 或过场动画黑屏、卡死时开启此项。</string>
+    <string name="prism_hint_game_proxy">默认开启，自动使游戏目录内的 version / winmm / dinput8 等汉化补丁生效。</string>
+    <string name="prism_sidebar_more_expand">更多局内微调</string>
+    <string name="prism_sidebar_more_collapse">收起局内微调</string>
 </resources>

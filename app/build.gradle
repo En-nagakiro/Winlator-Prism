@@ -168,6 +168,7 @@ android {
 
         versionCode 69
         versionName "5.0-prism-2.0"
+        buildConfigField "boolean", "IS_LITE", "false"
 
         // External native build from Winlator
         externalNativeBuild {
@@ -224,20 +225,6 @@ android {
                 signingConfig signingConfigs.debug
             }
             crunchPngs false
-        }
-    }
-
-    flavorDimensions += "edition"
-    productFlavors {
-        full {
-            dimension "edition"
-            buildConfigField "boolean", "IS_LITE", "false"
-        }
-        lite {
-            dimension "edition"
-            applicationIdSuffix ".lite"
-            versionNameSuffix "-lite"
-            buildConfigField "boolean", "IS_LITE", "true"
         }
     }
 

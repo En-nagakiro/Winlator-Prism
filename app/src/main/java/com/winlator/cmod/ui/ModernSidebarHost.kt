@@ -51,11 +51,12 @@ import com.winlator.cmod.widget.SeekBar as LegacySlider
 // listeners and their autosave/renderer-specific visibility remain authoritative.
 // Runtime diagnostics use a bounded background probe; renderer bindings stay authoritative.
 class ModernSidebarController internal constructor(internal val activity: XServerDisplayActivity, private val root: ViewGroup) {
-    internal var selected by mutableIntStateOf(R.id.LLSubFPS)
+    internal var selected by mutableIntStateOf(R.id.LLSubInput)
     internal var revision by mutableIntStateOf(0)
     internal var paused by mutableStateOf(false)
     internal var opened by mutableStateOf(false)
-    internal val panelRoots = listOf(R.id.LLSubGraphics, R.id.LLSubScreen, R.id.LLSubInput, R.id.LLSubFPS, R.id.LLSubTaskManager)
+    internal val advancedExpanded = mutableStateMapOf<Int, Boolean>()
+    internal val panelRoots = listOf(R.id.LLSubInput, R.id.LLSubGraphics, R.id.LLSubScreen, R.id.LLSubFPS, R.id.LLSubTaskManager)
         .associateWith { activity.findViewById<View>(it) }
     // Coalesce control updates into one UI snapshot after the legacy widgets
     // have applied their dependent visibility/selection changes.
@@ -108,9 +109,9 @@ object ModernSidebarHost {
 
 private data class Section(val id: Int, val icon: Int, val label: Int)
 private val sections = listOf(
+    Section(R.id.LLSubInput, R.drawable.icon_mouse, R.string.ui_input),
     Section(R.id.LLSubGraphics, R.drawable.ic_sidebar_gpu, R.string.ui_rendering),
     Section(R.id.LLSubScreen, R.drawable.ic_sidebar_effects, R.string.ui_screen),
-    Section(R.id.LLSubInput, R.drawable.icon_mouse, R.string.ui_input),
     Section(R.id.LLSubFPS, R.drawable.ic_sidebar_performance, R.string.ui_hud),
     Section(R.id.LLSubTaskManager, R.drawable.ic_sidebar_task_manager, R.string.ui_task_manager)
 )
@@ -176,10 +177,53 @@ private fun Sidebar(state: ModernSidebarController) {
                         }
                         if (panel == R.id.LLSubScreen) FullscreenModeSelector(state)
                         if (panel == R.id.LLSubInput) PrismPointerModeCard(state)
-                        if (source is ViewGroup)
-                            LegacyFields(source, revision, true, state::refresh,
-                                stringResource(section.label),
-                                if (panel == R.id.LLSubInput) state else null)
+                        if (source is ViewGroup) {
+                            val hasAdvancedDrawer = panel == R.id.LLSubInput || panel == R.id.LLSubGraphics || panel == R.id.LLSubFPS
+                            LegacyFields(
+                                group = source,
+                                revision = revision,
+                                active = true,
+                                refresh = state::refresh,
+                                heading = stringResource(section.label),
+                                sidebar = if (panel == R.id.LLSubInput) state else null,
+                                panelId = panel,
+                                filterMode = if (hasAdvancedDrawer) 1 else 0
+                            )
+                            if (hasAdvancedDrawer) {
+                                val expanded = state.advancedExpanded[panel] == true
+                                PrismSidebarAdvancedToggle(
+                                    label = uiStr(if (expanded) R.string.prism_sidebar_more_collapse else R.string.prism_sidebar_more_expand),
+                                    expanded = expanded
+                                ) { state.advancedExpanded[panel] = !expanded }
+                                if (expanded) {
+                                    if (panel == R.id.LLSubInput && state.activity.sidebarPointerMode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH) {
+                                        Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(0.5.dp, hairlineColor())) {
+                                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                PrismSidebarInlineToggle(
+                                                    label = uiStr(R.string.prism_touch_long_press_rclick),
+                                                    checked = state.activity.isTouchLongPressRightClickEnabled
+                                                ) { state.activity.setTouchLongPressRightClickEnabled(it); state.refresh() }
+                                                PrismSidebarInlineToggle(
+                                                    label = uiStr(R.string.prism_touch_visual_ripple),
+                                                    checked = state.activity.isTouchVisualRippleEnabled
+                                                ) { state.activity.setTouchVisualRippleEnabled(it); state.refresh() }
+                                            }
+                                        }
+                                    }
+                                    LegacyFields(
+                                        group = source,
+                                        revision = revision,
+                                        active = true,
+                                        refresh = state::refresh,
+                                        heading = stringResource(section.label),
+                                        sidebar = if (panel == R.id.LLSubInput) state else null,
+                                        panelId = panel,
+                                        filterMode = 2
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -229,9 +273,82 @@ private fun labelOf(view: View): String {
     return view.contentDescription?.toString().orEmpty()
 }
 
+private fun containsAnyId(view: View, ids: Set<Int>): Boolean {
+    if (view.id != View.NO_ID && view.id in ids) return true
+    if (view is ViewGroup) {
+        for (i in 0 until view.childCount) {
+            if (containsAnyId(view.getChildAt(i), ids)) return true
+        }
+    }
+    return false
+}
+
+private val SIDEBAR_INPUT_ADVANCED_IDS = setOf(
+    R.id.SPControlsStyle, R.id.SBControlsOpacity,
+    R.id.SWShowTouchscreenControls, R.id.SWControlsIdleFade,
+    R.id.SWControlsSlideAcross, R.id.SWEnableTouchscreenTimeout,
+    R.id.SWEnableTouchscreenHaptics, R.id.SWHideCursor,
+    R.id.SWDisableMouse, R.id.BTSubVibration
+)
+
+private val SIDEBAR_GRAPHICS_ADVANCED_IDS = setOf(
+    R.id.LLStandardOptions, R.id.SWEnableFSR, R.id.SPUpscalerMode, R.id.SBSharpness,
+    R.id.LLPostFXOptions, R.id.SPPostFXMode, R.id.SPColorMode,
+    R.id.LLSubReshade, R.id.SPReshadeEffect, R.id.SBReshadeStrength, R.id.BTSaveGraphicsPreset
+)
+
+private val SIDEBAR_HUD_ADVANCED_IDS = setOf(
+    R.id.LLHudStyleRow, R.id.SPHudStyle, R.id.LLModernHudOptions,
+    R.id.SBHudScale, R.id.SBHudAlpha
+)
+
+private fun isSidebarAdvancedView(panelId: Int, view: View): Boolean {
+    val ids = when (panelId) {
+        R.id.LLSubInput -> SIDEBAR_INPUT_ADVANCED_IDS
+        R.id.LLSubGraphics -> SIDEBAR_GRAPHICS_ADVANCED_IDS
+        R.id.LLSubFPS -> SIDEBAR_HUD_ADVANCED_IDS
+        else -> return false
+    }
+    if (view.id != View.NO_ID && view.id in ids) return true
+    if (view is ViewGroup) {
+        // Container holding ONLY advanced items (e.g. LLSidebarInputControls holds both primary spinner & advanced switches,
+        // so recurse into mixed containers and classify individual leaves/cards instead).
+        if (view.id == R.id.LLSidebarInputControls) return false
+        if (panelId == R.id.LLSubInput && containsAnyId(view, setOf(R.id.SPInputControlsProfile, R.id.BTQuickEditControls, R.id.BTSubKeyboard))) return false
+        if (panelId == R.id.LLSubGraphics && containsAnyId(view, setOf(R.id.SPNativeFPS, R.id.LLFrameGenOptions, R.id.SWEnableFrameGen))) return false
+        if (panelId == R.id.LLSubFPS && containsAnyId(view, setOf(R.id.SWHudMaster, R.id.BTPerformanceReport, R.id.BTResetHud, R.id.BTItemLogs))) return false
+        if (containsAnyId(view, ids)) return true
+    }
+    if (view is TextView && view.id == View.NO_ID) {
+        val t = view.text?.toString()?.trim().orEmpty()
+        if (panelId == R.id.LLSubGraphics && (t.contains("画质") || t.contains("增强") || t.contains("ReShade", true) || t.contains("Preset", true) || t.contains("预设") || t.contains("Enhancement", true) || t.contains("Appearance", true))) return true
+        if (panelId == R.id.LLSubFPS && (t.contains("外观") || t.contains("Appearance", true) || t.contains("缩放") || t.contains("透明"))) return true
+    }
+    return false
+}
+
+@Composable
+private fun PrismSidebarAdvancedToggle(label: String, expanded: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = WinZShapes.Medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(0.5.dp, hairlineColor()),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (expanded) "▴" else "▾", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refresh: () -> Unit, heading: String,
-                         sidebar: ModernSidebarController? = null) {
+                         sidebar: ModernSidebarController? = null, panelId: Int = 0, filterMode: Int = 0) {
     // Accessing revision re-reads the existing bindings after an action, without reinitializing
     // the controls or triggering their listeners during composition.
     @Suppress("UNUSED_VARIABLE") val snapshot = revision
@@ -243,6 +360,9 @@ private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refre
                 .any { view.text.toString().trim().equals(it, ignoreCase = true) }) continue
         if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch || view.id == R.id.SWRelativeMouse) continue
         // Display modes and pointer modes are represented by unified segmented selectors.
+        val isMixedContainer = view is ViewGroup && view.tag != "winz-hud-options-v2" && view.tag !is FpsLimiterControl && view !is FpsLimiterControl && !view.hasOnClickListeners() && !isSidebarAdvancedView(panelId, view)
+        if (filterMode == 1 && isSidebarAdvancedView(panelId, view)) continue
+        if (filterMode == 2 && !isMixedContainer && !isSidebarAdvancedView(panelId, view)) continue
         when {
             view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh)
             view.tag is FpsLimiterControl -> NativeBlock(view.tag as View, active)
@@ -309,7 +429,7 @@ private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refre
                 if (label.isNotBlank()) OutlinedButton({ view.performClick(); refresh() }, Modifier.fillMaxWidth(), shape = WinZShapes.Medium, enabled = view.isEnabled) { Text(label) }
             }
             view is TextView -> if (view.text.isNotBlank()) Text(view.text.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            view is ViewGroup -> LegacyFields(view, revision, active, refresh, heading, sidebar)
+            view is ViewGroup -> LegacyFields(view, revision, active, refresh, heading, sidebar, panelId, if (isSidebarAdvancedView(panelId, view)) 0 else filterMode)
         }
     }
 }
@@ -386,14 +506,6 @@ private fun PrismPointerModeCard(state: ModernSidebarController) {
                     label = uiStr(R.string.prism_touch_assist_pill),
                     checked = state.activity.isTouchAssistPillEnabled
                 ) { state.activity.setTouchAssistPillEnabled(it); state.refresh() }
-                PrismSidebarInlineToggle(
-                    label = uiStr(R.string.prism_touch_long_press_rclick),
-                    checked = state.activity.isTouchLongPressRightClickEnabled
-                ) { state.activity.setTouchLongPressRightClickEnabled(it); state.refresh() }
-                PrismSidebarInlineToggle(
-                    label = uiStr(R.string.prism_touch_visual_ripple),
-                    checked = state.activity.isTouchVisualRippleEnabled
-                ) { state.activity.setTouchVisualRippleEnabled(it); state.refresh() }
                 Text(
                     uiStr(R.string.prism_touch_gesture_hint),
                     style = MaterialTheme.typography.labelSmall,
