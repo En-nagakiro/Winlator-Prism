@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_sn_storage_tip">Storage tip: Drive C: is wiped when the app is uninstalled (back up important saves). Games with many small files (such as visual novels or classic PC titles) may load slower on Drive D: or SD cards.</string>
+    <string name="prism_sn_sd_permission_title">All Files Access Required</string>
+    <string name="prism_sn_sd_permission_msg">Android 11+ requires All Files Access to mount external SD/TF cards and local folders directly. Without it, Wine cannot read the selected folder and the drive cannot be saved.</string>
+    <string name="prism_sn_grant_all_files">Grant Permission</string>
+    <string name="prism_sn_continue_pick">Choose Folder Anyway</string>
+    <string name="prism_sn_drive_resolve_failed_title">Folder Cannot Be Mounted</string>
+    <string name="prism_sn_drive_resolve_failed_msg">Could not obtain a readable path for the selected SD/TF card or folder. Grant All Files Access in system settings, choose a readable folder, or enter the real path manually.</string>
+    <string name="prism_sn_pick_again">Choose Again</string>
+    <string name="prism_sn_drive_blank_warning">Drive %1$s has an empty path. Choose a readable folder or remove it before saving.</string>
+    <string name="prism_sn_drive_unreadable_warning">Drive %1$s path is not readable. Check All Files Access permission or pick another folder.</string>
+    <string name="prism_sn_drive_empty_hint">Path is empty — pick a folder or remove this row</string>
+    <string name="prism_sn_drive_unreadable_hint">Path is not readable — check All Files Access permission</string>
+</resources>

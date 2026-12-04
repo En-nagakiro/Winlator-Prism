@@ -28,7 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -40,10 +42,12 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,11 +107,12 @@ data class InputProfileItem @JvmOverloads constructor(
 )
 
 @Immutable
-data class InputControllerItem(
+data class InputControllerItem @JvmOverloads constructor(
     val index: Int,
     val name: String,
     val bindings: Int,
-    val connected: Boolean
+    val connected: Boolean,
+    val blocked: Boolean = false
 )
 
 @Immutable
@@ -146,6 +151,7 @@ interface InputControlsCallbacks {
     fun onExportProfile()
     fun onOpenEditor()
     fun onOpenController(index: Int)
+    fun onToggleControllerBlocked(index: Int)
     fun onRemoveController(index: Int)
 }
 
@@ -184,7 +190,9 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
     val editOnlyMode = activity?.isEditInputControlsMode() == true
-    val connectedCount = remember(model.controllers) { model.controllers.count { it.connected } }
+    val connectedCount = remember(model.controllers) { model.controllers.count { it.connected && !it.blocked } }
+    val blockedCount = remember(model.controllers) { model.controllers.count { it.blocked } }
+    var showBlocked by remember { mutableStateOf(false) }
 
     DisposableEffect(activity) {
         activity?.setBottomNavigationVisible(false)
@@ -239,7 +247,15 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                             trailing = if (connectedCount > 0) "${uiStr(R.string.prism_ctrl_connected_badge)} $connectedCount" else null
                         )
                     }
-                    item("controllers-group") { ExternalControllersGroupCard(model.controllers, callbacks) }
+                    item("controllers-group") {
+                        ExternalControllersGroupCard(
+                            controllers = model.controllers,
+                            showBlocked = showBlocked,
+                            hasBlocked = blockedCount > 0,
+                            onShowBlockedChange = { showBlocked = it },
+                            callbacks = callbacks
+                        )
+                    }
                 }
             }
         } else {
@@ -260,7 +276,15 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                         trailing = if (connectedCount > 0) "${uiStr(R.string.prism_ctrl_connected_badge)} $connectedCount" else null
                     )
                 }
-                item("controllers-group") { ExternalControllersGroupCard(model.controllers, callbacks) }
+                item("controllers-group") {
+                    ExternalControllersGroupCard(
+                        controllers = model.controllers,
+                        showBlocked = showBlocked,
+                        hasBlocked = blockedCount > 0,
+                        onShowBlockedChange = { showBlocked = it },
+                        callbacks = callbacks
+                    )
+                }
             }
         }
     }
@@ -942,97 +966,174 @@ private fun AtelierControlToggleRow(
 @Composable
 private fun ExternalControllersGroupCard(
     controllers: List<InputControllerItem>,
+    showBlocked: Boolean,
+    hasBlocked: Boolean,
+    onShowBlockedChange: (Boolean) -> Unit,
     callbacks: InputControlsCallbacks
 ) {
-    AtelierGroupCard {
-        if (controllers.isEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AtelierIconBadge(icon = Icons.Outlined.Gamepad, active = false)
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        uiStr(R.string.ui_no_controllers_connected),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        uiStr(R.string.prism_controls_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
-            controllers.forEachIndexed { idx, controller ->
-                if (idx > 0) AtelierHairlineDivider(insetStart = 65.dp)
+    val visible = remember(controllers, showBlocked) {
+        controllers.filter { showBlocked || !it.blocked }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (hasBlocked || showBlocked) {
+            FilterChip(
+                selected = showBlocked,
+                onClick = { onShowBlockedChange(!showBlocked) },
+                label = { Text(uiStr(R.string.prism_ctrl_show_blocked)) }
+            )
+        }
+        AtelierGroupCard {
+            if (visible.isEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { callbacks.onOpenController(controller.index) }
-                        .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AtelierIconBadge(icon = Icons.Outlined.Gamepad, active = controller.connected)
+                    AtelierIconBadge(icon = Icons.Outlined.Gamepad, active = false)
                     Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                controller.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = if (controller.connected) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                border = if (controller.connected) {
-                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                                } else null
-                            ) {
-                                Text(
-                                    text = uiStr(
-                                        if (controller.connected) R.string.prism_ctrl_connected_badge
-                                        else R.string.prism_ctrl_saved_badge
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = if (controller.connected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            uiStr(R.string.ui_1_s_bindings, controller.bindings),
+                            uiStr(R.string.ui_no_controllers_connected),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            uiStr(R.string.prism_controls_empty_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (controller.bindings > 0) {
-                        IconButton(onClick = { callbacks.onRemoveController(controller.index) }) {
+                }
+            } else {
+                visible.forEachIndexed { idx, controller ->
+                    if (idx > 0) AtelierHairlineDivider(insetStart = 65.dp)
+                    var menuOpen by remember(controller.index, controller.name) { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !controller.blocked) { callbacks.onOpenController(controller.index) }
+                            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AtelierIconBadge(icon = Icons.Outlined.Gamepad, active = controller.connected && !controller.blocked)
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    controller.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = when {
+                                        controller.blocked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                        controller.connected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    },
+                                    border = if (controller.connected && !controller.blocked) {
+                                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                                    } else null
+                                ) {
+                                    Text(
+                                        text = uiStr(
+                                            when {
+                                                controller.blocked -> R.string.prism_ctrl_blocked_badge
+                                                controller.connected -> R.string.prism_ctrl_connected_badge
+                                                else -> R.string.prism_ctrl_saved_badge
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = when {
+                                            controller.blocked -> MaterialTheme.colorScheme.onErrorContainer
+                                            controller.connected -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                if (controller.blocked) uiStr(R.string.prism_ctrl_blocked_badge)
+                                else uiStr(R.string.ui_1_s_bindings, controller.bindings),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    Icons.Outlined.MoreVert,
+                                    contentDescription = uiStr(R.string.prism_ctrl_device_options),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            if (controller.blocked) Icons.Outlined.CheckCircle else Icons.Outlined.Block,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            uiStr(
+                                                if (controller.blocked) R.string.prism_ctrl_unblock_device
+                                                else R.string.prism_ctrl_block_device
+                                            )
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        callbacks.onToggleControllerBlocked(controller.index)
+                                    }
+                                )
+                                if (controller.bindings > 0) {
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                uiStr(R.string.ui_remove_controller),
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            callbacks.onRemoveController(controller.index)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (!controller.blocked) {
                             Icon(
-                                Icons.Outlined.DeleteOutline,
-                                contentDescription = uiStr(R.string.ui_remove_controller),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
+                                Icons.Outlined.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                             )
                         }
                     }
-                    Icon(
-                        Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                    )
                 }
             }
         }

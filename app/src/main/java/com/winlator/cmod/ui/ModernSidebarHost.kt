@@ -437,24 +437,49 @@ private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refre
 // Keep all display modes in one selector; native X++ currently supports Fit and Stretch.
 @Composable
 private fun FullscreenModeSelector(state: ModernSidebarController) {
-    val mode = state.activity.sidebarDisplayMode
+    val mode = remember(state.revision) { state.activity.sidebarDisplayMode }
     val entries = listOf(
         0 to uiStr(R.string.sidebar_fit),
         1 to uiStr(R.string.sidebar_stretch),
         2 to uiStr(R.string.sidebar_soft_stretch)
     )
-    Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(uiStr(R.string.ui_display_mode), style = MaterialTheme.typography.labelLarge)
+    Surface(
+        shape = WinZShapes.Medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(0.5.dp, hairlineColor())
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(uiStr(R.string.ui_display_mode), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 entries.forEach { (selectedMode, label) ->
-                    FilterChip(
-                        selected = mode == selectedMode,
+                    val selected = mode == selectedMode
+                    val enabled = selectedMode != 2 || state.activity.isSidebarSoftStretchSupported
+                    Surface(
                         onClick = { state.activity.setSidebarDisplayMode(selectedMode); state.refresh() },
-                        enabled = selectedMode != 2 || state.activity.isSidebarSoftStretchSupported,
-                        label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.weight(1f)
-                    )
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f).height(34.dp),
+                        shape = WinZShapes.Small,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else hairlineColor()
+                        )
+                    ) {
+                        Box(Modifier.fillMaxSize().padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = when {
+                                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -171,6 +171,11 @@
     <string name="prism_ctrl_touch_ripple_sub">Soft glow ring on screen tap</string>
     <string name="prism_ctrl_connected_badge">Connected</string>
     <string name="prism_ctrl_saved_badge">Saved</string>
+    <string name="prism_ctrl_blocked_badge">Blocked</string>
+    <string name="prism_ctrl_show_blocked">Show blocked devices</string>
+    <string name="prism_ctrl_block_device">Block device</string>
+    <string name="prism_ctrl_unblock_device">Unblock device</string>
+    <string name="prism_ctrl_device_options">Device options</string>
     <string name="prism_ctrl_idle_fade_short">Dims after 3s idle, brightens on touch</string>
     <string name="prism_ctrl_slide_short">Roll thumb smoothly across adjacent buttons</string>
     <string name="prism_ctrl_haptics_short">Crisp haptic tick on presses and D-Pad shifts</string>

@@ -104,6 +104,7 @@ import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.midi.MidiManager
+import com.winlator.cmod.steam.SteamLaunch
 import com.winlator.cmod.ui.settings.ContainersSettingsActivity
 import com.winlator.cmod.ui.settings.CpuSelectorRow
 import com.winlator.cmod.ui.settings.DriverOption
@@ -128,6 +129,8 @@ import com.winlator.cmod.ui.settings.SettingsDivider
 import com.winlator.cmod.ui.settings.WineRuntimeOption
 import com.winlator.cmod.ui.settings.applyHideVmFingerprint
 import com.winlator.cmod.ui.settings.applyTuRenderingMode
+import com.winlator.cmod.ui.settings.buildLocalSettingsCatalog
+import com.winlator.cmod.ui.settings.buildLocalWineRuntimeOptions
 import com.winlator.cmod.ui.settings.dxvkAsyncMode
 import com.winlator.cmod.ui.settings.envPut
 import com.winlator.cmod.ui.settings.envValue
@@ -145,6 +148,7 @@ import com.winlator.cmod.ui.settings.normalizeLocaleValue
 import com.winlator.cmod.ui.settings.normalizeResolution
 import com.winlator.cmod.ui.settings.readConfig
 import com.winlator.cmod.ui.settings.resolveTuRenderingMode
+import com.winlator.cmod.ui.settings.withSelectedValues
 import com.winlator.cmod.ui.settings.writeConfig
 import com.winlator.cmod.winhandler.WinHandler
 import kotlinx.coroutines.Dispatchers
@@ -281,7 +285,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
 
     var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0"))
-    var fullscreen by mutableStateOf(shortcut.getExtra("fullscreenStretched", "0") == "1")
+    var fullscreen by mutableStateOf(shortcut.getExtra("fullscreenStretched", if (container.isFullscreenStretched()) "1" else "0") == "1")
     private var inputType by mutableIntStateOf(shortcut.getExtra("inputType", container.getInputType().toString()).toIntOrNull() ?: container.getInputType())
     var exclusive by mutableStateOf(shortcut.getExtra("exclusiveXInput").let { if (it.isBlank()) container.isExclusiveXInput() else it == "1" })
     var forceSsbs by mutableStateOf(shortcut.getExtra("forceSsbs", ""))
@@ -305,18 +309,13 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var sharpnessEffect by mutableStateOf(shortcut.getExtra("sharpnessEffect", "None"))
     var sharpnessLevel by mutableStateOf(shortcut.getExtra("sharpnessLevel", "100"))
     var sharpnessDenoise by mutableStateOf(shortcut.getExtra("sharpnessDenoise", "100"))
+    var lcAllFollowsContainer by mutableStateOf(shortcut.getExtra("lc_all", null) == null)
     var lcAll by mutableStateOf(shortcut.getExtra("lc_all", container.getLC_ALL()))
     var midiSoundFont by mutableStateOf(shortcut.getExtra("midiSoundFont", container.getMIDISoundFont()))
     var gameSavesEnabled by mutableStateOf(GameSaveManager.isEnabled(shortcut))
     var autoSaveBackup by mutableStateOf(GameSaveManager.isAutoBackupEnabled(shortcut))
-    var execArgs by mutableStateOf(shortcut.getExtra("execArgs"))
-    var autoMesaGlVersionOverride by mutableStateOf(
-        shortcut.getExtra(
-            "autoMesaGlVersionOverride",
-            container.getExtra("autoMesaGlVersionOverride", "0")
-        ) == "1"
-    )
-    var envVars by mutableStateOf(shortcut.getExtra("envVars", container.getEnvVars()))
+    var execArgs by mutableStateOf(SteamLaunch.gameArguments(shortcut))
+    var envVars by mutableStateOf(shortcut.getEffectiveEnvVars())
     var winlatorHudMode by mutableIntStateOf(
         shortcut.getExtra("hudMode", container.getExtra("hudMode", if (container.isShowFPS) "2" else "0")).toIntOrNull() ?: 0
     )
@@ -335,6 +334,18 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     fun extra(key: String, value: String?) {
         shortcut.putExtra(key, value)
         save()
+    }
+
+    fun selectFollowContainerLocale() {
+        lcAllFollowsContainer = true
+        lcAll = container.getLC_ALL()
+        extra("lc_all", null)
+    }
+
+    fun selectExplicitLocale(value: String) {
+        lcAllFollowsContainer = false
+        lcAll = value
+        extra("lc_all", value)
     }
 
     fun setAudioOptions(options: Map<String, String>) {
@@ -375,47 +386,19 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     }
 
     fun setEnvironment(raw: String) {
-        if (autoMesaGlVersionOverride && envValue(raw, "MESA_GL_VERSION_OVERRIDE") != "3.3") {
-            autoMesaGlVersionOverride = false
-            shortcut.putExtra("autoMesaGlVersionOverride", "0")
-        }
         envVars = raw
         dxvkHud = !envValue(raw, "DXVK_HUD").isNullOrBlank()
         hideVmFingerprint = isVmFingerprintHidden(raw)
         renderingMode = resolveTuRenderingMode(raw)
-        shortcut.putExtra("envVars", raw.ifBlank { null })
+        shortcut.putExtra("envVars", raw)
+        shortcut.putExtra("autoMesaGlVersionOverride", "0")
         save()
     }
 
     fun selectGraphicsDriver(value: String) {
         graphicsDriver = value
         shortcut.putExtra("graphicsDriver", value)
-        if (value.equals("freedreno", true)) {
-            if (envValue(envVars, "MESA_GL_VERSION_OVERRIDE").isNullOrBlank()) {
-                envVars = envPut(envVars, "MESA_GL_VERSION_OVERRIDE", "3.3")
-                autoMesaGlVersionOverride = true
-            }
-        } else if (autoMesaGlVersionOverride) {
-            if (envValue(envVars, "MESA_GL_VERSION_OVERRIDE") == "3.3") {
-                envVars = envPut(envVars, "MESA_GL_VERSION_OVERRIDE", null)
-            }
-            autoMesaGlVersionOverride = false
-        }
-        shortcut.putExtra("autoMesaGlVersionOverride", if (autoMesaGlVersionOverride) "1" else "0")
-        shortcut.putExtra("envVars", envVars.ifBlank { null })
         save()
-    }
-
-    fun syncOpenGlEnvironment() {
-        if (graphicsDriver.equals("freedreno", true) &&
-            envValue(envVars, "MESA_GL_VERSION_OVERRIDE").isNullOrBlank()
-        ) {
-            envVars = envPut(envVars, "MESA_GL_VERSION_OVERRIDE", "3.3")
-            autoMesaGlVersionOverride = true
-            shortcut.putExtra("autoMesaGlVersionOverride", "1")
-            shortcut.putExtra("envVars", envVars)
-            save()
-        }
     }
 
     fun updateDxvkHud(enabled: Boolean) {
@@ -475,6 +458,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     val context = fragment.requireContext()
     val state = remember(shortcut.file.path) {
         OpenGLDriverDefaults.initialize(context, shortcut.container)
+        OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut)
         ShortcutEditorStateV2(shortcut)
     }
     val scope = rememberCoroutineScope()
@@ -492,13 +476,12 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
             .onSuccess { importDialog = it; presetGroups = ShortcutPresetManager.allGroups().toList() }
             .onFailure { Toast.makeText(context, uiStr(R.string.ui_preset_import_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
     }
-    LaunchedEffect(shortcut.file.path) {
-        state.syncOpenGlEnvironment()
-    }
     val manager = remember { ContainerManager(context) }
     val containers = remember { manager.containers.toList() }
 
-    val runtimeOptions by produceState<List<WineRuntimeOption>>(emptyList()) {
+    val initialRuntimeOptions = remember { buildLocalWineRuntimeOptions(context) }
+    val runtimeOptions by produceState(initialValue = initialRuntimeOptions) {
+        value = initialRuntimeOptions
         value = loadWineRuntimeOptions(context)
     }
     fun environmentLabel(container: Container): String {
@@ -521,10 +504,27 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
             InputControlsManager(context).getProfiles(true).forEach { put(it.id.toString(), it.name) }
         }
     }
-    val catalog by produceState<SettingsCatalog?>(null, state.arm64, state.revision, state.dxvkVersion, state.vkd3dVersion, state.driverVersion) {
-        value = loadSettingsCatalog(
-            context, state.arm64, state.dxvkVersion, state.vkd3dVersion,
-            state.fexVersion, state.boxVersion, state.driverVersion
+    val initialCatalog = remember(state.arm64, state.revision) {
+        buildLocalSettingsCatalog(context, state.arm64)
+    }
+    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision) {
+        value = initialCatalog
+        value = loadSettingsCatalog(context, state.arm64)
+    }
+    val catalog = remember(
+        baseCatalog,
+        state.dxvkVersion,
+        state.vkd3dVersion,
+        state.fexVersion,
+        state.boxVersion,
+        state.driverVersion
+    ) {
+        baseCatalog.withSelectedValues(
+            selectedDxvk = state.dxvkVersion,
+            selectedVkd3d = state.vkd3dVersion,
+            selectedFex = state.fexVersion,
+            selectedBox = state.boxVersion,
+            selectedDriver = state.driverVersion
         )
     }
 
@@ -884,7 +884,7 @@ private fun PrismShortcutPrimaryBodyV2(
                 s.fullscreen,
                 hint = uiStr(R.string.prism_hint_game_stretch)
             ) {
-                s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
+                s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else "0")
             }
             SettingsDivider()
             PrismFrameRateSelector(
@@ -930,12 +930,12 @@ private fun PrismShortcutPrimaryBodyV2(
         // 3. Compatibility & Troubleshooting
         SettingsCard {
             PrismQuickLocaleBar(
-                s.lcAll,
+                currentLocale = if (s.lcAllFollowsContainer) "" else s.lcAll.ifBlank { "__default__" },
                 includeFollowContainer = true,
                 hint = uiStr(R.string.prism_hint_game_locale)
             ) { picked ->
-                s.lcAll = picked
-                s.extra("lc_all", picked.ifBlank { null })
+                if (picked.isBlank()) s.selectFollowContainerLocale()
+                else s.selectExplicitLocale(picked)
             }
             SettingsDivider()
             val isWineD3d = s.wrapper.equals("wined3d", ignoreCase = true)
@@ -1319,7 +1319,7 @@ private fun ShortcutCategoryV2(
                     s.fullscreen,
                     hint = uiStr(R.string.prism_hint_game_stretch)
                 ) {
-                    s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else null)
+                    s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else "0")
                 }
                 SettingsDivider()
                 SettingToggle(
@@ -1352,14 +1352,12 @@ private fun ShortcutCategoryV2(
             }
             SettingsCard {
                 PrismQuickLocaleBar(s.lcAll, hint = uiStr(R.string.prism_hint_game_locale)) { picked ->
-                    s.lcAll = picked
-                    s.extra("lc_all", picked.ifBlank { null })
+                    s.selectExplicitLocale(picked)
                 }
                 SettingsDivider()
                 val locale = localeDisplayValue(s.lcAll)
                 SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
-                    s.lcAll = normalizeLocaleValue(it)
-                    s.extra("lc_all", s.lcAll.ifBlank { null })
+                    s.selectExplicitLocale(normalizeLocaleValue(it))
                 }
                 SettingsDivider()
                 SettingToggle(
@@ -1378,7 +1376,7 @@ private fun ShortcutCategoryV2(
                     soundFonts,
                     hint = uiStr(R.string.prism_adv_hint_midi)
                 ) {
-                    s.midiSoundFont = if (it == "Disabled") "" else it; s.extra("midiSoundFont", s.midiSoundFont.ifBlank { null })
+                    s.midiSoundFont = if (it == "Disabled") "" else it; s.extra("midiSoundFont", s.midiSoundFont)
                 }
             }
             ShortcutGameSavesCard(s, context)

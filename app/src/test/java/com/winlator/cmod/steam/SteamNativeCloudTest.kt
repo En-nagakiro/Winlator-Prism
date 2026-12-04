@@ -43,4 +43,51 @@ class SteamNativeCloudTest {
         context.getSharedPreferences("steam-settings", 0).edit().putBoolean("social", true).commit()
         assertTrue(SteamSocial.enabled(context))
     }
+
+    @Test fun ufsWildcardStarDotStarMatchesExtensionlessFilesAndPairedSiblingsOnly() {
+        val dir = File(RuntimeEnvironment.getApplication().cacheDir, "ufs-discovery-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        try {
+            // *.* matches extensionless files (Loop Hero), while loop*.* still requires a dot.
+            val loopDir = File(dir, "loop").apply { mkdirs() }
+            listOf("loop_save0", "loop_config", "loop_save0.bak").forEach { File(loopDir, it).writeText(it) }
+            val starDotStar = SteamNativeCloud.compileUfsRule(org.json.JSONObject("""{"pattern":"*.*"}"""))
+            assertEquals(
+                setOf("loop_save0", "loop_config", "loop_save0.bak"),
+                SteamNativeCloud.discoverUfsMatchingFiles(loopDir, starDotStar, recursive = false).map { it.name }.toSet(),
+            )
+            val prefixDot = SteamNativeCloud.compileUfsRule(org.json.JSONObject("""{"pattern":"loop*.*"}"""))
+            assertEquals(
+                setOf("loop_save0.bak"),
+                SteamNativeCloud.discoverUfsMatchingFiles(loopDir, prefixDot, recursive = false).map { it.name }.toSet(),
+            )
+
+            // Siblings only pair with matched primary files (GameNative #2535): orphan other.tga / notes.txt excluded.
+            val savesDir = File(dir, "saves").apply { mkdirs() }
+            listOf("slot1.save", "slot1.txt", "slot1.TGA", "slot2.save", "other.tga", "notes.txt", "steam_autocloud.vdf")
+                .forEach { File(savesDir, it).writeText(it) }
+            val pairedRule = SteamNativeCloud.compileUfsRule(
+                org.json.JSONObject("""{"pattern":"*.save","siblings":"txt; .tga, ../evil, *"}""")
+            )
+            assertEquals(
+                setOf("slot1.save", "slot1.txt", "slot1.TGA", "slot2.save"),
+                SteamNativeCloud.discoverUfsMatchingFiles(savesDir, pairedRule, recursive = false).map { it.name }.toSet(),
+            )
+
+            // Object-shaped siblings map works and rejects traversal tokens.
+            val objDir = File(dir, "obj").apply { mkdirs() }
+            listOf("profile.bin", "profile.bak", "profile.meta", "other.bak").forEach { File(objDir, it).writeText(it) }
+            val objRule = SteamNativeCloud.compileUfsRule(
+                org.json.JSONObject("""{"pattern":"profile.bin","siblings":{"0":"bak","1":".meta","2":"../evil"}}""")
+            )
+            assertEquals(
+                setOf("profile.bin", "profile.bak", "profile.meta"),
+                SteamNativeCloud.discoverUfsMatchingFiles(objDir, objRule, recursive = false).map { it.name }.toSet(),
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

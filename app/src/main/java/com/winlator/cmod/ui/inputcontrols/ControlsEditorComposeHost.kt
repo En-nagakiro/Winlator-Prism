@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -162,7 +164,7 @@ private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callback
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 8.dp
         ) {
-            Row(Modifier.width((LocalConfiguration.current.screenWidthDp - 16).coerceAtMost(460).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.width((LocalConfiguration.current.screenWidthDp - 16).coerceAtMost(540).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.DragIndicator, uiStr(R.string.ui_move_toolbar), Modifier.size(28.dp).pointerInput(screenWidth, screenHeight, toolbarWidth) {
                     detectDragGestures { change, delta ->
                         change.consume()
@@ -171,9 +173,9 @@ private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callback
                         dragY = (dragY + delta.y).coerceIn(0f, (screenHeight - 64.dp.toPx()).coerceAtLeast(0f))
                     }
                 })
-                Column(Modifier.width(80.dp).padding(horizontal = 4.dp)) {
-                    Text(stringResource(R.string.profile), style = MaterialTheme.typography.labelSmall)
-                    Text(profile.name, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Column(Modifier.widthIn(min = 96.dp, max = 152.dp).padding(horizontal = 6.dp)) {
+                    Text(stringResource(R.string.profile), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(profile.name, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { history.begin(); canvas.addElement(); history.commit(); localRevision++ }) { Icon(Icons.Outlined.Add, stringResource(R.string.add)) }
                 IconButton(onClick = { history.begin(); canvas.removeElement(); selected = null; history.commit(); localRevision++ }) { Icon(Icons.Outlined.Delete, stringResource(R.string.remove)) }

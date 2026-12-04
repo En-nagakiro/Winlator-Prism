@@ -308,14 +308,29 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void loadCatalog() {
         io.execute(() -> {
+            OkHttpClient metadataHttp = http.newBuilder()
+                    .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .callTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+                    .build();
             try {
                 String url = preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES);
-                try (Response response = com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(http, url)) {
+                try (Response response = com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(metadataHttp, url)) {
                     if (response.isSuccessful() && response.body() != null) {
                         contentsManager.setRemoteProfiles(response.body().string());
                     }
                 }
             } catch (Exception ignored) {
+            }
+            try (Response response = metadataHttp.newCall(new Request.Builder()
+                    .url(ContentsManager.FREEDRENO_RELEASES)
+                    .header("User-Agent", "Winlator-Prism/5.0")
+                    .build()).execute()) {
+                if (response.isSuccessful() && response.body() != null) {
+                    contentsManager.setFreedrenoReleases(response.body().string());
+                }
+            } catch (Exception error) {
+                android.util.Log.w("OnboardingActivity", "Unable to load Freedreno releases", error);
             }
             contentsManager.syncContents();
             rebuildCatalog();
@@ -347,7 +362,8 @@ public class OnboardingActivity extends AppCompatActivity {
                 if (!seen.add(key)) continue;
                 rebuilt.add(item);
                 ComponentItem current = newest.get(typeName);
-                if (current == null || item.versionCode > current.versionCode) newest.put(typeName, item);
+                if (!typeName.equals("Freedreno") && (current == null || item.versionCode > current.versionCode))
+                    newest.put(typeName, item);
             }
         }
 
@@ -443,9 +459,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 ui.add(new OnboardingComponent(
                         componentId(item),
                         item.type,
-                        item.type.equals("Freedreno") && item.installed && item.profile != null
-                                ? new com.winlator.cmod.contents.OpenGLDriverManager(this).versionLabel(
-                                        ContentsManager.getInstallDir(this, item.profile).getName()) : item.name,
+                        componentDisplayName(item),
                         item.installed,
                         item.recommended,
                         item.installed,
@@ -478,6 +492,12 @@ public class OnboardingActivity extends AppCompatActivity {
         refreshBundledRuntimeState();
     }
 
+    private String componentDisplayName(ComponentItem item) {
+        if (item.profile == null || item.profile.type != ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO)
+            return item.name;
+        return contentsManager.getFreedrenoDisplayName(item.profile);
+    }
+
     private void installComponent(ComponentItem item) {
         if (item.packageInfo != null) {
             installProtonPackage(item);
@@ -486,18 +506,28 @@ public class OnboardingActivity extends AppCompatActivity {
         if (installBusy || item.url == null || item.url.isEmpty()) return;
         installBusy = true;
         String id = componentId(item);
+        String displayName = componentDisplayName(item);
         composeController.setInstallBusy(id, true);
-        composeController.updateInstallProgress("Preparing " + item.name, 0);
+        composeController.updateInstallProgress("Preparing " + displayName, 0);
         io.execute(() -> {
             File archive = new File(getCacheDir(), "winz-component-" + System.nanoTime());
             try {
-                if (!download(item.url, archive, item.name)) throw new Exception("Download failed");
+                if (!download(item.url, archive, displayName)) throw new Exception("Download failed");
+                if (item.profile != null && item.profile.type == ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO) {
+                    postInstallProgress("Installing " + displayName, 72);
+                    new com.winlator.cmod.contents.OpenGLDriverManager(this).install(Uri.fromFile(archive));
+                    contentsManager.syncContents();
+                    rebuildCatalog();
+                    postInstallProgress("Installed " + displayName, 100);
+                    runOnUiThread(() -> finishInstall(id, null));
+                    return;
+                }
                 installContentArchive(Uri.fromFile(archive), item.name, 72, () -> {
                     rebuildCatalog();
                     runOnUiThread(() -> finishInstall(id, null));
                 }, error -> runOnUiThread(() -> finishInstall(id, error)));
             } catch (Exception error) {
-                runOnUiThread(() -> finishInstall(id, "Unable to install " + item.name + "."));
+                runOnUiThread(() -> finishInstall(id, "Unable to install " + displayName + "."));
             } finally {
                 archive.delete();
             }

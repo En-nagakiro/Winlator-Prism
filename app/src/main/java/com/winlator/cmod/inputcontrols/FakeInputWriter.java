@@ -8,9 +8,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
+import java.util.HashSet;
+import java.util.Set;
 
 public class FakeInputWriter {
     private static final String TAG = "FakeInputWriter";
+    private static final Set<String> ACTIVE_PATHS = new HashSet<>();
     private static final int EVENT_SIZE = 24;
     private static final int MAX_EVENTS_PER_UPDATE = 36; // Up to 10 buttons (2 events each) + 8 axes + sync
     private static final int BUFFER_SIZE = EVENT_SIZE * MAX_EVENTS_PER_UPDATE;
@@ -78,27 +81,82 @@ public class FakeInputWriter {
         if (isOpen)
             return true;
 
-        try {
-            File parent = eventFile.getParentFile();
-            if (parent != null) parent.mkdirs();
-            if (!eventFile.exists()) {
-                eventFile.createNewFile();
-            }
+        synchronized (FakeInputWriter.class) {
+            try {
+                File parent = eventFile.getParentFile();
+                if (parent != null) parent.mkdirs();
+                if (!eventFile.exists()) {
+                    eventFile.createNewFile();
+                }
 
-            raf = new RandomAccessFile(eventFile, "rw");
-            boolean emptyFile = raf.length() == 0L;
-            raf.seek(raf.length());
-            channel = raf.getChannel();
-            isOpen = true;
-            if (emptyFile) {
-                writeInitialNeutralState();
+                raf = new RandomAccessFile(eventFile, "rw");
+                boolean emptyFile = raf.length() == 0L;
+                raf.seek(raf.length());
+                channel = raf.getChannel();
+                isOpen = true;
+                ACTIVE_PATHS.add(eventFile.getAbsolutePath());
+                if (emptyFile) {
+                    writeInitialNeutralState();
+                }
+                Log.i(TAG, "Opened fake input: " + eventFile.getAbsolutePath());
+                return true;
+            } catch (IOException e) {
+                Log.e(TAG, "Failed to open: " + e.getMessage());
+                return false;
             }
-            Log.i(TAG, "Opened fake input: " + eventFile.getAbsolutePath());
-            return true;
-        } catch (IOException e) {
-            Log.e(TAG, "Failed to open: " + e.getMessage());
-            return false;
         }
+    }
+
+    /**
+     * Eagerly truncates a stale evdev file (unless an active writer already owns it) and
+     * writes an initial neutral evdev frame at container boot so Wine DInput initializes
+     * resting triggers (ABS_BRAKE / ABS_GAS) and sticks to 0 before the first controller input.
+     */
+    public static boolean prepareNeutralEventFile(File eventFile) {
+        if (eventFile == null) return false;
+        synchronized (FakeInputWriter.class) {
+            if (ACTIVE_PATHS.contains(eventFile.getAbsolutePath())) {
+                return true;
+            }
+            try {
+                File parent = eventFile.getParentFile();
+                if (parent != null) parent.mkdirs();
+                try (RandomAccessFile raf = new RandomAccessFile(eventFile, "rw");
+                     FileChannel ch = raf.getChannel()) {
+                    raf.setLength(0L);
+                    ByteBuffer neutral = ByteBuffer.allocateDirect(EVENT_SIZE * 9);
+                    neutral.order(ByteOrder.LITTLE_ENDIAN);
+                    long timeMs = System.currentTimeMillis();
+                    long sec = timeMs / 1000L;
+                    long usec = (timeMs % 1000L) * 1000L;
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_X, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_Y, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_RX, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_RY, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_BRAKE, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_GAS, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_HAT0X, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_HAT0Y, 0);
+                    putStaticEvent(neutral, sec, usec, EV_SYN, SYN_REPORT, 0);
+                    neutral.flip();
+                    while (neutral.hasRemaining()) {
+                        ch.write(neutral);
+                    }
+                }
+                return true;
+            } catch (IOException e) {
+                Log.e(TAG, "Failed to initialize neutral evdev file " + eventFile.getAbsolutePath() + ": " + e.getMessage());
+                return false;
+            }
+        }
+    }
+
+    private static void putStaticEvent(ByteBuffer buf, long sec, long usec, short type, short code, int value) {
+        buf.putLong(sec);
+        buf.putLong(usec);
+        buf.putShort(type);
+        buf.putShort(code);
+        buf.putInt(value);
     }
 
     /**
@@ -148,6 +206,9 @@ public class FakeInputWriter {
     }
 
     public synchronized void close() {
+        synchronized (FakeInputWriter.class) {
+            ACTIVE_PATHS.remove(eventFile.getAbsolutePath());
+        }
         if (channel != null) {
             try {
                 channel.close();

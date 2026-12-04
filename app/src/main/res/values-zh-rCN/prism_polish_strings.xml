@@ -171,6 +171,11 @@
     <string name="prism_ctrl_touch_ripple_sub">触控落点显示柔和微光波纹</string>
     <string name="prism_ctrl_connected_badge">已连接</string>
     <string name="prism_ctrl_saved_badge">已保存</string>
+    <string name="prism_ctrl_blocked_badge">已屏蔽</string>
+    <string name="prism_ctrl_show_blocked">显示已屏蔽设备</string>
+    <string name="prism_ctrl_block_device">屏蔽此设备</string>
+    <string name="prism_ctrl_unblock_device">取消屏蔽</string>
+    <string name="prism_ctrl_device_options">设备选项</string>
     <string name="prism_ctrl_idle_fade_short">3 秒无操作变淡，触碰即亮</string>
     <string name="prism_ctrl_slide_short">拇指可在 ABXY 等按键间滑动连按</string>
     <string name="prism_ctrl_haptics_short">按键与方向切换提供轻脆微震</string>

@@ -352,4 +352,43 @@ class PrismSteamOfflineSnapshotTest {
         assertEquals(1, restored!!.restoredFiles)
         assertEquals("precious-offline-autosave", saveFile.readText())
     }
+
+    @Test
+    fun discoverLocalSaveTargetsCatchesExtensionlessStarDotStarAndSiblingFiles() {
+        val context = RuntimeEnvironment.getApplication()
+        val appId = 500204
+        val steamId64 = 76561198000012346L
+        val container = Container(appId).apply { rootDir = temporary.newFolder("ufs-siblings-container") }
+
+        val docsDir = File(container.rootDir, ".wine/drive_c/users/xuser/Documents/LoopGame").apply { mkdirs() }
+        val extensionless = File(docsDir, "save_slot0").apply { writeText("loop-hero-save") }
+        val portalDir = File(container.rootDir, ".wine/drive_c/users/xuser/Documents/PortalSaves").apply { mkdirs() }
+        val primarySav = File(portalDir, "save01.sav").apply { writeText("portal-state") }
+        val siblingTga = File(portalDir, "save01.tga").apply { writeText("portal-thumb") }
+        val orphanTga = File(portalDir, "orphan.tga").apply { writeText("unpaired-thumb") }
+        val ignoredTxt = File(portalDir, "readme.txt").apply { writeText("ignore-me") }
+
+        val info = JSONObject(
+            """{
+                "ufs": {
+                    "savefiles": {
+                        "0": {"root":"WinMyDocuments","path":"LoopGame","pattern":"*.*","recursive":"1"},
+                        "1": {"root":"WinMyDocuments","path":"PortalSaves","pattern":"*.sav","siblings":{"0":"tga"},"recursive":"0"}
+                    }
+                }
+            }"""
+        )
+        File(context.filesDir, "steam-library/$appId.json").apply {
+            parentFile!!.mkdirs()
+            writeText(info.toString())
+        }
+
+        val discovered = PrismSteamSaveSnapshot.discoverLocalSaveTargets(context, appId, container, steamId64)
+        val files = discovered.map { it.file.canonicalFile }.toSet()
+        assertTrue(extensionless.canonicalFile in files)
+        assertTrue(primarySav.canonicalFile in files)
+        assertTrue(siblingTga.canonicalFile in files)
+        assertFalse(orphanTga.canonicalFile in files)
+        assertFalse(ignoredTxt.canonicalFile in files)
+    }
 }

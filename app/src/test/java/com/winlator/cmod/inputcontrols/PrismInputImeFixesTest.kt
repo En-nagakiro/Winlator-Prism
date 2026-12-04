@@ -309,6 +309,35 @@ class PrismInputImeFixesTest {
         writer.close()
     }
 
+    @Test
+    fun prepareNeutralEventFileTruncatesStaleBytesAndRespectsActiveWriter() {
+        val dir = tempFolder.newFolder("dev_input_boot")
+        val event0 = File(dir, "event0")
+        // Seed with stale garbage bytes from an unclean previous container shutdown.
+        event0.writeBytes(ByteArray(512) { 0x5A })
+
+        assertTrue(FakeInputWriter.prepareNeutralEventFile(event0))
+        val neutralEvents = readEvdevEvents(event0)
+        assertEquals(9, neutralEvents.size)
+        assertEquals(216L, event0.length())
+        assertTrue(neutralEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_BRAKE && it.value == 0 })
+        assertTrue(neutralEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_GAS && it.value == 0 })
+        assertTrue(neutralEvents.last().type == FakeInputWriter.EV_SYN && neutralEvents.last().code == FakeInputWriter.SYN_REPORT)
+
+        // When a FakeInputWriter is actively open on event0, prepareNeutralEventFile must not truncate under it.
+        val writer = FakeInputWriter(dir.absolutePath, 0)
+        assertTrue(writer.open())
+        val state = GamepadState()
+        state.triggerR = 1.0f
+        writer.writeGamepadState(state)
+        val sizeWithInput = event0.length()
+        assertTrue(sizeWithInput > 216L)
+
+        assertTrue(FakeInputWriter.prepareNeutralEventFile(event0))
+        assertEquals(sizeWithInput, event0.length())
+        writer.close()
+    }
+
     // --- P1 B7: Native Android Chinese IME Bridge ---
 
     @Test
@@ -470,6 +499,14 @@ class PrismInputImeFixesTest {
         assertFalse(conn.sendKeyEvent(guideKey))
         assertFalse(conn.sendKeyEvent(backKey))
         assertTrue(events.isEmpty())
+
+        // Hybrid BT keyboard reporting SOURCE_KEYBOARD | SOURCE_GAMEPAD must NOT be ignored for typing keys.
+        val hybridKeyA = KeyEvent(
+            100L, 100L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, 0, -1, 0, 0,
+            InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_GAMEPAD
+        )
+        assertFalse(PrismImeBridgeView.shouldIgnoreKeyEvent(hybridKeyA))
+        assertTrue(PrismImeBridgeView.shouldIgnoreKeyEvent(gamepadA))
 
         imeView.release()
     }

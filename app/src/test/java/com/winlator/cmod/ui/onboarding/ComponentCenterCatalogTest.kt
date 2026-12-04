@@ -117,4 +117,31 @@ class ComponentCenterCatalogTest {
         assertEquals("Proton 9 arm64ec", componentDisplayTitle("Proton", "Proton 9 arm64ec"))
         assertEquals("Turnip v27.0.0-R3 • Repo", componentDisplayTitle("AdrenoTools", "Turnip v27.0.0-R3 • Repo"))
     }
+
+    @Test
+    fun sortsVersionsInstalledFirstThenDescendingSemanticVersionInGroupsAndSearch() {
+        val catalog = listOf(
+            item("dxvk-155", "DXVK", "1.5.5"),
+            item("dxvk-1103", "DXVK", "1.10.3", installed = true),
+            item("dxvk-26", "DXVK", "2.6"),
+            item("dxvk-271", "DXVK", "2.7.1"),
+            item("fex-old", "FEXCore", "241214"),
+            item("fex-new", "FEXCore", "2611"),
+            item("box-35", "Box64", "0.3.5"),
+            item("box-44", "Box64", "0.4.4")
+        )
+        val recommended = recommendedComponentIds(catalog)
+
+        val dxvkRows = filterOnboardingComponents(catalog, ComponentGroup.GRAPHICS, "DXVK", "", recommended)
+        assertEquals(listOf("dxvk-1103", "dxvk-271", "dxvk-26", "dxvk-155"), dxvkRows.map { it.id })
+
+        val searchDxvk = filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "dxvk", recommended)
+        assertEquals(listOf("dxvk-1103", "dxvk-271", "dxvk-26", "dxvk-155"), searchDxvk.map { it.id })
+
+        val fexRows = filterOnboardingComponents(catalog, ComponentGroup.EMULATOR, "FEXCore", "", recommended)
+        assertEquals(listOf("fex-new", "fex-old"), fexRows.map { it.id })
+
+        val boxRows = filterOnboardingComponents(catalog, ComponentGroup.EMULATOR, "Box64", "", recommended)
+        assertEquals(listOf("box-44", "box-35"), boxRows.map { it.id })
+    }
 }

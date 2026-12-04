@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onboarding permissions -->
+    <string name="prism_permissions_title">Permissions</string>
+    <string name="prism_permissions_grant">Grant permissions</string>
+
+    <!-- Windows Components -->
+    <string name="prism_wc_title">Windows Components</string>
+    <string name="prism_wc_save_first">Save first</string>
+    <string name="prism_wc_manage">Manage</string>
+    <string name="prism_wc_remove_all">Remove all</string>
+    <string name="prism_wc_shared_hint">%1$s · shared by all games in this container</string>
+    <string name="prism_wc_search">Search components</string>
+    <string name="prism_wc_installed">Installed</string>
+    <string name="prism_wc_offline_ok">Installs without Wine</string>
+    <string name="prism_wc_needs_wine">Requires a Wine installer</string>
+    <string name="prism_wc_remove">Remove</string>
+    <string name="prism_wc_reinstall">Reinstall</string>
+    <string name="prism_wc_install">Install</string>
+    <string name="prism_wc_remove_one_title">Remove %1$s?</string>
+    <string name="prism_wc_remove_one_body">Restore the files and registry recorded for this component in %1$s. Every game in this container is affected.</string>
+    <string name="prism_wc_remove_all_title">Remove all?</string>
+    <string name="prism_wc_remove_all_body">Remove all components installed by this manager in %1$s and restore their recorded files and registry.</string>
+    <string name="prism_wc_catalog_failed">Could not load the component catalog. Check your connection or mirror settings and reopen this page.</string>
+    <string name="prism_wc_close_session">Close this container\'s Wine session before changing components.</string>
+    <string name="prism_wc_stage_restore">Restoring files and registry…</string>
+    <string name="prism_wc_stage_prepare">Preparing installation…</string>
+    <string name="prism_wc_installed_msg">Component installed. Applies to every game in this container.</string>
+    <string name="prism_wc_removed_msg">Component removed. Original files and registry restored.</string>
+    <string name="prism_wc_removed_all_msg">Components removed. Original files and registry restored.</string>
+
+    <!-- App Updates -->
+    <string name="prism_upd_title">App Updates</string>
+    <string name="prism_upd_intro">Check for Winlator Prism updates.</string>
+    <string name="prism_upd_checking">Checking…</string>
+    <string name="prism_upd_check">Check for Updates</string>
+    <string name="prism_upd_update">Update</string>
+    <string name="prism_upd_close">Close</string>
+    <string name="prism_upd_latest">You are up to date.</string>
+    <string name="prism_upd_no_channel">No automatic update channel configured for Winlator Prism yet. Check the GitHub Releases page.</string>
+
+    <!-- GitHub Mirror Accelerator -->
+    <string name="prism_mirror_title">China GitHub Mirror Accelerator</string>
+    <string name="prism_mirror_summary_auto">Smart Auto · %1$s (fallback to direct)</string>
+    <string name="prism_mirror_summary_custom">Custom Proxy · %1$s (fallback to direct)</string>
+    <string name="prism_mirror_summary_off">Disabled · Direct GitHub connection</string>
+    <string name="prism_mirror_dialog_title">GitHub Mirror Acceleration</string>
+    <string name="prism_mirror_enable">Enable GitHub Mirror Acceleration</string>
+    <string name="prism_mirror_enable_help">Accelerates GitHub downloads for Proton, Turnip drivers, Box64, FEXCore and components. Automatically falls back to direct GitHub on failure. Steam uses its own CDN and is unaffected.</string>
+    <string name="prism_mirror_node_section">Mirror Node</string>
+    <string name="prism_mirror_mode_auto">Smart Auto (Recommended)</string>
+    <string name="prism_mirror_mode_auto_desc">Tries verified mirrors in order and falls back to direct GitHub</string>
+    <string name="prism_mirror_mode_custom">Custom Proxy Prefix</string>
+    <string name="prism_mirror_custom_hint">e.g. https://gh-proxy.org/</string>
+    <string name="prism_mirror_custom_label">Custom mirror prefix URL</string>
+    <string name="prism_mirror_speedtest">Test Latency &amp; Connectivity</string>
+    <string name="prism_mirror_testing">Testing mirror nodes…</string>
+    <string name="prism_mirror_direct_label">Direct GitHub</string>
+    <string name="prism_mirror_ok_ms">OK · %1$d ms</string>
+    <string name="prism_mirror_fail">Failed</string>
+    <string name="prism_mirror_fastest_applied">Applied fastest node: %1$s (%2$d ms)</string>
+    <string name="prism_mirror_save">Save</string>
+
+    <!-- Prism Geek HUD & Sidebar -->
+    <string name="prism_hud_fps">FPS</string>
+    <string name="prism_hud_renderer">Renderer</string>
+    <string name="prism_hud_gpu_usage">GPU Usage</string>
+    <string name="prism_hud_gpu_name">GPU Name</string>
+    <string name="prism_hud_cpu_usage">CPU Usage</string>
+    <string name="prism_hud_cpu_temp">CPU Temp</string>
+    <string name="prism_hud_ram">RAM</string>
+    <string name="prism_hud_power">Power (W)</string>
+    <string name="prism_hud_batt_temp">Battery Temp</string>
+    <string name="prism_hud_charge_state">Charge State</string>
+    <string name="prism_hud_graph">Frametime Graph &amp; 1% Low</string>
+    <string name="prism_hud_badge">PRISM Badge</string>
+    <string name="prism_hud_dual_cell">Dual-cell power correction (2x)</string>
+    <string name="prism_hud_badge_text">PRISM</string>
+    <string name="prism_hud_label_pwr">PWR</string>
+    <string name="prism_hud_label_bat">BAT</string>
+    <string name="prism_hud_label_ram">RAM</string>
+    <string name="prism_hud_label_chg">CHG</string>
+
+    <!-- In-game sidebar section headers -->
+    <string name="prism_sb_performance">PERFORMANCE</string>
+    <string name="prism_sb_image_quality">IMAGE QUALITY</string>
+    <string name="prism_sb_presets">PRESETS</string>
+    <string name="prism_sb_general">GENERAL</string>
+    <string name="prism_sb_appearance">APPEARANCE</string>
+    <string name="prism_sb_actions">ACTIONS</string>
+
+    <!-- About -->
+    <string name="prism_about_header">Winlator Prism 5.0 (GPL-3.0) · Subreaper: %1$s</string>
+    <string name="prism_subreaper_active">Active</string>
+    <string name="prism_subreaper_inactive">Unavailable</string>
+
+    <!-- Lite edition streamlined controls -->
+    <string name="prism_lite_mode_title">Performance Profile</string>
+    <string name="prism_lite_mode_balanced">Balanced (Recommended)</string>
+    <string name="prism_lite_mode_balanced_desc">Balanced frame rate and stability for most games</string>
+    <string name="prism_lite_mode_performance">High Performance</string>
+    <string name="prism_lite_mode_performance_desc">Higher FPS and lower latency with lean background services</string>
+    <string name="prism_lite_mode_compat">High Compatibility</string>
+    <string name="prism_lite_mode_compat_desc">Safest fallback for older games or crashes</string>
+    <string name="prism_lite_framegen_title">2x Frame Generation</string>
+    <string name="prism_lite_framegen_desc">Smooth 2x frame generation via built-in WFG (no external files)</string>
+    <string name="prism_lite_section_library_input">Library &amp; Controls</string>
+    <string name="prism_lite_hint_container">Lite edition hides low-level expert knobs and uses curated defaults.</string>
+    <string name="prism_lite_hint_shortcut">Lite edition keeps only essential per-game controls.</string>
+
+    <!-- Prism Virtual Controls Engine -->
+    <string name="prism_dynamic_stick_zone">Floating Stick Zone</string>
+    <string name="prism_controls_experience_title">Prism Virtual Controls</string>
+    <string name="prism_controls_style_title">Control Skin</string>
+    <string name="prism_controls_style_glass">Prism Glass</string>
+    <string name="prism_controls_style_glass_short">Glass</string>
+    <string name="prism_controls_style_minimal">Minimal Outline</string>
+    <string name="prism_controls_style_minimal_short">Outline</string>
+    <string name="prism_controls_style_classic">Classic</string>
+    <string name="prism_controls_style_classic_short">Classic</string>
+    <string name="prism_controls_idle_fade">Smart Idle Dimming</string>
+    <string name="prism_controls_idle_fade_desc">Smoothly dims controls after 3s idle, wakes instantly on touch</string>
+    <string name="prism_controls_slide_across">Thumb Slide-Across</string>
+    <string name="prism_controls_slide_across_desc">Roll thumb seamlessly across adjacent buttons like ABXY</string>
+    <string name="prism_controls_haptics_title">Crisp Haptic Feedback</string>
+    <string name="prism_controls_haptics_desc">Short linear-motor tick on presses and D-Pad shifts</string>
+    <string name="prism_live_edit_button">Edit Layout In-Game</string>
+    <string name="prism_live_edit_hint">Drag controls · Pinch to resize</string>
+    <string name="prism_live_edit_done">Done</string>
+    <string name="prism_live_edit_select_profile_first">Select a control profile first</string>
+    <string name="prism_notif_running">Running in background</string>
+
+    <!-- Atelier Editorial Theme System -->
+    <string name="prism_theme_auto_name">Follow System (Ivory / Charcoal)</string>
+    <string name="prism_theme_auto_desc">Warm Ivory paper by day, Leica Charcoal by night with Champagne Bronze accents</string>
+    <string name="prism_theme_ivory_name">Editorial Ivory</string>
+    <string name="prism_theme_ivory_desc">Warm archival ivory paper with charcoal ink and brushed champagne bronze</string>
+    <string name="prism_theme_charcoal_name">Leica Charcoal</string>
+    <string name="prism_theme_charcoal_desc">Matte obsidian charcoal with soft ivory text and brushed champagne gold</string>
+    <string name="prism_more_actions">More actions</string>
+
+    <!-- Frame Generation Engine Guidance -->
+    <string name="prism_fg_wfg_note">Built-in open-source engine, ready out of the box.</string>
+    <string name="prism_fg_lsfg_note">Requires importing your licensed Steam Lossless.dll.</string>
+
+    <!-- Atelier Scheme B Shell & Unified Panels -->
+    <string name="prism_nav_library_short">Library</string>
+    <string name="prism_nav_containers_short">Containers</string>
+    <string name="prism_nav_controls_short">Controls</string>
+    <string name="prism_nav_settings_short">Settings</string>
+    <string name="prism_lib_add_games_title">Add Games</string>
+    <string name="prism_lib_stores_sub">Steam · GOG · itch.io</string>
+    <string name="prism_lib_file_manager_sub">Scan local folders for .exe games</string>
+    <string name="prism_lib_filter_all">All</string>
+    <string name="prism_lib_filter_favorites">Favorites</string>
+    <string name="prism_lib_filter_recent">Recent</string>
+    <string name="prism_lib_action_favorite">Favorite</string>
+    <string name="prism_lib_action_unfavorite">Unfavorite</string>
+    <string name="prism_lib_action_configure">Configure</string>
+    <string name="prism_lib_action_artwork">Artwork</string>
+    <string name="prism_lib_action_home">Home screen</string>
+    <string name="prism_lib_action_clone">Clone</string>
+    <string name="prism_lib_action_export">Export</string>
+    <string name="prism_lib_action_remove">Remove from library</string>
+    <string name="prism_section_containers">Environments</string>
+    <string name="prism_containers_count">%1$d containers</string>
+    <string name="prism_controls_section_profile">Layout Profile</string>
+    <string name="prism_controls_section_visuals">Visuals &amp; Haptics</string>
+    <string name="prism_controls_profile_hint">Tap to switch profile</string>
+    <string name="prism_controls_act_new">New</string>
+    <string name="prism_controls_act_rename">Rename</string>
+    <string name="prism_controls_act_copy">Copy</string>
+    <string name="prism_controls_act_import">Import</string>
+    <string name="prism_controls_act_export">Export</string>
+    <string name="prism_controls_act_delete">Delete</string>
+    <string name="prism_controls_empty_hint">Connect a Bluetooth or USB gamepad to auto-takeover P1 and hide touch controls</string>
+
+    <!-- Performance Report & Prism Config Code -->
+    <string name="prism_report_btn">Performance Report</string>
+    <string name="prism_report_title">Performance Report</string>
+    <string name="prism_report_last">Last Performance Report</string>
+    <string name="prism_report_curve_label">Session FPS Curve</string>
+    <string name="prism_report_native_mode">Native FPS</string>
+    <string name="prism_report_native_baseline">Native %1$d · %2$s %3$dx</string>
+    <string name="prism_report_tap_switch_hint">Tap badge to switch WFG / Native</string>
+    <string name="prism_report_avg_fps">Avg FPS</string>
+    <string name="prism_report_one_pct_low">1% Low</string>
+    <string name="prism_report_avg_power">Avg Power</string>
+    <string name="prism_report_peak_temp">Peak Temp</string>
+    <string name="prism_report_duration_min">%1$d min</string>
+    <string name="prism_report_duration_sec">%1$d sec</string>
+    <string name="prism_report_save">Save Image</string>
+    <string name="prism_report_share">Share</string>
+    <string name="prism_report_saved_toast">Saved to Pictures/WinlatorPrism</string>
+    <string name="prism_report_save_failed">Failed to save report image</string>
+    <string name="prism_report_no_data">Play a little longer to collect FPS data</string>
+    <string name="prism_config_code_title">Prism Config Code</string>
+    <string name="prism_config_copy">Copy Code</string>
+    <string name="prism_config_copied">Prism Config Code copied</string>
+    <string name="prism_config_import">Import Config Code</string>
+    <string name="prism_config_export">Copy Config Code</string>
+    <string name="prism_config_paste_hint">Paste PRISM1:... config code</string>
+    <string name="prism_config_paste_clipboard">Paste from clipboard</string>
+    <string name="prism_config_invalid">Invalid or unsupported Prism Config Code</string>
+    <string name="prism_config_safe_note">Syncs rendering, frame generation, and performance settings only. Keeps your local game paths, saves, and installed drivers intact.</string>
+    <string name="prism_config_apply">Apply Config</string>
+    <string name="prism_config_applied">Prism Config applied</string>
+    <string name="prism_config_select_target">Apply to container</string>
+    <string name="prism_config_row_res">Resolution</string>
+    <string name="prism_config_row_render">Display / Renderer</string>
+    <string name="prism_config_row_fg">Frame Generation</string>
+    <string name="prism_config_row_driver">Graphics Driver</string>
+    <string name="prism_config_row_dx">DX Translation</string>
+    <string name="prism_config_row_emu">Runtime Preset</string>
+    <string name="prism_config_fg_off">Off (Native)</string>
+
+    <!-- Prism Native Direct-Touch Engine -->
+    <string name="prism_touch_mode_title">Touch Mode</string>
+    <string name="prism_touch_mode_direct">Direct Touch</string>
+    <string name="prism_touch_mode_trackpad">Trackpad</string>
+    <string name="prism_touch_mode_relative">Relative</string>
+    <string name="prism_touch_direct_toggle">Direct Touchscreen Mode</string>
+    <string name="prism_touch_assist_pill">Floating Touch Capsule</string>
+    <string name="prism_touch_long_press_rclick">Hold finger for Right-Click</string>
+    <string name="prism_touch_visual_ripple">Touch tap ripple</string>
+    <string name="prism_touch_gesture_hint">Tap/drag · 2-finger tap = Right-Click · 2-finger swipe = Scroll</string>
+    <string name="prism_touch_pill_skip">Skip</string>
+    <string name="prism_touch_pill_rclick">R-Clk</string>
+    <string name="prism_touch_pill_backlog">Log ↑</string>
+    <string name="prism_touch_pill_kbd">Kbd</string>
+    <string name="prism_touch_pill_expand">Expand touch capsule</string>
+    <string name="prism_touch_pill_collapse">Collapse touch capsule</string>
+
+    <!-- Prism Scene Templates & Auto Compatibility -->
+    <string name="prism_scene_title">One-Tap Scene Preset</string>
+    <string name="prism_scene_hint">Auto-configures touch mode, rendering, video decoding, and power profile</string>
+    <string name="prism_scene_galgame">Visual Novel</string>
+    <string name="prism_scene_galgame_sub">Direct touch · Low power</string>
+    <string name="prism_scene_strategy">Strategy / 2D</string>
+    <string name="prism_scene_strategy_sub">Direct touch · DDraw/BGM</string>
+    <string name="prism_scene_action">3D / Action</string>
+    <string name="prism_scene_action_sub">2x WFG · Gamepad</string>
+    <string name="prism_scene_applied">Applied %1$s preset</string>
+    <string name="prism_locale_quick_title">App Locale</string>
+    <string name="prism_locale_zh_cn">CN (GBK)</string>
+    <string name="prism_locale_ja_jp">JP (SJIS)</string>
+    <string name="prism_locale_zh_tw">TW (Big5)</string>
+    <string name="prism_compat_auto_proxy_dlls">Auto-load local patch/mod proxy DLLs</string>
+    <string name="prism_compat_detected_galgame">Added · Detected %1$s: Direct Touch &amp; VN compat enabled</string>
+    <string name="prism_compat_detected_strategy">Added · Detected %1$s: Direct Touch &amp; Classic BGM compat enabled</string>
+
+    <!-- Prism Crash Recovery & Runtime Center -->
+    <string name="prism_crash_title">Quick Compatibility Rescue</string>
+    <string name="prism_crash_summary">%1$s exited after %2$ss (code %3$d). Try a one-tap compatibility fix:</string>
+    <string name="prism_crash_fix_wined3d">Switch to WineD3D + CNC-DDraw &amp; Retry</string>
+    <string name="prism_crash_fix_wined3d_sub">Fixes black screen or instant crash on 2D / Visual Novel / classic games</string>
+    <string name="prism_crash_fix_dxvk">Switch to DXVK 1.10.3 &amp; Retry</string>
+    <string name="prism_crash_fix_dxvk_sub">Try classic Vulkan translation for DX9/DX11 games</string>
+    <string name="prism_crash_fix_locale_jp">Switch to Japanese Locale (Shift-JIS) &amp; Retry</string>
+    <string name="prism_crash_fix_locale_cn">Switch to Chinese Locale (GBK) &amp; Retry</string>
+    <string name="prism_crash_fix_locale_sub">Fixes garbled path or startup errors in Japanese/Chinese titles</string>
+    <string name="prism_crash_fix_video">Enable FFmpeg Software Video Decoding &amp; Retry</string>
+    <string name="prism_crash_fix_video_sub">Fixes crash or black screen during opening OP/ED movies</string>
+    <string name="prism_crash_fix_runtime">Open Runtime &amp; BGM Fix Center</string>
+    <string name="prism_crash_fix_runtime_sub">Install VC++, DirectX 9, OpenAL, or DirectShow/MP3 audio packs offline</string>
+    <string name="prism_crash_retrying_wined3d">Switched to WineD3D + CNC-DDraw, relaunching…</string>
+    <string name="prism_crash_retrying_dxvk">Switched to DXVK 1.10.3, relaunching…</string>
+    <string name="prism_crash_retrying_locale">Switched locale to %1$s, relaunching…</string>
+    <string name="prism_crash_retrying_video">Enabled FFmpeg software video decoding, relaunching…</string>
+    <string name="prism_crash_dismiss">Not now</string>
+    <string name="prism_wc_search_symptom">Search component or symptom (e.g. WMP, BGM, VC++, DX9)</string>
+    <string name="prism_wc_bundles_section">One-Tap Scenario Fix Packs</string>
+    <string name="prism_wc_all_section">Individual Components</string>
+    <string name="prism_wc_bundle_install">One-Tap Fix</string>
+    <string name="prism_wc_bundle_ready">All installed</string>
+    <string name="prism_wc_bundle_missing">%1$d of %2$d pending</string>
+    <string name="prism_wc_bundle_done">Completed: %1$s</string>
+    <string name="prism_wc_bundle_partial">Finished with partial issues:\n%1$s</string>
+    <string name="prism_lib_action_touch_toggle">Toggle Direct Touch</string>
+    <string name="prism_lib_action_runtimes">Runtimes / BGM Fix</string>
+    <string name="prism_lib_touch_enabled">Direct Touchscreen enabled for this game</string>
+    <string name="prism_lib_touch_disabled">Switched to Trackpad mode for this game</string>
+    <string name="prism_sidebar_rescue_btn">Black Screen / Compatibility Rescue</string>
+    <string name="prism_crash_summary_blackscreen">%1$s did not show a game window. Try a one-tap compatibility fix:</string>
+    <string name="prism_wc_launch_first">Please launch this container once to initialize its Wine environment before installing components.</string>
+
+    <!-- Prism Streamlined 4-Layer Settings & Hints -->
+    <string name="prism_settings_experience">Library &amp; Controls</string>
+    <string name="prism_advanced_section_title">Advanced &amp; Maintenance</string>
+    <string name="prism_settings_advanced_expand">Expand Advanced &amp; Maintenance</string>
+    <string name="prism_settings_advanced_collapse">Collapse Advanced &amp; Maintenance</string>
+    <string name="prism_settings_advanced_sub">Box64 / FEX presets · Custom paths · XServer · Debug logs · Experimental · Reinstall ImageFS · Labs</string>
+    <string name="prism_expert_settings_title">Advanced Settings (Expert)</string>
+    <string name="prism_expert_container_sub">Display server · Vulkan &amp; driver tuning · DX translation · FEX/Box64 · Audio · CPU · Env vars · Drives</string>
+    <string name="prism_expert_game_sub">Container · GPU driver &amp; Vulkan · DXVK version/async · FEX/Box64 · Audio · CPU · Env vars · DLL overrides</string>
+    <string name="prism_hint_container_runtime">Base compatibility layer; default works for most titles.</string>
+    <string name="prism_hint_container_driver">Turnip for Snapdragon; switch to system driver if glitches appear.</string>
+    <string name="prism_hint_container_touch">Tap where you point; switchable anytime in the in-game sidebar.</string>
+    <string name="prism_hint_runtimes_entry">One-tap packs for missing DLLs, silent BGM, or broken video.</string>
+    <string name="prism_hint_game_pointer">Direct Touch to tap · Trackpad for cursor · Relative for 3D cameras.</string>
+    <string name="prism_hint_game_controls">Overlay on-screen controls when playing without a gamepad.</string>
+    <string name="prism_hint_game_stretch">Fill black bars; disable if artwork or UI looks stretched.</string>
+    <string name="prism_hint_game_framegen">Smoother 3D via built-in WFG; keep off for 2D to save battery.</string>
+    <string name="prism_locale_follow">Container</string>
+    <string name="prism_hint_game_locale">Switch when text is garbled or Japanese paths fail to open.</string>
+    <string name="prism_compat_dx_mode_title">Graphics Translation</string>
+    <string name="prism_compat_dx_dxvk">DXVK · Fast</string>
+    <string name="prism_compat_dx_wined3d">WineD3D · Compat</string>
+    <string name="prism_hint_game_dx">Try WineD3D if a 2D or older game black-screens or crashes.</string>
+    <string name="prism_compat_soft_video_title">Software Video (FFmpeg)</string>
+    <string name="prism_hint_game_video">Enable if opening movies or cutscenes black-screen or freeze.</string>
+    <string name="prism_hint_game_proxy">Auto-loads version / winmm / dinput8 mod DLLs in the game folder.</string>
+    <string name="prism_sidebar_more_expand">More Fine-Tuning</string>
+    <string name="prism_sidebar_more_collapse">Hide Fine-Tuning</string>
+</resources>

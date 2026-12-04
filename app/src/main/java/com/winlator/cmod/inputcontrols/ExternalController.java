@@ -590,14 +590,40 @@ public class ExternalController {
         return "dev:" + device.getVendorId() + ":" + device.getProductId() + ":" + devName;
     }
 
+    private static volatile SharedPreferences blockedPreferences;
+    private static volatile java.util.Set<String> blockedDescriptors = java.util.Collections.emptySet();
+
+    public static void initializeBlockedDevices(Context context) {
+        if (context == null) return;
+        blockedPreferences = context.getApplicationContext().getSharedPreferences("blocked_input_devices", Context.MODE_PRIVATE);
+        blockedDescriptors = new HashSet<>(blockedPreferences.getStringSet("descriptors", java.util.Collections.emptySet()));
+    }
+
+    public static boolean isBlocked(String descriptor) {
+        return descriptor != null && blockedDescriptors.contains(descriptor);
+    }
+
+    public static synchronized void setBlocked(String descriptor, boolean blocked) {
+        if (descriptor == null || descriptor.isEmpty()) return;
+        java.util.Set<String> next = new HashSet<>(blockedDescriptors);
+        if (blocked) next.add(descriptor); else next.remove(descriptor);
+        blockedDescriptors = next;
+        if (blockedPreferences != null) blockedPreferences.edit().putStringSet("descriptors", next).apply();
+    }
+
     public static ArrayList<ExternalController> getControllers() {
+        return getControllers(false);
+    }
+
+    public static ArrayList<ExternalController> getControllers(boolean includeBlocked) {
         int[] deviceIds = InputDevice.getDeviceIds();
         ArrayList<ExternalController> controllers = new ArrayList<>();
         HashSet<String> seenDescriptors = new HashSet<>();
         for (int i = deviceIds.length - 1; i >= 0; i--) {
             InputDevice device = InputDevice.getDevice(deviceIds[i]);
-            if (isGameController(device)) {
+            if (isControllerCandidate(device)) {
                 String descriptor = getDeviceDescriptor(device);
+                if (!includeBlocked && isBlocked(descriptor)) continue;
                 if (!seenDescriptors.add(descriptor)) continue;
                 ExternalController controller = new ExternalController();
                 controller.setId(descriptor);
@@ -710,6 +736,10 @@ public class ExternalController {
     }
 
     public static boolean isGameController(InputDevice device) {
+        return isControllerCandidate(device) && !isBlocked(getDeviceDescriptor(device));
+    }
+
+    private static boolean isControllerCandidate(InputDevice device) {
         if (device == null || device.isVirtual()) return false;
         String name = device.getName();
         String lowerName = name != null ? name.toLowerCase(Locale.ROOT) : "";
@@ -722,17 +752,48 @@ public class ExternalController {
             return true;
         }
 
+        // A mouse can advertise a joystick source without acting as a gamepad.
         boolean hasGamepad = (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;
-        boolean hasJoystick = (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-        boolean hasMouse = (sources & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
+        boolean hasJoystick = (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                && (sources & InputDevice.SOURCE_MOUSE) == 0;
+        if (!hasGamepad && !hasJoystick) return false;
 
-        // Do not misclassify physical keyboards that advertise a SOURCE_JOYSTICK HID bit (CMOD #192).
-        if (!hasGamepad && (device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC
-                || isLikelyKeyboardName(lowerName))) {
-            return false;
+        if (device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+            if (!hasGamepad && isLikelyKeyboardName(lowerName)) return false;
+            return true;
         }
 
-        return hasGamepad || (hasJoystick && !hasMouse);
+        // Some alphabetic keyboards advertise a gamepad/joystick source without any controller controls.
+        for (InputDevice.MotionRange range : device.getMotionRanges()) {
+            if ((range.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        }
+        for (boolean present : device.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_2)) {
+            if (present) return true;
+        }
+        return false;
+    }
+
+    public static boolean isControllerKeyEvent(KeyEvent event) {
+        if (event == null) return false;
+        InputDevice sourceDevice = event.getDevice();
+        if (sourceDevice != null && isBlocked(getDeviceDescriptor(sourceDevice))) return false;
+        int key = event.getKeyCode();
+        if (KeyEvent.isGamepadButton(key)) return true;
+        boolean keyboard = event.isFromSource(InputDevice.SOURCE_KEYBOARD);
+        if (!keyboard && (event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+                || event.isFromSource(InputDevice.SOURCE_JOYSTICK))) return true;
+
+        // Resolve ambiguous navigation keys using the device's capabilities.
+        if (key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_HOME
+                && (key < KeyEvent.KEYCODE_DPAD_UP || key > KeyEvent.KEYCODE_DPAD_CENTER)) return false;
+        return isGameController(sourceDevice) && (sourceDevice.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC
+                || (!keyboard && event.isFromSource(InputDevice.SOURCE_DPAD)));
     }
 
 

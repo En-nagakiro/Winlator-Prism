@@ -309,20 +309,29 @@ object PrismSteamSaveSnapshot {
             }
         }
 
-        fun scanDirectory(baseDir: File, prefix: String, recursive: Boolean, nameRegex: Regex?) {
+        fun scanDirectory(baseDir: File, prefix: String, recursive: Boolean, rule: SteamNativeCloud.CompiledUfsRule?) {
             if (!baseDir.isDirectory || Files.isSymbolicLink(baseDir.toPath())) return
             val candidates = if (recursive) {
                 baseDir.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.asSequence()
             } else {
                 baseDir.listFiles().orEmpty().asSequence()
             }
+            val dirIndexCache = HashMap<File, Map<String, List<File>>>()
             var visited = 0
             for (file in candidates) {
                 if (++visited > 4000 || collected.size >= MAX_DISCOVERED_FILES) break
                 if (!file.isFile) continue
-                if (nameRegex != null && !nameRegex.matches(file.name)) continue
+                if (rule != null && !rule.primaryRegex.matches(file.name)) continue
                 val rel = runCatching { file.relativeTo(baseDir).invariantSeparatorsPath }.getOrDefault(file.name)
                 addFile(file, if (prefix.isBlank()) rel else "$prefix/$rel")
+                if (rule != null && rule.siblingExtensions.isNotEmpty() && collected.size < MAX_DISCOVERED_FILES) {
+                    for (sibling in SteamNativeCloud.resolveUfsSiblingFiles(file, rule.siblingExtensions, dirIndexCache)) {
+                        if (collected.size >= MAX_DISCOVERED_FILES) break
+                        val sibRel = runCatching { sibling.relativeTo(baseDir).invariantSeparatorsPath }
+                            .getOrDefault(sibling.name)
+                        addFile(sibling, if (prefix.isBlank()) sibRel else "$prefix/$sibRel")
+                    }
+                }
             }
         }
 
@@ -334,7 +343,7 @@ object PrismSteamSaveSnapshot {
 
         // 1. Primary Steam userdata/<account32>/<appId>/remote
         roots?.get("steamuserdata")?.let { remoteDir ->
-            scanDirectory(remoteDir, "remote", recursive = true, nameRegex = null)
+            scanDirectory(remoteDir, "remote", recursive = true, rule = null)
         }
 
         // 2. Goldberg / GSE offline save folder in the same container (if user played offline)
@@ -342,7 +351,7 @@ object PrismSteamSaveSnapshot {
             container.rootDir,
             ".wine/drive_c/users/${ImageFs.USER}/AppData/Roaming/GSE Saves/$appId/remote",
         )
-        scanDirectory(gseRemote, "gse-remote", recursive = true, nameRegex = null)
+        scanDirectory(gseRemote, "gse-remote", recursive = true, rule = null)
 
         // 3. Explicit Windows UFS savefile patterns from steam-library/<appId>.json
         val info = PrismSteamOffline.readInstalledInfo(context, appId)
@@ -358,16 +367,9 @@ object PrismSteamSaveSnapshot {
                 val folder = runCatching {
                     SteamNativeCloud.resolve(token + ".prism-probe", roots, effectiveSteamId).parentFile
                 }.getOrNull() ?: continue
-                val wildcard = pattern.optString("pattern", "*")
-                if (wildcard.contains('/') || wildcard.contains('\\')) continue
-                val regex = Regex(
-                    wildcard.split('*').joinToString(".*") { part ->
-                        part.split('?').joinToString(".") { Regex.escape(it) }
-                    },
-                    RegexOption.IGNORE_CASE,
-                )
+                val rule = runCatching { SteamNativeCloud.compileUfsRule(pattern) }.getOrNull() ?: continue
                 val recursive = pattern.optString("recursive", "1") != "0"
-                scanDirectory(folder, token.trimEnd('/'), recursive, regex)
+                scanDirectory(folder, token.trimEnd('/'), recursive, rule)
             }
         }
 

@@ -106,6 +106,8 @@ import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
 import com.winlator.cmod.ui.settings.WineRuntimeOption
+import com.winlator.cmod.ui.settings.buildLocalSettingsCatalog
+import com.winlator.cmod.ui.settings.buildLocalWineRuntimeOptions
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
 import com.winlator.cmod.ui.settings.defaultNewContainerDxWrapperConfig
 import com.winlator.cmod.ui.settings.dxvkAsyncMode
@@ -125,6 +127,7 @@ import com.winlator.cmod.ui.settings.localeDisplayValue
 import com.winlator.cmod.ui.settings.normalizeLocaleValue
 import com.winlator.cmod.ui.settings.normalizeResolution
 import com.winlator.cmod.ui.settings.readConfig
+import com.winlator.cmod.ui.settings.withSelectedValues
 import com.winlator.cmod.ui.settings.writeConfig
 import com.winlator.cmod.winhandler.WinHandler
 import kotlinx.coroutines.launch
@@ -143,9 +146,15 @@ private val containerComponentRowsV2 = listOf(
     "vcrun2010" to "Visual C++ 2010"
 )
 
+internal fun normalizeContainerEmulatorForEditor(rawEmulator: String?, arm64: Boolean): String {
+    if (!arm64) return "Box64"
+    return if (rawEmulator.equals("FEXCore", ignoreCase = true)) "FEXCore" else "WOWBox64"
+}
+
 private class ContainerEditorStateV2(
     context: Context,
     manager: ContainerManager,
+    contents: ContentsManager,
     val editing: Container?
 ) {
     private val preferredDriver = if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)) {
@@ -262,7 +271,18 @@ private class ContainerEditorStateV2(
     var asyncCache by mutableStateOf(readConfig(wrapperConfig, "asyncCache", ',') == "1")
     var ddrawWrapper by mutableStateOf(readConfig(wrapperConfig, "ddrawrapper", ',').ifBlank { "none" })
 
-    var emulator by mutableStateOf(editing?.emulator ?: "FEXCore")
+    private val editingIsArm64 = editing?.wineVersion
+        ?.ifBlank { WineInfo.MAIN_WINE_VERSION.identifier() }
+        ?.let { ver ->
+            ver.contains("arm64ec", ignoreCase = true) || runCatching {
+                ver.isNotBlank() && WineInfo.fromIdentifier(context, contents, ver).isArm64EC
+            }.getOrDefault(false)
+        } ?: true
+
+    var emulator by mutableStateOf(
+        if (editing == null) "FEXCore"
+        else normalizeContainerEmulatorForEditor(editing.emulator, editingIsArm64)
+    )
     var fexVersion by mutableStateOf(editing?.fexCoreVersion ?: DefaultVersion.FEXCORE)
     var boxVersion by mutableStateOf(editing?.box64Version ?: DefaultVersion.BOX64)
     var fexPreset by mutableStateOf(editing?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
@@ -287,13 +307,10 @@ private class ContainerEditorStateV2(
     private val initialEnvVars = cleanContainerEnvironment(editing?.envVars ?: envPut(Container.DEFAULT_ENV_VARS, "DXVK_HUD", null)).let {
         if (envValue(it, "FD_MESA_DEBUG").isNullOrBlank()) envPut(it, "FD_MESA_DEBUG", "hiprio,sysmem") else it
     }
-    private val shouldAddMesaGlOverride = graphicsDriver.equals("freedreno", true) &&
-        envValue(initialEnvVars, "MESA_GL_VERSION_OVERRIDE").isNullOrBlank()
-    var autoMesaGlVersionOverride by mutableStateOf(
-        (editing?.getExtra("autoMesaGlVersionOverride", "0") ?: "0") == "1" || shouldAddMesaGlOverride
-    )
     var envVars by mutableStateOf(
-        if (shouldAddMesaGlOverride) envPut(initialEnvVars, "MESA_GL_VERSION_OVERRIDE", "3.3") else initialEnvVars
+        OpenGLDriverDefaults.withoutAutomaticMesaOverride(
+            initialEnvVars, editing?.getExtra("autoMesaGlVersionOverride", "0") == "1"
+        )
     )
     val components = mutableStateMapOf<String, Int>().apply {
         putAll(parseContainerComponentsV2(editing?.winComponents ?: Container.DEFAULT_WINCOMPONENTS))
@@ -306,25 +323,10 @@ private class ContainerEditorStateV2(
 
     fun selectGraphicsDriver(value: String) {
         graphicsDriver = value
-        if (value.equals("freedreno", true)) {
-            if (envValue(envVars, "MESA_GL_VERSION_OVERRIDE").isNullOrBlank()) {
-                envVars = envPut(envVars, "MESA_GL_VERSION_OVERRIDE", "3.3")
-                autoMesaGlVersionOverride = true
-            }
-        } else if (autoMesaGlVersionOverride) {
-            if (envValue(envVars, "MESA_GL_VERSION_OVERRIDE") == "3.3") {
-                envVars = envPut(envVars, "MESA_GL_VERSION_OVERRIDE", null)
-            }
-            autoMesaGlVersionOverride = false
-        }
     }
 
     fun setEnvironment(value: String) {
-        val cleaned = cleanContainerEnvironment(value)
-        if (autoMesaGlVersionOverride && envValue(cleaned, "MESA_GL_VERSION_OVERRIDE") != "3.3") {
-            autoMesaGlVersionOverride = false
-        }
-        envVars = cleaned
+        envVars = cleanContainerEnvironment(value)
     }
 
     fun wrapperValue(key: String, value: String) {
@@ -364,7 +366,7 @@ private class ContainerEditorStateV2(
         displayXPrecisePresentation, frameGenEngine, frameGenEnabled, frameGenMultiplier,
         frameGenTargetRate, frameGenFlowScale, graphicsDriver, freedrenoVersion, graphicsConfig,
         wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, boxPreset, exclusive, xinput, dinput,
-        forceSsbs, syncCpu, startup, openGlDefaultInitialized, autoMesaGlVersionOverride, envVars,
+        forceSsbs, syncCpu, startup, openGlDefaultInitialized, envVars,
         cpu64.joinToString(), cpu32.joinToString(), components.entries.sortedBy { it.key }.joinToString()
     ).joinToString("|")
 }
@@ -375,7 +377,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     val manager = remember { ContainerManager(context) }
     val contents = remember { ContentsManager(context).apply { syncContents() } }
     val editing = remember(editId) { editId?.let(manager::getContainerById) }
-    val state = remember(editing?.id) { ContainerEditorStateV2(context, manager, editing) }
+    val state = remember(editing?.id) { ContainerEditorStateV2(context, manager, contents, editing) }
     val scope = rememberCoroutineScope()
 
     var category by remember { mutableStateOf("General") }
@@ -385,7 +387,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var creating by remember { mutableStateOf(false) }
 
-    val runtimeOptions by produceState<List<WineRuntimeOption>>(emptyList(), revision) {
+    val initialRuntimeOptions = remember(revision) { buildLocalWineRuntimeOptions(context) }
+    val runtimeOptions by produceState(initialValue = initialRuntimeOptions, revision) {
+        value = initialRuntimeOptions
         value = loadWineRuntimeOptions(context)
     }
     LaunchedEffect(runtimeOptions, editing?.id) {
@@ -412,6 +416,8 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                 state.emulator = "Box64"
                 if (state.boxVersion == DefaultVersion.WOWBOX64) state.boxVersion = DefaultVersion.BOX64
             }
+        } else if (arm64 && state.emulator.equals("Box64", ignoreCase = true)) {
+            state.emulator = "WOWBox64"
         }
     }
 
@@ -425,10 +431,27 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
 
-    val catalog by produceState<SettingsCatalog?>(null, arm64, revision, state.dxvkVersion, state.vkd3dVersion, state.driverVersion) {
-        value = loadSettingsCatalog(
-            context, arm64, state.dxvkVersion, state.vkd3dVersion,
-            state.fexVersion, state.boxVersion, state.driverVersion
+    val initialCatalog = remember(arm64, revision) {
+        buildLocalSettingsCatalog(context, arm64)
+    }
+    val baseCatalog by produceState(initialValue = initialCatalog, arm64, revision) {
+        value = initialCatalog
+        value = loadSettingsCatalog(context, arm64)
+    }
+    val catalog = remember(
+        baseCatalog,
+        state.dxvkVersion,
+        state.vkd3dVersion,
+        state.fexVersion,
+        state.boxVersion,
+        state.driverVersion
+    ) {
+        baseCatalog.withSelectedValues(
+            selectedDxvk = state.dxvkVersion,
+            selectedVkd3d = state.vkd3dVersion,
+            selectedFex = state.fexVersion,
+            selectedBox = state.boxVersion,
+            selectedDriver = state.driverVersion
         )
     }
 
@@ -487,7 +510,12 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         }
     }
 
+    val gameDefaultsPreserved = remember(editing?.id) { booleanArrayOf(false) }
     fun saveExisting(container: Container) {
+        if (!gameDefaultsPreserved[0]) {
+            com.winlator.cmod.container.Shortcut.preserveContainerGameSettings(container)
+            gameDefaultsPreserved[0] = true
+        }
         container.setName(state.name.trim().ifBlank { container.name })
         container.setScreenSize(normalizeResolution(state.screen))
         container.setEnvVars(cleanContainerEnvironment(state.envVars))
@@ -546,7 +574,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         container.putExtra("simTouchScreen", if (state.simulatedTouch) "1" else "0")
         container.putExtra("mouseWarpOverride", state.mouseWarp)
         container.putExtra("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
-        container.putExtra("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0")
+        container.putExtra("autoMesaGlVersionOverride", "0")
         container.saveData()
         applyMouseWarp(container)
     }
@@ -622,7 +650,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     .put("frameGenTargetRate", state.frameGenTargetRate.toString())
                     .put("frameGenFlowScale", state.frameGenFlowScale.toString())
                     .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
-                    .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0"))
+                    .put("autoMesaGlVersionOverride", "0"))
             }
             manager.createContainerAsync(data, contents) { created ->
                 creating = false

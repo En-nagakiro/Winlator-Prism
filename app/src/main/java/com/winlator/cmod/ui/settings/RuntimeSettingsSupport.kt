@@ -60,24 +60,50 @@ import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
 import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
+import com.winlator.cmod.contents.ContentVersionOrder
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DefaultVersion
+import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.ProtonPackageManager
 import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.core.WineRuntimeGuard
 import com.winlator.cmod.core.WineThemeManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
 internal data class VersionCatalog(val all: List<String>, val installed: Set<String>)
+
+/** Presentation order only; preserve component IDs, availability and the VKD3D off option. */
+internal fun orderSettingsVersions(
+    type: ContentProfile.ContentType,
+    versions: Collection<String>,
+    installed: Set<String>
+): List<String> = versions.sortedWith { left, right ->
+    val leftNone = type == ContentProfile.ContentType.CONTENT_TYPE_VKD3D && left.equals("None", true)
+    val rightNone = type == ContentProfile.ContentType.CONTENT_TYPE_VKD3D && right.equals("None", true)
+    val noneOrder = rightNone.compareTo(leftNone)
+    if (noneOrder != 0) noneOrder
+    else {
+        val leftInstalled = installed.any { it.equals(left, ignoreCase = true) }
+        val rightInstalled = installed.any { it.equals(right, ignoreCase = true) }
+        val installedOrder = rightInstalled.compareTo(leftInstalled)
+        if (installedOrder != 0) installedOrder
+        else ContentVersionOrder.compare(type.toString(), right, type.toString(), left)
+    }
+}
+
 internal data class DriverOption(
     val id: String,
     val label: String,
@@ -101,24 +127,121 @@ internal data class SettingsCatalog(
     val rendererDrivers: Map<String, String>
 )
 
-private suspend fun syncRemoteContents(context: Context, manager: ContentsManager) {
-    withContext(Dispatchers.IO) {
+private const val REMOTE_CONTENTS_CACHE_FILE = "prism-remote-contents-cache.json"
+private const val REMOTE_CONTENTS_TTL_MS = 10L * 60L * 1000L
+
+private object RemoteContentsCache {
+    data class Snapshot(val url: String, val timestampMs: Long, val payload: String)
+
+    @Volatile private var memory: Snapshot? = null
+
+    fun readCached(context: Context, expectedUrl: String): Snapshot? {
+        val current = memory
+        if (current != null && current.url == expectedUrl) {
+            return current
+        }
+        return runCatching {
+            val file = File(context.cacheDir, REMOTE_CONTENTS_CACHE_FILE)
+            if (!file.isFile) return null
+            val raw = FileUtils.readString(file) ?: return null
+            val obj = JSONObject(raw)
+            if (obj.optString("url") != expectedUrl) return null
+            val json = obj.optString("payload", "")
+            if (!isValidRemoteContentsJson(json)) return null
+            val ts = obj.optLong("timestamp", 0L)
+            Snapshot(expectedUrl, ts, json).also { memory = it }
+        }.getOrNull()
+    }
+
+    fun write(context: Context, targetUrl: String, json: String, nowMs: Long = System.currentTimeMillis()) {
+        if (!isValidRemoteContentsJson(json)) return
+        memory = Snapshot(targetUrl, nowMs, json)
         runCatching {
-            manager.syncContents()
-            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-            val url = prefs.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES)
-                ?: ContentsManager.REMOTE_PROFILES
-            com.winlator.cmod.core.GitHubMirrorManager.executeWithFallback(OkHttpClient(), url).use { response ->
-                if (response.isSuccessful) response.body?.string()?.let(manager::setRemoteProfiles)
-            }
-            manager.syncContents()
+            val obj = JSONObject()
+                .put("url", targetUrl)
+                .put("timestamp", nowMs)
+                .put("payload", json)
+            FileUtils.writeString(File(context.cacheDir, REMOTE_CONTENTS_CACHE_FILE), obj.toString())
         }
     }
+
+    fun clear(context: Context? = null) {
+        memory = null
+        context?.let { File(it.cacheDir, REMOTE_CONTENTS_CACHE_FILE).delete() }
+    }
+}
+
+internal fun isValidRemoteContentsJson(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    return runCatching { org.json.JSONArray(raw).length() > 0 }.getOrDefault(false)
+}
+
+private fun configuredRemoteContentsUrl(context: Context): String {
+    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    return prefs.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES)
+        ?: ContentsManager.REMOTE_PROFILES
+}
+
+private fun applyCachedRemoteContents(context: Context, manager: ContentsManager): Boolean {
+    val url = configuredRemoteContentsUrl(context)
+    val cached = RemoteContentsCache.readCached(context, url)
+    if (cached != null) {
+        runCatching { manager.setRemoteProfiles(cached.payload) }
+        return true
+    }
+    manager.syncContents()
+    return false
+}
+
+private suspend fun syncRemoteContents(
+    context: Context,
+    manager: ContentsManager,
+    forceRefresh: Boolean = false
+) {
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val url = configuredRemoteContentsUrl(context)
+            val now = System.currentTimeMillis()
+            val cached = RemoteContentsCache.readCached(context, url)
+            if (!forceRefresh && cached != null && (now - cached.timestampMs) < REMOTE_CONTENTS_TTL_MS) {
+                manager.setRemoteProfiles(cached.payload)
+                return@runCatching
+            }
+            val downloaded = com.winlator.cmod.core.GitHubMirrorManager.downloadStringWithFallback(
+                originalUrl = url,
+                stallTimeoutMs = 4_000L,
+                connectTimeoutMs = 3_000
+            )
+            if (isValidRemoteContentsJson(downloaded)) {
+                RemoteContentsCache.write(context, url, downloaded!!, now)
+                manager.setRemoteProfiles(downloaded)
+            } else if (cached != null) {
+                manager.setRemoteProfiles(cached.payload)
+            } else {
+                manager.syncContents()
+            }
+        }.onFailure {
+            runCatching { manager.syncContents() }
+        }
+    }
+}
+
+internal fun buildLocalWineRuntimeOptions(context: Context): List<WineRuntimeOption> {
+    val manager = ContentsManager(context)
+    applyCachedRemoteContents(context, manager)
+    return buildWineRuntimeOptionsFromManager(context, manager)
 }
 
 internal suspend fun loadWineRuntimeOptions(context: Context): List<WineRuntimeOption> = withContext(Dispatchers.IO) {
     val manager = ContentsManager(context)
     syncRemoteContents(context, manager)
+    buildWineRuntimeOptionsFromManager(context, manager)
+}
+
+private fun buildWineRuntimeOptionsFromManager(
+    context: Context,
+    manager: ContentsManager
+): List<WineRuntimeOption> {
     val out = LinkedHashMap<String, WineRuntimeOption>()
 
     listOf(
@@ -162,7 +285,7 @@ internal suspend fun loadWineRuntimeOptions(context: Context): List<WineRuntimeO
         )
     }
 
-    out.values.sortedWith(
+    return out.values.sortedWith(
         compareByDescending<WineRuntimeOption> { it.id == WineInfo.MAIN_WINE_VERSION.identifier() }
             .thenByDescending { it.installed }
             .thenBy { it.type.lowercase() }
@@ -198,18 +321,17 @@ internal suspend fun installWineRuntimeComponent(context: Context, option: WineR
         ?.let { ContentsManager.getEntryName(it) }
 }
 
-internal suspend fun loadSettingsCatalog(
+private fun buildSettingsCatalogFromManager(
     context: Context,
+    manager: ContentsManager,
+    remoteDrivers: List<RemoteDriverCatalog.Entry>,
     arm64: Boolean,
     selectedDxvk: String = "",
     selectedVkd3d: String = "",
     selectedFex: String = "",
     selectedBox: String = "",
     selectedDriver: String = ""
-): SettingsCatalog = withContext(Dispatchers.IO) {
-    val manager = ContentsManager(context)
-    syncRemoteContents(context, manager)
-
+): SettingsCatalog {
     fun versions(
         type: ContentProfile.ContentType,
         bundled: Iterable<String>,
@@ -229,7 +351,7 @@ internal suspend fun loadSettingsCatalog(
         bundled.filter { it.isNotBlank() && allowed(it) }.forEach(installed::add)
         runCatching { manager.getInstalledProfiles(type) }.getOrNull().orEmpty()
             .map { it.verName }.filter(allowed).forEach(installed::add)
-        return VersionCatalog(all.toList(), installed)
+        return VersionCatalog(orderSettingsVersions(type, all, installed), installed)
     }
 
     val adreno = AdrenotoolsManager(context)
@@ -249,7 +371,7 @@ internal suspend fun loadSettingsCatalog(
         rendererDrivers[id] = label
         driverOptions[id.lowercase()] = DriverOption(id, label, true)
     }
-    runCatching { RemoteDriverCatalog.load(context) }.getOrNull().orEmpty().forEach { remote ->
+    remoteDrivers.forEach { remote ->
         val alreadyInstalled = driverOptions.values.any {
             it.id.equals(remote.name, ignoreCase = true) || it.label.equals(remote.name, ignoreCase = true)
         }
@@ -262,7 +384,7 @@ internal suspend fun loadSettingsCatalog(
         driverOptions["selected:${selectedDriver.lowercase()}"] = DriverOption(selectedDriver, selectedDriver, true)
     }
 
-    SettingsCatalog(
+    return SettingsCatalog(
         dxvk = versions(
             ContentProfile.ContentType.CONTENT_TYPE_DXVK,
             context.resources.getStringArray(R.array.dxvk_version_entries).toList(),
@@ -287,6 +409,90 @@ internal suspend fun loadSettingsCatalog(
         ),
         drivers = driverOptions.values.toList(),
         rendererDrivers = rendererDrivers
+    )
+}
+
+internal fun buildLocalSettingsCatalog(
+    context: Context,
+    arm64: Boolean,
+    selectedDxvk: String = "",
+    selectedVkd3d: String = "",
+    selectedFex: String = "",
+    selectedBox: String = "",
+    selectedDriver: String = ""
+): SettingsCatalog {
+    val manager = ContentsManager(context)
+    applyCachedRemoteContents(context, manager)
+    val cachedDrivers = runCatching { RemoteDriverCatalog.loadCached(context) }.getOrDefault(emptyList())
+    return buildSettingsCatalogFromManager(
+        context = context,
+        manager = manager,
+        remoteDrivers = cachedDrivers,
+        arm64 = arm64,
+        selectedDxvk = selectedDxvk,
+        selectedVkd3d = selectedVkd3d,
+        selectedFex = selectedFex,
+        selectedBox = selectedBox,
+        selectedDriver = selectedDriver
+    )
+}
+
+internal fun SettingsCatalog.withSelectedValues(
+    selectedDxvk: String = "",
+    selectedVkd3d: String = "",
+    selectedFex: String = "",
+    selectedBox: String = "",
+    selectedDriver: String = ""
+): SettingsCatalog {
+    fun ensureSelected(type: ContentProfile.ContentType, catalog: VersionCatalog, selected: String): VersionCatalog {
+        if (selected.isBlank() || catalog.all.any { it.equals(selected, ignoreCase = true) }) return catalog
+        val merged = linkedSetOf<String>().apply {
+            addAll(catalog.all)
+            add(selected)
+        }
+        return VersionCatalog(orderSettingsVersions(type, merged, catalog.installed), catalog.installed)
+    }
+    val nextDrivers = if (selectedDriver.isBlank() || drivers.any { it.id.equals(selectedDriver, ignoreCase = true) }) {
+        drivers
+    } else {
+        drivers + DriverOption(selectedDriver, selectedDriver, true)
+    }
+    return copy(
+        dxvk = ensureSelected(ContentProfile.ContentType.CONTENT_TYPE_DXVK, dxvk, selectedDxvk),
+        vkd3d = ensureSelected(ContentProfile.ContentType.CONTENT_TYPE_VKD3D, vkd3d, selectedVkd3d),
+        fex = ensureSelected(ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, fex, selectedFex),
+        box = ensureSelected(ContentProfile.ContentType.CONTENT_TYPE_BOX64, box, selectedBox),
+        wow = ensureSelected(ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64, wow, selectedBox),
+        drivers = nextDrivers
+    )
+}
+
+internal suspend fun loadSettingsCatalog(
+    context: Context,
+    arm64: Boolean,
+    selectedDxvk: String = "",
+    selectedVkd3d: String = "",
+    selectedFex: String = "",
+    selectedBox: String = "",
+    selectedDriver: String = ""
+): SettingsCatalog = withContext(Dispatchers.IO) {
+    val manager = ContentsManager(context)
+    val remoteDrivers = coroutineScope {
+        val contentsJob = async { syncRemoteContents(context, manager) }
+        val driversJob = async { runCatching { RemoteDriverCatalog.load(context) }.getOrDefault(emptyList()) }
+        contentsJob.await()
+        driversJob.await()
+    }
+    buildSettingsCatalogFromManager(
+        context = context,
+        manager = manager,
+        remoteDrivers = remoteDrivers,
+        arm64 = arm64,
+        selectedDxvk = selectedDxvk,
+        selectedVkd3d = selectedVkd3d,
+        selectedFex = selectedFex,
+        selectedBox = selectedBox,
+        selectedDriver = selectedDriver
     )
 }
 

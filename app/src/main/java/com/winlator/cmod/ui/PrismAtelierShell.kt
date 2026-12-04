@@ -244,9 +244,12 @@ fun PrismFloatingSilkTabs(
     val activeText = if (onArtwork) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onBackground
     val idleText = if (onArtwork) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
 
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val narrowPortrait = !compact && screenWidthDp < 420
+
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 6.dp),
+        horizontalArrangement = if (narrowPortrait) Arrangement.SpaceBetween else Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         PrismDestinations.forEach { dest ->
@@ -274,7 +277,7 @@ fun PrismFloatingSilkTabs(
 
             Surface(
                 onClick = { if (!selected) onSelect(dest.menuId) },
-                modifier = if (compact) Modifier else Modifier.weight(1f),
+                modifier = if (compact || narrowPortrait) Modifier else Modifier.weight(1f),
                 shape = CircleShape,
                 color = pillBg,
                 border = BorderStroke(0.75.dp, borderColor),
@@ -283,8 +286,12 @@ fun PrismFloatingSilkTabs(
             ) {
                 Row(
                     modifier = Modifier.padding(
-                        horizontal = if (compact) 13.dp else 6.dp,
-                        vertical = if (compact) 7.dp else 8.dp
+                        horizontal = when {
+                            compact -> 13.dp
+                            narrowPortrait -> 7.dp
+                            else -> 6.dp
+                        },
+                        vertical = if (compact || narrowPortrait) 7.dp else 8.dp
                     ),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -293,13 +300,13 @@ fun PrismFloatingSilkTabs(
                         imageVector = dest.icon,
                         contentDescription = null,
                         tint = iconColor,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(if (narrowPortrait) 14.dp else 15.dp)
                     )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(if (narrowPortrait) 3.dp else 5.dp))
                     Text(
                         text = uiStr(dest.labelRes),
                         color = labelColor,
-                        fontSize = 12.5.sp,
+                        fontSize = if (narrowPortrait) 11.5.sp else 12.5.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -730,7 +737,8 @@ fun <T> AtelierSilkSegmentedPills(
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
     val activeFill = if (isLight) MaterialTheme.colorScheme.surface else Color(0xFF25231E)
     val activeRing = MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.34f else 0.40f)
-    val compact = options.size >= 4
+    val hasLongLabel = options.any { it.second.length >= 13 }
+    val compact = options.size >= 4 || hasLongLabel
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -767,11 +775,15 @@ fun <T> AtelierSilkSegmentedPills(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = if (compact) 4.dp else 6.dp)
+                    modifier = Modifier.padding(horizontal = if (compact) 3.dp else 6.dp)
                 ) {
                     Text(
                         text = label,
-                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        style = when {
+                            hasLongLabel -> MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, letterSpacing = 0.sp)
+                            compact -> MaterialTheme.typography.labelMedium
+                            else -> MaterialTheme.typography.labelLarge
+                        },
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = textColor,
                         maxLines = 1,

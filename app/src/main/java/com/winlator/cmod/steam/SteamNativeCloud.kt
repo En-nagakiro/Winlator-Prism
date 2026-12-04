@@ -74,6 +74,125 @@ object SteamNativeCloud {
         return if (name.startsWith('%') || prefix.isBlank()) name else "$prefix/$name"
     }
     private fun listing(session: LudashiSteamSession, id: Int): JSONObject = JSONObject(session.getCloudFileList(id) ?: error("Steam Cloud request timed out")).also { require(it.has("files") && it.has("currentChangeNumber")) { "Invalid Steam Cloud response" } }
+    internal data class CompiledUfsRule(
+        val primaryRegex: Regex,
+        val siblingExtensions: List<String>,
+    )
+
+    internal fun normalizeUfsWildcard(raw: String): String {
+        val trimmed = raw.trim()
+        return when {
+            trimmed.isEmpty() || trimmed == "*.*" -> "*"
+            else -> trimmed
+        }
+    }
+
+    internal fun parseUfsSiblingExtensions(pattern: JSONObject): List<String> {
+        val raw = pattern.opt("siblings") ?: return emptyList()
+        val collected = ArrayList<String>()
+        fun addRaw(token: String?) {
+            if (token == null) return
+            token.split(',', ';', ' ', '\t', '\r', '\n').forEach { part ->
+                var ext = part.trim()
+                if (ext.startsWith("*.")) ext = ext.substring(2)
+                else if (ext.startsWith(".")) ext = ext.substring(1)
+                if (ext.isNotEmpty()
+                    && !ext.contains('/')
+                    && !ext.contains('\\')
+                    && !ext.contains("..")
+                    && !ext.contains('*')
+                    && !ext.contains('?')
+                ) {
+                    collected.add(ext)
+                }
+            }
+        }
+        when (raw) {
+            is JSONObject -> {
+                for (k in raw.keys()) addRaw(raw.optString(k, ""))
+            }
+            is JSONArray -> {
+                for (i in 0 until raw.length()) addRaw(raw.optString(i, ""))
+            }
+            else -> addRaw(raw.toString())
+        }
+        return collected.distinctBy { it.lowercase() }
+    }
+
+    internal fun compileWildcardRegex(wildcard: String): Regex =
+        Regex(wildcard.split('*').joinToString(".*") { part -> part.split('?').joinToString(".") { Regex.escape(it) } }, RegexOption.IGNORE_CASE)
+
+    internal fun compileUfsRule(pattern: JSONObject): CompiledUfsRule {
+        val rawWildcard = pattern.optString("pattern", "*")
+        require(!rawWildcard.contains('/') && !rawWildcard.contains('\\')) { "Unsupported UFS filename pattern" }
+        val normalized = normalizeUfsWildcard(rawWildcard)
+        val siblings = if (normalized == "*") emptyList() else parseUfsSiblingExtensions(pattern)
+        return CompiledUfsRule(compileWildcardRegex(normalized), siblings)
+    }
+
+    internal fun resolveUfsSiblingFiles(
+        matchedFile: File,
+        siblingExtensions: List<String>,
+        dirIndexCache: MutableMap<File, Map<String, List<File>>>? = null,
+    ): List<File> {
+        if (siblingExtensions.isEmpty()) return emptyList()
+        val dir = matchedFile.parentFile ?: return emptyList()
+        val stem = matchedFile.name.substringBeforeLast('.')
+        if (stem.isEmpty()) return emptyList()
+        val byLowerName = dirIndexCache?.getOrPut(dir) { indexRegularFilesByLowerName(dir) }
+            ?: indexRegularFilesByLowerName(dir)
+        val result = ArrayList<File>(siblingExtensions.size)
+        for (ext in siblingExtensions) {
+            val matches = byLowerName["$stem.$ext".lowercase()] ?: continue
+            for (candidate in matches) {
+                if (!candidate.name.equals(matchedFile.name, ignoreCase = true)) {
+                    result.add(candidate)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun indexRegularFilesByLowerName(dir: File): Map<String, List<File>> {
+        val entries = dir.listFiles() ?: return emptyMap()
+        val indexed = HashMap<String, MutableList<File>>(entries.size)
+        for (entry in entries) {
+            if (!entry.isFile || Files.isSymbolicLink(entry.toPath())) continue
+            indexed.getOrPut(entry.name.lowercase()) { ArrayList(1) }.add(entry)
+        }
+        return indexed
+    }
+
+    internal fun discoverUfsMatchingFiles(
+        folder: File,
+        rule: CompiledUfsRule,
+        recursive: Boolean,
+        maxVisited: Int = 10000,
+    ): List<File> {
+        if (!folder.isDirectory || Files.isSymbolicLink(folder.toPath())) return emptyList()
+        val candidates = if (recursive) {
+            folder.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.asSequence()
+        } else {
+            folder.listFiles().orEmpty().asSequence()
+        }
+        val dirIndexCache = HashMap<File, Map<String, List<File>>>()
+        val discovered = ArrayList<File>()
+        val seenPaths = HashSet<String>()
+        var count = 0
+        for (file in candidates) {
+            require(++count <= maxVisited) { "UFS pattern scans too many files" }
+            if (!file.isFile || Files.isSymbolicLink(file.toPath())) continue
+            if (!rule.primaryRegex.matches(file.name)) continue
+            if (file.name.equals("steam_autocloud.vdf", true) || file.name.endsWith(".ludashi-cloud-tmp")) continue
+            if (seenPaths.add(file.path)) discovered.add(file)
+            for (sibling in resolveUfsSiblingFiles(file, rule.siblingExtensions, dirIndexCache)) {
+                if (sibling.name.equals("steam_autocloud.vdf", true) || sibling.name.endsWith(".ludashi-cloud-tmp")) continue
+                if (seenPaths.add(sibling.path)) discovered.add(sibling)
+            }
+        }
+        return discovered
+    }
+
     fun preview(context: Context, id: Int, container: Container): Plan = operation(context, container) { session, user ->
         val listing = listing(session, id)
         val roots = roots(context, id, container, user)
@@ -104,15 +223,9 @@ object SteamNativeCloud {
             val token = (if (root == "steamuserdata") "" else "%${pattern.getString("root").trim('%')}%/") + if (path.isBlank()) "" else "$path/"
             val folder = resolve(token + ".ludashi-path-probe", roots, user).parentFile!!
             if (!folder.isDirectory) continue
-            val wildcard = pattern.optString("pattern", "*")
-            require(!wildcard.contains('/') && !wildcard.contains('\\')) { "Unsupported UFS filename pattern" }
-            val regex = Regex(wildcard.split('*').joinToString(".*") { part -> part.split('?').joinToString(".") { Regex.escape(it) } }, RegexOption.IGNORE_CASE)
+            val rule = compileUfsRule(pattern)
             val recursive = pattern.optString("recursive", "1") != "0"
-            val candidates = if (recursive) folder.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.asSequence() else folder.listFiles().orEmpty().asSequence()
-            var count = 0
-            for (file in candidates) {
-                require(++count <= 10000) { "UFS pattern scans too many files" }
-                if (!file.isFile || !regex.matches(file.name) || file.name.equals("steam_autocloud.vdf", true) || file.name.endsWith(".ludashi-cloud-tmp")) continue
+            for (file in discoverUfsMatchingFiles(folder, rule, recursive)) {
                 val name = token + file.relativeTo(folder).invariantSeparatorsPath
                 val target = resolve(name, roots, user)
                 if (target.path in localPaths) continue

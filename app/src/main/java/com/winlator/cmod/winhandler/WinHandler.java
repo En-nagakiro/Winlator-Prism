@@ -705,6 +705,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     public void setFakeInputPath(String fakeInputPath) {
         if (fakeInputPath != null && !fakeInputPath.isEmpty()) {
             this.fakeInputBasePath = fakeInputPath;
+            FakeInputWriter.prepareNeutralEventFile(new java.io.File(fakeInputPath, "event0"));
             Log.d("WinHandler", "FakeInputWriter base path set: " + fakeInputPath);
             startVibrationListener();
         }
@@ -737,7 +738,13 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
     private ExternalController getController(int deviceId) {
         if (controllers.containsKey(deviceId)) {
-            return controllers.get(deviceId);
+            ExternalController cached = controllers.get(deviceId);
+            if (cached != null && ExternalController.isBlocked(cached.getId())) {
+                releaseSlot(deviceId);
+                controllers.remove(deviceId);
+                return null;
+            }
+            return cached;
         }
         ExternalController controller = ExternalController.getController(deviceId);
         if (controller != null) {
@@ -747,6 +754,12 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     public boolean onGenericMotionEvent(MotionEvent event) {
+        android.view.InputDevice sourceDevice = event != null ? event.getDevice() : null;
+        if (sourceDevice != null && ExternalController.isBlocked(ExternalController.getDeviceDescriptor(sourceDevice))) {
+            releaseSlot(event.getDeviceId());
+            controllers.remove(event.getDeviceId());
+            return false;
+        }
         boolean handled = false;
         ExternalController controller = getController(event.getDeviceId());
 
@@ -759,6 +772,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     public boolean onKeyEvent(KeyEvent event) {
+        if (!ExternalController.isControllerKeyEvent(event)) return false;
         boolean handled = false;
         ExternalController controller = getController(event.getDeviceId());
 

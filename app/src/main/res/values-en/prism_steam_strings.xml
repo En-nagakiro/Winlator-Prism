@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_steam_offline_status">Offline mode — installed local games can still launch.</string>
+    <string name="prism_steam_session_unreachable">Cannot reach Steam servers. Installed games can still launch offline.</string>
+    <string name="prism_steam_offline_cached_launch">Offline: launching with cached Steam offline credentials (cloud sync skipped).</string>
+    <string name="prism_steam_offline_goldberg_fallback">Offline: no cached Steam offline ticket in this container; launched via local Goldberg offline mode.</string>
+    <string name="prism_steam_offline_first_time_activation_needed">Offline launch blocked: this game requires a first-time online Steam sign-in/DRM ticket activation, or downloading the Goldberg offline component while online.</string>
+    <string name="prism_steam_offline_goldberg_missing">Offline component (Goldberg) is not downloaded yet. Connect to the internet once to download it or activate via Steam Client.</string>
+    <string name="prism_steam_offline_drm_warning">Notice: %1$s lists third-party or online DRM (%2$s). If launch fails offline, complete first-time online activation via Steam Client.</string>
+    <string name="prism_steam_snapshot_summary">%1$d pre-sync local save snapshot(s) kept (latest: %2$s).</string>
+    <string name="prism_steam_snapshot_restore_latest">Restore latest snapshot</string>
+    <string name="prism_steam_snapshot_restored">Restored %1$d local save file(s) from snapshot %2$s.</string>
+    <string name="prism_steam_snapshot_restore_failed">Snapshot restore failed: %1$s</string>
+    <string name="prism_steam_snapshot_section_title">Local Recovery Snapshots</string>
+</resources>

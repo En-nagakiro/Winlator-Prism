@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -257,10 +259,71 @@ internal fun filterOnboardingComponents(
         }
         true
     }
-    return filtered.sortedWith(
-        compareByDescending<OnboardingComponent> { it.installed }
-            .thenByDescending { it.id in recommendedIds }
-    )
+    return sortOnboardingComponents(filtered, group, recommendedIds, searching)
+}
+
+private fun componentTypeSortRank(type: String): Int = when (type) {
+    "Proton", "Wine" -> 0
+    "DXVK" -> 1
+    "VKD3D" -> 2
+    "FEXCore" -> 3
+    "WOWBox64" -> 4
+    "Box64" -> 5
+    "AdrenoTools" -> 6
+    "Freedreno" -> 7
+    else -> 8
+}
+
+// Presentation only: recommendations are computed from the original catalog, not these rows.
+internal fun sortOnboardingComponents(
+    rows: List<OnboardingComponent>,
+    group: ComponentGroup,
+    recommendedIds: Set<String>,
+    searching: Boolean = false
+): List<OnboardingComponent> {
+    if (!searching && (group == ComponentGroup.RECOMMENDED || group == ComponentGroup.DRIVERS)) {
+        return rows.sortedByDescending { it.installed }
+    }
+    return rows.sortedWith { left, right ->
+        val installed = right.installed.compareTo(left.installed)
+        if (installed != 0) return@sortedWith installed
+
+        val leftRank = componentTypeSortRank(left.type)
+        val rightRank = componentTypeSortRank(right.type)
+        if (leftRank != rightRank) return@sortedWith leftRank.compareTo(rightRank)
+
+        if (left.type == "Freedreno" || left.type == "AdrenoTools") {
+            return@sortedWith 0
+        }
+        val version = com.winlator.cmod.contents.ContentVersionOrder.compare(
+            right.type, right.name, left.type, left.name
+        )
+        if (version != 0) version else (right.id in recommendedIds).compareTo(left.id in recommendedIds)
+    }
+}
+
+internal fun visibleComponentRows(
+    all: List<OnboardingComponent>,
+    category: String,
+    recommendedIds: Set<String>
+): List<OnboardingComponent> {
+    val rows = all.filter {
+        when (category) {
+            "Recommended" -> it.id in recommendedIds
+            "Wine & Proton" -> it.type == "Wine" || it.type == "Proton"
+            else -> it.type == category
+        }
+    }
+    if (category == "Recommended" || category == "Freedreno" || category == "AdrenoTools") {
+        return rows.sortedByDescending { it.installed }
+    }
+    return rows.sortedWith { left, right ->
+        val installed = right.installed.compareTo(left.installed)
+        if (installed != 0) installed
+        else com.winlator.cmod.contents.ContentVersionOrder.compare(
+            right.type, right.name, left.type, left.name
+        )
+    }
 }
 
 private val latestRecommendedTypes = setOf("DXVK", "VKD3D", "FEXCore", "Box64", "WOWBox64")
@@ -978,6 +1041,7 @@ private fun ScrollableName(text: String, modifier: Modifier = Modifier) {
 
 private val NAME_FADE_WIDTH = 24.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComponentCard(
     item: OnboardingComponent,
@@ -1017,9 +1081,9 @@ private fun ComponentCard(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     ScrollableName(componentDisplayTitle(item.type, item.name))
                     if (tags.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             tags.forEach { tagRes ->
                                 CapabilityTagPill(

@@ -464,9 +464,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         File devInputDir = new File(imageFs.getRootDir(), "dev/input");
         devInputDir.mkdirs();
         File event0 = new File(devInputDir, "event0");
-        if (!event0.exists()) {
-                try { event0.createNewFile(); } catch (Exception e) {}
-        }
+        com.winlator.cmod.inputcontrols.FakeInputWriter.prepareNeutralEventFile(event0);
 
         execEnvVars.put("FAKE_EVDEV_DIR", devInputDir.getAbsolutePath());
         execEnvVars.put("FAKE_EVDEV_VIBRATION", "1");

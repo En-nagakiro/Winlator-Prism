@@ -527,6 +527,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
         }
 
+        if (shortcut == null) Shortcut.preserveContainerGameSettings(container);
+
         taskAffinityMask = (short) ProcessHelper.getAffinityMask(container.getCPUList(true));
         taskAffinityMaskWoW64 = (short) ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
 
@@ -595,6 +597,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             dxwrapperConfig = shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig());
             screenSize = shortcut.getExtra("screenSize", container.getScreenSize());
             lc_all = shortcut.getExtra("lc_all", container.getLC_ALL());
+            midiSoundFont = shortcut.getExtra("midiSoundFont", container.getMIDISoundFont());
             String inputType = shortcut.getExtra("inputType");
             if (!inputType.isEmpty())
                 winHandler.setInputType(Byte.parseByte(inputType));
@@ -915,6 +918,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
+    static boolean shouldSuspendGuestOnPause(Shortcut shortcut) {
+        return shortcut == null || shortcut.getExtra("steamAppId").isEmpty()
+                || !"RealSteam".equals(shortcut.getExtra("steamLaunchMode", "RealSteam"));
+    }
+
     @Override
     public void onResume() {
         super.onResume();
@@ -925,8 +933,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         if (!isInPictureInPictureMode()) {
-            // Respect user's manual Pause button across screen lock/unlock cycles.
-            if (!isPaused) {
+            // Respect user's manual Pause button across screen lock/unlock cycles,
+            // and avoid SIGCONT on RealSteam sessions that stay running in background.
+            if (!isPaused && shouldSuspendGuestOnPause(shortcut)) {
                 ProcessHelper.resumeAllWineProcesses();
                 if (environment != null) environment.onResume();
             }
@@ -963,14 +972,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean pauseWineInBackground = preferences == null
                 || preferences.getBoolean("pause_resume_wine", true);
+        boolean suspendGuest = pauseWineInBackground && shouldSuspendGuestOnPause(shortcut);
 
         if (!isInPictureInPictureMode()) {
             if (xServerView != null) xServerView.onPause();
-            if (pauseWineInBackground) {
+            if (suspendGuest) {
                 if (environment != null) environment.onPause();
                 ProcessHelper.pauseAllWineProcesses();
-            } else {
-                // User explicitly opted out of background pause (e.g. long installs / downloads):
+            } else if (!isFinishing()) {
+                // User opted out of background pause or RealSteam needs active heartbeats:
                 // keep Wine running smoothly with a bounded WakeLock while backgrounded.
                 com.winlator.cmod.services.NotificationService.acquireKeepAliveWakeLock(this);
             }
@@ -1457,10 +1467,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
 
-            envVars.putAll(container.getEnvVars());
-
+            com.winlator.cmod.core.OpenGLDriverDefaults.migrateAutomaticMesaOverride(container);
             if (shortcut != null)
-                envVars.putAll(shortcut.getExtra("envVars"));
+                com.winlator.cmod.core.OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut);
+            envVars.putAll(shortcut != null ? shortcut.getEffectiveEnvVars() : container.getEnvVars());
 
             applyOpenGLDriverEnvVars();
 
@@ -1613,8 +1623,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (isNativeX11Enabled()) {
             EnvVars nativeStartupVars = new EnvVars();
-            if (container != null) nativeStartupVars.putAll(container.getEnvVars());
-            if (shortcut != null) nativeStartupVars.putAll(shortcut.getExtra("envVars"));
+            if (shortcut != null) nativeStartupVars.putAll(shortcut.getEffectiveEnvVars());
+            else if (container != null) nativeStartupVars.putAll(container.getEnvVars());
             String nativeValidation = nativeStartupVars.get("WINLATOR_VULKAN_VALIDATION");
             boolean validationEnabled = "1".equals(nativeValidation)
                     || "true".equalsIgnoreCase(nativeValidation)
@@ -1624,10 +1634,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String driverPath = "", libraryName = "";
             if (!useEGL && !useDisplayX && driverId != null && !driverId.isEmpty() && !"system".equalsIgnoreCase(driverId)) {
                 AdrenotoolsManager manager = new AdrenotoolsManager(this);
-                driverPath = getFilesDir().getAbsolutePath() + "/contents/adrenotools/" + driverId + "/";
-                if (manager.isFromResources(driverId) && !new File(driverPath).isDirectory())
-                    manager.extractDriverFromResources(driverId);
-                libraryName = manager.getLibraryName(driverId);
+                driverPath = manager.getDriverPath(driverId);
+                libraryName = manager.ensureDriverLibrary(driverId);
                 if (libraryName.isEmpty()) {
                     Log.w("LudashiX11", "Selected renderer driver is unavailable: " + driverId);
                     driverPath = "";
@@ -1666,8 +1674,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             VulkanXServerView vkRenderer = (VulkanXServerView) renderer;
 
             EnvVars vulkanStartupVars = new EnvVars();
-            if (container != null) vulkanStartupVars.putAll(container.getEnvVars());
-            if (shortcut != null) vulkanStartupVars.putAll(shortcut.getExtra("envVars"));
+            if (shortcut != null) vulkanStartupVars.putAll(shortcut.getEffectiveEnvVars());
+            else if (container != null) vulkanStartupVars.putAll(container.getEnvVars());
             String validationValue = vulkanStartupVars.get("WINLATOR_VULKAN_VALIDATION");
             boolean validationEnabled = "1".equals(validationValue)
                     || "true".equalsIgnoreCase(validationValue)
@@ -1681,13 +1689,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             if (rendererDriverId != null && !rendererDriverId.isEmpty() && !rendererDriverId.equalsIgnoreCase("system")) {
                 try {
-                    String driverPath = getFilesDir().getAbsolutePath() + "/contents/adrenotools/" + rendererDriverId + "/";
                     AdrenotoolsManager adrenotoolsManager = new AdrenotoolsManager(this);
-                    if (adrenotoolsManager.isFromResources(rendererDriverId) &&
-                            !new File(driverPath).isDirectory()) {
-                        adrenotoolsManager.extractDriverFromResources(rendererDriverId);
-                    }
-                    String libraryName = adrenotoolsManager.getLibraryName(rendererDriverId);
+                    String driverPath = adrenotoolsManager.getDriverPath(rendererDriverId);
+                    String libraryName = adrenotoolsManager.ensureDriverLibrary(rendererDriverId);
                     String nativeLibDir = AppUtils.getNativeLibDir(this);
                     if (!libraryName.isEmpty())
                         vkRenderer.setDriverInfo(driverPath, libraryName, nativeLibDir);
@@ -2481,12 +2485,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void saveHudModeToContainer(int mode) {
         if (container == null) return;
-        container.putExtra("hudMode", String.valueOf(mode));
-        container.setShowFPS(mode != 0);
-        container.saveData();
         if (shortcut != null) {
             shortcut.putExtra("hudMode", String.valueOf(mode));
             shortcut.saveData();
+        } else {
+            container.putExtra("hudMode", String.valueOf(mode));
+            container.setShowFPS(mode != 0);
+            container.saveData();
         }
         if (xServerView instanceof com.winlator.cmod.widget.NativeX11View) {
             ((com.winlator.cmod.widget.NativeX11View) xServerView).setHudMode(mode);
@@ -2497,8 +2502,41 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private String getGraphicsPreference(String key) {
+        if ("graphicsFilterMode".equals(key) && shortcut != null)
+            return String.valueOf(shortcut.getRendererFilterMode());
         String fallback = container != null ? container.getExtra(key) : "";
         return shortcut != null ? shortcut.getExtra(key, fallback) : fallback;
+    }
+
+    private void putActiveGameExtra(String key, String value) {
+        if (shortcut != null) shortcut.putExtra(key, value);
+        else if (container != null) container.putExtra(key, value);
+    }
+
+    private void saveSidebarFrameGeneration(boolean enabled) {
+        String value = enabled ? "1" : "0";
+        if (shortcut != null) {
+            shortcut.putExtra("frameGen", value);
+            shortcut.saveData();
+        } else if (container != null) {
+            container.putExtra("frameGen", value);
+            container.saveData();
+        }
+    }
+
+    private void saveSidebarFrameGenerationSettings(int multiplier, int targetRate, int flowScale) {
+        String[][] values = {
+            {"frameGenMultiplier", String.valueOf(multiplier)},
+            {"frameGenTargetRate", String.valueOf(targetRate)},
+            {"frameGenFlowScale", String.valueOf(flowScale)}
+        };
+        if (shortcut != null) {
+            for (String[] value : values) shortcut.putExtra(value[0], value[1]);
+            shortcut.saveData();
+        } else if (container != null) {
+            for (String[] value : values) container.putExtra(value[0], value[1]);
+            container.saveData();
+        }
     }
 
     private void saveSidebarGraphicsState() {
@@ -2642,17 +2680,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (btSaveGraphicsPreset != null) {
             btSaveGraphicsPreset.setOnClickListener(v -> {
                 if (container == null) return;
-                container.putExtra("graphicsFpsPreset",
-                    String.valueOf(spNativeFPS != null ? spNativeFPS.getSelectedItemPosition() : 0));
+                if (spNativeFPS != null) {
+                    putActiveGameExtra("graphicsFpsPreset",
+                        String.valueOf(Math.max(0, spNativeFPS.getSelectedItemPosition())));
+                }
                 if (vkRenderer != null) {
-                    container.putExtra("graphicsFilterMode",
+                    putActiveGameExtra("graphicsFilterMode",
                         String.valueOf(swEnableFSR != null && swEnableFSR.isChecked()
                             ? (spUpscalerMode != null ? spUpscalerMode.getSelectedItemPosition() + 2 : 2) : 0));
-                    container.putExtra("graphicsSharpness",
+                    putActiveGameExtra("graphicsSharpness",
                         String.valueOf(sbSharpness != null ? sbSharpness.getValue() : 50f));
-                    container.putExtra("graphicsPostFXMode",
+                    putActiveGameExtra("graphicsPostFXMode",
                         String.valueOf(spPostFXMode != null ? spPostFXMode.getSelectedItemPosition() : 0));
-                    container.putExtra("graphicsColorMode", "0");
+                    putActiveGameExtra("graphicsColorMode", "0");
                     int modePos = spFrameGenMode != null
                         ? spFrameGenMode.getSelectedItemPosition() : 1;
                     int multiplierPos = spFrameGenMultiplier != null
@@ -2672,19 +2712,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         String.valueOf(frameGenTargetValues[modePos]);
                     String frameGenQualityValue =
                         String.valueOf(frameGenQualityValues[qualityPos]);
-                    container.putExtra("frameGen", frameGenEnabledValue);
-                    container.putExtra("frameGenMultiplier", frameGenMultiplierValue);
-                    container.putExtra("frameGenTargetRate", frameGenTargetValue);
-                    container.putExtra("frameGenFlowScale", frameGenQualityValue);
-                    if (shortcut != null) {
-                        shortcut.putExtra("frameGen", frameGenEnabledValue);
-                        shortcut.putExtra("frameGenMultiplier", frameGenMultiplierValue);
-                        shortcut.putExtra("frameGenTargetRate", frameGenTargetValue);
-                        shortcut.putExtra("frameGenFlowScale", frameGenQualityValue);
-                        shortcut.saveData();
-                    }
+                    putActiveGameExtra("frameGen", frameGenEnabledValue);
+                    putActiveGameExtra("frameGenEngine", vkRenderer.getFrameGenerationEngine());
+                    putActiveGameExtra("frameGenMultiplier", frameGenMultiplierValue);
+                    putActiveGameExtra("frameGenTargetRate", frameGenTargetValue);
+                    putActiveGameExtra("frameGenFlowScale", frameGenQualityValue);
                 }
-                container.saveData();
+                if (shortcut != null) shortcut.saveData();
+                else container.saveData();
                 Toast.makeText(this, getString(R.string.sidebar_preset_saved), Toast.LENGTH_SHORT).show();
             });
         }
@@ -2760,11 +2795,36 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 frameGenQualityValues[qualityPos]);
         };
 
+        // Opening the sidebar must not overwrite inherited or saved preferences.
+        final int[] previousFrameGenSelections = {
+            spFrameGenMode != null ? spFrameGenMode.getSelectedItemPosition() : -1,
+            spFrameGenMultiplier != null ? spFrameGenMultiplier.getSelectedItemPosition() : -1,
+            spFrameGenQuality != null ? spFrameGenQuality.getSelectedItemPosition() : -1
+        };
+        Runnable onFrameGenSelectionChanged = () -> {
+            int mode = spFrameGenMode != null ? spFrameGenMode.getSelectedItemPosition() : -1;
+            int multiplier = spFrameGenMultiplier != null ? spFrameGenMultiplier.getSelectedItemPosition() : -1;
+            int quality = spFrameGenQuality != null ? spFrameGenQuality.getSelectedItemPosition() : -1;
+            if (mode == previousFrameGenSelections[0] &&
+                multiplier == previousFrameGenSelections[1] &&
+                quality == previousFrameGenSelections[2]) return;
+            previousFrameGenSelections[0] = mode;
+            previousFrameGenSelections[1] = multiplier;
+            previousFrameGenSelections[2] = quality;
+            if (swEnableFrameGen != null && swEnableFrameGen.isChecked()) {
+                applyFrameGenSettings.run();
+                saveSidebarFrameGenerationSettings(
+                    vkRenderer.getFrameGenerationMultiplier(),
+                    vkRenderer.getFrameGenerationTargetRate(),
+                    vkRenderer.getFrameGenerationFlowScale());
+            }
+        };
+
         if (spFrameGenMode != null) {
             spFrameGenMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                     updateFrameGenVisibility.run();
-                    applyFrameGenSettings.run();
+                    onFrameGenSelectionChanged.run();
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) {}
             });
@@ -2772,7 +2832,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         AdapterView.OnItemSelectedListener applyFrameGenSelection =
             new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                    applyFrameGenSettings.run();
+                    onFrameGenSelectionChanged.run();
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) {}
             };
@@ -2808,6 +2868,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 }
                 updateFrameGenVisibility.run();
                 if (checked) applyFrameGenSettings.run();
+                saveSidebarFrameGeneration(checked);
                 Log.i("XServerDisplayActivity",
                     "LSFG runtime toggle: " + (checked ? "enabled" : "disabled"));
             });
@@ -3424,21 +3485,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
-    private boolean isMesaGlVersionOverrideManual() {
-        if (shortcut != null) {
-            String shortcutEnvironment = shortcut.getExtra("envVars", "");
-            EnvVars shortcutEnvVars = new EnvVars(shortcutEnvironment);
-            if (shortcutEnvVars.has("MESA_GL_VERSION_OVERRIDE")) {
-                return !"1".equals(shortcut.getExtra("autoMesaGlVersionOverride", "0"));
-            }
-        }
-
-        if (container == null) return false;
-        EnvVars containerEnvVars = new EnvVars(container.getEnvVars());
-        return containerEnvVars.has("MESA_GL_VERSION_OVERRIDE")
-                && !"1".equals(container.getExtra("autoMesaGlVersionOverride", "0"));
-    }
-
     private void applyOpenGLDriverEnvVars() {
         boolean freedreno = "freedreno".equals(getSelectedOpenGLDriver());
 
@@ -3447,17 +3493,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         envVars.put("MESA_LOADER_DRIVER_OVERRIDE", freedreno ? "kgsl" : "zink");
 
         if (freedreno) {
-            if (!envVars.has("MESA_GL_VERSION_OVERRIDE")) envVars.put("MESA_GL_VERSION_OVERRIDE", "3.3");
             envVars.remove("ZINK_DESCRIPTORS");
             envVars.remove("ZINK_DEBUG");
             envVars.remove("ZINK_INLINE_UNIFORMS");
             if (!envVars.has("FD_MESA_DEBUG")) envVars.put("FD_MESA_DEBUG", "hiprio,sysmem");
             if (!envVars.has("vblank_mode")) envVars.put("vblank_mode", "0");
         } else {
-            if (!isMesaGlVersionOverrideManual()
-                    && "3.3".equals(envVars.get("MESA_GL_VERSION_OVERRIDE"))) {
-                envVars.remove("MESA_GL_VERSION_OVERRIDE");
-            }
             if (!envVars.has("ZINK_DESCRIPTORS")) envVars.put("ZINK_DESCRIPTORS", "lazy");
             if (!envVars.has("ZINK_DEBUG")) envVars.put("ZINK_DEBUG", "compact");
         }
@@ -3505,15 +3546,22 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         extractOpenGLDriver(rootDir);
 
-        if (!"System".equals(adrenoToolsDriverId)) {
-            AdrenotoolsManager adrenotoolsManager = new AdrenotoolsManager(this);
-            adrenotoolsManager.setDriverById(envVars, imageFs, adrenoToolsDriverId);
+        AdrenotoolsManager drivers = new AdrenotoolsManager(this);
+        String actualVersion = "";
+        if (!drivers.ensureDriverLibrary(adrenoToolsDriverId).isEmpty()) {
+            actualVersion = GPUInformation.getVulkanVersion(adrenoToolsDriverId, this);
+            if (!actualVersion.isEmpty() && !"Unknown".equals(actualVersion)) {
+                drivers.setDriverById(envVars, imageFs, adrenoToolsDriverId);
+            }
         }
-
+        if (actualVersion.isEmpty() || "Unknown".equals(actualVersion)) {
+            if (!"System".equalsIgnoreCase(adrenoToolsDriverId)) {
+                Log.w("GraphicsDriverExtraction", "Using system Vulkan because driver is unavailable: " + adrenoToolsDriverId);
+            }
+            actualVersion = GPUInformation.getVulkanVersion("System", this);
+        }
         String vulkanVersion = graphicsDriverConfig.get("vulkanVersion");
-        String vulkanVersionPatch = GPUInformation.getVulkanVersion(adrenoToolsDriverId, this).split("\\.")[2];
-        vulkanVersion = vulkanVersion + "." + vulkanVersionPatch;
-        envVars.put("WRAPPER_VK_VERSION", vulkanVersion);
+        envVars.put("WRAPPER_VK_VERSION", formatWrapperVulkanVersion(vulkanVersion, actualVersion));
 
         String blacklistedExtensions = graphicsDriverConfig.get("blacklistedExtensions");
         envVars.put("WRAPPER_EXTENSION_BLACKLIST", blacklistedExtensions);
@@ -3618,13 +3666,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private static final int RECAPTURE_DELAY_MS = 10000;
 
+    static String formatWrapperVulkanVersion(String configuredVersion, String actualVersion) {
+        String base = configuredVersion == null || configuredVersion.isEmpty() ? "1.3" : configuredVersion;
+        if (actualVersion == null || actualVersion.isEmpty() || "Unknown".equals(actualVersion)) {
+            return base + ".0";
+        }
+        String[] versionParts = actualVersion.split("\\.", -1);
+        return base + "." + (versionParts.length == 3 ? versionParts[2] : "0");
+    }
+
     static boolean isSidebarKey(KeyEvent event) {
         int code = event.getKeyCode();
-        if (code == KeyEvent.KEYCODE_BUTTON_MODE || code == KeyEvent.KEYCODE_HOME) return true;
+        if (code == KeyEvent.KEYCODE_BUTTON_MODE) return true;
+        if (code == KeyEvent.KEYCODE_HOME) return ExternalController.isControllerKeyEvent(event);
         return code == KeyEvent.KEYCODE_BACK && (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0
-                && (event.isFromSource(InputDevice.SOURCE_GAMEPAD)
-                        || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
-                        || ExternalController.isGameController(event.getDevice()));
+                && ExternalController.isControllerKeyEvent(event);
     }
 
     @Override
@@ -3639,7 +3695,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (winHandler != null && winHandler.onKeyEvent(event)) return true;
         if (imeBridgeView != null && imeBridgeView.onActivityKeyEvent(event)) return true;
         if (xServer != null && xServer.keyboard.onKeyEvent(event)) return true;
-        return !ExternalController.isGameController(event.getDevice()) && super.dispatchKeyEvent(event);
+        return !ExternalController.isControllerKeyEvent(event) && super.dispatchKeyEvent(event);
     }
 
     public InputControlsView getInputControlsView() {
@@ -3839,7 +3895,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String args = "";
 
         if (shortcut != null) {
-            String execArgs = shortcut.getExtra("execArgs");
+            String execArgs = com.winlator.cmod.steam.SteamLaunch.launcherArguments(shortcut);
             execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
 
             if (shortcut.path.endsWith(".lnk")) {

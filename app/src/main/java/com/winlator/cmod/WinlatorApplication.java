@@ -15,6 +15,7 @@ public final class WinlatorApplication extends Application {
         ProcessHelper.initNativeLibDir(getApplicationInfo().nativeLibraryDir);
         GitHubMirrorManager.init(this);
         UiStrings.install(this);
+        com.winlator.cmod.inputcontrols.ExternalController.initializeBlockedDevices(this);
         locales = getResources().getConfiguration().getLocales();
     }
 

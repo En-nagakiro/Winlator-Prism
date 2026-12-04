@@ -434,20 +434,14 @@ public class PrismImeBridgeView extends View {
 
     public static boolean shouldIgnoreKeyEvent(@Nullable KeyEvent event) {
         if (event == null) return true;
-        if (ExternalController.isGameController(event.getDevice())) return true;
+        if (ExternalController.isControllerKeyEvent(event)) return true;
         int code = event.getKeyCode();
-        if (code == KeyEvent.KEYCODE_BUTTON_MODE
+        return code == KeyEvent.KEYCODE_BUTTON_MODE
                 || code == KeyEvent.KEYCODE_HOME
+                || code == KeyEvent.KEYCODE_BACK
                 || code == KeyEvent.KEYCODE_VOLUME_UP
                 || code == KeyEvent.KEYCODE_VOLUME_DOWN
-                || code == KeyEvent.KEYCODE_VOLUME_MUTE) {
-            return true;
-        }
-        if (code == KeyEvent.KEYCODE_BACK) {
-            return true;
-        }
-        return event.isFromSource(InputDevice.SOURCE_GAMEPAD)
-                || event.isFromSource(InputDevice.SOURCE_JOYSTICK);
+                || code == KeyEvent.KEYCODE_VOLUME_MUTE;
     }
 
     private void clearComposingBuffer() {

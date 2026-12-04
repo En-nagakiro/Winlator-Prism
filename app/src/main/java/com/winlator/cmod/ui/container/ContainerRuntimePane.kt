@@ -35,11 +35,13 @@ import com.winlator.cmod.ui.settings.SettingToggle
 import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
+import com.winlator.cmod.ui.settings.buildLocalSettingsCatalog
 import com.winlator.cmod.ui.settings.installAdrenoDriver
 import com.winlator.cmod.ui.settings.installRuntimeComponent
 import com.winlator.cmod.ui.settings.loadSettingsCatalog
 import com.winlator.cmod.ui.settings.normalizeResolution
 import com.winlator.cmod.ui.settings.readConfig
+import com.winlator.cmod.ui.settings.withSelectedValues
 import com.winlator.cmod.ui.settings.writeConfig
 import kotlinx.coroutines.launch
 
@@ -50,6 +52,7 @@ internal fun ContainerRuntimePane(
 ) {
     val context = LocalContext.current
     val container = remember(containerId) { ContainerManager(context).getContainerById(containerId) } ?: return
+    remember(container) { com.winlator.cmod.container.Shortcut.preserveContainerGameSettings(container) }
     val arm64 = remember(container.getWineVersion()) { container.getWineVersion().contains("arm64ec", true) }
     val screenEntries = remember { context.resources.getStringArray(R.array.screen_size_entries).toList() }
     val graphicsEntries = remember { context.resources.getStringArray(R.array.graphics_driver_entries).toList() }
@@ -122,8 +125,15 @@ internal fun ContainerRuntimePane(
     var revision by remember { mutableStateOf(0) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
-    val catalog by produceState<SettingsCatalog?>(null, arm64, revision) {
-        value = loadSettingsCatalog(context, arm64, dxvkVersion, vkd3dVersion, fexVersion, boxVersion, driverVersion)
+    val initialCatalog = remember(arm64, revision) {
+        buildLocalSettingsCatalog(context, arm64)
+    }
+    val baseCatalog by produceState(initialValue = initialCatalog, arm64, revision) {
+        value = initialCatalog
+        value = loadSettingsCatalog(context, arm64)
+    }
+    val catalog = remember(baseCatalog, dxvkVersion, vkd3dVersion, fexVersion, boxVersion, driverVersion) {
+        baseCatalog.withSelectedValues(dxvkVersion, vkd3dVersion, fexVersion, boxVersion, driverVersion)
     }
 
     fun saveGraphics(key: String, value: String) {

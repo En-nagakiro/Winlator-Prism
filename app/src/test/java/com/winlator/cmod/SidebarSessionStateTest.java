@@ -94,4 +94,47 @@ public class SidebarSessionStateTest {
                 ReflectionHelpers.ClassParameter.from(String.class, "graphicsFilterMode")));
         assertEquals("5", container.getExtra("graphicsFilterMode"));
     }
+
+    @Test public void backgroundSuspensionKeepsTheResidentSteamClientRunning() throws Exception {
+        Container container = new Container(1);
+        container.setRootDir(temporary.newFolder());
+        Shortcut shortcut = new Shortcut(container, temporary.newFile("steam.desktop"));
+        assertTrue(XServerDisplayActivity.shouldSuspendGuestOnPause(null));
+        assertTrue(XServerDisplayActivity.shouldSuspendGuestOnPause(shortcut));
+        shortcut.putExtra("steamAppId", "200260");
+        assertFalse(XServerDisplayActivity.shouldSuspendGuestOnPause(shortcut));
+        shortcut.putExtra("steamLaunchMode", "RealSteam");
+        assertFalse(XServerDisplayActivity.shouldSuspendGuestOnPause(shortcut));
+        shortcut.putExtra("steamLaunchMode", "Goldberg");
+        assertTrue(XServerDisplayActivity.shouldSuspendGuestOnPause(shortcut));
+    }
+
+    @Test public void sidebarFrameGenPersistenceIsolatesShortcutFromContainer() throws Exception {
+        Container container = new Container(1);
+        container.setRootDir(temporary.newFolder());
+        container.putExtra("frameGen", "1");
+        container.putExtra("frameGenMultiplier", "2");
+        container.putExtra("frameGenTargetRate", "-1");
+        container.putExtra("frameGenFlowScale", "70");
+        Shortcut shortcut = new Shortcut(container, temporary.newFile("fg.desktop"));
+        XServerDisplayActivity activity = activity(container);
+        ReflectionHelpers.setField(activity, "shortcut", shortcut);
+
+        ReflectionHelpers.callInstanceMethod(activity, "saveSidebarFrameGeneration",
+                ReflectionHelpers.ClassParameter.from(boolean.class, false));
+        assertEquals("0", new Shortcut(container, shortcut.file).getExtra("frameGen"));
+        assertEquals("1", container.getExtra("frameGen"));
+
+        ReflectionHelpers.callInstanceMethod(activity, "saveSidebarFrameGenerationSettings",
+                ReflectionHelpers.ClassParameter.from(int.class, 3),
+                ReflectionHelpers.ClassParameter.from(int.class, 90),
+                ReflectionHelpers.ClassParameter.from(int.class, 50));
+        Shortcut reloaded = new Shortcut(container, shortcut.file);
+        assertEquals("3", reloaded.getExtra("frameGenMultiplier"));
+        assertEquals("90", reloaded.getExtra("frameGenTargetRate"));
+        assertEquals("50", reloaded.getExtra("frameGenFlowScale"));
+        assertEquals("2", container.getExtra("frameGenMultiplier"));
+        assertEquals("-1", container.getExtra("frameGenTargetRate"));
+        assertEquals("70", container.getExtra("frameGenFlowScale"));
+    }
 }
