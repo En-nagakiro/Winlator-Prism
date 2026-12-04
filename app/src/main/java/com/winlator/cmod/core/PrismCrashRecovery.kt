@@ -423,6 +423,19 @@ object PrismCrashRecovery {
             )
         }
 
+        // 5b. Wine ESYNC eventfd FD exhaustion (Ludashi #692)
+        val hasFdExhaustion = logLower.contains("eventfd: too many open files") ||
+            (logLower.contains("too many open files") && (logLower.contains("esync") || logLower.contains("eventfd")))
+        if (hasFdExhaustion) {
+            hints.add(
+                DiagnosticHint(
+                    severity = DiagnosticSeverity.WARN,
+                    message = "日志提示文件句柄耗尽（eventfd: Too many open files），多见于 Wine ESYNC 句柄泄漏，建议尝试在容器环境变量关闭 WINEESYNC=0 或更换 Proton 版本",
+                    recommendedAction = null
+                )
+            )
+        }
+
         // 6. CatSystem2 hover lag / X11 recommendation
         val profile = PrismGameCompatEngine.detectGameProfile(exeDir)
         if (profile.engineLabel.equals("CatSystem2", ignoreCase = true)) {

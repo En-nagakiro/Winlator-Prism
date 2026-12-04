@@ -256,6 +256,32 @@ public class XServer {
         }
     }
 
+    /**
+     * Types a Unicode code point either with its mapped key (and Shift) or by lending a spare
+     * keycode remapped to its X11 keysym (works on both legacy Java X11 and native X++).
+     */
+    public boolean injectCharacter(int codePoint) {
+        int keysym = Keyboard.keysymForCodePoint(codePoint);
+        if (keysym == 0) return false;
+
+        XKeycode xKeycode = keyboard.keyFor(keysym);
+        if (xKeycode != null) {
+            boolean shift = keyboard.isShifted(xKeycode, keysym);
+            if (shift) injectKeyPress(XKeycode.KEY_SHIFT_L);
+            injectKeyPress(xKeycode);
+            injectKeyRelease(xKeycode);
+            if (shift) injectKeyRelease(XKeycode.KEY_SHIFT_L);
+            return true;
+        }
+
+        try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
+            byte keycode = keyboard.lendKeycode(keysym);
+            keyboard.setKeyPress(keycode, keysym);
+            keyboard.setKeyRelease(keycode);
+        }
+        return true;
+    }
+
     private void setupExtensions() {
         extensions.put(BigReqExtension.MAJOR_OPCODE, new BigReqExtension());
         extensions.put(MITSHMExtension.MAJOR_OPCODE, new MITSHMExtension());

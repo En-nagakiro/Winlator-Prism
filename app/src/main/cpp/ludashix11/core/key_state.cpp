@@ -116,10 +116,23 @@ void UpdatePressed(std::array<uint64_t, 4>& keys, uint32_t code, bool down) {
 
 } // namespace
 
-KeyState::KeyState(DisplayRuntime& display) : display(display) {}
+KeyState::KeyState(DisplayRuntime& display) : display(display), keysyms(keymap) {}
 
 const std::array<uint32_t, 496>& KeyState::GetKeysyms() const {
-    return keymap;
+    return keysyms;
+}
+
+bool KeyState::HasKeysym(uint32_t code, uint32_t keysym) const {
+    if (code < GetKeycodeMin() || code > GetKeycodeMax()) return false;
+    const size_t offset = (code - GetKeycodeMin()) * GetKeysymsPerKeycode();
+    return keysyms[offset] == keysym || keysyms[offset + 1] == keysym;
+}
+
+void KeyState::RemapKeysymLocked(uint32_t code, uint32_t keysym) {
+    const size_t offset = (code - GetKeycodeMin()) * GetKeysymsPerKeycode();
+    keysyms[offset] = keysym;
+    keysyms[offset + 1] = keysym;
+    display.BroadcastMappingNotify(static_cast<u8>(code), 1);
 }
 
 std::array<uint8_t, 32> KeyState::GetKeymap() const {
@@ -132,12 +145,15 @@ std::array<uint8_t, 32> KeyState::GetKeymap() const {
     return wire;
 }
 
-void KeyState::SetKeyState(uint32_t index, bool down) {
+void KeyState::SetKeyState(uint32_t index, bool down, uint32_t keysym) {
     if (index < GetKeycodeMin() || index > GetKeycodeMax()) return;
     auto guard = display.Lock();
     auto& physical = physicalPressed[index / 64];
     const auto bit = KeyBit(index);
     if (((physical & bit) != 0) == down) return;
+    if (down && keysym >= 0x20u && (keysym & 0x80000000u) == 0 && !HasKeysym(index, keysym)) {
+        RemapKeysymLocked(index, keysym);
+    }
     physical ^= bit;
     // Java resolves sticky modifiers before injecting logical key states.
     auto& windows = display.Windows();

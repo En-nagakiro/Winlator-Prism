@@ -37,6 +37,7 @@ public:
     bool IsWaiting() const { return pendingImport || !await_fences.empty(); }
     bool HasPendingRequests() const { return requestsPending; }
     bool IsInputSuspended() const { return inputSuspended; }
+    bool IsEstablished() const { return established && !is_dead; }
     void SendPacket(const void* data, size_t size) { WriteImmediately(data, size); }
     u16 Sequence() const { return sequence; }
     int Socket() const { return connection.Get(); }

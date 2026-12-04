@@ -979,7 +979,18 @@ impl DepotFiles {
                 file.linktarget.is_empty() && (file.flags & DEPOT_FILE_FLAG_DIRECTORY) == 0;
             let path = join_target_path(target_dir, &file.filename);
             let preexisting = if is_regular {
-                fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
+                // A symlink standing where the manifest declares a regular file is replaced before
+                // writing (see `open_regular_file`), so nothing behind it counts as preexisting.
+                let is_link = fs::symlink_metadata(&path)
+                    .is_ok_and(|meta| meta.file_type().is_symlink());
+                if is_link {
+                    0
+                } else {
+                    match fs::metadata(&path) {
+                        Ok(meta) if meta.is_file() => meta.len(),
+                        _ => 0,
+                    }
+                }
             } else {
                 0
             };
@@ -1030,12 +1041,7 @@ impl DepotFiles {
         let mut st = slot.state.lock().expect("slot state poisoned");
         if !st.opened {
             make_parent_dirs(Path::new(&slot.path))?;
-            let file = OpenOptions::new()
-                .create(true)
-                .write(true)
-                .read(true)
-                .truncate(false)
-                .open(&slot.path)
+            let file = open_regular_file(&slot.path, true)
                 .map_err(|err| format!("write_depot: open '{}': {err}", slot.path))?;
             set_file_mode(Path::new(&slot.path), slot.mode)?;
             // Pre-allocate real contiguous blocks to the EXACT manifest size — unless the file is
@@ -1091,12 +1097,10 @@ impl DepotFiles {
                     .map_err(|err| format!("write_depot: final sync '{}': {err}", slot.path))?;
             } else if !st.opened {
                 // 0-chunk regular file (never touched by a worker): ensure it exists at exact size.
-                let file = OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .truncate(false)
-                    .open(&slot.path)
+                make_parent_dirs(Path::new(&slot.path))?;
+                let file = open_regular_file(&slot.path, false)
                     .map_err(|err| format!("write_depot: final open '{}': {err}", slot.path))?;
+                set_file_mode(Path::new(&slot.path), slot.mode)?;
                 file.set_len(slot.size).map_err(|err| {
                     format!("write_depot: final truncate '{}': {err}", slot.path)
                 })?;
@@ -1978,8 +1982,14 @@ pub fn sync_file(path: impl AsRef<Path>) -> bool {
 
 pub fn finalize_regular_file(path: impl AsRef<Path>, size: u64) -> Result<(), String> {
     let path = path.as_ref();
-    let file = OpenOptions::new()
-        .write(true)
+    let mut options = OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options
         .open(path)
         .map_err(|err| format!("write_depot: final open '{}': {err}", path.display()))?;
     file.set_len(size)
@@ -2134,12 +2144,7 @@ fn create_directory(path: &str) -> Result<(), String> {
 fn create_regular_file(path: &str, mode: u32) -> Result<(), String> {
     let path_ref = Path::new(path);
     make_parent_dirs(path_ref)?;
-    OpenOptions::new()
-        .create(true)
-        .write(true)
-        .read(true)
-        .truncate(false)
-        .open(path_ref)
+    open_regular_file(path, true)
         .map_err(|err| format!("write_depot: open '{path}': {err}"))?;
     set_file_mode(path_ref, mode)
 }
@@ -2147,11 +2152,27 @@ fn create_regular_file(path: &str, mode: u32) -> Result<(), String> {
 fn create_symlink(path: &str, target: &str) -> Result<(), String> {
     let path_ref = Path::new(path);
     make_parent_dirs(path_ref)?;
-    if path_ref.exists() {
+    if fs::symlink_metadata(path_ref).is_ok() {
         fs::remove_file(path_ref).map_err(|err| format!("write_depot: unlink '{path}': {err}"))?;
     }
     create_platform_symlink(target, path_ref)
         .map_err(|err| format!("write_depot: symlink '{path}': {err}"))
+}
+
+/// Opens the regular file the manifest declares at `path`, replacing a symlink that stands there
+/// and refusing to follow symlinks on Unix via `O_NOFOLLOW`.
+fn open_regular_file(path: &str, read: bool) -> std::io::Result<File> {
+    if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        fs::remove_file(path)?;
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).write(true).read(read).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(path)
 }
 
 fn make_parent_dirs(path: &Path) -> Result<(), String> {
@@ -2174,12 +2195,28 @@ fn create_platform_symlink(target: &str, path: &Path) -> std::io::Result<()> {
     std::os::windows::fs::symlink_file(target, path)
 }
 
+/// Volumes without per-file POSIX permissions (such as exFAT/vfat SD cards and USB drives
+/// mounted under `/mnt/media_rw/<uuid>`) refuse `chmod` with `EPERM`. Keep the written file on
+/// `EPERM` while still propagating all other permission/IO failures.
+#[cfg(any(unix, test))]
+fn map_chmod_result(path: &Path, result: std::io::Result<()>, eperm_code: i32) -> Result<(), String> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(err) if err.raw_os_error() == Some(eperm_code) => Ok(()),
+        Err(err) => Err(format!("write_depot: chmod '{}': {err}", path.display())),
+    }
+}
+
+#[cfg(unix)]
+fn chmod_result(path: &Path, result: std::io::Result<()>) -> Result<(), String> {
+    map_chmod_result(path, result, libc::EPERM)
+}
+
 #[cfg(unix)]
 fn set_file_mode(path: &Path, mode: u32) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let permissions = fs::Permissions::from_mode(mode);
-    fs::set_permissions(path, permissions)
-        .map_err(|err| format!("write_depot: chmod '{}': {err}", path.display()))
+    chmod_result(path, fs::set_permissions(path, permissions))
 }
 
 #[cfg(not(unix))]
@@ -2192,6 +2229,112 @@ mod tests {
     use super::*;
     use crate::crypto::{aes256_cbc_encrypt, aes256_ecb_encrypt_block, AES_BLOCK_BYTES};
     use std::path::PathBuf;
+
+    #[test]
+    fn chmod_eperm_is_ignored_while_other_errors_fail() {
+        let path = Path::new("/mnt/media_rw/B004-C89B/game/bin.dll");
+        let eperm = std::io::Error::from_raw_os_error(1);
+        assert_eq!(map_chmod_result(path, Err(eperm), 1), Ok(()));
+        assert_eq!(map_chmod_result(path, Ok(()), 1), Ok(()));
+
+        let other_path = Path::new("/data/game/bin.dll");
+        let eacces = std::io::Error::from_raw_os_error(13);
+        let err = map_chmod_result(other_path, Err(eacces), 1).unwrap_err();
+        assert!(err.starts_with("write_depot: chmod '/data/game/bin.dll'"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chmod_refused_by_volume_keeps_the_file() {
+        let path = Path::new("/mnt/media_rw/B004-C89B/game/bin.dll");
+        let eperm = std::io::Error::from_raw_os_error(libc::EPERM);
+        assert_eq!(chmod_result(path, Err(eperm)), Ok(()));
+        assert_eq!(chmod_result(path, Ok(())), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chmod_failure_other_than_eperm_still_fails() {
+        let path = Path::new("/data/game/bin.dll");
+        let eacces = std::io::Error::from_raw_os_error(libc::EACCES);
+        let err = chmod_result(path, Err(eacces)).unwrap_err();
+        assert!(err.starts_with("write_depot: chmod '/data/game/bin.dll'"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_place_of_a_file_is_replaced_not_written_through() {
+        let root = std::env::temp_dir().join(format!("prism-filelink-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("prism-filelink-out-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("precious.bin"), b"keep me").unwrap();
+        std::os::unix::fs::symlink(outside.join("precious.bin"), root.join("a.bin")).unwrap();
+        std::os::unix::fs::symlink(outside.join("precious.bin"), root.join("b.bin")).unwrap();
+        std::os::unix::fs::symlink(outside.join("missing.bin"), root.join("c.bin")).unwrap();
+        let manifest = ContentManifest {
+            metadata: crate::content_manifest::Metadata {
+                filenames_encrypted: false,
+                ..Default::default()
+            },
+            files: ["a.bin", "b.bin", "c.bin"]
+                .iter()
+                .map(|name| crate::content_manifest::FileMapping {
+                    filename: (*name).into(),
+                    size: 5,
+                    ..Default::default()
+                })
+                .collect(),
+            signature: Vec::new(),
+        };
+        let base = root.to_str().unwrap();
+        let files = DepotFiles::prepare(&manifest, base);
+        assert!(!files.needs_verify(0), "the bytes behind a link are not this file's");
+        files.acquire(0, None).unwrap();
+        files.finalize_remaining().unwrap();
+        for name in ["a.bin", "b.bin", "c.bin"] {
+            let meta = fs::symlink_metadata(root.join(name)).unwrap();
+            assert!(meta.is_file(), "{name} must be a regular file now");
+            assert_eq!(meta.len(), 5);
+        }
+        assert_eq!(fs::read(outside.join("precious.bin")).unwrap(), b"keep me");
+        assert!(!outside.join("missing.bin").exists(), "a dangling link must not create its target");
+        std::os::unix::fs::symlink(outside.join("precious.bin"), root.join("escape.bin")).unwrap();
+        let err = finalize_regular_file(root.join("escape.bin"), 0).unwrap_err();
+        assert!(err.starts_with("write_depot: final open"), "{err}");
+        assert_eq!(fs::read(outside.join("precious.bin")).unwrap(), b"keep me");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn open_regular_file_creates_and_truncates_via_finalize() {
+        let root = std::env::temp_dir().join(format!("prism-openreg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let manifest = ContentManifest {
+            metadata: crate::content_manifest::Metadata {
+                filenames_encrypted: false,
+                ..Default::default()
+            },
+            files: vec![crate::content_manifest::FileMapping {
+                filename: "sub/zero.bin".into(),
+                size: 0,
+                ..Default::default()
+            }],
+            signature: Vec::new(),
+        };
+        let base = root.to_str().unwrap();
+        let files = DepotFiles::prepare(&manifest, base);
+        assert!(!files.needs_verify(0));
+        files.finalize_remaining().unwrap();
+        let meta = fs::symlink_metadata(root.join("sub/zero.bin")).unwrap();
+        assert!(meta.is_file());
+        assert_eq!(meta.len(), 0);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn depot_adler_uses_steam_zero_seed() {

@@ -550,10 +550,8 @@ public class PrismImeBridgeView extends View {
                 injectKeyTap(XKeycode.KEY_ENTER, false);
             } else if (cp == '\n' || cp == '\t' || (cp >= 0x20 && cp <= 0x7E)) {
                 dispatchAsciiChar((char) cp);
-            } else if (cp >= 0x80 && cp <= 0xFFFF) {
-                int keysym = cp <= 0xFF ? cp : (X11_UNICODE_KEYSYM_BASE | cp);
-                xServer.injectKeyPress(FALLBACK_UNICODE_KEYCODE, keysym);
-                xServer.injectKeyRelease(FALLBACK_UNICODE_KEYCODE);
+            } else {
+                xServer.injectCharacter(cp);
             }
         }
     }

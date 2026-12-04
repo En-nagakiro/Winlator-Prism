@@ -1,5 +1,6 @@
 package com.winlator.cmod.xserver;
 
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 
 import androidx.collection.ArraySet;
@@ -10,14 +11,17 @@ import java.util.ArrayList;
 
 public class Keyboard {
     public static final byte KEYSYMS_PER_KEYCODE = 2;
-    public static final short KEYS_COUNT = 248;
     public static final short MAX_KEYCODE = 255;
     public static final short MIN_KEYCODE = 8;
-    public final int[] keysyms = new int[KEYS_COUNT];
+    /** Keycodes the server reports to clients (MIN_KEYCODE..MAX_KEYCODE). */
+    public static final short KEYS_COUNT = MAX_KEYCODE - MIN_KEYCODE + 1;
+    public final int[] keysyms = new int[KEYS_COUNT * KEYSYMS_PER_KEYCODE];
     private final Bitmask modifiersMask = new Bitmask();
     private final XKeycode[] keycodeMap = createKeycodeMap();
     private final ArraySet<Byte> pressedKeys = new ArraySet<>();
     private final ArrayList<OnKeyboardListener> onKeyboardListeners = new ArrayList<>();
+    /** Keycodes no key on the keymap uses, the least recently lent first: see lendKeycode. */
+    private final ArrayList<Byte> spareKeycodes = createSpareKeycodes();
     private final XServer xServer;
 
     public interface OnKeyboardListener {
@@ -34,15 +38,75 @@ public class Keyboard {
         return modifiersMask;
     }
 
+    /** Keycodes past 127 are negative as bytes. */
     public void setKeysyms(byte keycode, int minKeysym, int majKeysym) {
-        int index = keycode - 8;
-        keysyms[index*KEYSYMS_PER_KEYCODE+0] = minKeysym;
-        keysyms[index*KEYSYMS_PER_KEYCODE+1] = majKeysym;
+        int index = (keycode & 0xff) - MIN_KEYCODE;
+        if (index < 0 || index >= KEYS_COUNT) return;
+        keysyms[index * KEYSYMS_PER_KEYCODE + 0] = minKeysym;
+        keysyms[index * KEYSYMS_PER_KEYCODE + 1] = majKeysym;
     }
 
     public boolean hasKeysym(byte keycode, int keysym) {
-        int index = keycode - 8;
-        return keysyms[index*KEYSYMS_PER_KEYCODE+0] == keysym || keysyms[index*KEYSYMS_PER_KEYCODE+1] == keysym;
+        int index = (keycode & 0xff) - MIN_KEYCODE;
+        if (index < 0 || index >= KEYS_COUNT) return false;
+        return keysyms[index * KEYSYMS_PER_KEYCODE + 0] == keysym || keysyms[index * KEYSYMS_PER_KEYCODE + 1] == keysym;
+    }
+
+    /**
+     * The keysym for a character: Latin-1 characters are their own keysyms and the rest are in the Unicode keysym range;
+     * newline and tab are the Return and Tab keys'. 0 for the other control characters, which no keysym types.
+     */
+    public static int keysymForCodePoint(int codePoint) {
+        if (codePoint == '\n') return 0xff0d;
+        if (codePoint == '\t') return 0xff09;
+        if (!Character.isValidCodePoint(codePoint) || Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.SURROGATE) return 0;
+        return codePoint <= 0xff ? codePoint : 0x01000000 | codePoint;
+    }
+
+    /** The key on the keymap that has a keysym, or null. */
+    public XKeycode keyFor(int keysym) {
+        for (XKeycode xKeycode : XKeycode.values()) {
+            if ((xKeycode.id & 0xff) >= MIN_KEYCODE && hasKeysym(xKeycode.id, keysym)) return xKeycode;
+        }
+        return null;
+    }
+
+    /** Whether a key types a keysym with Shift held: it is the key's second keysym. */
+    public boolean isShifted(XKeycode xKeycode, int keysym) {
+        int index = (xKeycode.id & 0xff) - MIN_KEYCODE;
+        return keysyms[index * KEYSYMS_PER_KEYCODE] != keysym;
+    }
+
+    /**
+     * Lends a spare keycode to type a keysym no key on the keymap has; pressing it with the keysym remaps it
+     * (InputDeviceManager.onKeyPress / NativeX11View.onKeyPress). One that has the keysym already is reused,
+     * else the least recently lent one is taken so bursts of characters do not overwrite each other before
+     * clients handle MappingNotify.
+     */
+    public byte lendKeycode(int keysym) {
+        int index = 0;
+        for (int i = spareKeycodes.size() - 1; i >= 0; i--) {
+            if (hasKeysym(spareKeycodes.get(i), keysym)) {
+                index = i;
+                break;
+            }
+        }
+        byte keycode = spareKeycodes.remove(index);
+        spareKeycodes.add(keycode);
+        return keycode;
+    }
+
+    private static ArrayList<Byte> createSpareKeycodes() {
+        boolean[] onKeymap = new boolean[MAX_KEYCODE + 1];
+        for (XKeycode xKeycode : XKeycode.values()) onKeymap[xKeycode.id & 0xff] = true;
+        // Reserve Super_L (133) and Super_R (134), which X++ advertises as Mod4 modifiers.
+        onKeymap[133] = true;
+        onKeymap[134] = true;
+        ArrayList<Byte> spareKeycodes = new ArrayList<>();
+        for (int keycode = MIN_KEYCODE; keycode <= MAX_KEYCODE; keycode++) {
+            if (!onKeymap[keycode]) spareKeycodes.add((byte)keycode);
+        }
+        return spareKeycodes;
     }
 
     public void setKeyPress(byte keycode, int keysym) {
@@ -98,6 +162,12 @@ public class Keyboard {
 
         int action = event.getAction();
         int keyCode = event.getKeyCode();
+        if (action == KeyEvent.ACTION_MULTIPLE && keyCode == KeyEvent.KEYCODE_UNKNOWN) {
+            String characters = event.getCharacters();
+            if (characters == null) return false;
+            characters.codePoints().forEach(xServer::injectCharacter);
+            return true;
+        }
         if (keyCode < 0 || keyCode >= keycodeMap.length) return false;
 
         if (keyCode == KeyEvent.KEYCODE_TAB || keyCode == KeyEvent.KEYCODE_ESCAPE) {
@@ -113,9 +183,16 @@ public class Keyboard {
             if (xKeycode == null) return false;
 
             if (action == KeyEvent.ACTION_DOWN) {
+                int unicode = xKeycode != XKeycode.KEY_ENTER ? event.getUnicodeChar() : 0;
+                if ((unicode & KeyCharacterMap.COMBINING_ACCENT) != 0 || unicode < 0x20) {
+                    unicode = 0;
+                } else if (unicode > 0xFF) {
+                    xServer.injectCharacter(unicode);
+                    return true;
+                }
                 boolean shiftPressed = event.isShiftPressed() || keyCode == KeyEvent.KEYCODE_AT || keyCode == KeyEvent.KEYCODE_STAR || keyCode == KeyEvent.KEYCODE_POUND || keyCode == KeyEvent.KEYCODE_PLUS;
                 if (shiftPressed) xServer.injectKeyPress(XKeycode.KEY_SHIFT_L);
-                xServer.injectKeyPress(xKeycode, xKeycode != XKeycode.KEY_ENTER ? event.getUnicodeChar() : 0);
+                xServer.injectKeyPress(xKeycode, unicode);
             } else if (action == KeyEvent.ACTION_UP) {
                 xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L);
                 xServer.injectKeyRelease(xKeycode);

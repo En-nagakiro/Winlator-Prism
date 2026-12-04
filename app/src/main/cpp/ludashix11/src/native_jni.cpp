@@ -138,6 +138,13 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeInput)(JNIEnv* env, jclass, jlo
         else if (kind == 2) server->Keys().SetKeyState(static_cast<uint32_t>(a), b != 0);
     } catch (const std::exception& e) { fail(env, e.what()); }
 }
+extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeKeyPressWithKeysym)(JNIEnv* env, jclass, jlong handle, jint keycode, jint keysym) {
+    auto server = session(handle); if (!server) return;
+    try {
+        auto lock = server->Lock();
+        server->Keys().SetKeyState(static_cast<uint32_t>(keycode), true, static_cast<uint32_t>(keysym));
+    } catch (const std::exception& e) { fail(env, e.what()); }
+}
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeOptions)(JNIEnv*, jclass, jlong handle, jboolean fullscreen,
                                                           jboolean cursor, jint fps, jfloat refresh) {
     auto server = session(handle); if (!server) return;

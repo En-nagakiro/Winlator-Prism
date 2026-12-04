@@ -31,19 +31,47 @@
 #endif
 
 #define SYS_exit_group 94L
+#define SYS_nanosleep  101L
 #define SYS_prctl      167L
 #define SYS_clone      220L
 #define SYS_execve     221L
 #define SYS_wait4      260L
+#define SYS_prlimit64  261L
 
 #define PR_SET_CHILD_SUBREAPER 36L
+#define RLIMIT_NOFILE          7L
 #define SIGCHLD                17L
 #define EINTR                  4L
+#define ECHILD                 10L
+#define WNOHANG                1L
+
+/* After the primary child exits, give wineserver/services a bounded window to flush
+ * registry/saves and exit cleanly before returning so the container cannot hang forever. */
+#define POST_EXIT_POLL_NS      50000000L /* 50 ms */
+#define POST_EXIT_MAX_POLLS    60        /* 3.0 s */
+
+struct rlimit64 {
+    uint64_t rlim_cur;
+    uint64_t rlim_max;
+};
+
+struct timespec64 {
+    int64_t tv_sec;
+    int64_t tv_nsec;
+};
 
 static inline long sys_call1(long nr, long a0) {
     register long x8 __asm__("x8") = nr;
     register long x0 __asm__("x0") = a0;
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8) : "memory");
+    return x0;
+}
+
+static inline long sys_call2(long nr, long a0, long a1) {
+    register long x8 __asm__("x8") = nr;
+    register long x0 __asm__("x0") = a0;
+    register long x1 __asm__("x1") = a1;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x8) : "memory");
     return x0;
 }
 
@@ -95,6 +123,14 @@ void subreaper_main(uint64_t *sp) {
     char **argv = (char **)&sp[1];
     char **envp = (char **)&sp[1 + argc + 1];
 
+    /* Raise RLIMIT_NOFILE soft limit to hard limit before exec so Wine ESYNC eventfds
+     * do not exhaust a low inherited soft FD cap (Ludashi #692). */
+    struct rlimit64 rl = {0, 0};
+    if (sys_call4(SYS_prlimit64, 0L, RLIMIT_NOFILE, 0L, (long)&rl) == 0 && rl.rlim_cur < rl.rlim_max) {
+        rl.rlim_cur = rl.rlim_max;
+        (void)sys_call4(SYS_prlimit64, 0L, RLIMIT_NOFILE, (long)&rl, 0L);
+    }
+
     /* Become a child subreaper so detached grandchildren never reparent to PID 1. */
     (void)sys_call5(SYS_prctl, PR_SET_CHILD_SUBREAPER, 1L, 0L, 0L, 0L);
 
@@ -109,20 +145,36 @@ void subreaper_main(uint64_t *sp) {
     }
 
     int child_exit = 0;
+    int primary_exited = 0;
+    int grace_polls = 0;
     for (;;) {
         int status = 0;
-        long w = sys_call4(SYS_wait4, -1L, (long)&status, 0L, 0L);
+        long options = primary_exited ? WNOHANG : 0L;
+        long w = sys_call4(SYS_wait4, -1L, (long)&status, options, 0L);
         if (w == pid) {
             if ((status & 0x7f) == 0) {
                 child_exit = (status >> 8) & 0xff;
             } else {
                 child_exit = 128 + (status & 0x7f);
             }
-        } else if (w < 0) {
+            primary_exited = 1;
+        } else if (w > 0) {
+            /* Reaped a detached child/grandchild; immediately check for more. */
+            continue;
+        } else if (w == 0) {
+            /* Only reachable when primary_exited == 1 (WNOHANG). */
+            if (grace_polls >= POST_EXIT_MAX_POLLS) {
+                break;
+            }
+            struct timespec64 ts = {0, POST_EXIT_POLL_NS};
+            (void)sys_call2(SYS_nanosleep, (long)&ts, 0L);
+            grace_polls++;
+        } else {
             if (w == -EINTR) {
                 continue;
             }
-            break; /* -ECHILD: every child and adopted orphan has exited. */
+            /* -ECHILD: every child and adopted orphan has exited. */
+            break;
         }
     }
 

@@ -60,14 +60,15 @@
 ### 5. 默认内置开源 WFG 补帧（免外部文件）
 - 默认帧生成引擎设为开源内置 **WFG**，Vulkan 后端开启后即可使用 2x/3x/4x 帧生成，无需额外文件；同时保留 **LSFG** 选项供已购买 Steam 版 *Lossless Scaling* 的用户自行导入本地 `Lossless.dll`（遵循 GPL-3.0，不内置商业 DLL）。
 
-### 6. Android 15 / 16 原生 Subreaper 防孤儿进程查杀 (`libsubreaper.so`)
-- 在 `app/src/main/cpp/subreaper/` 下构建纯原生 ARM64 静态 PIE `libsubreaper.so`（64KB 段对齐、零外部动态库依赖）。
-- 通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等子进程收拢到受管进程树下，缓解 Android 15/16 后台孤儿进程查杀；同步修复精简启动模式遗漏 `winebus:2`、`winehid:2` 导致实体手柄总线未拉起的问题。
+### 6. Android 15 / 16 / 17 原生 Subreaper、BTI 兼容与底层稳定性加固
+- **原生 ARM64 Subreaper (`libsubreaper.so`)**：64KB 段对齐静态 PIE、零外部依赖，通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 收拢到受管进程树；启动前自动将 `RLIMIT_NOFILE` 软限制提至硬限制上限以缓解 Wine ESYNC `eventfd` 句柄耗尽，主进程退出后执行最长 3 秒有界回收避免退出游戏后容器残留挂起；同步修复精简启动模式遗漏 `winebus:2`、`winehid:2` 导致实体手柄总线未拉起的问题。
+- **Android 17 / ARM64 BTI `SIGILL` 加固 (`adrenotools` / `wrapper.tzst`)**：将 `linkernsbypass` 符号解析改为 `linkernsbypass_load_status()` 首次调用惰性初始化，限制 `dlopen` 指令扫描为 32 条并修正 `mprotect` 目标页与 `HWCAP2_BTI` 落点检查；重编并重打包容器侧 `wrapper.tzst`（`usr/lib/libadrenotools.so`、`usr/lib/libhook_impl.so` 均不依赖 `libandroid.so` 且无 `INIT_ARRAY` 构造函数）。
+- **X++ 渲染开销优化与空指针防护**：同步上游 `X++` 逐帧 CPU/渲染路径精简（`ludashix11` + `VulkanRendererContext`），并为 `displayx.cpp` 补全窗口与光标控制空指针检查。
 
 ### 7. 全量简体中文、原生输入法桥接、Steam 离线回退、镜像加速与底层稳定性
 - **中文与 CP936 运行环境**：补齐 `values-zh-rCN` 词条，内置 `wqy-microhei.ttc` 字体，默认启用 `LC_ALL=zh_CN.UTF-8`（CP936），通过运行时 PE 本地化器（`WinePeLocalizer.kt`）原地汉化 `explorer.exe`、`shell32.dll` 与 4 项 `.cpl` 控制面板组件。
-- **原生 Android 中文输入法桥接 (`PrismImeBridgeView`)**：在游戏内呼出搜狗/微信/Gboard 等系统输入法时，ASCII 字符直发 X11 键码，中文/日文字符通过剪贴板安全桥接并保留原剪贴板内容（关闭剪贴板同步时自动回退单字 Unicode KeySym），可直接给存档/角色起中文名。
-- **Steam 离线回退与云存档防覆盖快照 (`PrismSteamOffline` & `PrismSteamSaveSnapshot`)**：已安装 Steam 游戏在无网/离线状态下自动绕过强制联网阻塞，优先复用本地离线票据或临时 Goldberg 离线配置（保留原 `RealSteam` 偏好与自定义参数，仅在游戏首次需要联网激活/D 加密时给出中文提示）；云存档拉取覆写本地文件前自动保存最近 5 份滚动快照并支持面板内一键恢复。
+- **原生 Android 中文输入法桥接与非剪贴板 Unicode KeySym 注入 (`PrismImeBridgeView` / `Keyboard` / `ludashix11`)**：在游戏内呼出系统输入法时，ASCII 字符直发 X11 键码，中文/日文字符通过剪贴板安全桥接并保留原剪贴板内容；关闭剪贴板同步时通过空闲键码动态重映射 + `MappingNotify` 在 X11 与默认 X++ 下直接注入 Unicode/CJK/西里尔/Emoji 字符。
+- **Steam 下载修复、离线回退与云存档防覆盖快照 (`ludashi-steam-client` / `SteamCatalog` / `PrismSteamOffline` / `PrismSteamSaveSnapshot`)**：在 Rust 下载写入器中忽略 exFAT 外置盘 `chmod` 返回的 `EPERM`、写入常规文件前替换符号链接并使用 `O_NOFOLLOW`；按已拥有 PICS 许可包修正 Depot 体积估算与进度/ETA 统计；无网状态下已安装游戏自动回退本地离线票据或临时 Goldberg 离线配置；云存档覆写本地前自动保留最近 5 份快照并支持恢复。
 - **5 节点国内 GitHub 镜像与防卡死看门狗 (`GitHubMirrorManager`)**：内置 5 个常用反代节点，接管组件、`.wcp`、Proton 与驱动下载链路（不干扰商店 CDN）；支持 15 秒 0 字节卡死检测、拦截 HTML 伪装页、失败节点 5 分钟自动降权轮换并最终回退直连。
 - **手柄、显示与切屏稳定性加固**：修复双向扳机开机半按与 L2/R2 共享轴互相抵消问题，增强 Switch Joy-Con / Xbox USB 与蓝牙识别并排除带摇杆标志的实体键盘；修复 `X++` 顶部标题栏指针触达（`y = 0`）与切出微信再返回时的黑屏重绘；`ContainerSessionGate` 升级带租约令牌与陈旧锁自动回收，避免异常退出后容器无法再次进入。
 - **重制虚拟按键、悬浮 HUD 与性能报告**：向下兼容 `.icp` 配置，提供 3 套皮肤、线性马达短震、静置自动柔暗、ABXY 滑按、局内拖拽调键与 4 套中文预设；HUD 展示 FPS、`1% Low`、帧时间波形、功耗（双电芯 ×2）、温度与 `WFG`/`LSFG` 标签，支持 `PixelCopy` 竖版性能报告与 `PRISM1:...` 配置口令；包含 DNS 兜底（`223.5.5.5`）、实体手柄热插拔 P1 接管、多任务划掉回收子进程与限时 `WakeLock`。

@@ -451,7 +451,18 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     public synchronized boolean hasWindowHandle(long hwnd) { return handle != 0 && nativeHasWindow(handle, hwnd); }
     @Override public synchronized void onPointerButtonPress(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 1); }
     @Override public synchronized void onPointerButtonRelease(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 0); }
-    @Override public synchronized void onKeyPress(byte code, int keysym) { if (handle != 0) nativeInput(handle, 2, code & 255, 1); }
+    @Override public synchronized void onKeyPress(byte code, int keysym) {
+        if (keysym >= 0x20 && (keysym & 0x80000000) == 0 && !xServer.keyboard.hasKeysym(code, keysym)) {
+            xServer.keyboard.setKeysyms(code, keysym, keysym);
+        }
+        if (handle != 0) {
+            if (keysym >= 0x20 && (keysym & 0x80000000) == 0) {
+                nativeKeyPressWithKeysym(handle, code & 255, keysym);
+            } else {
+                nativeInput(handle, 2, code & 255, 1);
+            }
+        }
+    }
     @Override public synchronized void onKeyRelease(byte code) { if (handle != 0) nativeInput(handle, 2, code & 255, 0); }
     @Override public void toggleFullscreen() { fullscreen = !fullscreen; updateOptions(); }
     @Override public boolean isFullscreen() { return fullscreen; }
@@ -590,6 +601,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native void nativeDestroy(long handle);
     private static native void nativeSurface(long handle, Surface surface);
     private static native void nativeInput(long handle, int kind, int a, int b);
+    private static native void nativeKeyPressWithKeysym(long handle, int keycode, int keysym);
     private static native void nativeFrameTimeline(long handle, long id);
     private static native void nativeOptions(long handle, boolean fullscreen, boolean cursor, int fps, float refresh);
     private static native void nativeMagnifierZoom(long handle, float zoom);

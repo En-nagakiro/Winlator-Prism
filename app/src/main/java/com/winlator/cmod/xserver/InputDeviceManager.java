@@ -222,7 +222,7 @@ public class InputDeviceManager implements Pointer.OnPointerMotionListener, Keyb
         short y = xServer.pointer.getY();
         short[] localPoint = eventWindow.rootPointToLocal(x, y);
 
-        if (keysym != 0 && !xServer.keyboard.hasKeysym(keycode, keysym)) {
+        if (keysym >= 0x20 && (keysym & 0x80000000) == 0 && !xServer.keyboard.hasKeysym(keycode, keysym)) {
             xServer.keyboard.setKeysyms(keycode, keysym, keysym);
             eventWindow.sendEvent(new MappingNotify(MappingNotify.Request.KEYBOARD, keycode, 1));
         }

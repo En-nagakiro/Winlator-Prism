@@ -3,8 +3,8 @@
 > **构建基准**：基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支（GPL-3.0 开源）。  
 > **版本变更**：自 v2.0 起停止维护 Lite 精简版，统一发布单一完整版本；通过“外简内深”四层设置重构，在默认首屏提供低门槛直触体验的同时完整保留全部专家参数。  
 > **统一安装包**：
-> - `Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `versionCode 69` | `5.0-prism-2.0` | `562,097,676` 字节）
-> - SHA-256：`1cc30102d1a255cee985cd5cc82837c575943eba165f15fff4a3a309c7242dda`
+> - `Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `versionCode 69` | `5.0-prism-2.0` | `562,478,912` 字节）
+> - SHA-256：`7f8e6a45e545f53aab08d8f9f43a767aee429f301066fc46aa0a1e6583100977`
 
 ---
 
@@ -67,16 +67,38 @@
   - 诊断并修复上游离线启动卡死（接入内置 `steam.exe` 离线环境变量、解除无网时单线程 CM 连接阻塞、支持已装游戏无网自动回退本地离线票据或临时 Goldberg 离线配置，不覆盖原 `RealSteam` 偏好；仅在首次需要联网激活/D 加密时给出中文提示）；
   - 在云存档拉取覆写与冲突选择覆盖本地前，自动保存最多 5 份滚动快照至 `prism_cloud_snapshots/<appId>/`，并在云存档面板提供一键恢复入口。
 
-### 7. 验证范围与已知边界
-- **已验证（单元测试、Lint 与 Release 完整性）**：
-  - 单元测试共执行 **40 个测试类 / 175 项测试全部通过（0 失败）**：
-    - 新增 5 个专项套件（40/40 通过）：`PrismCoreFixesTest`（7）、`PrismStorageNetTest`（5）、`PrismCompatPresetsTest`（10）、`PrismInputImeFixesTest`（12）、`PrismSteamOfflineSnapshotTest`（6）；
-    - 回归 35 个核心套件（135/135 通过）：`PrismV2CoreTests`（5）、`ExternalControllerTest`（2）、`ContainerSessionGateTest`（1）、`SidebarControllerKeyTest`（2）、`SidebarSessionStateTest`（2）、`SidebarLocaleResourcesTest`（3）、`SidebarMeasurementTest`（1）、`ComponentRestoreTest`（5）、`XInputWireTest`（2）、`AppLanguageSettingsTest`（18）、`SteamModesTest`（8）及另外 24 个 `com.winlator.cmod.steam.*` 套件（86）。
-    - 说明：在 Windows NTFS 构建机上，另有 5 个未改动的上游测试类（`StorageBackupTest`、`SteamInstallRecordTest`、`SteamLibraryCacheTest`、`SteamNativeCloudTest`、`SteamUninstallTest`）各有 1 项依赖 Linux POSIX 权限/`renameTo` 覆盖或 POSIX 符号链接语义的用例无法在 Windows 宿主通过（这 5 个类中其余 14 项非 POSIX 用例均通过）。
-  - Release 统一包构建、`:app:lintVitalRelease` 与 ZIP 完整性校验通过（`1394` 项，包含 `lib/arm64-v8a/libsubreaper.so`、`lib/arm64-v8a/libludashisteam.so`、`assets/fonts/wqy-microhei.ttc`，不含任何签名密钥或密码文件）；本地构建因未设置 `PRISM_KEYSTORE_PATH` 回退使用 debug 证书签名，正式分发请通过 CI 或正式 Keystore 签名构建。
-  - 首轮真机实测（Xiaomi Pad 5 Pro / 骁龙 870 / Android 14 / 2560×1600）已验证：直触单点与长按右键、触屏辅助浮丸快进锁定与折叠、侧边栏三态热切换、自动注入 `version,winmm` 并排除 `d3d9`、一键离线安装 6 项 BGM 修复包、跨进程重启弹出兼容急救箱。
+### 7. Round 1–3 增量加固：界面与交互细化、上游原生层同步与底层崩溃防护
+- **UI、组件中心与操控面板细化（Round 1–2）**：
+  - 精简容器/单游戏帧率控制与专家区注释，扩充运行库组件中心并重排虚拟控制面板；
+  - 同步上游 Kotlin/Java 修复，改进设置目录秒开与 UFS 同级存储解析、蓝牙键盘按键路由及 360dp 窄屏中英文排版适配，保持 `values` 与 `values-zh-rCN` 共 2,091 条可翻译词条 100% 对齐。
+- **Android 17 / ARM64 BTI `SIGILL` 修复与容器 `wrapper.tzst` 重编（P0-1）**：
+  - 通过 `adrenotools-patched.cmake` 与 `adrenotools-container/CMakeLists.txt` 对 `linkernsbypass` 实施惰性初始化（移除 `INIT_ARRAY` 构造函数）、32 条指令扫描上限、修正 `mprotect` 页地址至 `loader_dlopen` 并增加 `HWCAP2_BTI` 落点检测，同时在 `hook_impl.cpp` 调用前校验 `linkernsbypass_load_status()`；
+  - 使用 NDK `29.0.14206865` + `-Wl,--as-needed` 重编并重打包 `assets/graphics_driver/wrapper.tzst`（`usr/lib/libadrenotools.so` 与 `usr/lib/libhook_impl.so` 均不含 `libandroid.so` 依赖且无 `INIT_ARRAY`），并更新 `XServerDisplayActivity` 的 `graphicsRuntimeMarker` 以自动刷新旧容器。
+- **Rust Steam 客户端与目录估算修复（P0-4 + P1-6）**：
+  - 在 `depot_writer.rs` 中忽略外置 exFAT/vfat 卷 `chmod` 返回的 `EPERM`，并在写入常规文件前移除已有符号链接且在 Unix 下启用 `O_NOFOLLOW`；
+  - 同步上游 `be68866`：导出 PICS 包 `depot_ids`、按已拥有许可过滤 Depot 体积估算，并在下载前由原生层回调 `onDepotsResolved` 修正进度与 ETA。
+- **`X++` 逐帧开销精简、`libsubreaper.so` 加固、双后端 Unicode KeySym 与 `displayx.cpp` 防护（P1-1 / P1-2 / P1-4 / P1-8）**：
+  - 同步上游 `75d748f` 精简 `ludashix11` 与 `VulkanRendererContext` 逐帧 CPU/渲染开销；
+  - `subreaper.c` 在 `clone()` 前通过 `SYS_prlimit64` 将 `RLIMIT_NOFILE` 软限制提至硬限制（缓解 ESYNC `eventfd: Too many open files`），并在主进程退出后执行最长 3 秒有界回收以防孤儿守护进程无限阻塞容器关闭；`PrismCrashRecovery` 新增 `eventfd: Too many open files` 中文诊断提示；
+  - 在传统 Java X11（`Keyboard` / `KeyboardRequests` / `XServer`）与默认 X++（`NativeX11View` / `ludashix11` `KeyState` + `DisplayRuntime::BroadcastMappingNotify`）双后端实现空闲键码动态重映射与 `MappingNotify` 广播，升级 `PrismImeBridgeView.dispatchUnicodeKeySymFallback()` 支持多字 CJK/西里尔/Emoji 注入；
+  - 同步 Pipetto `423646c` 补全 `displayx.cpp` 窗口与光标控制空指针检查。
+
+### 8. 验证范围与已知边界
+- **已验证（自动化测试、APK 校验与真机实测）**：
+  - **Rust 单元测试**：Windows 宿主 `cargo test --locked`（**269/269 通过**）与交叉编译 `aarch64-linux-android` 测试二进制在真机 `c2fb5b5a` 实跑（**272/272 通过，0 失败**，覆盖全部 3 项 `#[cfg(unix)]` `EPERM`/符号链接替换/`O_NOFOLLOW` 用例）；
+  - **原生 C++ `ludashix11` 测试（真机 ARM64 实跑）**：交叉编译并在 `c2fb5b5a` 执行 `test_displayx_renderer`、`test_renderer`（4 组子测试）与自定义 X11 协议线缆测试（`MappingNotify` + `KeyPress/KeyRelease` + `GetKeyboardMapping` + 重复按键抑制），全部通过；
+  - **Android 单元测试**：全量基线运行 92 个测试类，本次新增与修改套件（`UnicodeKeysymInjectionTest` 含死键/非 Latin-1 回归用例、`PrismInputImeFixesTest`、`SteamCatalogTest`、`SteamDownloadMeterTest`、`PrismCoreFixesTest`、`PrismV2CoreTests`、`PrismCompatPresetsTest`、`XInputWireTest`、`WindowManagerDestroyOrderTest`）全部通过；全量套件中 10 项失败均为 Windows NTFS 宿主既有差异（6 项 POSIX 符号链接/权限/硬链接用例、1 项 `GogTransfersTest`、3 项 Prism 刻意保留 `winebus:2`/`winehid:2` 的 `StartupSelectionTest`）；
+  - **Release 构建与 ELF/ZIP 校验**：`:app:lintVitalRelease` 与 `:app:assembleRelease` 通过，APK（1,394 项，562,478,912 字节）包含 `libsubreaper.so`（静态 PIE、0 `PT_INTERP`、0 `NEEDED`、0 重定位、64KB 对齐）、`libludashisteam.so`、`wqy-microhei.ttc`；`libwinlator.so` 未链接 `libludashisteam.so`；`wrapper.tzst` 内 `libadrenotools.so` / `libhook_impl.so` 均无 `libandroid.so`、无 `INIT_ARRAY`，且与 `imagefs.tar.zst` 的 `libc++_shared.so` 零缺失符号；APK 不含任何密钥文件；`values` 与 `values-zh-rCN` 2,091 条词条完全对齐；
+  - **真机实测（Xiaomi Pad 5 Pro / 骁龙 870 Adreno 650 / Android 14 / `c2fb5b5a`）**：
+    - 容器内实跑原生 Vulkan 探针通过 `wrapper.tzst` 成功枚举 `Wrapper(Turnip Adreno (TM) 650)`（Vulkan `1.3.367`）且 `vkCreateDevice = VK_SUCCESS (0)`；
+    - 覆盖安装后 APK 进程与容器内 Wine 进程均经 `hook_impl` 惰性初始化成功加载 `turnip27.0.0/vulkan.ad07xx.so`，`X++` 桌面与 `wfm.exe` 正常渲染（90.07% 非黑屏），Home 切出再返回保持 90.07% 非黑屏；
+    - 在关闭「与 Wine 共享 Android 剪贴板」状态下于默认 X++ 内启动 Wine 记事本，通过 Gboard 中文拼音连续提交多字词组，记事本完整按序输出 `你好世界则是政工`（无漏字、无末字重复）；
+    - 在 `libsubreaper.so` 下直启 `cmd.exe` 写入标记后自然退出，容器与 `wineserver`/`winedevice.exe` 于约 2 秒内回收完成，残留 Wine/Subreaper 进程为 0；全程 `logcat` 无 `FATAL EXCEPTION`、`SIGILL` 或 `SIGSEGV`。
 - **未覆盖盲区**：
-  - 本次验证期间 ADB 平板处于离线状态（`adb devices -l` 为空），**第二轮四层“外简内深” UI 布局、Lite 合并后的统一 APK，以及本次新增的 P0+P1 交互链路（Android 15 外置 TF 卡挂载、切出微信返回重绘、实体手柄 L2/R2 实机信号、中文输入法桥接、Steam 离线启动与 68 款预设套用）尚未在真机上完成实测验收**，待连接真机（涵盖 Android 14/15/16、骁龙 8 至尊与天玑机型）后逐项核验。
+  - 尚无 Android 17 / One UI 9 BTI 硬件实机，BTI 保护路径仅通过 ELF `INIT_ARRAY` 消除、ARM64 指令审校与 Android 14 Turnip `vkCreateDevice` 回归验证，未在启用强制 BTI 的 Android 17 实机复现；
+  - exFAT 外置 USB/SD 卡（`/mnt/media_rw`）Steam 实机下载与 `be68866` 在线 CDN 下载回调仅覆盖真机 ARM64 Rust 单元测试与 Robolectric 单元测试，未连接真实外置 exFAT 盘与线上 Steam CDN 实测；
+  - `ludashix11` EGL 渲染器测试（`test_egl_renderer.cpp`）依赖 Linux Mesa 宿主头文件未在 Windows 宿主直接执行；
+  - 本地发布包在未配置 `PRISM_KEYSTORE_PATH` 时回退使用 debug 证书签名，正式分发请通过 CI 或正式 Keystore 签名。
 - **已知边界**：
   - 闭源 GPU 驱动限制（天玑 Mali / 麒麟 / 骁龙 8 至尊与 8s Gen 4 Turnip 进展）依赖上游驱动演进，Prism 仅提供安全默认回退与分芯片预设适配；
   - 强 DRM / 反作弊 / 光盘加密壳（Denuvo、内核反作弊、AlphaROM、SoftDenchi、SecuROM、在线激活保护）不在 Wine 通用兼容范围内；

@@ -449,11 +449,20 @@ class PrismInputImeFixesTest {
 
         val imeView = PrismImeBridgeView(context, xServer, false)
         assertEquals(PrismImeBridgeView.CommitRoute.X11_KEYSYM_FALLBACK, PrismImeBridgeView.classifyRoute("中", false))
-        assertEquals(PrismImeBridgeView.CommitRoute.X11_KEYSYM_FALLBACK, imeView.commitText("中"))
+        assertEquals(PrismImeBridgeView.CommitRoute.X11_KEYSYM_FALLBACK, imeView.commitText("你好😀"))
 
-        val unicodePress = events.first { it.pressed }
-        assertEquals(PrismImeBridgeView.FALLBACK_UNICODE_KEYCODE.id, unicodePress.keycode)
-        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '中'.code, unicodePress.keysym)
+        val presses = events.filter { it.pressed }
+        assertEquals(3, presses.size)
+        val keymapKeycodes = XKeycode.values().map { it.id.toInt() and 0xff }.toSet()
+        for (press in presses) {
+            val unsignedKc = press.keycode.toInt() and 0xff
+            assertTrue("spare keycode must be in MIN..MAX", unsignedKc in Keyboard.MIN_KEYCODE..Keyboard.MAX_KEYCODE)
+            assertFalse("spare keycode must not collide with physical keymap", unsignedKc in keymapKeycodes)
+        }
+        assertEquals("distinct characters in a burst must get distinct spare keycodes", 3, presses.map { it.keycode }.toSet().size)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '你'.code, presses[0].keysym)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '好'.code, presses[1].keysym)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or 0x1F600, presses[2].keysym)
         imeView.release()
     }
 

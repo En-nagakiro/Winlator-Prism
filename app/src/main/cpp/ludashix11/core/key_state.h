@@ -19,12 +19,15 @@ public:
     const std::array<uint32_t, 496>& GetKeysyms() const;
     std::array<uint8_t, 32> GetKeymap() const;
     uint32_t GetModifiersMask() const { return modifiers; }
-    void SetKeyState(uint32_t code, bool down);
+    bool HasKeysym(uint32_t code, uint32_t keysym) const;
+    void SetKeyState(uint32_t code, bool down, uint32_t keysym = 0);
 
 private:
     friend class WindowTree;
     void ApplyKeyState(uint32_t code, bool down);
+    void RemapKeysymLocked(uint32_t code, uint32_t keysym);
     DisplayRuntime& display;
+    std::array<uint32_t, 496> keysyms{};
     std::array<uint64_t, 4> physicalPressed{};
     std::array<uint64_t, 4> pressed{};
     uint32_t modifiers{};

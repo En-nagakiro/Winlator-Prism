@@ -506,29 +506,42 @@ void DisplayX::cursorThreadLoop() {
         if (!cursorManager->control) continue;
         if (func) func();
         if (updateCursor) {
-            jobject pointWindowObj = env->CallObjectMethod(xServer->inputDeviceManager, cache->getPointWindow);
-            jint id = env->GetIntField(pointWindowObj, cache->windowID);
-            env->DeleteLocalRef(pointWindowObj);
-            auto pointWindow = windowManager->getWindow(id);
+            if (!cursorManager->control) continue;
+            Window* pointWindow = nullptr;
+            if (xServer && xServer->inputDeviceManager != nullptr) {
+                jobject pointWindowObj = env->CallObjectMethod(xServer->inputDeviceManager, cache->getPointWindow);
+                if (pointWindowObj != nullptr) {
+                    jint id = env->GetIntField(pointWindowObj, cache->windowID);
+                    env->DeleteLocalRef(pointWindowObj);
+                    pointWindow = windowManager->getWindow(id);
+                }
+            }
+            auto rootWindow = windowManager->getRootWindow();
+            if (!rootWindow || rootWindow->width <= 0 || rootWindow->height <= 0) {
+                continue;
+            }
             auto cursor = (pointWindow != nullptr) ? pointWindow->cursor : nullptr;
             auto rootCursor = cursorManager->getRootCursor();
-            int x = std::clamp(cursorManager->pointer.posX, 0, windowManager->getRootWindow()->width - 1);
-            int y = std::clamp(cursorManager->pointer.posY, 0, windowManager->getRootWindow()->height - 1);
+            int x = std::clamp(cursorManager->pointer.posX, 0, rootWindow->width - 1);
+            int y = std::clamp(cursorManager->pointer.posY, 0, rootWindow->height - 1);
 
             if (cursorVisible || (cursor && cursor->visible)) {
                 if (pfnASurfaceTransactionSetPosition) {
                     pfnASurfaceTransactionSetPosition(cursorTransaction, cursorManager->control, x, y);
                 }
                 else {
-                    auto& cursorImage = (cursor != nullptr) ? cursor->image : rootCursor->image;
-                    ARect src{};
-                    ARect dst = {
-                        .left = x,
-                        .top = y,
-                        .right = x + cursorImage->width,
-                        .bottom = y + cursorImage->height
-                    };
-                    pfnASurfaceTransactionSetGeometry(cursorTransaction, cursorManager->control, src, dst, 0);
+                    auto* cursorImage = (cursor && cursor->image) ? cursor->image.get()
+                        : ((rootCursor && rootCursor->image) ? rootCursor->image.get() : nullptr);
+                    if (cursorImage != nullptr) {
+                        ARect src{};
+                        ARect dst = {
+                            .left = x,
+                            .top = y,
+                            .right = x + cursorImage->width,
+                            .bottom = y + cursorImage->height
+                        };
+                        pfnASurfaceTransactionSetGeometry(cursorTransaction, cursorManager->control, src, dst, 0);
+                    }
                 }
             }
             else {
@@ -710,7 +723,7 @@ void DisplayX::createWindowControl(Window *window) {
 }
 
 void DisplayX::createWindowControlLocked(Window *window) {
-    if (!window->parent || !window->inputOutput || !window->parent->control || window->control)
+    if (!window || !window->parent || !window->inputOutput || !window->parent->control || window->control)
         return;
         
     window->control = pfnASurfaceControlCreate(window->parent->control, "displayx");
@@ -760,21 +773,21 @@ void DisplayX::destroyWindow(int id) {
 }
 
 void DisplayX::mapWindow(Window *window) {
-    if (!window->control)
+    if (!window || !window->control)
         return;
     
     pfnASurfaceTransactionSetVisibility(windowTransaction, window->control, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
 }
 
 void DisplayX::unmapWindow(Window *window) {
-    if (!window->control)
+    if (!window || !window->control)
         return;
     
     pfnASurfaceTransactionSetVisibility(windowTransaction, window->control, ASURFACE_TRANSACTION_VISIBILITY_HIDE);
 }
 
 void DisplayX::changeGeometry(Window *window, bool resized) {
-    if (!window->control)
+    if (!window || !window->control)
         return;
     
     if (resized)
@@ -796,11 +809,18 @@ void DisplayX::changeGeometry(Window *window, bool resized) {
 }
 
 void DisplayX::changeZOrder(Window *window) {
+    if (!window || !window->control)
+        return;
+
     pfnASurfaceTransactionSetZOrder(windowTransaction, window->control, window->z_order);
 }
 
 void DisplayX::updateCursor(Cursor *cursor) {
-    pfnASurfaceTransactionSetBuffer(cursorTransaction, cursorManager->control, cursor && (cursor->visible && cursorVisible) ? cursor->image->ahb : nullptr, -1);
+    if (!cursorManager->control)
+        return;
+
+    pfnASurfaceTransactionSetBuffer(cursorTransaction, cursorManager->control,
+        cursor && cursor->image && (cursor->visible && cursorVisible) ? cursor->image->ahb : nullptr, -1);
 }
 
 void DisplayX::createRootCursorControl() {
@@ -808,7 +828,7 @@ void DisplayX::createRootCursorControl() {
     
     auto rootCursor = cursorManager->getRootCursor();
     auto rootWindow = windowManager->getRootWindow();
-    if (!rootCursor || !rootWindow)
+    if (!rootCursor || !rootWindow || !rootWindow->control)
         return;
     
     cursorManager->control = pfnASurfaceControlCreate(rootWindow->control, "displayx");
@@ -820,7 +840,7 @@ void DisplayX::createRootCursorControl() {
 
 void DisplayX::showCursor() {
     auto rootCursor = cursorManager->getRootCursor();
-    if (!rootCursor)
+    if (!rootCursor || !rootCursor->image || !cursorManager->control)
         return;
     
     pfnASurfaceTransactionSetBuffer(cursorTransaction, cursorManager->control, rootCursor->image->ahb, -1);
@@ -829,7 +849,7 @@ void DisplayX::showCursor() {
 }
 
 void DisplayX::reparentWindow(Window *window, Window *parent) {
-    if (!window->control)
+    if (!window || !window->control || !parent || !parent->control)
         return;
     
     pfnASurfaceTransactionReparent(windowTransaction, window->control, parent->control);
@@ -881,10 +901,8 @@ void DisplayX::destroyRootWindowControl() {
 }
 
 void DisplayX::destroyRootCursorControl() {
-    auto rootCursor = cursorManager->getRootCursor();
-    if (!rootCursor || !cursorManager->control)
+    if (!cursorManager->control)
         return;
-    
 
     pfnASurfaceControlRelease(cursorManager->control);
     cursorManager->control = nullptr;
@@ -892,7 +910,7 @@ void DisplayX::destroyRootCursorControl() {
 
 void DisplayX::resizeRootWindow() {
     auto rootWindow = windowManager->getRootWindow();
-    if (!rootWindow)
+    if (!rootWindow || !rootWindow->control || !rootWindow->drawable)
         return;
     
     viewTransformation.update(surfaceWidth, surfaceHeight, rootWindow->width, rootWindow->height);
@@ -931,6 +949,8 @@ void DisplayX::resizeRootWindow() {
 void DisplayX::restoreControlState() {
     const auto& windowTree = windowManager->getWindowTree();
     auto rootWindow = windowManager->getRootWindow();
+    if (!rootWindow)
+        return;
     
     std::function<void(Window*)> restore = [&](Window* parent) {
         for (auto* window : parent->children) {
@@ -967,7 +987,7 @@ void DisplayX::toggleFullscreen() {
     auto lock = windowLock.lock();
 
     auto rootWindow = windowManager->getRootWindow();
-    if (!rootWindow)
+    if (!rootWindow || !rootWindow->control)
         return;
     
     fullscreen = !fullscreen;

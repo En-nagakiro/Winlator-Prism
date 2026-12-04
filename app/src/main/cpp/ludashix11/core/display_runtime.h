@@ -86,6 +86,7 @@ public:
     void SelectRawInput(ClientSession* client, bool enabled);
     void SendRawMotion(s32 dx, s32 dy);
     void SendRawButton(u16 button, bool down);
+    void BroadcastMappingNotify(u8 firstKeyCode, u8 count);
 
 private:
     void Shutdown();
