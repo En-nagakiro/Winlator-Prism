@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_ime_clipboard_disabled_hint">请在设置中开启「共享安卓剪贴板」以直接输入中文或日文。</string>
+    <string name="prism_container_components_busy">该容器正在安装或修改组件，请稍后再试。</string>
+    <string name="prism_container_session_busy">该容器已有运行中的 Wine 会话，请先关闭后再进入。</string>
+</resources>

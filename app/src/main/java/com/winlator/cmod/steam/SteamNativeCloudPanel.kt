@@ -16,6 +16,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
+import com.winlator.cmod.core.ContainerSessionGate
 import com.winlator.cmod.ui.theme.WinZShapes
 import com.winlator.cmod.ui.uiStr
 import java.text.DateFormat
@@ -38,6 +39,17 @@ fun SteamNativeCloudPanel(id: Int, container: Container, close: () -> Unit, onBa
     var finished by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
+    var snapshots by remember(id, container.id) { mutableStateOf<List<PrismSteamSaveSnapshot.SnapshotInfo>>(emptyList()) }
+    var snapshotRefresh by remember { mutableIntStateOf(0) }
+    var restoringSnapshot by remember { mutableStateOf(false) }
+    var snapshotNotice by remember { mutableStateOf("") }
+    var snapshotError by remember { mutableStateOf("") }
+
+    LaunchedEffect(id, container.id, snapshotRefresh, result) {
+        snapshots = withContext(Dispatchers.IO) {
+            runCatching { PrismSteamSaveSnapshot.listSnapshots(context.filesDir, id) }.getOrDefault(emptyList())
+        }
+    }
 
     LaunchedEffect(id, container.id, refresh) {
         previewLoading = true
@@ -60,7 +72,7 @@ fun SteamNativeCloudPanel(id: Int, container: Container, close: () -> Unit, onBa
     val remoteDate = saveDate(remote.size, remote.maxOfOrNull { it.time * 1000L } ?: 0L, R.string.steam_cloud_no_remote)
     val localDate = saveDate(local.size, local.maxOfOrNull { it.local.lastModified() } ?: 0L, R.string.steam_cloud_no_local)
 
-    Dialog(onDismissRequest = { if (!transferring) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (!transferring && !restoringSnapshot) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val view = LocalView.current
         DisposableEffect(view) {
             (view.parent as? DialogWindowProvider)?.window?.apply {
@@ -130,6 +142,66 @@ fun SteamNativeCloudPanel(id: Int, container: Container, close: () -> Unit, onBa
                             Text(if (needsTransfer == 0) uiStr(R.string.steam_cloud_already_updated)
                                  else uiStr(R.string.steam_cloud_pending_files, needsTransfer), style = MaterialTheme.typography.bodySmall)
                             if (transferError.isNotBlank()) Text(transferError, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    val latestSnapshot = snapshots.firstOrNull()
+                    if (latestSnapshot != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.History, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(uiStr(R.string.prism_steam_snapshot_section_title), style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    uiStr(
+                                        R.string.prism_steam_snapshot_summary,
+                                        snapshots.size,
+                                        format.format(Date(latestSnapshot.createdAt)),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (snapshotNotice.isNotBlank()) {
+                            Text(snapshotNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (snapshotError.isNotBlank()) {
+                            Text(snapshotError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        OutlinedButton(
+                            enabled = !transferring && !restoringSnapshot && !SteamSession.gameActive && !SteamNativeCloud.busy,
+                            onClick = {
+                                restoringSnapshot = true
+                                snapshotNotice = ""
+                                snapshotError = ""
+                                val chosen = latestSnapshot
+                                scope.launch {
+                                    val restored = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            check(ContainerSessionGate.edit(container.id)) {
+                                                "Close this container before restoring saves"
+                                            }
+                                            try {
+                                                PrismSteamSaveSnapshot.restoreSnapshot(chosen)
+                                            } finally {
+                                                ContainerSessionGate.edited(container.id)
+                                            }
+                                        }
+                                    }
+                                    restoringSnapshot = false
+                                    restored.onSuccess { info ->
+                                        snapshotNotice = uiStr(R.string.prism_steam_snapshot_restored, info.restoredFiles, info.snapshotId)
+                                        snapshotRefresh++
+                                        if (previewError.isBlank()) refresh++
+                                    }.onFailure { err ->
+                                        snapshotError = uiStr(R.string.prism_steam_snapshot_restore_failed, err.message.orEmpty())
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(uiStr(R.string.prism_steam_snapshot_restore_latest))
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

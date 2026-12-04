@@ -1,6 +1,7 @@
 package com.winlator.cmod;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -10,6 +11,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.widget.Toast;
@@ -29,6 +31,8 @@ import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.contents.LocalDriverArchive;
 import com.winlator.cmod.contents.RemoteDriverCatalog;
 import com.winlator.cmod.core.DefaultVersion;
+import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.OpenGLDriverDefaults;
 import com.winlator.cmod.core.ProtonPackageManager;
 import com.winlator.cmod.core.WineInfo;
@@ -71,6 +75,7 @@ public class OnboardingActivity extends AppCompatActivity {
     public static final String EXTRA_AUTO_INSTALL_VERSION_CODE = "auto_install_version_code";
 
     private static final String PREF_INITIAL_WINE = "winz_initial_wine_version";
+    private static final String PREF_ASKED_NOTIFICATIONS = "prism_onboarding_asked_notifications";
     private static final String BUNDLED_RUNTIME_ID = "bundled:" + ProtonPackageManager.DEFAULT_IDENTIFIER;
     private static final String BUNDLED_RUNTIME_NAME =
             ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER) != null
@@ -81,6 +86,9 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final int REQUEST_LOCAL_COMPONENT = 822;
     private static final int REQUEST_ALL_FILES = 823;
     private static final int REQUEST_LOCAL_DRIVER = 824;
+    private static final int REQUEST_NOTIFICATIONS_ONLY = 825;
+    private static final int REQUEST_BATTERY_OPTIMIZATION = 826;
+    private static final int REQUEST_NOTIFICATION_SETTINGS = 827;
 
     private final OkHttpClient http = new OkHttpClient();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -178,6 +186,16 @@ public class OnboardingActivity extends AppCompatActivity {
                     }
 
                     @Override
+                    public void onRequestNotificationPermission() {
+                        requestNotificationPermissionExplicit();
+                    }
+
+                    @Override
+                    public void onRequestBatteryOptimization() {
+                        requestIgnoreBatteryOptimizations();
+                    }
+
+                    @Override
                     public void onRetryCore() {
                         if (!coreReady) startCoreInstallation();
                     }
@@ -189,10 +207,17 @@ public class OnboardingActivity extends AppCompatActivity {
                 }
         );
 
+        refreshAccessStatus();
         syncComposeCatalog();
         loadCatalog();
         loadRemoteDrivers();
         if (!coreReady) startCoreInstallation();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshAccessStatus();
     }
 
     @Override
@@ -798,7 +823,14 @@ public class OnboardingActivity extends AppCompatActivity {
             composeController.updateInstallProgress("Installing " + localDisplayName(uri), -1);
             io.execute(() -> installLocalDriverPackage(uri, localDisplayName(uri), "driver-local"));
         } else if (requestCode == REQUEST_ALL_FILES) {
-            continuePermissionFlow();
+            refreshAccessStatus();
+            if (hasStoragePermission()) {
+                continuePermissionFlow();
+            } else {
+                Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_storage_required), Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == REQUEST_BATTERY_OPTIMIZATION || requestCode == REQUEST_NOTIFICATION_SETTINGS) {
+            refreshAccessStatus();
         }
     }
 
@@ -823,6 +855,106 @@ public class OnboardingActivity extends AppCompatActivity {
         }
     }
 
+    private boolean hasStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return Environment.isExternalStorageManager();
+        }
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return true;
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void refreshAccessStatus() {
+        if (composeController == null) return;
+        composeController.updateAccessStatus(
+                hasStoragePermission(),
+                hasNotificationPermission(),
+                isIgnoringBatteryOptimizations()
+        );
+    }
+
+    private void requestNotificationPermissionExplicit() {
+        if (Build.VERSION.SDK_INT < 33) {
+            refreshAccessStatus();
+            return;
+        }
+        if (hasNotificationPermission()) {
+            refreshAccessStatus();
+            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_already_granted), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean askedBefore = preferences.getBoolean(PREF_ASKED_NOTIFICATIONS, false);
+        if (askedBefore && !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS)) {
+            openNotificationSettingsFallback();
+            return;
+        }
+        preferences.edit().putBoolean(PREF_ASKED_NOTIFICATIONS, true).apply();
+        ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS_ONLY);
+    }
+
+    private void openNotificationSettingsFallback() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivityForResult(intent, REQUEST_NOTIFICATION_SETTINGS);
+            return;
+        } catch (Exception ignored) {
+        }
+        try {
+            Intent appSettings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivityForResult(appSettings, REQUEST_NOTIFICATION_SETTINGS);
+        } catch (Exception ignored) {
+            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private void requestIgnoreBatteryOptimizations() {
+        if (isIgnoringBatteryOptimizations()) {
+            refreshAccessStatus();
+            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_granted), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Uri packageUri = Uri.parse("package:" + getPackageName());
+        boolean hasDirectPermission = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) == PackageManager.PERMISSION_GRANTED;
+        if (hasDirectPermission) {
+            try {
+                Intent directIntent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri);
+                startActivityForResult(directIntent, REQUEST_BATTERY_OPTIMIZATION);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            Intent appSettings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri);
+            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_settings_guide), Toast.LENGTH_LONG).show();
+            startActivityForResult(appSettings, REQUEST_BATTERY_OPTIMIZATION);
+            return;
+        } catch (Exception ignored) {
+        }
+        try {
+            Intent batteryList = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            startActivityForResult(batteryList, REQUEST_BATTERY_OPTIMIZATION);
+        } catch (Exception ignored) {
+            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_open_failed), Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void requestStoragePermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
                 && (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -837,15 +969,26 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void continuePermissionFlow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:" + getPackageName()));
-            startActivityForResult(intent, REQUEST_ALL_FILES);
+            try {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                startActivityForResult(intent, REQUEST_ALL_FILES);
+            } catch (Exception e) {
+                try {
+                    startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), REQUEST_ALL_FILES);
+                } catch (Exception ignored) {
+                    Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_storage_open_failed), Toast.LENGTH_LONG).show();
+                }
+            }
             return;
         }
-        if (Build.VERSION.SDK_INT >= 33
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
-            return;
+        if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
+            boolean askedBefore = preferences.getBoolean(PREF_ASKED_NOTIFICATIONS, false);
+            if (!askedBefore || ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS)) {
+                preferences.edit().putBoolean(PREF_ASKED_NOTIFICATIONS, true).apply();
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+                return;
+            }
         }
         finishOnboarding();
     }
@@ -853,10 +996,18 @@ public class OnboardingActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        refreshAccessStatus();
         if (requestCode == REQUEST_STORAGE) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) continuePermissionFlow();
             else Toast.makeText(this, "Storage access is required to manage games.", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQUEST_NOTIFICATIONS_ONLY) {
+            if (!hasNotificationPermission()) {
+                Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();
+            }
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
+            if (!hasNotificationPermission()) {
+                Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();
+            }
             finishOnboarding();
         }
     }
@@ -890,16 +1041,25 @@ public class OnboardingActivity extends AppCompatActivity {
         }
 
         try {
+            boolean turnipSupported = false;
+            try {
+                turnipSupported = GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, this);
+            } catch (Throwable ignored) {}
+            KeyValueSet dxwrapperConfig = new KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG);
+            dxwrapperConfig.put("framerate", String.valueOf(Container.DEFAULT_FRAME_RATE));
+            dxwrapperConfig.put("version", turnipSupported ? "2.3.1" : "1.10.3");
+
             JSONObject data = new JSONObject();
             data.put("name", "Container-" + manager.getNextContainerId());
             data.put("screenSize", Container.DEFAULT_SCREEN_SIZE);
             data.put("envVars", Container.DEFAULT_ENV_VARS);
+            data.put("cpuListWoW64", Container.getFallbackCPUListWoW64());
             data.put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER);
             data.put("graphicsDriverConfig", Container.DEFAULT_GRAPHICSDRIVERCONFIG);
             data.put("rendererNative", false);
             data.put("rendererPresentMode", "fifo");
             data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
-            data.put("dxwrapperConfig", Container.DEFAULT_DXWRAPPERCONFIG);
+            data.put("dxwrapperConfig", dxwrapperConfig.toString());
             data.put("audioDriver", Container.DEFAULT_AUDIO_DRIVER);
             data.put("emulator", wineInfo.isArm64EC() ? "FEXCore" : "Box64");
             data.put("wincomponents", Container.DEFAULT_WINCOMPONENTS);

@@ -47,16 +47,24 @@ object SteamNativeCloud {
         val base = root.canonicalFile
         return File(base, path).canonicalFile.also { require(it != base && it.toPath().startsWith(base.toPath())) { "Steam Cloud path escapes its save folder" } }
     }
-    private fun roots(context: Context, id: Int, container: Container, user: Long): Map<String, File> {
+    internal fun roots(context: Context, id: Int, container: Container, user: Long): Map<String, File> {
         val drive = File(container.rootDir, ".wine/drive_c")
         val profile = File(drive, "users/${ImageFs.USER}")
-        return mapOf("gameinstall" to SteamGames.directory(context, id),
-            "steamuserdata" to File(drive, "Program Files (x86)/Steam/userdata/${user and 0xffffffffL}/$id/remote"),
-            "steamuserbasestorage" to File(drive, "Program Files (x86)/Steam/userdata/${user and 0xffffffffL}/$id/remote"),
-            "winmydocuments" to File(profile, "Documents"), "steamclouddocuments" to File(profile, "Documents"),
-            "winappdatalocal" to File(profile, "AppData/Local"), "winappdatalocallow" to File(profile, "AppData/LocalLow"),
-            "winappdataroaming" to File(profile, "AppData/Roaming"), "winsavedgames" to File(profile, "Saved Games"),
-            "winprogramdata" to File(drive, "ProgramData"), "root" to profile, "windowshome" to profile)
+        val gameDir = runCatching { SteamGames.directory(context, id) }.getOrNull()
+        return buildMap {
+            if (gameDir != null) put("gameinstall", gameDir)
+            put("steamuserdata", File(drive, "Program Files (x86)/Steam/userdata/${user and 0xffffffffL}/$id/remote"))
+            put("steamuserbasestorage", File(drive, "Program Files (x86)/Steam/userdata/${user and 0xffffffffL}/$id/remote"))
+            put("winmydocuments", File(profile, "Documents"))
+            put("steamclouddocuments", File(profile, "Documents"))
+            put("winappdatalocal", File(profile, "AppData/Local"))
+            put("winappdatalocallow", File(profile, "AppData/LocalLow"))
+            put("winappdataroaming", File(profile, "AppData/Roaming"))
+            put("winsavedgames", File(profile, "Saved Games"))
+            put("winprogramdata", File(drive, "ProgramData"))
+            put("root", profile)
+            put("windowshome", profile)
+        }
     }
     private fun remoteName(list: JSONObject, item: JSONObject): String {
         val prefixes = list.optJSONArray("pathPrefixes") ?: JSONArray()
@@ -142,16 +150,7 @@ object SteamNativeCloud {
             manifest.put(JSONObject().put("path", entry.local.path).put("backup", "$index.original"))
         }
         File(backup, "manifest.json").writeText(manifest.toString())
-        for ((entry, file) in staged) {
-            check((if (entry.local.isFile) sha(entry.local) else null) == entry.localSha) { "Local save changed during transfer; originals retained" }
-            entry.local.parentFile?.mkdirs()
-            val tmp = File(entry.local.parentFile, entry.local.name+".ludashi-cloud-tmp")
-            try {
-                file.copyTo(tmp, true)
-                Files.move(tmp.toPath(), entry.local.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            } finally { tmp.delete() }
-            if (entry.time > 0) entry.local.setLastModified(entry.time*1000)
-        }
+        applyStagedDownloads(context.filesDir, plan.id, downloads, staged)
         if (uploads.isNotEmpty()) {
             val prefs = context.getSharedPreferences("steam-settings", 0)
             val client = prefs.getLong("native-cloud-client", 0).takeIf { it != 0L } ?: (UUID.randomUUID().mostSignificantBits and Long.MAX_VALUE).also { prefs.edit().putLong("native-cloud-client", it).commit() }
@@ -178,6 +177,47 @@ object SteamNativeCloud {
         report.parentFile?.mkdirs(); report.writeText("appid=${plan.id}\nphase=${if (direction == Direction.Download) "launch" else "exit"}\nstate=2\ntransfers=$total\n")
         progress(total, total)
         backup.path
+    }
+
+    /**
+     * Verifies local saves have not drifted during transfer, creates a rolling pre-sync
+     * [PrismSteamSaveSnapshot] of existing local files before overwriting, and atomically
+     * moves all staged downloads into place.
+     */
+    internal fun applyStagedDownloads(
+        filesDir: File,
+        appId: Int,
+        downloads: List<Entry>,
+        staged: Map<Entry, File>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PrismSteamSaveSnapshot.SnapshotInfo? {
+        if (staged.isEmpty()) return null
+        for ((entry, _) in staged) {
+            check((if (entry.local.isFile) sha(entry.local) else null) == entry.localSha) {
+                "Local save changed during transfer; originals retained"
+            }
+        }
+        val snapshot = PrismSteamSaveSnapshot.createSnapshot(
+            filesDir = filesDir,
+            appId = appId,
+            targets = downloads.filter { it.local.isFile }.map {
+                PrismSteamSaveSnapshot.SaveTarget(it.local, it.name)
+            },
+            reason = "native_cloud_download",
+            nowMs = nowMs,
+        )
+        for ((entry, file) in staged) {
+            entry.local.parentFile?.mkdirs()
+            val tmp = File(entry.local.parentFile, entry.local.name + ".ludashi-cloud-tmp")
+            try {
+                file.copyTo(tmp, true)
+                Files.move(tmp.toPath(), entry.local.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                tmp.delete()
+            }
+            if (entry.time > 0) entry.local.setLastModified(entry.time * 1000)
+        }
+        return snapshot
     }
     @Synchronized private fun <T> operation(context: Context, container: Container, block: (LudashiSteamSession, Long) -> T): T {
         check(!busy && !SteamSession.gameActive && !SteamSession.downloading) { "Close games and pause downloads before Cloud sync" }

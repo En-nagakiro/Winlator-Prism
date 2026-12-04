@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.view.Display;
 import android.view.Surface;
 import android.view.SurfaceHolder;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import com.winlator.cmod.renderer.GPUImage;
 import com.winlator.cmod.xserver.Drawable;
@@ -69,7 +70,15 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private final DisplayManager displayManager;
     private boolean displayListenerRegistered, diagnosticsEnabled;
     private Surface votedSurface;
+    private Surface lastBoundSurface;
+    private boolean needsSurfaceRebindOnResume;
+    private float lastRefreshRate = 60f;
     private float votedRate, reportedRefresh = -1f, reportedRequest = -1f;
+    private final Runnable resumeRepaintRunnable = () -> {
+        synchronized (NativeX11View.this) {
+            if (!destroyed && !paused && handle != 0) requestRender();
+        }
+    };
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayAdded(int id) {}
         @Override public void onDisplayRemoved(int id) {}
@@ -168,8 +177,62 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         inputProxy.pointer.addOnPointerMotionListener(this);
         inputProxy.keyboard.addOnKeyboardListener(this);
         setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+        setFitsSystemWindows(false);
+        setPadding(0, 0, 0, 0);
         getHolder().addCallback(this);
         updateOptions();
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return WindowInsets.CONSUMED;
+        }
+        return insets.consumeSystemWindowInsets();
+    }
+
+    public static int clampPointerX(int x, int screenWidth) {
+        if (screenWidth <= 1) return 0;
+        return Math.max(0, Math.min(screenWidth - 1, x));
+    }
+
+    public static int clampPointerY(int y, int screenHeight) {
+        if (screenHeight <= 1) return 0;
+        return Math.max(0, Math.min(screenHeight - 1, y));
+    }
+
+    public static int[] mapSurfacePointToScreen(float viewX, float viewY,
+                                                int surfaceWidth, int surfaceHeight,
+                                                int screenWidth, int screenHeight,
+                                                boolean fullscreen) {
+        if (surfaceWidth <= 0 || surfaceHeight <= 0 || screenWidth <= 0 || screenHeight <= 0) {
+            return new int[]{0, 0};
+        }
+        float mappedX;
+        float mappedY;
+        if (fullscreen) {
+            mappedX = viewX * ((float) screenWidth / surfaceWidth);
+            mappedY = viewY * ((float) screenHeight / surfaceHeight);
+        } else {
+            com.winlator.cmod.renderer.ViewTransformation vt =
+                    new com.winlator.cmod.renderer.ViewTransformation();
+            vt.update(surfaceWidth, surfaceHeight, screenWidth, screenHeight);
+            float invAspect = vt.aspect > 0f ? (1.0f / vt.aspect) : 1.0f;
+            mappedX = (viewX - vt.viewOffsetX) * invAspect;
+            mappedY = (viewY - vt.viewOffsetY) * invAspect;
+        }
+        return new int[]{
+            clampPointerX(Math.round(mappedX), screenWidth),
+            clampPointerY(Math.round(mappedY), screenHeight)
+        };
+    }
+
+    private void notifyActivitySurfaceChanged() {
+        post(() -> {
+            if (!destroyed && getContext() instanceof com.winlator.cmod.XServerDisplayActivity) {
+                ((com.winlator.cmod.XServerDisplayActivity) getContext()).onRendererSurfaceChanged();
+            }
+        });
     }
     private Object displayTimeline;
     @androidx.annotation.Keep
@@ -285,25 +348,36 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         int index = 0;
         for (int hz : rates) supported[index++] = hz;
         nativeRefreshRates(handle, supported);
-        nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, refresh);
-        if (frameGenRefresh != refresh) {
-            frameGenRefresh = refresh;
+        lastRefreshRate = refresh > 0f ? refresh : 60f;
+        nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, lastRefreshRate);
+        if (frameGenRefresh != lastRefreshRate) {
+            frameGenRefresh = lastRefreshRate;
             if (frameGenRequested) applyVisualOptions();
         }
     }
     @Override public synchronized void surfaceCreated(SurfaceHolder holder) { updateOptions(); startDisplayTimeline(); }
     @Override public synchronized void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
         viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
-        if (handle != 0) nativeSurface(handle, holder.getSurface());
+        Surface surface = holder != null ? holder.getSurface() : null;
+        if (handle != 0) {
+            nativeSurface(handle, surface);
+            lastBoundSurface = surface;
+            if (!paused) needsSurfaceRebindOnResume = false;
+        }
         updateOptions();
+        notifyActivitySurfaceChanged();
     }
     @Override public synchronized void surfaceDestroyed(SurfaceHolder holder) {
         stopDisplayTimeline();
         votedSurface = null; votedRate = 0f;
+        lastBoundSurface = null;
+        needsSurfaceRebindOnResume = true;
         if (handle != 0) nativeSurface(handle, null);
     }
     @Override public synchronized void onPause() {
         paused = true;
+        needsSurfaceRebindOnResume = true;
+        removeCallbacks(resumeRepaintRunnable);
         stopDisplayTimeline();
         stopDisplayListener();
         removeCallbacks(hudCheck);
@@ -313,15 +387,35 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public synchronized void onResume() {
         paused = false;
         startDisplayTimeline();
-        startDisplayListener(); updateOptions(); setHudMode(hudMode);
+        startDisplayListener();
+        Surface surface = getHolder() != null ? getHolder().getSurface() : null;
+        if (handle != 0 && surface != null && surface.isValid()) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w > 0 && h > 0) {
+                viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+            }
+            if (needsSurfaceRebindOnResume || surface != lastBoundSurface) {
+                nativeSurface(handle, surface);
+                lastBoundSurface = surface;
+                needsSurfaceRebindOnResume = false;
+            }
+            notifyActivitySurfaceChanged();
+        }
+        updateOptions();
+        setHudMode(hudMode);
         if (frameGenRequested || frameGenEnabled) { removeCallbacks(frameGenCheck); post(frameGenCheck); }
+        removeCallbacks(resumeRepaintRunnable);
+        postDelayed(resumeRepaintRunnable, 150L);
     }
     @Override public void onDestroy() { close(); }
     public synchronized void close() {
         if (destroyed) return;
         destroyed = true;
+        lastBoundSurface = null;
         stopDisplayTimeline();
         stopDisplayListener();
+        removeCallbacks(resumeRepaintRunnable);
         removeCallbacks(startupCheck);
         removeCallbacks(hudCheck);
         removeCallbacks(frameGenCheck);
@@ -334,13 +428,21 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     @Override public void forceCleanup() { close(); }
     @Override public synchronized void onPointerMove(short x, short y) {
-        if (handle != 0) nativeInput(handle, 0, x, y);
+        if (handle != 0) {
+            nativeInput(handle, 0,
+                    clampPointerX(x, xServer.screenInfo.width),
+                    clampPointerY(y, xServer.screenInfo.height));
+        }
     }
     public synchronized void moveRelative(int dx, int dy) {
         if (handle != 0) nativeInput(handle, 3, dx, dy);
     }
     public synchronized void warpPointer(int x, int y) {
-        if (handle != 0) nativeInput(handle, 4, x, y);
+        if (handle != 0) {
+            nativeInput(handle, 4,
+                    clampPointerX(x, xServer.screenInfo.width),
+                    clampPointerY(y, xServer.screenInfo.height));
+        }
     }
     public synchronized void setRawInputEnabled(boolean enabled) {
         if (handle != 0) nativeInput(handle, 5, enabled ? 1 : 0, 0);
@@ -371,7 +473,10 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public void nativeCompositeRedirect(int s, int d, short x, short y) {}
     @Override public void onUpdateWindowContentDirect(Window w, Drawable d) {}
     @Override public void onUpdateWindowContentDirect(Window w, Drawable d, short x, short y) {}
-    @Override public void requestRender() {}
+    @Override public synchronized void requestRender() {
+        if (destroyed || paused || handle == 0) return;
+        nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, lastRefreshRate);
+    }
     @Override public void queueEvent(Runnable action) { post(action); }
     @Override public void onSurfaceChanged(int w, int h) { viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height); }
     @Override public void setFpsWindowId(int id) {}

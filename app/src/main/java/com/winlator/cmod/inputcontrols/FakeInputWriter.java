@@ -12,7 +12,7 @@ import java.nio.channels.FileChannel;
 public class FakeInputWriter {
     private static final String TAG = "FakeInputWriter";
     private static final int EVENT_SIZE = 24;
-    private static final int MAX_EVENTS_PER_UPDATE = 20; // Buttons + axes + sync
+    private static final int MAX_EVENTS_PER_UPDATE = 36; // Up to 10 buttons (2 events each) + 8 axes + sync
     private static final int BUFFER_SIZE = EVENT_SIZE * MAX_EVENTS_PER_UPDATE;
 
     // Event types
@@ -79,21 +79,72 @@ public class FakeInputWriter {
             return true;
 
         try {
-            eventFile.getParentFile().mkdirs();
+            File parent = eventFile.getParentFile();
+            if (parent != null) parent.mkdirs();
             if (!eventFile.exists()) {
                 eventFile.createNewFile();
             }
 
             raf = new RandomAccessFile(eventFile, "rw");
+            boolean emptyFile = raf.length() == 0L;
             raf.seek(raf.length());
             channel = raf.getChannel();
             isOpen = true;
+            if (emptyFile) {
+                writeInitialNeutralState();
+            }
             Log.i(TAG, "Opened fake input: " + eventFile.getAbsolutePath());
             return true;
         } catch (IOException e) {
             Log.e(TAG, "Failed to open: " + e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Emits an explicit neutral frame on freshly created evdev files so Wine's DInput/XInput
+     * layers initialize resting triggers (ABS_BRAKE / ABS_GAS) and sticks to 0 instead of
+     * treating uninitialized axes as half-pressed.
+     */
+    private void writeInitialNeutralState() {
+        if (channel == null) return;
+        buffer.clear();
+        hasChanges = false;
+        prevThumbLX = 0;
+        prevThumbLY = 0;
+        prevThumbRX = 0;
+        prevThumbRY = 0;
+        prevTriggerL = 0;
+        prevTriggerR = 0;
+        prevHatX = 0;
+        prevHatY = 0;
+        writeEvent(EV_ABS, ABS_X, 0);
+        writeEvent(EV_ABS, ABS_Y, 0);
+        writeEvent(EV_ABS, ABS_RX, 0);
+        writeEvent(EV_ABS, ABS_RY, 0);
+        writeEvent(EV_ABS, ABS_BRAKE, 0);
+        writeEvent(EV_ABS, ABS_GAS, 0);
+        writeEvent(EV_ABS, ABS_HAT0X, 0);
+        writeEvent(EV_ABS, ABS_HAT0Y, 0);
+        writeEvent(EV_SYN, SYN_REPORT, 0);
+        buffer.flip();
+        try {
+            channel.write(buffer);
+        } catch (IOException e) {
+            Log.e(TAG, "Initial neutral write error: " + e.getMessage());
+        }
+    }
+
+    public static int stickToEvdev(float value) {
+        if (!Float.isFinite(value)) return 0;
+        float clamped = Math.max(-1.0f, Math.min(1.0f, value));
+        return Math.round(clamped * 32767.0f);
+    }
+
+    public static int triggerToEvdev(float value) {
+        if (!Float.isFinite(value) || value <= 0.0f) return 0;
+        float clamped = Math.min(1.0f, value);
+        return Math.round(clamped * 255.0f);
     }
 
     public synchronized void close() {
@@ -121,6 +172,8 @@ public class FakeInputWriter {
      */
     public synchronized void reset() {
         if (!isOpen && !open())
+            return;
+        if (channel == null)
             return;
 
         buffer.clear();
@@ -223,8 +276,12 @@ public class FakeInputWriter {
         writeEvent(EV_ABS, code, value);
     }
 
-    public void writeGamepadState(GamepadState state) {
+    public synchronized void writeGamepadState(GamepadState state) {
+        if (destroyed || state == null)
+            return;
         if (!isOpen && !open())
+            return;
+        if (channel == null)
             return;
 
         buffer.clear();
@@ -236,10 +293,10 @@ public class FakeInputWriter {
         }
 
         // Sticks
-        int lx = (int) (state.thumbLX * 32767);
-        int ly = (int) (state.thumbLY * 32767);
-        int rx = (int) (state.thumbRX * 32767);
-        int ry = (int) (state.thumbRY * 32767);
+        int lx = stickToEvdev(state.thumbLX);
+        int ly = stickToEvdev(state.thumbLY);
+        int rx = stickToEvdev(state.thumbRX);
+        int ry = stickToEvdev(state.thumbRY);
 
         if (lx != prevThumbLX) {
             prevThumbLX = lx;
@@ -258,9 +315,10 @@ public class FakeInputWriter {
             writeEvent(EV_ABS, ABS_RY, ry);
         }
 
-        // L2 and R2 (Triggers)
-        int tl = (int) (state.triggerL * 255);
-        int tr = (int) (state.triggerR * 255);
+        // L2 (ABS_BRAKE) and R2 (ABS_GAS) stay strictly independent so holding both
+        // triggers simultaneously never cancels out on a shared Z axis.
+        int tl = triggerToEvdev(state.triggerL);
+        int tr = triggerToEvdev(state.triggerR);
         if (tl != prevTriggerL) {
             prevTriggerL = tl;
             writeEvent(EV_ABS, ABS_BRAKE, tl);

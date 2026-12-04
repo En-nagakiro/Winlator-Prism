@@ -18,6 +18,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Objects;
 
 public class ExternalController {
     public static final byte IDX_BUTTON_A = 0;
@@ -32,6 +35,11 @@ public class ExternalController {
     public static final byte IDX_BUTTON_R3 = 9;
     public static final byte IDX_BUTTON_L2 = 10;
     public static final byte IDX_BUTTON_R2 = 11;
+    private static final float TRIGGER_DEAD_ZONE = 0.02f;
+    private static final float TRIGGER_BUTTON_THRESHOLD = 0.5f;
+    private static final int VENDOR_MICROSOFT = 0x045E;
+    private static final int VENDOR_NINTENDO = 0x057E;
+    private static final int VENDOR_SONY = 0x054C;
     private String name;
     private String id;
     private int deviceId = -1;
@@ -71,26 +79,27 @@ public class ExternalController {
 
     private boolean triggerLPressedViaButton = false;
     private boolean triggerRPressedViaButton = false;
-
-
-//    public ExternalController() {
-//
-//
-//        // Initialize trigger mappings to themselves
-//        buttonMappings.put(IDX_BUTTON_L2, IDX_BUTTON_L2);
-//        buttonMappings.put(IDX_BUTTON_R2, IDX_BUTTON_R2);
-//
-//        // Ensure triggerType is set to TRIGGER_IS_AXIS
-//        triggerType = TRIGGER_IS_AXIS;
-//    }
+    private boolean seenNegativeLTrigger = false;
+    private boolean seenNegativeBrake = false;
+    private boolean seenNegativeRTrigger = false;
+    private boolean seenNegativeGas = false;
+    private boolean analogTriggerLSeen = false;
+    private boolean analogTriggerRSeen = false;
 
 
     public int getDeviceId() {
+        if (this.deviceId != -1) {
+            InputDevice cached = InputDevice.getDevice(this.deviceId);
+            if (cached == null || !isGameController(cached)
+                    || (id != null && !Objects.equals(getDeviceDescriptor(cached), id))) {
+                this.deviceId = -1;
+            }
+        }
         if (this.deviceId == -1) {
-            for (int deviceId : InputDevice.getDeviceIds()) {
-                InputDevice device = InputDevice.getDevice(deviceId);
-                if (isGameController(device) && device.getDescriptor().equals(id)) {
-                    this.deviceId = deviceId;
+            for (int devId : InputDevice.getDeviceIds()) {
+                InputDevice device = InputDevice.getDevice(devId);
+                if (isGameController(device) && Objects.equals(getDeviceDescriptor(device), id)) {
+                    this.deviceId = devId;
                     break;
                 }
             }
@@ -99,9 +108,9 @@ public class ExternalController {
     }
 
     public boolean isConnected() {
-        for (int deviceId : InputDevice.getDeviceIds()) {
-            InputDevice device = InputDevice.getDevice(deviceId);
-            if (isGameController(device) && device.getDescriptor().equals(id)) return true;
+        for (int devId : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(devId);
+            if (isGameController(device) && Objects.equals(getDeviceDescriptor(device), id)) return true;
         }
         return false;
     }
@@ -166,14 +175,25 @@ public class ExternalController {
 
     @Override
     public boolean equals(@Nullable Object obj) {
-        return obj instanceof ExternalController ? ((ExternalController)obj).id.equals(this.id) : super.equals(obj);
+        return obj instanceof ExternalController ? Objects.equals(((ExternalController) obj).id, this.id) : super.equals(obj);
     }
 
     private void processJoystickInput(MotionEvent event, int historyPos) {
         state.thumbLX = getCenteredAxis(event, MotionEvent.AXIS_X, historyPos);
         state.thumbLY = getCenteredAxis(event, MotionEvent.AXIS_Y, historyPos);
-        state.thumbRX = getCenteredAxis(event, MotionEvent.AXIS_Z, historyPos);
-        state.thumbRY = getCenteredAxis(event, MotionEvent.AXIS_RZ, historyPos);
+
+        InputDevice device = event.getDevice();
+        int source = event.getSource();
+        boolean useRxRyForRightStick = device != null
+                && findMotionRange(device, MotionEvent.AXIS_Z, source) == null
+                && findMotionRange(device, MotionEvent.AXIS_RX, source) != null;
+        if (useRxRyForRightStick) {
+            state.thumbRX = getCenteredAxis(event, MotionEvent.AXIS_RX, historyPos);
+            state.thumbRY = getCenteredAxis(event, MotionEvent.AXIS_RY, historyPos);
+        } else {
+            state.thumbRX = getCenteredAxis(event, MotionEvent.AXIS_Z, historyPos);
+            state.thumbRY = getCenteredAxis(event, MotionEvent.AXIS_RZ, historyPos);
+        }
 
         if (historyPos == -1) {
             float axisX = getCenteredAxis(event, MotionEvent.AXIS_HAT_X, historyPos);
@@ -186,22 +206,128 @@ public class ExternalController {
         }
     }
 
+    /**
+     * Normalizes a single analog trigger axis into [0.0f, 1.0f].
+     * Prevents bipolar [-1, 1] descriptors from initializing as 0.5f (half-pressed) on boot
+     * before the controller emits its first resting negative value (Ludashi #786).
+     */
+    public static float normalizeTriggerAxis(float rawValue, float min, float max, float flat, boolean seenNegative) {
+        if (!Float.isFinite(rawValue)) return 0.0f;
+        float normalized;
+        if (min < -0.5f && max > 0.5f) {
+            if (!seenNegative) {
+                if (rawValue <= 0.0f) return 0.0f;
+                normalized = rawValue / max;
+            } else {
+                normalized = (rawValue - min) / (max - min);
+            }
+        } else if (max > min) {
+            normalized = (rawValue - min) / (max - min);
+        } else {
+            normalized = rawValue;
+        }
+        if (!Float.isFinite(normalized) || normalized <= 0.0f) return 0.0f;
+        if (normalized > 1.0f) normalized = 1.0f;
+        float deadZone = (Float.isFinite(flat) && flat > 0.0f && flat < 0.25f)
+                ? Math.max(flat, TRIGGER_DEAD_ZONE)
+                : TRIGGER_DEAD_ZONE;
+        return normalized <= deadZone ? 0.0f : normalized;
+    }
 
+    private static InputDevice.MotionRange findMotionRange(InputDevice device, int axis, int source) {
+        if (device == null) return null;
+        InputDevice.MotionRange range = device.getMotionRange(axis, source);
+        return range != null ? range : device.getMotionRange(axis);
+    }
+
+    private static boolean hasTriggerMotionRange(InputDevice device, int source, int primaryAxis, int secondaryAxis) {
+        return findMotionRange(device, primaryAxis, source) != null
+                || findMotionRange(device, secondaryAxis, source) != null;
+    }
+
+    private float readIndependentTrigger(MotionEvent event, InputDevice device, int source,
+                                         int primaryAxis, int secondaryAxis, boolean isLeft) {
+        float primaryVal = 0.0f;
+        float secondaryVal = 0.0f;
+        boolean hasRange = false;
+
+        InputDevice.MotionRange primaryRange = findMotionRange(device, primaryAxis, source);
+        if (primaryRange != null) {
+            hasRange = true;
+            float raw = event.getAxisValue(primaryAxis);
+            if (primaryRange.getMin() < -0.5f && raw < -0.05f) {
+                if (isLeft) seenNegativeLTrigger = true;
+                else seenNegativeRTrigger = true;
+            }
+            boolean seenNeg = isLeft ? seenNegativeLTrigger : seenNegativeRTrigger;
+            primaryVal = normalizeTriggerAxis(raw, primaryRange.getMin(), primaryRange.getMax(),
+                    primaryRange.getFlat(), seenNeg);
+        }
+
+        InputDevice.MotionRange secondaryRange = findMotionRange(device, secondaryAxis, source);
+        if (secondaryRange != null) {
+            hasRange = true;
+            float raw = event.getAxisValue(secondaryAxis);
+            if (secondaryRange.getMin() < -0.5f && raw < -0.05f) {
+                if (isLeft) seenNegativeBrake = true;
+                else seenNegativeGas = true;
+            }
+            boolean seenNeg = isLeft ? seenNegativeBrake : seenNegativeGas;
+            secondaryVal = normalizeTriggerAxis(raw, secondaryRange.getMin(), secondaryRange.getMax(),
+                    secondaryRange.getFlat(), seenNeg);
+        }
+
+        if (!hasRange) {
+            primaryVal = normalizeTriggerAxis(event.getAxisValue(primaryAxis), 0.0f, 1.0f, 0.0f, false);
+            secondaryVal = normalizeTriggerAxis(event.getAxisValue(secondaryAxis), 0.0f, 1.0f, 0.0f, false);
+        }
+
+        float combined = Math.max(primaryVal, secondaryVal);
+        if (combined > 0.0f) {
+            if (isLeft) analogTriggerLSeen = true;
+            else analogTriggerRSeen = true;
+        }
+        return combined;
+    }
 
     private void processTriggerButton(MotionEvent event) {
-        float l = event.getAxisValue(MotionEvent.AXIS_LTRIGGER) == 0f ? event.getAxisValue(MotionEvent.AXIS_BRAKE) : event.getAxisValue(MotionEvent.AXIS_LTRIGGER);
-        float r = event.getAxisValue(MotionEvent.AXIS_RTRIGGER) == 0f ? event.getAxisValue(MotionEvent.AXIS_GAS) : event.getAxisValue(MotionEvent.AXIS_RTRIGGER);
+        InputDevice device = event.getDevice();
+        int source = event.getSource();
+        boolean hasAnalogL = hasTriggerMotionRange(device, source, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE);
+        boolean hasAnalogR = hasTriggerMotionRange(device, source, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
+
+        // Keep L2 (AXIS_LTRIGGER/AXIS_BRAKE) and R2 (AXIS_RTRIGGER/AXIS_GAS) completely independent
+        // so holding both triggers simultaneously never cancels out via shared AXIS_Z.
+        float l = readIndependentTrigger(event, device, source,
+                MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, true);
+        float r = readIndependentTrigger(event, device, source,
+                MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, false);
+
+        if (!hasAnalogL && triggerLPressedViaButton && l == 0.0f) {
+            l = 1.0f;
+        }
+        if (!hasAnalogR && triggerRPressedViaButton && r == 0.0f) {
+            r = 1.0f;
+        }
+
         state.triggerL = l;
         state.triggerR = r;
-        state.setPressed(IDX_BUTTON_L2, l == 1.0f);
-        state.setPressed(IDX_BUTTON_R2, r == 1.0f);
+        state.setPressed(IDX_BUTTON_L2, hasAnalogL
+                ? l >= TRIGGER_BUTTON_THRESHOLD
+                : (l >= TRIGGER_BUTTON_THRESHOLD || triggerLPressedViaButton));
+        state.setPressed(IDX_BUTTON_R2, hasAnalogR
+                ? r >= TRIGGER_BUTTON_THRESHOLD
+                : (r >= TRIGGER_BUTTON_THRESHOLD || triggerRPressedViaButton));
     }
 
     public boolean isXboxController() {
         InputDevice device = InputDevice.getDevice(getDeviceId());
         if (device == null) return false;
-        int vendorId = device.getVendorId();
-        return vendorId == 0x045E; // Microsoft's Vendor ID for Xbox controllers
+        if (device.getVendorId() == VENDOR_MICROSOFT && isGameController(device)) return true;
+        String devName = device.getName();
+        if (devName == null) return false;
+        String lower = devName.toLowerCase(Locale.ROOT);
+        return lower.contains("xbox") || lower.contains("x-box");
     }
 
     private void processXboxTriggerButton(MotionEvent event) {
@@ -368,8 +494,28 @@ public class ExternalController {
         int buttonIdx = getButtonIdxByKeyCode(keyCode);
         if (buttonIdx != -1) {
             if (buttonIdx == IDX_BUTTON_L2) {
+                InputDevice device = event.getDevice();
+                boolean hasAnalog = hasTriggerMotionRange(device, InputDevice.SOURCE_JOYSTICK,
+                        MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE);
+                triggerLPressedViaButton = pressed;
+                if (!hasAnalog || !analogTriggerLSeen) {
+                    state.triggerL = pressed ? 1.0f : 0.0f;
+                    state.setPressed(IDX_BUTTON_L2, pressed);
+                } else if (!pressed && state.triggerL == 0.0f) {
+                    state.setPressed(IDX_BUTTON_L2, false);
+                }
                 return true;
             } else if (buttonIdx == IDX_BUTTON_R2) {
+                InputDevice device = event.getDevice();
+                boolean hasAnalog = hasTriggerMotionRange(device, InputDevice.SOURCE_JOYSTICK,
+                        MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
+                triggerRPressedViaButton = pressed;
+                if (!hasAnalog || !analogTriggerRSeen) {
+                    state.triggerR = pressed ? 1.0f : 0.0f;
+                    state.setPressed(IDX_BUTTON_R2, pressed);
+                } else if (!pressed && state.triggerR == 0.0f) {
+                    state.setPressed(IDX_BUTTON_R2, false);
+                }
                 return true;
             } else
                 state.setPressed(buttonIdx, pressed);
@@ -436,15 +582,27 @@ public class ExternalController {
 
 
 
+    public static String getDeviceDescriptor(InputDevice device) {
+        if (device == null) return "";
+        String descriptor = device.getDescriptor();
+        if (descriptor != null && !descriptor.isEmpty()) return descriptor;
+        String devName = device.getName() != null ? device.getName() : "unknown";
+        return "dev:" + device.getVendorId() + ":" + device.getProductId() + ":" + devName;
+    }
+
     public static ArrayList<ExternalController> getControllers() {
         int[] deviceIds = InputDevice.getDeviceIds();
         ArrayList<ExternalController> controllers = new ArrayList<>();
-        for (int i = deviceIds.length-1; i >= 0; i--) {
+        HashSet<String> seenDescriptors = new HashSet<>();
+        for (int i = deviceIds.length - 1; i >= 0; i--) {
             InputDevice device = InputDevice.getDevice(deviceIds[i]);
             if (isGameController(device)) {
+                String descriptor = getDeviceDescriptor(device);
+                if (!seenDescriptors.add(descriptor)) continue;
                 ExternalController controller = new ExternalController();
-                controller.setId(device.getDescriptor());
+                controller.setId(descriptor);
                 controller.setName(device.getName());
+                controller.deviceId = deviceIds[i];
                 controllers.add(controller);
             }
         }
@@ -452,7 +610,10 @@ public class ExternalController {
     }
 
     public static ExternalController getController(String id) {
-        for (ExternalController controller : getControllers()) if (controller.getId().equals(id)) return controller;
+        if (id == null) return null;
+        for (ExternalController controller : getControllers()) {
+            if (id.equals(controller.getId())) return controller;
+        }
         return null;
     }
 
@@ -461,22 +622,117 @@ public class ExternalController {
         if (!isGameController(device)) return null;
 
         ExternalController controller = new ExternalController();
-        controller.setId(device.getDescriptor());
+        controller.setId(getDeviceDescriptor(device));
         controller.setName(device.getName());
         controller.deviceId = deviceId;
         return controller;
     }
 
+    private static boolean isXboxProductId(int productId) {
+        switch (productId) {
+            case 0x028E: // Xbox 360 Wired
+            case 0x028F: // Xbox 360 Wireless
+            case 0x02A1: // Xbox 360 Wireless Receiver
+            case 0x0719: // Xbox 360 Wireless Receiver
+            case 0x02D1: // Xbox One
+            case 0x02DD: // Xbox One (2015 FW)
+            case 0x02E3: // Xbox One Elite
+            case 0x02EA: // Xbox One S USB
+            case 0x02FD: // Xbox One S BT
+            case 0x02E0: // Xbox One S BT (old FW)
+            case 0x0B00: // Xbox Elite Series 2 USB
+            case 0x0B05: // Xbox Elite Series 2 BT
+            case 0x0B12: // Xbox Series X|S USB
+            case 0x0B13: // Xbox Series X|S BT
+            case 0x0B20: // Xbox One/Series BT LE
+            case 0x0B22: // Xbox Elite Series 2 BT LE
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean isLikelyKeyboardName(String lowerName) {
+        if (lowerName == null || lowerName.isEmpty()) return false;
+        if (lowerName.contains("gamepad") || lowerName.contains("joystick")
+                || lowerName.contains("controller") || lowerName.contains("joy-con")
+                || lowerName.contains("joycon")) {
+            return false;
+        }
+        return lowerName.contains("keyboard") || lowerName.contains("kbd") || lowerName.contains("keypad");
+    }
+
+    private static boolean isKnownPhysicalGamepad(InputDevice device, String lowerName, int sources) {
+        if (device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) return false;
+        int relevantSources = InputDevice.SOURCE_GAMEPAD
+                | InputDevice.SOURCE_JOYSTICK
+                | InputDevice.SOURCE_DPAD
+                | InputDevice.SOURCE_KEYBOARD;
+        if ((sources & relevantSources) == 0) return false;
+        if (lowerName != null && (lowerName.contains("mouse") || isLikelyKeyboardName(lowerName))) {
+            return false;
+        }
+
+        int vendorId = device.getVendorId();
+        int productId = device.getProductId();
+
+        // Nintendo Switch Joy-Con (L)/(R), Combined Joy-Cons, and Pro Controller (Ludashi #795)
+        if (vendorId == VENDOR_NINTENDO
+                || (lowerName != null && (lowerName.contains("joy-con")
+                || lowerName.contains("joycon")
+                || lowerName.contains("nintendo switch")
+                || lowerName.contains("pro controller")))) {
+            return true;
+        }
+
+        // Microsoft Xbox 360 / One / Elite / Series USB & Bluetooth (Ludashi #795)
+        if (vendorId == VENDOR_MICROSOFT) {
+            if (isXboxProductId(productId)) return true;
+            if (lowerName != null && (lowerName.contains("xbox")
+                    || lowerName.contains("x-box")
+                    || lowerName.contains("xinput")
+                    || lowerName.contains("controller")
+                    || lowerName.contains("gamepad"))) {
+                return true;
+            }
+        }
+
+        // Sony DualShock / DualSense (may advertise touchpad/mouse alongside gamepad)
+        if (vendorId == VENDOR_SONY && lowerName != null
+                && (lowerName.contains("wireless controller")
+                || lowerName.contains("dualshock")
+                || lowerName.contains("dualsense")
+                || lowerName.contains("playstation"))) {
+            return true;
+        }
+
+        return false;
+    }
+
     public static boolean isGameController(InputDevice device) {
-        if (device == null) return false;
+        if (device == null || device.isVirtual()) return false;
         String name = device.getName();
-        // Xiaomi's uinput device can advertise gamepad sources even when Android reports it as non-virtual.
-        if ("uinput-xiaomi".equalsIgnoreCase(name) || "ui-input-xiaomi".equalsIgnoreCase(name)) return false;
-        if (name != null && name.toLowerCase().contains("uinput-fpc")) return false;
+        String lowerName = name != null ? name.toLowerCase(Locale.ROOT) : "";
+        // Xiaomi's uinput device and fingerprint sensors can advertise gamepad sources even when non-virtual.
+        if ("uinput-xiaomi".equals(lowerName) || "ui-input-xiaomi".equals(lowerName)) return false;
+        if (lowerName.contains("uinput-fpc") || lowerName.contains("fingerprint")) return false;
+
         int sources = device.getSources();
-        // Exclude devices with SOURCE_MOUSE from being considered controllers
-        return !device.isVirtual() && ((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                ((sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && (sources & InputDevice.SOURCE_MOUSE) == 0));
+        if (isKnownPhysicalGamepad(device, lowerName, sources)) {
+            return true;
+        }
+
+        boolean hasGamepad = (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;
+        boolean hasJoystick = (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+        boolean hasMouse = (sources & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
+
+        // Do not misclassify physical keyboards that advertise a SOURCE_JOYSTICK HID bit (CMOD #192).
+        if (!hasGamepad && (device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+                || isLikelyKeyboardName(lowerName))) {
+            return false;
+        }
+
+        return hasGamepad || (hasJoystick && !hasMouse);
     }
 
 
@@ -487,7 +743,7 @@ public class ExternalController {
         }
 
         InputDevice device = event.getDevice();
-        InputDevice.MotionRange range = device.getMotionRange(axis, event.getSource());
+        InputDevice.MotionRange range = findMotionRange(device, axis, event.getSource());
         if (range == null) return 0.0f;
 
         float flat = range.getFlat();
@@ -495,7 +751,9 @@ public class ExternalController {
 
         if (Math.abs(value) <= flat) return 0.0f;
 
-        if (axis == MotionEvent.AXIS_X || axis == MotionEvent.AXIS_Y || axis == MotionEvent.AXIS_Z || axis == MotionEvent.AXIS_RZ) {
+        if (axis == MotionEvent.AXIS_X || axis == MotionEvent.AXIS_Y
+                || axis == MotionEvent.AXIS_Z || axis == MotionEvent.AXIS_RZ
+                || axis == MotionEvent.AXIS_RX || axis == MotionEvent.AXIS_RY) {
              return Math.abs(value) >= ControlElement.STICK_DEAD_ZONE ? value : 0.0f;
         }
 
@@ -506,7 +764,10 @@ public class ExternalController {
 
 
     public static boolean isJoystickDevice(MotionEvent event) {
-        return (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && event.getAction() == MotionEvent.ACTION_MOVE;
+        int source = event.getSource();
+        boolean joystickOrGamepad = (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                || (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;
+        return joystickOrGamepad && event.getActionMasked() == MotionEvent.ACTION_MOVE;
     }
 
     public static int getButtonIdxByKeyCode(int keyCode) {

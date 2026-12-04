@@ -21,10 +21,15 @@ private val statuses = mapOf(
     "Approve this sign-in in your Steam mobile app" to R.string.steam_ui_approve_login,
     "Enter your Steam Guard code" to R.string.steam_ui_guard_enter,
     "Incorrect code. Enter a new Steam Guard code" to R.string.steam_ui_guard_incorrect,
-    "Exit the running Steam game before changing this setting" to R.string.steam_ui_exit_setting
+    "Exit the running Steam game before changing this setting" to R.string.steam_ui_exit_setting,
+    "Offline mode — local games are ready to play" to R.string.prism_steam_offline_status,
+    "Steam session could not be restored. Reconnect to try again." to R.string.prism_steam_session_unreachable
 )
 internal fun steamStatusText(value: String): String {
     statuses[value]?.let { return uiStr(it) }
+    if (value.startsWith("Steam connection failed:") || value.startsWith("Could not locate a Steam server")) {
+        return uiStr(R.string.prism_steam_session_unreachable)
+    }
     val timer = Regex("(.+) • ([0-9]+)s remaining").matchEntire(value)
     if (timer != null) return uiStr(R.string.steam_ui_remaining, steamStatusText(timer.groupValues[1]), timer.groupValues[2])
     val progress = Regex("Loading Steam library… ([0-9]+)%").matchEntire(value)

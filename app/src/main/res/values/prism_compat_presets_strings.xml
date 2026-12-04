@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Expanded Crash Recovery Rescue Actions & Diagnostics -->
+    <string name="prism_crash_diag_label">Quick Diagnosis</string>
+    <string name="prism_crash_recommended_badge">Recommended</string>
+    <string name="prism_crash_fix_to_box64">Switch to Box64 &amp; Retry (from FEXCore)</string>
+    <string name="prism_crash_fix_to_fex">Switch to FEXCore &amp; Retry (from Box64)</string>
+    <string name="prism_crash_fix_emu_sub">Fixes 32-bit games (especially CN-patched VNs) crashing with memory errors under FEXCore</string>
+    <string name="prism_crash_retrying_emu">Switched emulator to %1$s, relaunching…</string>
+    <string name="prism_crash_fix_unity">Unity One-Tap Fix &amp; Retry (-force-gfx-direct)</string>
+    <string name="prism_crash_fix_unity_sub">Adds -force-gfx-direct, sets WINEDEBUG=-all, and applies safe DXVK &amp; memory config</string>
+    <string name="prism_crash_retrying_unity">Applied Unity fix settings, relaunching…</string>
+    <string name="prism_crash_fix_dxvk231">Rollback to Classic DXVK 2.3.1 &amp; Retry</string>
+    <string name="prism_crash_fix_dxvk231_sub">Fixes newer DXVK 2.6+ regressions, missing textures, or instant crash</string>
+    <string name="prism_crash_retrying_dxvk231">Rolled back to classic DXVK 2.3.1, relaunching…</string>
+    <string name="prism_crash_fix_to_x11">Switch to X11 Display Server &amp; Retry (from X++)</string>
+    <string name="prism_crash_fix_to_xpp">Switch to X++ Display Server &amp; Retry (from X11)</string>
+    <string name="prism_crash_fix_display_sub">Fixes top-bar cursor offset and CatSystem2 hover lag</string>
+    <string name="prism_crash_retrying_display">Switched display server to %1$s, relaunching…</string>
+
+    <!-- Pre-Launch Non-ASCII / Chinese Path Warning -->
+    <string name="prism_path_warn_title">Non-ASCII Game Path Detected</string>
+    <string name="prism_path_warn_body">The target path contains non-ASCII/Chinese characters (%1$s), which frequently causes silent .exe exits or garbled text in Wine.\n\nMoving the game folder to an ASCII-only directory is recommended.</string>
+    <string name="prism_path_warn_d_drive_note">\n\nTip: This game is on D: external storage. Moving small-file visual novels to container drive C: significantly reduces loading stalls.</string>
+    <string name="prism_path_warn_launch_anyway">Launch Anyway</string>
+    <string name="prism_path_warn_ignore_and_launch">Don\'t Warn for This Game &amp; Launch</string>
+
+    <!-- Prism One-Tap Game Preset Catalog -->
+    <string name="prism_lib_action_presets">Game Presets</string>
+    <string name="prism_preset_dialog_eyebrow">PRISM GAME PRESETS</string>
+    <string name="prism_preset_dialog_title">One-Tap Game Presets</string>
+    <string name="prism_preset_dialog_entry_btn">Browse Curated Game Presets</string>
+    <string name="prism_preset_dialog_entry_sub">65+ curated PC game profiles with automatic SoC driver &amp; DXVK adaptation</string>
+    <string name="prism_preset_search_hint">Search Chinese/English title, alias, .exe, or AppID</string>
+    <string name="prism_preset_cat_all">All</string>
+    <string name="prism_preset_cat_indie">Indie / Light</string>
+    <string name="prism_preset_cat_galgame">Galgame / VN</string>
+    <string name="prism_preset_cat_retro">Retro / Strategy</string>
+    <string name="prism_preset_cat_3d">3D / Steam</string>
+    <string name="prism_preset_soc_detected">Device SoC: %1$s</string>
+    <string name="prism_preset_soc_override">SoC Profile: %1$s</string>
+    <string name="prism_preset_soc_auto">Auto (%1$s)</string>
+    <string name="prism_preset_soc_turnip">Snapdragon Turnip</string>
+    <string name="prism_preset_soc_8elite">Snapdragon 8 Elite Safe</string>
+    <string name="prism_preset_soc_mali">Dimensity / Mali Safe</string>
+    <string name="prism_preset_soc_generic">Generic / Low-End</string>
+    <string name="prism_preset_match_banner">Auto-Matched for This Game</string>
+    <string name="prism_preset_apply_btn">Apply Preset</string>
+    <string name="prism_preset_applied_toast">Applied "%2$s" preset to %1$s (%3$s)</string>
+    <string name="prism_preset_safe_note">Syncs graphics, DX layer, FPS cap, and controls only — preserves local game paths, saves, and installed drivers.</string>
+    <string name="prism_preset_empty">No matching game presets found</string>
+    <string name="prism_preset_refresh_cd">Sync online preset catalog</string>
+    <string name="prism_preset_refresh_ok">Preset catalog updated (%1$d games)</string>
+    <string name="prism_preset_refresh_offline">Offline — using built-in offline catalog (%1$d games)</string>
+    <string name="prism_preset_row_fps">FPS Limit</string>
+    <string name="prism_preset_row_control">Controls</string>
+    <string name="prism_preset_row_locale">Locale</string>
+    <string name="prism_preset_row_video">Video Decode</string>
+    <string name="prism_preset_row_flags">Special Fixes</string>
+    <string name="prism_preset_row_runtimes">Suggested Runtimes</string>
+    <string name="prism_preset_ctrl_touch">Direct Touch (Tap &amp; Drag)</string>
+    <string name="prism_preset_ctrl_gamepad">Gamepad / Virtual Pad</string>
+    <string name="prism_preset_ctrl_relative">Relative Mouse (3D)</string>
+    <string name="prism_preset_fps_unlimited">Uncapped</string>
+    <string name="prism_preset_tip_label">Compatibility Tip</string>
+    <string name="prism_preset_count_badge">%1$d presets</string>
+</resources>

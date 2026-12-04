@@ -95,7 +95,7 @@ object SteamSession {
             if (closing || gameActive || !restoring || restoreDeadline == 0L) return
             val remaining = (restoreDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)
             if (remaining == 0L) {
-                recoveryBlocked = true; restoring = false; signingIn = false; pendingLogin = null; qrUrl = ""
+                recoveryBlocked = true; restoring = false; signingIn = false; pendingLogin = null; qrUrl = ""; offlineUnreachable = true
                 status = "Steam restoration timed out. Retry connection."
                 authError = status
                 val timedOut = session
@@ -112,13 +112,15 @@ object SteamSession {
     }
     private fun ensurePolling() { main.removeCallbacks(poll); main.post(poll) }
     private fun restoreFailure(error: Exception) {
-        restoring = false; recoveryBlocked = true
+        restoring = false; recoveryBlocked = true; offlineUnreachable = true
         status = "Steam connection failed: ${error.message ?: "unknown error"}. Retry connection."
     }
     @Volatile var savedAccount = false
         private set
     @Volatile var restoring = false
         private set
+    @Volatile var offlineUnreachable = false
+        internal set
     @Volatile var authError = ""
         private set
     @Volatile private var recoveryBlocked = false
@@ -156,6 +158,7 @@ object SteamSession {
                             s = session
                         } else if (!signedIn && recovery.exhausted(now)) {
                             restoring = false
+                            offlineUnreachable = true
                             status = "Steam session could not be restored. Reconnect to try again."
                         }
                     }
@@ -251,6 +254,17 @@ object SteamSession {
         libraryLoading = true; libraryProgress = 0; libraryError = ""
         restoreStage = "Finding a Steam server"
         showCachedLibrary(context, saved?.optLong("id") ?: 0L)
+        if (!PrismSteamOffline.isNetworkAvailable(context)) {
+            restoring = false
+            recoveryBlocked = true
+            offlineUnreachable = true
+            restoreDeadline = 0L
+            main.removeCallbacks(restoreWatch)
+            libraryLoading = false
+            status = "Offline mode — local games are ready to play"
+            return
+        }
+        offlineUnreachable = false
         ca = CaBundleExtractor.ensureBundle(context)
         check(ca.isNotEmpty()) { "No trusted CA bundle available" }
         val s = LudashiSteamSession()
@@ -266,7 +280,7 @@ object SteamSession {
                 connected = state >= 2; signedIn = state == 3
                 if (signedIn) {
                     SteamSocial.appEvent(context)
-                    signingIn = false; restoring = false; authError = ""; restoreDeadline = 0L; qrUrl = ""
+                    signingIn = false; restoring = false; offlineUnreachable = false; authError = ""; restoreDeadline = 0L; qrUrl = ""
                     confirmLogin(context, s)
                     context.getSharedPreferences("steam-settings", 0).edit().putString("last-cm-url", activeCmUrl).apply()
                 }
@@ -426,7 +440,7 @@ object SteamSession {
         check(!gameActive) { "Exit the running game before reconnecting the app's Steam session" }
         val context = app ?: return@work
         check(SteamSettings.enabled(context)) { "Steam is disabled" }
-        recovery.reset(); recoveryBlocked = false; restoreDeadline = 0L
+        recovery.reset(); recoveryBlocked = false; offlineUnreachable = false; restoreDeadline = 0L
         ensurePolling()
         try { replaceSession(context) } catch (error: Exception) { restoreFailure(error) }
     }
@@ -584,11 +598,25 @@ object SteamSession {
         }
         return true
     }
-    @JvmStatic fun beginGame(context: Context) {
+    @JvmOverloads @JvmStatic fun beginGame(context: Context, offlinePreferred: Boolean = false) {
         check(SteamSettings.enabled(context)) { "Steam is disabled in Steam / Stores settings" }
         check(!SteamNativeCloud.busy) { "Wait for Steam Cloud sync to finish" }
         check(!downloading && !gameActive) { "Pause the download and close any running Steam game first" }
         gameActive = true
+        recoveryBlocked = true; restoring = false; signingIn = false
+        main.removeCallbacks(poll); main.removeCallbacks(restoreWatch)
+        val hasLiveSession = session != null || connected || signedIn
+        if (!hasLiveSession) {
+            status = "Steam app session paused while the game runs"
+            work {
+                if (!gameActive) return@work
+                val old = session; session = null
+                old?.let { it.setStateObserver(null); it.cancelLogin(); it.logOffAndDisconnect(); it.close() }
+                connected = false; signedIn = false
+            }
+            return
+        }
+        val wasSignedIn = signedIn
         val ready = java.util.concurrent.CountDownLatch(1)
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         work {
@@ -603,11 +631,28 @@ object SteamSession {
             } catch (e: Exception) { failure.set(e) }
             finally { ready.countDown() }
         }
-        if (!ready.await(15, java.util.concurrent.TimeUnit.SECONDS)) {
+        val waitSeconds = if (offlinePreferred || !wasSignedIn || !PrismSteamOffline.isNetworkAvailable(context)) 3L else 15L
+        if (!ready.await(waitSeconds, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (offlinePreferred || !wasSignedIn || !PrismSteamOffline.isNetworkAvailable(context)) {
+                val stale = session; session = null
+                connected = false; signedIn = false
+                status = "Steam app session paused while the game runs"
+                if (stale != null) {
+                    work { runCatching { stale.setStateObserver(null); stale.cancelLogin(); stale.logOffAndDisconnect(); stale.close() } }
+                }
+                android.util.Log.w("SteamSession", "Offline/unconnected launch continues without waiting for stuck CM handoff")
+                return
+            }
             gameActive = false
             error("Could not pause the Steam session in time. Retry after the current request finishes.")
         }
-        failure.get()?.let { endGame(context); error("Could not hand off the Steam session: ${it.message}") }
+        failure.get()?.let {
+            if (offlinePreferred || !wasSignedIn || !PrismSteamOffline.isNetworkAvailable(context)) {
+                android.util.Log.w("SteamSession", "Ignoring non-critical Steam handoff error during offline launch", it)
+                return
+            }
+            endGame(context); error("Could not hand off the Steam session: ${it.message}")
+        }
     }
     @JvmStatic fun endGame(context: Context) {
         if (!gameActive) return
@@ -623,7 +668,7 @@ object SteamSession {
         }
     }
     fun close() {
-        closing = true; savedAccount = false; restoring = false; recoveryBlocked = true
+        closing = true; savedAccount = false; restoring = false; recoveryBlocked = true; offlineUnreachable = false
         ++generation; ++authAttempt; pendingLogin = null; guard.cancel(); signingIn = false; qrUrl = ""; signedIn = false; connected = false
         main.removeCallbacks(poll); main.removeCallbacks(restoreWatch)
         restoreDeadline = 0L

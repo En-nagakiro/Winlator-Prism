@@ -4,10 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.SettingsFragment
+import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.ContainerSessionGate
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.ProtonPackageManager
+import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.steam.SteamStorage
 import com.winlator.cmod.xenvironment.ImageFs
 import org.apache.commons.compress.archivers.tar.*
@@ -31,6 +34,9 @@ internal object StorageBackup {
     }
     private val privateRoots = setOf("contents", "opengl-bundled-v1", "gog-installed", "ludashi-stores/itch/installed", "ludashi-stores/itch/libraries")
     private val preferenceNames = listOf("steam-settings", "store-download-options", "contents_manager_prefs")
+    private val containerRegistryFiles = setOf("user.reg", "system.reg", "userdef.reg")
+    private val singleFileKinds = setOf("steam-record", "shortcut", "container-config", "container-reg")
+    private const val MAX_REGISTRY_FILE_BYTES = 32L * 1024L * 1024L
     internal fun publicRoot(context: Context): File {
         val uri = PreferenceManager.getDefaultSharedPreferences(context).getString("winlator_path_uri", null)
         return File(uri?.let { FileUtils.getFilePathFromUri(context, Uri.parse(it)) } ?: SettingsFragment.DEFAULT_WINLATOR_PATH).canonicalFile
@@ -61,8 +67,32 @@ internal object StorageBackup {
         roots.lastOrNull { it.first.getString("kind") == "public" }?.first?.put("parts", JSONArray(parts.map { it.name }))
         if (BackupPart.COMPONENTS in parts) ProtonPackageManager.getInstalledIdentifiers(context).forEach { add("proton", it, ProtonPackageManager.getInstallDir(context, it)) }
         val manager = ContainerManager(context)
-        if (BackupPart.SAVES in parts) manager.containers.forEach { c ->
-            add("saves", "", File(c.rootDir, ".wine/drive_c/users/${ImageFs.USER}"), c.id)
+        val includeContainerConfig = BackupPart.SETTINGS in parts || BackupPart.SAVES in parts || BackupPart.GAMES in parts
+        val includeContainerReg = BackupPart.SETTINGS in parts || BackupPart.SAVES in parts
+        manager.containers.forEach { c ->
+            if (includeContainerConfig) {
+                add("container-config", ".container", c.configFile, c.id)
+            }
+            if (includeContainerReg) {
+                containerRegistryFiles.forEach { regName ->
+                    val regFile = File(c.rootDir, ".wine/$regName")
+                    if (regFile.isFile && regFile.length() <= MAX_REGISTRY_FILE_BYTES) {
+                        add("container-reg", regName, regFile, c.id)
+                    }
+                }
+            }
+            if (BackupPart.SETTINGS in parts) {
+                if (BackupPart.SAVES !in parts) {
+                    c.desktopDir.listFiles().orEmpty()
+                        .filter { it.isFile && (it.name.endsWith(".desktop") || it.name.endsWith(".json")) }
+                        .forEach { add("shortcut", it.name, it, c.id) }
+                }
+                add("container-icons", ".local/share/icons", File(c.rootDir, ".local/share/icons"), c.id)
+                add("container-covers", "app_data/cover_arts", File(c.rootDir, "app_data/cover_arts"), c.id)
+            }
+            if (BackupPart.SAVES in parts) {
+                add("saves", "", File(c.rootDir, ".wine/drive_c/users/${ImageFs.USER}"), c.id)
+            }
         }
         val snapshot = if (BackupPart.GAMES in parts) StorageRepository.scan(context, check) else StorageSnapshot(emptyList())
         snapshot.entries.filter { it.target.category == StorageCategory.GAMES }.forEach { entry ->
@@ -81,14 +111,28 @@ internal object StorageBackup {
         check(!StorageRepository.busy() && ContainerSessionGate.maintain()) { "Close games and finish downloads first" }
         try { return operation() } finally { StorageRepository.cached = null; ContainerSessionGate.maintained() }
     }
-    fun backup(context: Context, uri: Uri, parts: Set<BackupPart> = BackupPart.entries.toSet(), check: () -> Unit) = locked(context) {
+    internal fun backupToStream(
+        context: Context,
+        stream: OutputStream,
+        parts: Set<BackupPart> = BackupPart.entries.toSet(),
+        check: () -> Unit = {},
+        destination: File? = null
+    ) {
         require(parts.isNotEmpty()) { "Choose what to back up" }
         val roots = roots(context, parts, check)
-        val manifest = JSONObject().put("format", "ludashi-data").put("version", 1).put("roots", JSONArray(roots.map { it.first })).put("settings", if (BackupPart.SETTINGS in parts) settings(context) else JSONObject())
+        val manifest = JSONObject()
+            .put("format", "ludashi-data")
+            .put("version", 1)
+            .put("roots", JSONArray(roots.map { it.first }))
+            .put("settings", if (BackupPart.SETTINGS in parts) settings(context) else JSONObject())
+        write(stream, roots, manifest, check, destination)
+    }
+    fun backup(context: Context, uri: Uri, parts: Set<BackupPart> = BackupPart.entries.toSet(), check: () -> Unit) = locked(context) {
+        require(parts.isNotEmpty()) { "Choose what to back up" }
         context.contentResolver.openFileDescriptor(uri, "w")?.use { descriptor ->
             val destination = runCatching { File(android.system.Os.readlink("/proc/self/fd/${descriptor.fd}")).canonicalFile }.getOrNull()
             android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).buffered().use { stream ->
-                write(stream, roots, manifest, check, destination)
+                backupToStream(context, stream, parts, check, destination)
             }
         } ?: error("Cannot write the backup")
     }
@@ -144,7 +188,11 @@ internal object StorageBackup {
     }.getOrDefault(420)
     private fun permissions(path: Path, mode: Int) {
         val text = "rwxrwxrwx".mapIndexed { i, c -> if (mode and (1 shl (8 - i)) != 0) c else '-' }.joinToString("")
-        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(text))
+        try {
+            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(text))
+        } catch (_: UnsupportedOperationException) {
+            path.toFile().setExecutable((mode and 0b001_000_000) != 0, false)
+        }
     }
     internal fun member(root: Path, name: String): Path {
         require(name.isNotBlank() && !name.contains('\\') && !Paths.get(name).isAbsolute) { "Invalid backup path" }
@@ -157,7 +205,18 @@ internal object StorageBackup {
         }
         return path
     }
-    private fun destination(context: Context, root: JSONObject): File {
+    private fun restorableContainerIds(definitions: JSONArray): Set<Int> {
+        val ids = mutableSetOf<Int>()
+        for (i in 0 until definitions.length()) {
+            val def = definitions.getJSONObject(i)
+            if (def.optString("kind") == "container-config") {
+                val id = def.optInt("container", 0)
+                if (id > 0) ids += id
+            }
+        }
+        return ids
+    }
+    private fun destination(context: Context, root: JSONObject, restorableContainers: Set<Int> = emptySet()): File {
         val path = root.getString("path")
         fun below(base: File, value: String) = member(base.canonicalFile.toPath(), value).toFile()
         return when (root.getString("kind")) {
@@ -169,15 +228,42 @@ internal object StorageBackup {
                 require(path.isNotBlank() && path !in setOf(".", "..") && '/' !in path && '\\' !in path)
                 below(if (root.getString("kind") == "steam-game") SteamStorage.root(context) else File(context.filesDir, "steam-library/common"), path)
             }
-            "saves", "shortcut", "container-game" -> {
-                val c = ContainerManager(context).containers.firstOrNull { it.id == root.getInt("container") }
-                    ?: error("Create container ${root.getInt("container")} before restoring its games and saves")
+            "saves", "shortcut", "container-game", "container-config", "container-reg", "container-icons", "container-covers" -> {
+                val containerId = root.getInt("container")
+                require(containerId > 0) { "Invalid backup container" }
+                val existing = ContainerManager(context).containers.firstOrNull { it.id == containerId }
+                val containerRoot = existing?.rootDir ?: if (containerId in restorableContainers) {
+                    val homeDir = File(ImageFs.find(context).rootDir, "home")
+                    member(homeDir.canonicalFile.toPath(), "${ImageFs.USER}-$containerId").toFile()
+                } else {
+                    error("Create container $containerId before restoring its games and saves")
+                }
                 when (root.getString("kind")) {
-                    "saves" -> { require(path.isEmpty()); below(c.rootDir, ".wine/drive_c/users/${ImageFs.USER}") }
-                    "shortcut" -> { require(path.endsWith(".desktop") || path.endsWith(".json")); require('/' !in path); below(c.desktopDir, path) }
+                    "saves" -> { require(path.isEmpty()); below(containerRoot, ".wine/drive_c/users/${ImageFs.USER}") }
+                    "shortcut" -> {
+                        require(path.endsWith(".desktop") || path.endsWith(".json"))
+                        require('/' !in path && '\\' !in path)
+                        below(File(containerRoot, ".wine/drive_c/users/${ImageFs.USER}/Desktop"), path)
+                    }
+                    "container-config" -> {
+                        require(path == ".container")
+                        below(containerRoot, ".container")
+                    }
+                    "container-reg" -> {
+                        require(path in containerRegistryFiles)
+                        below(containerRoot, ".wine/$path")
+                    }
+                    "container-icons" -> {
+                        require(path == ".local/share/icons")
+                        below(containerRoot, ".local/share/icons")
+                    }
+                    "container-covers" -> {
+                        require(path == "app_data/cover_arts")
+                        below(containerRoot, "app_data/cover_arts")
+                    }
                     else -> {
                         require(path.matches(Regex("\\.wine/drive_c/(GOG Games/Ludashi-[0-9]+|Ludashi Games/itch-[a-f0-9]{32})")))
-                        below(c.rootDir, path)
+                        below(containerRoot, path)
                     }
                 }
             }
@@ -192,13 +278,22 @@ internal object StorageBackup {
         val buffer = ByteArray(128 * 1024)
         while (true) { check(); val count = input.read(buffer); if (count < 0) return; output.write(buffer, 0, count); digest?.update(buffer, 0, count) }
     }
-    internal fun read(input: InputStream, stage: File, modes: MutableMap<Path, Int>, links: MutableMap<Path, String>, validate: (JSONObject) -> Unit = {}, check: () -> Unit = {}): JSONObject {
+    internal fun read(
+        input: InputStream,
+        stage: File,
+        modes: MutableMap<Path, Int>,
+        links: MutableMap<Path, String>,
+        validate: (JSONObject) -> Unit = {},
+        check: () -> Unit = {},
+        validateManifest: (JSONObject) -> Unit = {}
+    ): JSONObject {
         return TarArchiveInputStream(input).use { tar ->
             val first = tar.nextTarEntry ?: error("Empty backup")
             require(first.name == "ludashi.json" && first.isFile && first.size in 1..8_388_608) { "This is not a Ludashi backup" }
             val metadata = tar.readBytes()
             val manifest = JSONObject(metadata.toString(Charsets.UTF_8))
             require(manifest.getString("format") == "ludashi-data" && manifest.getInt("version") == 1)
+            validateManifest(manifest)
             val definitions = manifest.getJSONArray("roots")
             (0 until definitions.length()).forEach { validate(definitions.getJSONObject(it)) }
             val seen = mutableSetOf<Path>()
@@ -259,19 +354,77 @@ internal object StorageBackup {
         }
         if (commit) editors.forEach { check(it.commit()) { "Could not restore settings" } }
     }
-    fun restore(context: Context, uri: Uri, check: () -> Unit) = locked(context) {
+    internal fun restoreFromStream(context: Context, input: InputStream, check: () -> Unit = {}) {
         val stage = File(context.cacheDir, "storage-restore-${UUID.randomUUID()}").apply { check(mkdirs()) }
         val previousSettings = settings(context)
         val changes = mutableListOf<Pair<Path, Path?>>()
+        val createdContainers = mutableListOf<File>()
         val modes = mutableMapOf<Path, Int>()
         val links = mutableMapOf<Path, String>()
         try {
-            val manifest = context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
-                read(input, stage, modes, links, { destination(context, it) }, check)
-            } ?: error("Cannot read the backup")
+            val manifest = read(
+                input = input,
+                stage = stage,
+                modes = modes,
+                links = links,
+                check = check,
+                validateManifest = { parsed ->
+                    val defs = parsed.getJSONArray("roots")
+                    val restorable = restorableContainerIds(defs)
+                    for (i in 0 until defs.length()) {
+                        destination(context, defs.getJSONObject(i), restorable)
+                    }
+                }
+            )
             applySettings(context, manifest.getJSONObject("settings"), false)
             val definitions = manifest.getJSONArray("roots")
-            val destinations = (0 until definitions.length()).map { destination(context, definitions.getJSONObject(it)) }
+            val restorableContainers = restorableContainerIds(definitions)
+            val existingContainerIds = ContainerManager(context).containers.map { it.id }.toSet()
+            val missingContainerIds = restorableContainers - existingContainerIds
+
+            // Auto-recreate missing containers when container config metadata is present in the backup.
+            for (containerId in missingContainerIds) {
+                val configIndex = (0 until definitions.length()).firstOrNull { idx ->
+                    val def = definitions.getJSONObject(idx)
+                    def.optString("kind") == "container-config" && def.optInt("container", 0) == containerId
+                } ?: error("Missing container config for container $containerId")
+                val stagedConfig = stage.resolve("$configIndex/.container")
+                require(stagedConfig.isFile && stagedConfig.length() > 0) {
+                    "Backup is missing container $containerId configuration"
+                }
+                val configJson = JSONObject(stagedConfig.readText(Charsets.UTF_8))
+                val homeDir = File(ImageFs.find(context).rootDir, "home")
+                val containerRoot = member(homeDir.canonicalFile.toPath(), "${ImageFs.USER}-$containerId").toFile()
+                val existedBefore = containerRoot.exists()
+                Files.createDirectories(containerRoot.toPath())
+                if (!existedBefore) createdContainers += containerRoot
+
+                // Best-effort Wine prefix skeleton initialization when runtime assets are installed.
+                if (!File(containerRoot, ".wine/drive_c/windows").isDirectory) {
+                    val wineVersion = configJson.optString("wineVersion").ifBlank {
+                        WineInfo.MAIN_WINE_VERSION.identifier()
+                    }
+                    runCatching {
+                        val manager = ContainerManager(context)
+                        val bootstrap = Container(containerId, manager).apply {
+                            setRootDir(containerRoot)
+                            loadData(configJson)
+                        }
+                        manager.extractContainerPatternFile(
+                            bootstrap,
+                            wineVersion,
+                            ContentsManager(context),
+                            containerRoot,
+                            null
+                        )
+                    }
+                }
+                File(containerRoot, ".wine/drive_c/users/${ImageFs.USER}/Desktop").mkdirs()
+            }
+
+            val destinations = (0 until definitions.length()).map {
+                destination(context, definitions.getJSONObject(it), restorableContainers)
+            }
             for (i in 0 until definitions.length()) {
                 val definition = definitions.getJSONObject(i)
                 if (definition.getString("kind") != "steam-record") continue
@@ -285,7 +438,7 @@ internal object StorageBackup {
                 val directory = if (game != null) destinations[game] else if (public != null && previous.isNotBlank()) {
                     val oldRoot = Paths.get(definitions.getJSONObject(public).getString("original"))
                     val oldPath = Paths.get(previous).normalize()
-                    if (oldPath != oldRoot && oldPath.startsWith(oldRoot)) member(destinations[public].toPath(), oldRoot.relativize(oldPath).toString()).toFile() else null
+                    if (oldPath != oldRoot && oldPath.startsWith(oldRoot)) member(destinations[public].toPath(), oldRoot.relativize(oldPath).toString().replace('\\', '/')).toFile() else null
                 } else null
                 if (directory != null) recordFile.writeText(record.put("ludashiInstallPath", directory.path).put("ludashiInstallRoot", directory.parent).toString())
             }
@@ -294,12 +447,13 @@ internal object StorageBackup {
                 val relative = stage.toPath().relativize(source)
                 val index = relative.getName(0).toString().toInt()
                 val base = destinations[index]
-                val rootFile = definitions.getJSONObject(index).getString("kind") in setOf("steam-record", "shortcut")
+                val rootFile = definitions.getJSONObject(index).getString("kind") in singleFileKinds
                 val target = if (rootFile) {
                     require(link == null) { "Metadata cannot be a symbolic link" }
                     require(relative.nameCount == 2 && relative.fileName.toString() == base.name)
-                    member(base.parentFile.canonicalFile.toPath(), base.name)
-                } else member(base.canonicalFile.toPath(), relative.subpath(1, relative.nameCount).toString())
+                    val baseParent = requireNotNull(base.parentFile) { "Invalid backup path" }
+                    member(baseParent.canonicalFile.toPath(), base.name)
+                } else member(base.canonicalFile.toPath(), relative.subpath(1, relative.nameCount).toString().replace('\\', '/'))
                 Files.createDirectories(target.parent)
                 require(!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) { "Cannot overwrite a directory" }
                 val previous = if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) target.resolveSibling(".ludashi-old-${UUID.randomUUID()}").also { Files.move(target, it) } else null
@@ -308,7 +462,7 @@ internal object StorageBackup {
                 else {
                     val pending = target.resolveSibling(".ludashi-restore-${UUID.randomUUID()}")
                     try {
-                        Files.newInputStream(source).use { input -> Files.newOutputStream(pending).use { copy(input, it, check) } }
+                        Files.newInputStream(source).use { stream -> Files.newOutputStream(pending).use { copy(stream, it, check) } }
                         if (target.startsWith(context.filesDir.canonicalFile.toPath())) permissions(pending, modes.getValue(source))
                         Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING)
                     } finally { Files.deleteIfExists(pending) }
@@ -327,7 +481,13 @@ internal object StorageBackup {
         } catch (failure: Throwable) {
             runCatching { applySettings(context, previousSettings, true) }
             changes.asReversed().forEach { (target, previous) -> runCatching { Files.deleteIfExists(target); if (previous != null) Files.move(previous, target) } }
+            createdContainers.asReversed().forEach { dir -> runCatching { dir.deleteRecursively() } }
             throw failure
         } finally { stage.deleteRecursively() }
+    }
+    fun restore(context: Context, uri: Uri, check: () -> Unit) = locked(context) {
+        context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+            restoreFromStream(context, input, check)
+        } ?: error("Cannot read the backup")
     }
 }

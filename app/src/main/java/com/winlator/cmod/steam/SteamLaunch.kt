@@ -65,7 +65,7 @@ object SteamLaunch {
             val link = File(container.rootDir, ".wine/drive_c/LudashiGames/$id")
             link.parentFile?.mkdirs()
             if (!Files.exists(link.toPath())) Files.createSymbolicLink(link.toPath(), game.toPath())
-            check(link.canonicalFile == game) { "Game path differs from the configured installation" }
+            check(link.toPath().toRealPath() == game.toPath().toRealPath()) { "Game path differs from the configured installation" }
             return writeShortcut(container, id, "C:\\LudashiGames\\$id\\${exe.replace('/', '\\')}", "", mode)
         }
         val prefix = File(container.rootDir, ".wine")
@@ -94,7 +94,7 @@ object SteamLaunch {
         val link = File(steam, "steamapps/common/$installName")
         link.parentFile?.mkdirs()
         if (!Files.exists(link.toPath())) Files.createSymbolicLink(link.toPath(), game.toPath())
-        check(link.canonicalFile == game) { "A different installation already occupies $installName" }
+        check(link.toPath().toRealPath() == game.toPath().toRealPath()) { "A different installation already occupies $installName" }
         fun vdf(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ")
         File(steam, "steamapps/appmanifest_$id.acf").writeText("\"AppState\"\n{\n\"appid\" \"$id\"\n\"Universe\" \"1\"\n\"name\" \"${vdf(info.optJSONObject("common")?.optString("name") ?: installName)}\"\n\"StateFlags\" \"4\"\n\"installdir\" \"${vdf(installName)}\"\n}\n")
         val spec = File(steam, "ludashi-game-$id.txt")
@@ -150,42 +150,216 @@ object SteamLaunch {
             throw error
         }
     }
-    @JvmStatic fun canLaunch(context: Context, shortcut: Shortcut?): Boolean {
-        if (shortcut?.getExtra("steamAppId")?.toIntOrNull() == null) return true
-        return shortcut.getExtra("steamConfigured") == "1" && !SteamNativeCloud.busy && shortcut.getExtra("steamLaunchMode", "RealSteam") == SteamSettings.mode(context, shortcut.getExtra("steamAppId").toInt()) && SteamSettings.enabled(context) && (shortcut.getExtra("steamLaunchMode", "RealSteam") != "RealSteam" || SteamCredentials.load(context) != null)
+    data class PlayPreparation(
+        val shortcut: Shortcut,
+        val decision: PrismSteamOffline.LaunchDecision,
+        val notice: String? = decision.statusMessage,
+    )
+
+    /**
+     * Resolves online vs offline launch for an already-configured Steam game.
+     * When offline or Steam servers are unreachable, falls back cleanly to cached
+     * Steam Offline Mode or local Goldberg offline launch without clobbering the
+     * user's saved launch-mode preference.
+     */
+    fun prepareForPlay(context: Context, shortcut: Shortcut): PlayPreparation {
+        val id = shortcut.getExtra("steamAppId").toInt()
+        val configuredMode = SteamSettings.mode(context, id)
+        val decision = PrismSteamOffline.decideLaunch(context, shortcut, configuredMode)
+        return when (decision.strategy) {
+            PrismSteamOffline.Strategy.REAL_STEAM_ONLINE,
+            PrismSteamOffline.Strategy.REAL_STEAM_OFFLINE_CACHED -> {
+                val prepared = prepareConfigured(context, shortcut, "RealSteam")
+                PlayPreparation(prepared, decision)
+            }
+            PrismSteamOffline.Strategy.GOLDBERG_OFFLINE -> {
+                val prepared = if (configuredMode == "Goldberg") {
+                    prepareConfigured(context, shortcut, "Goldberg")
+                } else {
+                    stageTransientOfflineShortcut(context, shortcut)
+                }
+                PlayPreparation(prepared, decision)
+            }
+            PrismSteamOffline.Strategy.RAW_DIRECT -> {
+                val prepared = prepareConfigured(context, shortcut, "Raw")
+                PlayPreparation(prepared, decision)
+            }
+            PrismSteamOffline.Strategy.NEEDS_FIRST_TIME_ONLINE -> {
+                throw IllegalStateException(
+                    decision.statusMessage ?: PrismSteamOffline.safeString(
+                        context,
+                        com.winlator.cmod.R.string.prism_steam_offline_first_time_activation_needed,
+                        "无法离线启动：该游戏需要首次联网完成 Steam 授权/DRM 票据激活，或在联网状态下下载 Goldberg 离线组件。",
+                    )
+                )
+            }
+        }
     }
+
+    internal fun stageTransientOfflineShortcut(context: Context, shortcut: Shortcut): Shortcut {
+        val id = shortcut.getExtra("steamAppId").toInt()
+        val exe = shortcut.getExtra("steamExecutable")
+        check(exe.isNotBlank() && shortcut.getExtra("steamConfigured") == "1") { "Configure the game executable first" }
+        check(SteamSettings.enabled(context)) { "Steam is disabled" }
+        check(!SteamSession.gameActive) { "Exit the running Steam game before changing launch mode" }
+        val container = shortcut.container
+        check(com.winlator.cmod.core.ContainerSessionGate.edit(container.id)) { "Exit the container before preparing Steam" }
+        try {
+            val info = SteamGames.info(context, id)
+            val game = SteamStorage.directory(context, info)
+            require(File(game, exe).canonicalFile.toPath().startsWith(game.toPath()))
+            require(File(game, exe).isFile)
+            SteamGoldberg.restore(game)
+            SteamGoldberg.prepare(context, game, id)
+            val link = File(container.rootDir, ".wine/drive_c/LudashiGames/$id")
+            link.parentFile?.mkdirs()
+            if (!Files.exists(link.toPath())) Files.createSymbolicLink(link.toPath(), game.toPath())
+            check(link.toPath().toRealPath() == game.toPath().toRealPath()) { "Game path differs from the configured installation" }
+
+            val target = "C:\\LudashiGames\\$id\\${exe.replace('/', '\\')}"
+            val exec = "Exec=wine ${SteamCatalog.desktopExecPath(target)}"
+            val cacheDir = File(context.cacheDir, "prism-steam-offline").apply { mkdirs() }
+            val offlineFile = File(cacheDir, "Steam-${container.id}-$id.desktop")
+            if (shortcut.file.isFile) {
+                val lines = shortcut.file.readLines()
+                val replaced = if (lines.any { it.startsWith("Exec=") }) {
+                    lines.map { if (it.startsWith("Exec=")) exec else it }
+                } else {
+                    lines + exec
+                }
+                offlineFile.writeText(replaced.joinToString("\n") + "\n")
+            } else {
+                offlineFile.writeText("[Desktop Entry]\nName=Steam $id\n$exec\nType=Application\n\n[Extra Data]\n")
+            }
+            return Shortcut(container, offlineFile).apply {
+                putExtra("steamAppId", id.toString())
+                putExtra("steamLaunchMode", "Goldberg")
+                putExtra("steamExecutable", exe)
+                putExtra("steamConfigured", "1")
+                putExtra("execArgs", "")
+                putExtra("prismOfflineFallback", "1")
+                saveData()
+            }
+        } finally {
+            com.winlator.cmod.core.ContainerSessionGate.edited(container.id)
+        }
+    }
+
+    @JvmStatic fun canLaunch(context: Context, shortcut: Shortcut?): Boolean {
+        val id = shortcut?.getExtra("steamAppId")?.toIntOrNull() ?: return true
+        if (shortcut.getExtra("steamConfigured") != "1" || SteamNativeCloud.busy || !SteamSettings.enabled(context)) return false
+        val shortcutMode = shortcut.getExtra("steamLaunchMode", "RealSteam")
+        val savedMode = SteamSettings.mode(context, id)
+        if (shortcutMode != savedMode) {
+            return shortcut.getExtra("prismOfflineFallback") == "1" &&
+                shortcutMode == "Goldberg" &&
+                PrismSteamOffline.canUseTransientOfflineFallback(context, shortcut, id)
+        }
+        if (shortcutMode != "RealSteam") return true
+        return SteamCredentials.load(context) != null ||
+            PrismSteamOffline.canLaunchInstalledOffline(context, shortcut, id)
+    }
+
+    private fun showNoticeOnUi(context: Context, message: String) {
+        if (message.isBlank()) return
+        val activity = context as? android.app.Activity ?: return
+        activity.runOnUiThread {
+            runCatching { android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }
+
     @JvmStatic fun apply(context: Context, shortcut: Shortcut?, env: EnvVars) {
         val owner = context as? com.winlator.cmod.XServerDisplayActivity
         val id = shortcut?.getExtra("steamAppId")?.toIntOrNull() ?: run {
             if (owner != null && SteamSession.pauseForCustomGame(context)) owner.markSteamSessionPaused()
             return
         }
-        check(shortcut?.getExtra("steamConfigured") == "1") { "Configure the Steam launch method and executable before playing" }
-        SteamSession.beginGame(context)
+        check(shortcut.getExtra("steamConfigured") == "1") { "Configure the Steam launch method and executable before playing" }
+        val launchMode = shortcut.getExtra("steamLaunchMode", "RealSteam")
+        val offlineLaunch = PrismSteamOffline.shouldUseOfflineLaunch(context, launchMode)
+        SteamSession.beginGame(context, offlinePreferred = offlineLaunch)
         owner?.markSteamSessionPaused()
-        SteamAchievements.begin(context, shortcut!!)
+        SteamAchievements.begin(context, shortcut)
         val game = SteamGames.directory(context, id)
         // Also covers pinned/home shortcuts and a different container sharing this install.
         SteamGoldberg.restore(game)
-        if (shortcut!!.getExtra("steamLaunchMode") == "Goldberg") SteamGoldberg.prepare(context, game, id)
-        if (shortcut.getExtra("steamLaunchMode", "RealSteam") != "RealSteam") { SteamSocial.status.value = com.winlator.cmod.ui.uiStr(com.winlator.cmod.R.string.steam_friends_empty); return }
-        val saved = SteamCredentials.load(context) ?: error("Sign in to Steam before launching this game")
-        env.put("LUDASHI_STEAM_TOKEN", saved.getString("token"))
-        env.put("LUDASHI_STEAM_USERNAME", saved.getString("account"))
-        env.put("LUDASHI_STEAM_STEAMID", saved.getLong("id"))
-        env.put("LUDASHI_STEAM_APPID", id)
-        val info = JSONObject(File(context.filesDir, "steam-library/$id.json").readText())
-        if (SteamSocial.enabled(context) || SteamAchievements.enabled(context)) SteamSocial.beginGuest(context, env, id)
-        val cloudEnabled = SteamCloud.supportsCloud(info) != false
-        SteamCloud.begin(context, shortcut, cloudEnabled)
-        env.put("LUDASHI_STEAM_AGENT_CLOUD", if (cloudEnabled) "1" else "0")
+        if (launchMode == "Goldberg") SteamGoldberg.prepare(context, game, id)
+        if (launchMode != "RealSteam") {
+            SteamSocial.status.value = PrismSteamOffline.safeString(context, com.winlator.cmod.R.string.steam_friends_empty, "")
+            return
+        }
+
+        val saved = SteamCredentials.load(context)
+        val info = PrismSteamOffline.readInstalledInfo(context, id)
+            ?: JSONObject(File(context.filesDir, "steam-library/$id.json").readText())
+        val cachedUser = PrismSteamOffline.readCachedUserMetadata(context, id)
+
+        if (!offlineLaunch) {
+            val onlineCreds = saved ?: error("Sign in to Steam before launching this game")
+            env.put("LUDASHI_STEAM_TOKEN", onlineCreds.getString("token"))
+            env.put("LUDASHI_STEAM_USERNAME", onlineCreds.getString("account"))
+            env.put("LUDASHI_STEAM_STEAMID", onlineCreds.getLong("id"))
+            env.put("LUDASHI_STEAM_APPID", id)
+            if (SteamSocial.enabled(context) || SteamAchievements.enabled(context)) SteamSocial.beginGuest(context, env, id)
+            val cloudEnabled = SteamCloud.supportsCloud(info) != false
+            SteamCloud.begin(context, shortcut, cloudEnabled)
+            env.put("LUDASHI_STEAM_AGENT_CLOUD", if (cloudEnabled) "1" else "0")
+        } else {
+            env.put("LUDASHI_STEAM_OFFLINE", "1")
+            env.put("LUDASHI_STEAM_NET_DOWN", "1")
+            env.put("LUDASHI_STEAM_SKIP_APPINFO", "1")
+            env.put("LUDASHI_STEAM_AGENT_CLOUD", "0")
+            env.put("LUDASHI_STEAM_APPID", id)
+
+            if (saved != null) {
+                env.put("LUDASHI_STEAM_TOKEN", saved.getString("token"))
+                env.put("LUDASHI_STEAM_USERNAME", saved.getString("account"))
+                env.put("LUDASHI_STEAM_STEAMID", saved.getLong("id"))
+            } else {
+                if (cachedUser.accountName.isNotBlank()) env.put("LUDASHI_STEAM_USERNAME", cachedUser.accountName)
+                if (cachedUser.steamId64 > 0L) env.put("LUDASHI_STEAM_STEAMID", cachedUser.steamId64)
+            }
+
+            val hasPrefixTicket = saved != null && PrismSteamOffline.hasPrefixOfflineTicket(shortcut.container, cachedUser.steamId64)
+            if (hasPrefixTicket) {
+                env.put("LUDASHI_STEAM_OFFLINE_LOGON_WAIT_MS", "5000")
+                env.put("LUDASHI_STEAM_NETDOWN_LOGON_WAIT_MS", "3000")
+            } else if (!SteamGoldberg.hasSteamApiDll(game) || SteamGoldberg.isInstalled(context)) {
+                SteamGoldberg.prepare(context, game, id)
+                env.put("LUDASHI_STEAM_DIRECT_EXE", "1")
+                env.put("LUDASHI_STEAM_OFFLINE_LOGON_WAIT_MS", "1500")
+                env.put("LUDASHI_STEAM_NETDOWN_LOGON_WAIT_MS", "1500")
+                showNoticeOnUi(
+                    context,
+                    PrismSteamOffline.safeString(
+                        context,
+                        com.winlator.cmod.R.string.prism_steam_offline_goldberg_fallback,
+                        "当前无网络且容器未缓存 Steam 离线票据，已自动通过本地 Goldberg 离线模式启动。",
+                    )
+                )
+            } else {
+                env.put("LUDASHI_STEAM_OFFLINE_LOGON_WAIT_MS", "3000")
+                env.put("LUDASHI_STEAM_NETDOWN_LOGON_WAIT_MS", "3000")
+                showNoticeOnUi(
+                    context,
+                    PrismSteamOffline.safeString(
+                        context,
+                        com.winlator.cmod.R.string.prism_steam_offline_first_time_activation_needed,
+                        "无法离线启动：该游戏需要首次联网完成 Steam 授权/DRM 票据激活，或在联网状态下下载 Goldberg 离线组件。",
+                    )
+                )
+            }
+            SteamCloud.begin(context, shortcut, false)
+            SteamSocial.status.value = PrismSteamOffline.safeString(context, com.winlator.cmod.R.string.steam_friends_empty, "")
+        }
+
         val branch = info.optString("ludashiInstallBranch", "public")
         val language = info.optString("ludashiInstallLanguage", "english")
         env.put("LUDASHI_STEAM_LANGUAGE", language)
         env.put("LUDASHI_STEAM_APP_NAME", info.optJSONObject("common")?.optString("name").orEmpty())
         env.put("LUDASHI_STEAM_BUILD_ID", info.optJSONObject("depots")?.optJSONObject("branches")?.optJSONObject(branch)?.optString("buildid", "0") ?: "0")
         val manifests = info.optString("ludashiInstalledDepots").ifEmpty {
-            SteamCatalog.manifestList(SteamCatalog.depots(info, branch, language))
+            runCatching { SteamCatalog.manifestList(SteamCatalog.depots(info, branch, language)) }.getOrDefault("")
         }
         env.put("LUDASHI_STEAM_DEPOTS", manifests)
         env.put("SteamAppId", id)

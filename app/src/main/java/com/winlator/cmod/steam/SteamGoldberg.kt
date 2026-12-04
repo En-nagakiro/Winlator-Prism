@@ -12,9 +12,21 @@ object SteamGoldberg {
     private const val downloadUrl = "https://github.com/Other-backup/winlator-imagefs-v2/releases/download/ludashi-goldberg-v1/goldberg.tzst"
     private const val expectedSha256 = "5b4cefb163cec0388411d13277a1ebf3bedeee462436e78717ce31fafdfdbb66"
 
+    fun isInstalled(context: Context): Boolean =
+        File(root(context), "regular/x64/steam_api64.dll").isFile &&
+            File(root(context), "regular/x86/steam_api.dll").isFile
+
     @JvmOverloads @Synchronized fun ensureInstalled(context: Context, progress: ((String, Long, Long) -> Unit)? = null) {
-        if (File(root(context), "regular/x64/steam_api64.dll").isFile &&
-            File(root(context), "regular/x86/steam_api.dll").isFile) return
+        if (isInstalled(context)) return
+        if (!PrismSteamOffline.isNetworkAvailable(context)) {
+            throw IllegalStateException(
+                PrismSteamOffline.safeString(
+                    context,
+                    com.winlator.cmod.R.string.prism_steam_offline_goldberg_missing,
+                    "离线组件（Goldberg）尚未下载，请先联网下载离线组件或使用 Steam 客户端完成首次联网激活。",
+                )
+            )
+        }
         val archive = File(context.cacheDir, "goldberg-download.tzst")
         try {
             val connection = com.winlator.cmod.core.GitHubMirrorManager.openConnectionWithFallback(
@@ -75,10 +87,35 @@ object SteamGoldberg {
                 .filter { it.name.lowercase() in setOf("steam_api.dll", "steam_api64.dll") }.distinctBy { it.path }.toList()
         }
     }
+    fun hasSteamApiDll(game: File): Boolean {
+        if (!game.isDirectory) return false
+        invalidate(game)
+        return apiDlls(game).any { it.isFile }
+    }
     fun settingsDirectories(game: File) = apiDlls(game).map { File(it.parentFile, "steam_settings") }.distinct()
     fun restore(game: File) {
         apiDlls(game).forEach { target ->
             File(target.parentFile, target.name + ".ludashi-original").takeIf { it.isFile }?.copyTo(target, true)
+        }
+    }
+    private fun writeOfflineConfig(settingsDir: File, user: PrismSteamOffline.CachedUserMetadata) {
+        if (!settingsDir.isDirectory && !settingsDir.mkdirs()) return
+        val safeName = user.personaName.replace('\r', ' ').replace('\n', ' ').trim().ifBlank { "PrismPlayer" }
+        val safeLang = user.language.replace('\r', ' ').replace('\n', ' ').trim().ifBlank { "english" }
+        val userIni = File(settingsDir, "configs.user.ini")
+        val header = "; prism-auto-offline"
+        if (!userIni.exists() || runCatching { userIni.readText().startsWith(header) }.getOrDefault(false)) {
+            userIni.writeText(
+                "$header\n[user::general]\naccount_name=$safeName\naccount_steamid=${user.steamId64}\nlanguage=$safeLang\n"
+            )
+        }
+        val mainIni = File(settingsDir, "configs.main.ini")
+        if (!mainIni.exists()) {
+            mainIni.writeText("$header\n[main::connectivity]\noffline=1\n")
+        }
+        val offlineMarker = File(settingsDir, "offline.txt")
+        if (!offlineMarker.exists()) {
+            offlineMarker.writeText("1\n")
         }
     }
     @JvmOverloads fun prepare(context: Context, game: File, id: Int, progress: ((String, Long, Long) -> Unit)? = null) {
@@ -91,12 +128,14 @@ object SteamGoldberg {
         }
         ensureInstalled(context, progress)
         progress?.invoke("prepare", 0L, 0L)
+        val cachedUser = PrismSteamOffline.readCachedUserMetadata(context, id)
         dlls.forEach { dll ->
             val backup = File(dll.parentFile, dll.name + ".ludashi-original")
             if (!backup.exists()) dll.copyTo(backup)
             val arch = if (dll.name.equals("steam_api64.dll", true)) "x64" else "x86"
             File(root(context), "regular/$arch/${dll.name.lowercase()}").copyTo(dll, true)
             File(dll.parentFile, "steam_appid.txt").writeText(id.toString())
+            writeOfflineConfig(File(dll.parentFile, "steam_settings"), cachedUser)
         }
     }
 }

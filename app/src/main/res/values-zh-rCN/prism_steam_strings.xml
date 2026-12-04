@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_steam_offline_status">当前离线 — 本地已安装游戏仍可直接启动。</string>
+    <string name="prism_steam_session_unreachable">无法连接 Steam 服务器，本地已安装游戏仍可离线启动。</string>
+    <string name="prism_steam_offline_cached_launch">当前无网络，已使用容器内缓存的 Steam 离线凭据启动（已跳过云存档同步）。</string>
+    <string name="prism_steam_offline_goldberg_fallback">当前无网络且容器未缓存 Steam 离线票据，已自动通过本地 Goldberg 离线模式启动。</string>
+    <string name="prism_steam_offline_first_time_activation_needed">无法离线启动：该游戏需要首次联网完成 Steam 授权/DRM 票据激活，或在联网状态下下载 Goldberg 离线组件。</string>
+    <string name="prism_steam_offline_goldberg_missing">离线组件（Goldberg）尚未下载，请先联网下载离线组件或使用 Steam 客户端完成首次联网激活。</string>
+    <string name="prism_steam_offline_drm_warning">提示：《%1$s》包含第三方或在线 DRM（%2$s），若离线启动失败，请先联网通过 Steam 客户端完成首次激活。</string>
+    <string name="prism_steam_snapshot_summary">已保留 %1$d 份同步前本地存档快照（最新：%2$s）。</string>
+    <string name="prism_steam_snapshot_restore_latest">恢复最近快照</string>
+    <string name="prism_steam_snapshot_restored">已从快照 %2$s 恢复 %1$d 个本地存档文件。</string>
+    <string name="prism_steam_snapshot_restore_failed">恢复本地快照失败：%1$s</string>
+    <string name="prism_steam_snapshot_section_title">本地回滚快照</string>
+</resources>

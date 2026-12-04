@@ -100,10 +100,12 @@ import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
 import com.winlator.cmod.ui.settings.WineRuntimeOption
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
+import com.winlator.cmod.ui.settings.defaultNewContainerDxWrapperConfig
 import com.winlator.cmod.ui.settings.dxvkAsyncMode
 import com.winlator.cmod.ui.settings.envPut
 import com.winlator.cmod.ui.settings.envValue
 import com.winlator.cmod.ui.settings.filterDxvkForVkd3d
+import com.winlator.cmod.ui.settings.initialCpuSelection
 import com.winlator.cmod.ui.settings.installAdrenoDriver
 import com.winlator.cmod.ui.settings.installRuntimeComponent
 import com.winlator.cmod.ui.settings.installWineRuntimeComponent
@@ -234,11 +236,20 @@ private class ContainerEditorStateV2(
     var bcnCache by mutableStateOf(readConfig(graphicsConfig, "bcnEmulationCache", ';') == "1")
 
     var wrapper by mutableStateOf(editing?.dxWrapper ?: Container.DEFAULT_DXWRAPPER)
-    var wrapperConfig by mutableStateOf(editing?.dxWrapperConfig ?: Container.DEFAULT_DXWRAPPERCONFIG)
+    var wrapperConfig by mutableStateOf(
+        editing?.dxWrapperConfig ?: defaultNewContainerDxWrapperConfig(
+            Container.DEFAULT_DXWRAPPERCONFIG,
+            Container.DEFAULT_FRAME_RATE
+        )
+    )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })
     var vkd3dVersion by mutableStateOf(readConfig(wrapperConfig, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D })
     var vkd3dLevel by mutableStateOf(readConfig(wrapperConfig, "vkd3dLevel", ',').ifBlank { "12_1" })
-    var frameRate by mutableStateOf(readConfig(wrapperConfig, "framerate", ',').ifBlank { "0" })
+    var frameRate by mutableStateOf(
+        readConfig(wrapperConfig, "framerate", ',').ifBlank {
+            if (editing == null) Container.DEFAULT_FRAME_RATE.toString() else "0"
+        }
+    )
     var maxFrameLatency by mutableStateOf(readConfig(wrapperConfig, "maxFrameLatency", ',') == "1")
     var async by mutableStateOf(readConfig(wrapperConfig, "async", ',') == "1")
     var asyncCache by mutableStateOf(readConfig(wrapperConfig, "asyncCache", ',') == "1")
@@ -258,12 +269,10 @@ private class ContainerEditorStateV2(
 
     private val cpuCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     val cpu64 = mutableStateListOf<Boolean>().apply {
-        val set = editing?.getCPUList(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
-        repeat(cpuCount) { add(set == null || set.isEmpty() || it.toString() in set) }
+        addAll(initialCpuSelection(editing?.getCPUList(true), cpuCount, Container.getFallbackCPUList()))
     }
     val cpu32 = mutableStateListOf<Boolean>().apply {
-        val set = editing?.getCPUListWoW64(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
-        repeat(cpuCount) { add(set == null || set.isEmpty() || it.toString() in set) }
+        addAll(initialCpuSelection(editing?.getCPUListWoW64(true), cpuCount, Container.getFallbackCPUListWoW64()))
     }
 
     var startup by mutableIntStateOf(editing?.startupSelection?.toInt() ?: Container.STARTUP_SELECTION_ESSENTIAL.toInt())
@@ -807,6 +816,12 @@ private fun PrismContainerPrimaryBodyV2(
                 }
             }
             PrismSettingHint(uiStr(R.string.prism_hint_container_driver))
+            SettingsDivider()
+            PrismContainerFrameRateBar(s.frameRate) { picked ->
+                s.frameRate = picked
+                s.wrapperValue("framerate", picked)
+            }
+            PrismSettingHint(uiStr(R.string.prism_hint_frame_rate_cap))
         }
 
         // 3. Default touch & locale
@@ -898,6 +913,59 @@ private fun PrismSettingHint(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
     )
+}
+
+@Composable
+private fun PrismContainerFrameRateBar(
+    currentFrameRate: String,
+    onSelect: (String) -> Unit
+) {
+    val normalized = currentFrameRate.trim().ifBlank { "0" }
+    val presets = listOf(
+        "30" to uiStr(R.string.prism_fps_cap_30),
+        "60" to uiStr(R.string.prism_fps_cap_60),
+        "0" to uiStr(R.string.prism_fps_cap_unlimited)
+    )
+    val isCustom = presets.none { it.first == normalized }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            if (isCustom) uiStr(R.string.prism_fps_cap_custom_title, normalized) else uiStr(R.string.prism_fps_cap_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            presets.forEach { (value, label) ->
+                val selected = normalized == value
+                Surface(
+                    onClick = { onSelect(value) },
+                    modifier = Modifier.weight(1f).height(34.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(
+                        if (selected) 1.dp else 0.5.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1315,6 +1383,7 @@ private fun ContainerCategoryV2(
                 CpuSelectorRow(uiStr(R.string.processor_affinity), s.cpu64) { index, checked -> s.cpu64[index] = checked }
                 SettingsDivider()
                 CpuSelectorRow(uiStr(R.string.processor_affinity_32_bit_apps), s.cpu32) { index, checked -> s.cpu32[index] = checked }
+                PrismSettingHint(uiStr(R.string.prism_hint_cpu_wow64_no_cpu0))
             }
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it }, { s.softwareDecoding = it })

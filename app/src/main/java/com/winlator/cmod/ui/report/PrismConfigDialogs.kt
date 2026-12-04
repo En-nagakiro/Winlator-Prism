@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
@@ -58,7 +60,8 @@ fun PrismConfigImportDialog(
     initialTargetId: Int? = null,
     targetSubtitle: String? = null,
     onDismiss: () -> Unit,
-    onApply: (targetId: Int, payload: PrismConfigPayload) -> Unit
+    onApply: (targetId: Int, payload: PrismConfigPayload) -> Unit,
+    onOpenPresetCatalog: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var rawText by remember { mutableStateOf("") }
@@ -67,6 +70,27 @@ fun PrismConfigImportDialog(
         mutableStateOf(initialTargetId ?: targets.firstOrNull()?.id ?: 0)
     }
     var targetDropdownOpen by remember { mutableStateOf(false) }
+    var showInlinePresetCatalog by remember { mutableStateOf(false) }
+
+    if (showInlinePresetCatalog) {
+        val matched = remember(targetSubtitle) {
+            if (targetSubtitle.isNullOrBlank()) emptyList()
+            else PrismGamePresets.matchPresets(targetSubtitle, null, null, PrismGamePresets.getCatalog(context))
+        }
+        PrismPresetCatalogDialog(
+            targetSubtitle = targetSubtitle,
+            targets = targets,
+            initialTargetId = initialTargetId,
+            matchedPresets = matched,
+            onDismiss = { showInlinePresetCatalog = false },
+            onApplyPreset = { targetId, preset, socTier, _ ->
+                showInlinePresetCatalog = false
+                val resolved = PrismGamePresets.applyPresetToContainerById(context, targetId, preset, socTier)
+                onApply(targetId, resolved.payload)
+            }
+        )
+        return
+    }
 
     LaunchedEffect(Unit) {
         val clip = PrismConfigCode.readClipboardToken(context)
@@ -118,6 +142,55 @@ fun PrismConfigImportDialog(
                             text = targetSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // One-Tap Game Preset Catalog entry right next to PRISM1: config-code import
+                Surface(
+                    onClick = {
+                        if (onOpenPresetCatalog != null) {
+                            onOpenPresetCatalog()
+                        } else {
+                            showInlinePresetCatalog = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = uiStr(R.string.prism_preset_dialog_entry_btn),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = uiStr(R.string.prism_preset_dialog_entry_sub),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

@@ -757,6 +757,74 @@ public class ShortcutsFragment extends Fragment {
     private void runFromShortcut(Shortcut shortcut) {
         Activity activity = getActivity();
         if (activity == null) return;
+        if (shouldWarnNonAsciiPath(shortcut)) {
+            showNonAsciiPathWarning(activity, shortcut);
+            return;
+        }
+        launchShortcutNow(shortcut);
+    }
+
+    private boolean shouldWarnNonAsciiPath(Shortcut shortcut) {
+        if (shortcut == null) return false;
+        if ("1".equals(shortcut.getExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_IGNORE_PATH_WARN, "0"))) {
+            return false;
+        }
+        if (com.winlator.cmod.core.PrismGameCompatEngine.hasNonAsciiPath(shortcut.path)) {
+            return true;
+        }
+        File exeFile = resolveExeFile(shortcut);
+        return exeFile != null && com.winlator.cmod.core.PrismGameCompatEngine.hasNonAsciiPath(exeFile.getAbsolutePath());
+    }
+
+    private void showNonAsciiPathWarning(Activity activity, Shortcut shortcut) {
+        File exeFile = resolveExeFile(shortcut);
+        String targetPath = com.winlator.cmod.core.PrismGameCompatEngine.hasNonAsciiPath(shortcut.path)
+                ? shortcut.path
+                : (exeFile != null ? exeFile.getAbsolutePath() : shortcut.path);
+        com.winlator.cmod.core.PrismGameCompatEngine.PathWarningAnalysis analysis =
+                com.winlator.cmod.core.PrismGameCompatEngine.analyzePathWarning(
+                        targetPath,
+                        exeFile != null ? exeFile.getParentFile() : null
+                );
+
+        String offending = !analysis.getNonAsciiSegments().isEmpty()
+                ? String.join(" / ", analysis.getNonAsciiSegments())
+                : analysis.getNormalizedPath();
+        String title = com.winlator.cmod.ui.UiStrings.get(R.string.prism_path_warn_title);
+        String message = com.winlator.cmod.ui.UiStrings.get(R.string.prism_path_warn_body, offending);
+        if (analysis.isSmallFileGalgameHint()) {
+            message += com.winlator.cmod.ui.UiStrings.get(R.string.prism_path_warn_d_drive_note);
+        }
+        String launchAnywayLabel = com.winlator.cmod.ui.UiStrings.get(R.string.prism_path_warn_launch_anyway);
+        String ignoreAndLaunchLabel = com.winlator.cmod.ui.UiStrings.get(R.string.prism_path_warn_ignore_and_launch);
+        String cancelLabel = com.winlator.cmod.ui.UiStrings.get(R.string.cancel);
+
+        Runnable launchAnyway = () -> launchShortcutNow(shortcut);
+        Runnable ignoreAndLaunch = () -> {
+            shortcut.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_IGNORE_PATH_WARN, "1");
+            shortcut.saveData();
+            launchShortcutNow(shortcut);
+        };
+
+        if (activity instanceof AppCompatActivity) {
+            List<com.winlator.cmod.ui.ThemedAlertHost.Option> options = new ArrayList<>();
+            options.add(new com.winlator.cmod.ui.ThemedAlertHost.Option(launchAnywayLabel, launchAnyway));
+            options.add(new com.winlator.cmod.ui.ThemedAlertHost.Option(ignoreAndLaunchLabel, ignoreAndLaunch));
+            com.winlator.cmod.ui.ThemedAlertHost.choice((AppCompatActivity) activity, title, message, options, cancelLabel);
+        } else {
+            new AlertDialog.Builder(activity)
+                    .setTitle(title)
+                    .setMessage(message)
+                    .setPositiveButton(launchAnywayLabel, (d, w) -> launchAnyway.run())
+                    .setNeutralButton(ignoreAndLaunchLabel, (d, w) -> ignoreAndLaunch.run())
+                    .setNegativeButton(cancelLabel, null)
+                    .show();
+        }
+    }
+
+    private void launchShortcutNow(Shortcut shortcut) {
+        Activity activity = getActivity();
+        if (activity == null) return;
         shortcut.putExtra("lastRunAt", String.valueOf(System.currentTimeMillis()));
         shortcut.saveData();
         syncDynamicAppShortcuts();
@@ -852,6 +920,16 @@ public class ShortcutsFragment extends Fragment {
         else if (LibraryComposeHost.ACTION_RUNTIMES.equals(action)) {
             if (shortcut.container != null) {
                 com.winlator.cmod.components.WindowsComponents.show(requireContext(), shortcut.container);
+            }
+        }
+        else if (com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS.equals(action)) {
+            Activity activity = getActivity();
+            if (activity != null) {
+                com.winlator.cmod.ui.report.PrismPresetCatalogHost.showForShortcut(
+                        activity,
+                        shortcut,
+                        this::loadShortcutsList
+                );
             }
         }
     }

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- B0-1: WoW64 CPU0 warning -->
+    <string name="prism_hint_cpu_wow64_no_cpu0">Do not check CPU0 for 32-bit legacy games or Visual Novels to avoid instant crashes on launch (performance cores are selected by default).</string>
+
+    <!-- B0-2: 1-click Hide VM / GPU Fingerprint -->
+    <string name="prism_compat_hide_vm_title">Hide VM / GPU Fingerprint</string>
+    <string name="prism_hint_game_hide_vm">Enable when a game reports a VM/emulator detection error (merges TU_DEBUG=deck_emu and FEX_HIDEHYPERVISORBIT=1).</string>
+
+    <!-- B1: Quick Frame Rate Cap chips -->
+    <string name="prism_fps_cap_title">Frame Rate Cap</string>
+    <string name="prism_fps_cap_custom_title">Frame Rate Cap · %1$s FPS</string>
+    <string name="prism_fps_cap_30">30 FPS</string>
+    <string name="prism_fps_cap_60">60 FPS</string>
+    <string name="prism_fps_cap_unlimited">Unlimited</string>
+    <string name="prism_hint_frame_rate_cap">Defaults to 60 FPS to prevent 2D / Visual Novel overheating. Tap 30 FPS for extra battery savings or Unlimited for 3D games.</string>
+
+    <!-- C6: Onboarding GPU auto-safe status & permissions -->
+    <string name="prism_onboarding_gpu_card_title">Detected GPU: %1$s</string>
+    <string name="prism_onboarding_gpu_turnip_badge">Auto-selected · Turnip (%1$s) + DXVK %2$s</string>
+    <string name="prism_onboarding_gpu_turnip_note">Hardware-accelerated Turnip driver is supported on your Adreno GPU.</string>
+    <string name="prism_onboarding_gpu_fallback_badge">Auto-safe fallback · System Wrapper + DXVK %1$s</string>
+    <string name="prism_onboarding_gpu_fallback_note">Turnip is not supported on this GPU (e.g. Mali / Snapdragon 8 Elite / 8s Gen 4). Safe system driver mode is enabled automatically so games launch out of the box.</string>
+    <string name="prism_onboarding_access_subtitle">Grant storage and keep-alive permissions so games load cleanly and stay alive in the background.</string>
+    <string name="prism_onboarding_storage_title">Storage Access</string>
+    <string name="prism_onboarding_storage_desc">Required to scan game folders, mount drives, and save container data.</string>
+    <string name="prism_onboarding_notif_title">Keep-Alive Notification (Android 13+)</string>
+    <string name="prism_onboarding_notif_desc">Foreground notification is required so HyperOS, ColorOS, and Android 15-16 do not kill running games in the background.</string>
+    <string name="prism_onboarding_notif_btn">Allow Notifications</string>
+    <string name="prism_onboarding_notif_already_granted">Notification keep-alive permission is already granted.</string>
+    <string name="prism_onboarding_notif_denied_warn">Notification permission was denied; OEM systems may terminate running games. You can enable it anytime in system settings.</string>
+    <string name="prism_onboarding_battery_title">Ignore Battery Optimizations (Recommended)</string>
+    <string name="prism_onboarding_battery_desc">Set battery policy to Unrestricted on HyperOS / ColorOS / OriginOS to stop background freezes during long sessions.</string>
+    <string name="prism_onboarding_battery_btn">Ignore Battery Optimizations</string>
+    <string name="prism_onboarding_battery_granted">Battery optimization is already set to Unrestricted.</string>
+    <string name="prism_onboarding_battery_settings_guide">Open Battery / Power settings and select Unrestricted to keep games alive.</string>
+    <string name="prism_onboarding_battery_open_failed">Unable to open battery settings on this device.</string>
+    <string name="prism_onboarding_status_granted">Granted</string>
+    <string name="prism_onboarding_status_needed">Required</string>
+    <string name="prism_onboarding_status_recommended">Recommended</string>
+    <string name="prism_onboarding_storage_required">All Files Access is required to load games from local storage.</string>
+    <string name="prism_onboarding_storage_open_failed">Unable to open storage permission settings on this device.</string>
+</resources>

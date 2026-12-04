@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- B0-1: WoW64 CPU0 warning -->
+    <string name="prism_hint_cpu_wow64_no_cpu0">32位老游戏 / Galgame 切勿勾选 CPU0，否则容易启动秒退（默认仅启用大核）。</string>
+
+    <!-- B0-2: 1-click Hide VM / GPU Fingerprint -->
+    <string name="prism_compat_hide_vm_title">隐藏虚拟机/驱动特征</string>
+    <string name="prism_hint_game_hide_vm">部分游戏检测虚拟机/模拟器报错时开启（自动合并 TU_DEBUG=deck_emu 与 FEX_HIDEHYPERVISORBIT=1）。</string>
+
+    <!-- B1: Quick Frame Rate Cap chips -->
+    <string name="prism_fps_cap_title">帧率上限</string>
+    <string name="prism_fps_cap_custom_title">帧率上限 · 当前 %1$s FPS</string>
+    <string name="prism_fps_cap_30">30 FPS</string>
+    <string name="prism_fps_cap_60">60 FPS</string>
+    <string name="prism_fps_cap_unlimited">不限</string>
+    <string name="prism_hint_frame_rate_cap">默认锁定 60 FPS 以防 2D / Galgame 满载发热；极省电选 30 FPS，3D 大作可一键切「不限」。</string>
+
+    <!-- C6: Onboarding GPU auto-safe status & permissions -->
+    <string name="prism_onboarding_gpu_card_title">已识别 GPU：%1$s</string>
+    <string name="prism_onboarding_gpu_turnip_badge">已自动启用 · Turnip (%1$s) + DXVK %2$s</string>
+    <string name="prism_onboarding_gpu_turnip_note">当前骁龙 Adreno GPU 支持 Turnip 开源驱动，已自动配置高性能默认环境。</string>
+    <string name="prism_onboarding_gpu_fallback_badge">已自动安全回退 · System Wrapper + DXVK %1$s</string>
+    <string name="prism_onboarding_gpu_fallback_note">当前 GPU 暂不支持 Turnip（如 Mali / 骁龙 8 至尊版 / 8s Gen 4），已自动启用系统驱动安全兼容模式，开箱可直接运行。</string>
+    <string name="prism_onboarding_access_subtitle">请授予存储与保活权限，避免游戏无法读取目录或在运行期间被系统后台强杀。</string>
+    <string name="prism_onboarding_storage_title">本地存储权限</string>
+    <string name="prism_onboarding_storage_desc">用于读取本地游戏目录、挂载磁盘及读写存档。</string>
+    <string name="prism_onboarding_notif_title">前台保活通知权限（Android 13+）</string>
+    <string name="prism_onboarding_notif_desc">HyperOS / ColorOS 与 Android 15-16 会积极清理后台；必须开启前台通知权限，防止运行中的游戏被系统强杀。</string>
+    <string name="prism_onboarding_notif_btn">授权通知权限</string>
+    <string name="prism_onboarding_notif_already_granted">前台保活通知权限已授权。</string>
+    <string name="prism_onboarding_notif_denied_warn">未授予通知权限，HyperOS / ColorOS 等系统可能会在后台清理游戏，可随时前往系统设置开启。</string>
+    <string name="prism_onboarding_battery_title">忽略电池优化（防后台杀进程）</string>
+    <string name="prism_onboarding_battery_desc">建议在 HyperOS / ColorOS / OriginOS 上设为「无限制」，避免切后台查攻略或长时间游玩时被系统冻结清理。</string>
+    <string name="prism_onboarding_battery_btn">一键设置无限制</string>
+    <string name="prism_onboarding_battery_granted">已设为忽略电池优化（无限制）。</string>
+    <string name="prism_onboarding_battery_settings_guide">请在「电池 / 省电策略」中选择「无限制」，防止游戏被后台强杀。</string>
+    <string name="prism_onboarding_battery_open_failed">当前设备无法直接打开电池设置，请手动前往系统设置修改。</string>
+    <string name="prism_onboarding_status_granted">已就绪</string>
+    <string name="prism_onboarding_status_needed">待授权</string>
+    <string name="prism_onboarding_status_recommended">建议开启</string>
+    <string name="prism_onboarding_storage_required">需要「所有文件访问权限」才能读取本地游戏目录。</string>
+    <string name="prism_onboarding_storage_open_failed">无法打开存储权限页面，请在系统设置中手动授予权限。</string>
+</resources>

@@ -3,8 +3,8 @@
 > **构建基准**：基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支（GPL-3.0 开源）。  
 > **版本变更**：自 v2.0 起停止维护 Lite 精简版，统一发布单一完整版本；通过“外简内深”四层设置重构，在默认首屏提供低门槛直触体验的同时完整保留全部专家参数。  
 > **统一安装包**：
-> - `Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `versionCode 69` | `5.0-prism-2.0` | `561,568,972` 字节）
-> - SHA-256：`694bb64a8abbdabdb683b0807837f6d6593c23f762529746fd7a84b5428bbe6e`
+> - `Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `versionCode 69` | `5.0-prism-2.0` | `562,097,676` 字节）
+> - SHA-256：`1cc30102d1a255cee985cd5cc82837c575943eba165f15fff4a3a309c7242dda`
 
 ---
 
@@ -44,15 +44,42 @@
 - 修复 `openDocument()` 在 Android 10+ 下以 `"w"` 模式覆写已有存档时不附带 `MODE_TRUNCATE`，导致新存档小于旧存档时尾部残留旧字节、游戏校验失败不读取的问题；
 - 修复 `deleteDocument()` / `removeDocument()` 无法删除非空存档目录（改为符号链接安全递归删除）及 `moveDocument()` 父目录判断条件写反的问题。
 
-### 6. 验证范围与已知边界
-- **已验证（引擎核心与首轮真机实测）**：
-  - 单元测试通过（`PrismV2CoreTests`、`SidebarLocaleResourcesTest`、`SidebarControllerKeyTest`、`SidebarSessionStateTest`、`SidebarMeasurementTest`、`AppLanguageSettingsTest`、`ComponentRestoreTest`）；
-  - Release 统一包构建与 ZIP 完整性校验通过（`1394` 项，包含 `libsubreaper.so`、`libludashisteam.so`、`wqy-microhei.ttc`，不含任何签名密钥文件）；
-  - 真机实测（Xiaomi Pad 5 Pro / 骁龙 870 / Android 14 / 2560×1600）已验证：直触单点与长按右键、触屏辅助浮丸快进锁定与折叠、侧边栏三态热切换、启动日志确认自动注入 `version,winmm` 并排除 `d3d9`、一键离线安装 6 项 BGM 修复包、跨进程重启弹出兼容急救箱。
+### 6. 核心防踩坑修复、68 款游戏预设库、原生中文输入法与 Steam 离线回退（v2.0 P0+P1 增量加固）
+- **核心默认项与引导修复 (`Container` / `ContainerEditorV2` / `ShortcutEditorV2` / `WinZSettingsLogic` / `Onboarding*`)**：
+  - 修复新建容器时 32 位 WoW64 CPU 亲和默认全选（含 `CPU0`）导致部分 32 位老游戏/Galgame 秒退的问题，改为沿用 `getFallbackCPUListWoW64()` 跳过 `CPU0` 并附中文提示；
+  - 修复 `cleanContainerEnvironment()` 与渲染模式切换静默清空 `TU_DEBUG` 标志位的问题（完整保留 `deck_emu`、`nolrz` 等用户令牌），并在单游戏主卡片新增一键 **「隐藏虚拟机/驱动特征」** 开关（同步读写 `TU_DEBUG=deck_emu` 与 `FEX_HIDEHYPERVISORBIT=1`）；
+  - 新建容器默认启用 **60 FPS 帧率上限**，并在容器与单游戏首屏提供 `30 FPS | 60 FPS | 不限` 快捷按钮，避免 2D/Galgame 跑满高帧率发热耗电；
+  - 首次引导界面新增 GPU 自动适配状态横幅，并在 Android 13+ 显式引导授予 `POST_NOTIFICATIONS` 与忽略电池优化权限（`NotificationService` 适配 API 34+ `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` 与缺失权限告警日志）。
+- **「一键抄作业」预设库与扩展兼容急救箱 (`PrismGamePresets` / `PrismPresetCatalogDialog` / `PrismCrashRecovery` / `ShortcutsFragment`)**：
+  - 离线内置 **68 款** 热门游戏配置预设（独立/轻度 18、Galgame 18、复古策略 16、热门 3D/Steam 16），支持按 AppID / `.exe` / 中英文名与目录自动匹配、按设备芯片档位自动适配驱动与 DXVK、以及走镜像的远程目录静默刷新；入口位于游戏卡片菜单与配置口令对话框旁；
+  - `PrismCrashRecovery` 新增 4 项一键重试策略：**`FEXCore ↔ Box64` 切换**（专治 32 位汉化补丁崩溃，自动将预设切至 `COMPATIBILITY`）、**Unity 一键修复**（去重追加 `-force-gfx-direct` + `WINEDEBUG=-all`）、**`DXVK 2.3.1` 经典回退**、**`X++ ↔ X11` 显示服务切换**，并增加基于日志与路径的浅显中文诊断横幅；
+  - 启动前新增中文/非 ASCII 路径提醒对话框（支持单游戏忽略），并为高阶用户新增单游戏 `prismAllowGpuProxyDll=1` 选项以放行本地 `d3d9`/`ddraw` 汉化代理。
+- **Android 15 TF 卡挂载、自动 `.nomedia`、完整容器迁移与防卡死镜像 (`FileUtils` / `StorageBackup` / `FileManagerController` / `GitHubMirrorManager`)**：
+  - 重写 SAF 路径解析，优先通过 `StorageManager`/`StorageVolume` 解析外置 TF/SD 卡路径、校验所有文件访问权限并拦截不可读的 `/mnt/media_rw` 回退，消除选卡后路径静默清空的问题；盘符界面增加 `C:` 卸载清空与 `D:` 小文件性能提示；
+  - 从本地导入或直启游戏时自动在游戏子目录生成 `.nomedia`（严格排除存储根目录、`Download`、`DCIM`、`Pictures` 等相册目录）；
+  - `StorageBackup` 支持一并备份 `.container` 配置、轻量化 Wine 注册表、快捷方式、图标与封面，并在目标容器缺失时自动重建恢复（保留旧版备份校验兼容性）；
+  - `GitHubMirrorManager` 扩充至 5 个国内镜像节点，新增 **15 秒 0 字节卡死看门狗**、HTML 拦截页嗅探与失败节点 5 分钟降权轮换。
+- **原生中文输入法桥接、手柄与切屏黑屏修复 (`PrismImeBridgeView` / `ExternalController` / `FakeInputWriter` / `NativeX11View` / `ContainerSessionGate`)**：
+  - 新增 `PrismImeBridgeView` 原生 Android IME 桥接，支持直接输入中文/日文字符（主线程剪贴板安全写入 + 自动恢复原剪贴板，未启用剪贴板同步时回退单字 Unicode KeySym）；
+  - 修复双向 `[-1, 1]` 扳机开机误报半按与 L2/R2 互相抵消问题，完善 Switch Joy-Con / Xbox 手柄识别并排除带摇杆标记的物理键盘与小米虚拟设备；
+  - 修复 `X++` 顶部刘海/状态栏遮挡导致指针无法触达 `y = 0` 标题栏的问题，加固切出应用再返回时的 Surface 重绑与延迟重绘；`ContainerSessionGate` 增加租约令牌与陈旧锁自动回收，并在 `onDestroy`/`finally` 兜底释放。
+- **Steam 离线回退与云存档防覆盖快照 (`PrismSteamOffline` / `PrismSteamSaveSnapshot` / `SteamLaunch` / `SteamNativeCloud`)**：
+  - 诊断并修复上游离线启动卡死（接入内置 `steam.exe` 离线环境变量、解除无网时单线程 CM 连接阻塞、支持已装游戏无网自动回退本地离线票据或临时 Goldberg 离线配置，不覆盖原 `RealSteam` 偏好；仅在首次需要联网激活/D 加密时给出中文提示）；
+  - 在云存档拉取覆写与冲突选择覆盖本地前，自动保存最多 5 份滚动快照至 `prism_cloud_snapshots/<appId>/`，并在云存档面板提供一键恢复入口。
+
+### 7. 验证范围与已知边界
+- **已验证（单元测试、Lint 与 Release 完整性）**：
+  - 单元测试共执行 **40 个测试类 / 175 项测试全部通过（0 失败）**：
+    - 新增 5 个专项套件（40/40 通过）：`PrismCoreFixesTest`（7）、`PrismStorageNetTest`（5）、`PrismCompatPresetsTest`（10）、`PrismInputImeFixesTest`（12）、`PrismSteamOfflineSnapshotTest`（6）；
+    - 回归 35 个核心套件（135/135 通过）：`PrismV2CoreTests`（5）、`ExternalControllerTest`（2）、`ContainerSessionGateTest`（1）、`SidebarControllerKeyTest`（2）、`SidebarSessionStateTest`（2）、`SidebarLocaleResourcesTest`（3）、`SidebarMeasurementTest`（1）、`ComponentRestoreTest`（5）、`XInputWireTest`（2）、`AppLanguageSettingsTest`（18）、`SteamModesTest`（8）及另外 24 个 `com.winlator.cmod.steam.*` 套件（86）。
+    - 说明：在 Windows NTFS 构建机上，另有 5 个未改动的上游测试类（`StorageBackupTest`、`SteamInstallRecordTest`、`SteamLibraryCacheTest`、`SteamNativeCloudTest`、`SteamUninstallTest`）各有 1 项依赖 Linux POSIX 权限/`renameTo` 覆盖或 POSIX 符号链接语义的用例无法在 Windows 宿主通过（这 5 个类中其余 14 项非 POSIX 用例均通过）。
+  - Release 统一包构建、`:app:lintVitalRelease` 与 ZIP 完整性校验通过（`1394` 项，包含 `lib/arm64-v8a/libsubreaper.so`、`lib/arm64-v8a/libludashisteam.so`、`assets/fonts/wqy-microhei.ttc`，不含任何签名密钥或密码文件）；本地构建因未设置 `PRISM_KEYSTORE_PATH` 回退使用 debug 证书签名，正式分发请通过 CI 或正式 Keystore 签名构建。
+  - 首轮真机实测（Xiaomi Pad 5 Pro / 骁龙 870 / Android 14 / 2560×1600）已验证：直触单点与长按右键、触屏辅助浮丸快进锁定与折叠、侧边栏三态热切换、自动注入 `version,winmm` 并排除 `d3d9`、一键离线安装 6 项 BGM 修复包、跨进程重启弹出兼容急救箱。
 - **未覆盖盲区**：
-  - 本次第二轮改动（四层“外简内深”新 UI 布局与 Lite 合并后的统一 APK）构建期间 ADB 平板处于离线状态，**尚未在真机上目视核验新设置页、单页容器/游戏编辑页与新侧边栏折叠区渲染效果**，待连接真机后进行交互验收。
+  - 本次验证期间 ADB 平板处于离线状态（`adb devices -l` 为空），**第二轮四层“外简内深” UI 布局、Lite 合并后的统一 APK，以及本次新增的 P0+P1 交互链路（Android 15 外置 TF 卡挂载、切出微信返回重绘、实体手柄 L2/R2 实机信号、中文输入法桥接、Steam 离线启动与 68 款预设套用）尚未在真机上完成实测验收**，待连接真机（涵盖 Android 14/15/16、骁龙 8 至尊与天玑机型）后逐项核验。
 - **已知边界**：
-  - 强 DRM / 光盘加密壳（AlphaROM、SoftDenchi、SecuROM、在线激活保护）不在 Wine 通用兼容范围内；
+  - 闭源 GPU 驱动限制（天玑 Mali / 麒麟 / 骁龙 8 至尊与 8s Gen 4 Turnip 进展）依赖上游驱动演进，Prism 仅提供安全默认回退与分芯片预设适配；
+  - 强 DRM / 反作弊 / 光盘加密壳（Denuvo、内核反作弊、AlphaROM、SoftDenchi、SecuROM、在线激活保护）不在 Wine 通用兼容范围内；
   - 微软 32 位原版 WMP10 安装包受版权与 64 位前缀限制未内置，音频修复包以 DirectShow + MP3 解码 (`l3codecx`) + DirectMusic + MIDI + Media Foundation 组合替代，具体老游戏（如《三国志10》实机音源）仍建议按实际游戏版本核验；
   - 若使用 Root / Shizuku 模式直接替换内部 `/data/data` 文件，仍需注意文件属主权限与自带文件管理器差异。
 

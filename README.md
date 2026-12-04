@@ -6,7 +6,7 @@
 
 <p align="center">
   基于 <a href="https://github.com/StevenMXZ/Winlator-Ludashi">Winlator-Ludashi 5.0</a> 构建的独立开源中文发行版（GPL-3.0）<br />
-  原生直触屏引擎 · 外简内深四层设置 · 一键运行库与 BGM 修复 · 免文件开箱插帧 · Android 15/16 防杀
+  原生直触屏与中文输入法桥接 · 68 款一键抄作业预设库 · 60 FPS 默认温控与兼容急救箱 · Steam 离线回退与存档快照 · Android 15/16 防杀与完整容器迁移
 </p>
 
 ---
@@ -20,7 +20,7 @@
 | **APK 文件名** | `Winlator_Prism_5.0_v2.0.apk` |
 | **包名** | `com.winlator.prism`（独立签名，可与原版 Winlator / Ludashi / CMOD 同机共存） |
 | **界面结构** | 首屏单页高频项 + 白话中文注释；全量专业参数完整收纳于「进阶高级设置（专家区）」 |
-| **内置能力** | 原生直触屏与浮丸、中文运行库与 BGM 套装、自动加载汉化代理 DLL、Steam/GOG/itch.io 商店、国内镜像加速、Subreaper 防杀、WFG/LSFG 补帧、性能报告与 `PRISM1:` 配置口令 |
+| **内置能力** | 原生直触屏与浮丸、中文输入法桥接、68 款分芯片预设库（一键抄作业）、中文运行库与 BGM 套装、自动加载汉化代理 DLL、Steam/GOG/itch.io 商店与离线回退/云存档快照、5 节点防卡死镜像加速、完整容器备份迁移、Subreaper 防杀、WFG/LSFG 补帧、性能报告与 `PRISM1:` 配置口令 |
 
 ---
 
@@ -31,21 +31,27 @@
 - **直触手势引擎 (`TouchpadView`)**：移除上游 50ms 点击延迟，采用 0ms 坐标映射与边界钳制；支持单指直点/拖拽、双指轻点右键、双指上下滑滚轮/回看、可选 400ms 单指长按右键及触点波纹反馈。
 - **触屏辅助浮丸 (`PrismTouchAssistPill`)**：直触屏模式下悬浮于边缘，提供 `快进 (Ctrl 锁定)`、`右键`、`回看 (滚轮↑)`、`ESC`、`键盘` 五项快捷键；支持拖拽记忆位置、3 秒静置自动柔暗、一键折叠为边缘微圆钮。
 
-### 2. 四层“外简内深”设置架构（去冗余 + 白话注释）
-针对原版全局设置、容器设置、单游戏设置与侧边栏参数大量重复、新手无从下手的问题，重新划分四层职责：
+### 2. 四层“外简内深”设置架构与默认防踩坑保护
+针对原版全局设置、容器设置、单游戏设置与侧边栏参数大量重复、新手无从下手的问题，重新划分四层职责，并修正高发默认配置缺陷：
 - **全局设置 (`SettingsComposeHost`)**：首屏仅保留外观/语言/商店/镜像加速、组件与备份、游戏库与操控体验、关于 4 组常用项；Box64/FEX 预设、自定义路径、XServer 底层、调试日志、实验功能、重装 ImageFS 与 Labs 默认折叠于「进阶与系统维护」。
-- **容器编辑 (`ContainerEditorV2`)**：默认单页仅展示容器底座项（Wine/Proton 版本、默认分辨率与显卡驱动、默认触控与语言区域、Windows 运行库组件）并附中文说明；底部可进入完整 7 页「进阶高级设置（专家区）」。
-- **单游戏编辑 (`ShortcutEditorV2`)**：首屏围绕实际排障与高频调整分为 4 张注释卡（操控方式与虚拟按键、分辨率/拉伸/限帧/补帧/HUD、4 态区域快切 / DXVK 与 WineD3D 切换 / FFmpeg 视频软解 / 汉化代理 DLL / 运行库入口、游戏存档）；底部可进入完整 6 页「进阶高级设置（专家区）」。
+- **容器编辑 (`ContainerEditorV2`)**：默认单页仅展示容器底座项（Wine/Proton 版本、默认分辨率与显卡驱动、默认触控与语言区域、Windows 运行库组件）并附中文说明；底部可进入完整 7 页「进阶高级设置（专家区）」。新建容器默认启用 **60 FPS 帧率上限**（附 `30 FPS | 60 FPS | 不限` 快捷切换，避免 2D/Galgame 跑满 200+ 帧过热），且 32 位 WoW64 CPU 亲和默认跳过 `CPU0` 并附中文提示。
+- **单游戏编辑 (`ShortcutEditorV2`)**：首屏围绕实际排障与高频调整分为 4 张注释卡（操控方式与虚拟按键、分辨率/拉伸/`30|60|不限` 限帧/补帧/HUD、4 态区域快切 / DXVK 与 WineD3D 切换 / FFmpeg 软解 / 一键「隐藏虚拟机/驱动特征」/ 汉化代理 DLL / 运行库入口、游戏存档）；保留用户手动写入的 `TU_DEBUG` 标志位（如 `deck_emu`、`nolrz`）不再被保存时误删；底部可进入完整 6 页专家区。
 - **游戏内侧边栏 (`ModernSidebarHost`)**：默认打开「输入」页，首屏只保留高频开关，次要微调项折叠于各页底部的「更多局内微调」。
+- **首次引导自检 (`OnboardingComposeHost` / `OnboardingAccessUi`)**：实时展示检测到的 GPU 与自动匹配的驱动策略（Turnip 或 `System Wrapper + DXVK 1.10.3` 安全回退），并在 Android 13+ 显式引导授予通知权限与忽略电池优化。
 
-### 3. 中文运行库修复中心、自动兼容层与急救箱
+### 3. 一键抄作业预设库、中文运行库修复与兼容急救箱
+- **68 款游戏预设库（「一键抄作业」，`PrismGamePresets`）**：离线内置 68 款常见游戏配置（独立/轻度 18、Galgame/视觉小说 18、复古策略/老游戏 16、热门 3D/Steam 16），按 `.exe`、文件夹名、中英文别名与 Steam AppID 自动匹配，并依本机芯片档位（骁龙 Turnip / 骁龙 8 至尊与 8s Gen 4 / 天玑 Mali / 通用低配）自动调整驱动与 DXVK 版本；套用时保留本机路径、存档与已装驱动，支持通过镜像按需拉取远程目录并静默回退离线库。
 - **中文运行库与游戏修复中心 (`WindowsComponents`)**：全中文组件名、症状说明与关键词搜索（如 `WMP`、`BGM`、`三国志`、`VC++`、`DX9`、`OpenAL`），内置 3 套一键离线修复包（走国内 GitHub 镜像加速，支持逐项回滚）：
   - **老游戏无 BGM / OP 播片黑屏修复包**：`directshow` + `devenum` + `l3codecx` + `directmusic` + `gmdls` + `mediafoundation`，并自动写入原生 `directshow=1,directmusic=1`；
   - **常用运行库全家桶**：自动匹配 Proton 11 ARM64EC 免安装直装版 `vcredist2005–2022_dll` + `d3dx9` + `oalinst_dll`；
   - **经典 2D / 复古策略兼容套件**：`cnc-ddraw` + `directplay` + `mfc42` + `physx`。
-- **自动代理 DLL 注入与三区字体 (`PrismGameCompatEngine` & `WineUtils`)**：启动时自动扫描 `.exe` 同级目录中的常见汉化/Mod 代理 DLL（如 `version.dll`、`winmm.dll`、`dinput8.dll` 等，严格排除 `d3d8/9/10/11/dxgi/ddraw/opengl32/vulkan-1`）并合并至 `WINEDLLOVERRIDES`；补全简体中文、繁体中文与日文（`MS Gothic` / `MS Mincho` / `Meiryo` / `Yu Gothic` 等）字体映射与 `FontLink`。
-- **启动异常 / 黑屏兼容急救箱 (`PrismCrashRecovery`)**：进程早退、未检测到可见窗口或侧边栏手动触发后，返回主界面自动弹出急救选项，支持一键切换 `WineD3D + CNC-DDraw`、`DXVK 1.10.3`、切换日区/中区、开启 `FFmpeg` 视频软解重试，或直达运行库修复中心。
-- **SAF / MT 文件管理器存档覆写修复 (`WinlatorFilesProvider`)**：修复 Android 10+ 以 `"w"` 模式替换存档时不截断尾部导致存档损坏、非空目录无法删除及移动校验反转的问题。
+- **自动代理 DLL 注入、中文路径预警与三区字体 (`PrismGameCompatEngine` & `WineUtils`)**：启动时自动扫描 `.exe` 同级目录中的常见汉化/Mod 代理 DLL（如 `version.dll`、`winmm.dll`、`dinput8.dll` 等，默认严格排除图形封装 DLL，并提供单游戏显式开启 `prismAllowGpuProxyDll` 的进阶通道）；启动前检测中文/非 ASCII 路径并弹窗提醒（支持对该游戏忽略）；补全简/繁/日三区字体映射与 `FontLink`。
+- **启动异常 / 黑屏兼容急救箱 (`PrismCrashRecovery`)**：进程 15 秒内早退、未检测到可见窗口或侧边栏手动触发后自动弹出，提供浅显中文诊断横幅（缺失 DLL 日志提示、中文路径、Unity 引擎、32 位 FEXCore 崩溃等），支持一键切换 **`FEXCore ↔ Box64`（专治汉化补丁闪退）**、**Unity `-force-gfx-direct` + `WINEDEBUG=-all`**、**`DXVK 2.3.1` 经典回退**、**`X++ ↔ X11` 显示服务切换**、`WineD3D + CNC-DDraw`、日区/中区切换、开启 `FFmpeg` 软解或直达运行库修复中心。
+- **存储挂载、相册防污染与完整容器迁移 (`FileUtils` / `StorageBackup` / `WinlatorFilesProvider`)**：
+  - 修复 Android 15 外置 TF/SD 卡 SAF 路径解析与静默清空问题（优先调用 `StorageManager`/`StorageVolume`，显式校验所有文件访问权限并给出中文引导）；
+  - 导入或启动本地游戏时自动在游戏子目录写入 `.nomedia`（严格跳过存储根目录、`Download`、`DCIM`、`Pictures` 等系统相册目录），避免解包贴图刷爆手机相册；
+  - `StorageBackup` 支持导出容器配置、轻量化注册表、桌面快捷方式、图标与存档，并在目标容器不存在时自动重建迁移；
+  - 修复 Android 10+ 下 SAF/MT 文件管理器以 `"w"` 模式替换存档时不截断尾部导致存档损坏、非空目录无法删除及移动校验反转的问题。
 
 ### 4. 零底栏画廊外壳 & 人文暖纸视觉体系
 - **Scheme B 零底栏布局 (`PrismAtelierShell`)**：移除底部导航栏与原生顶栏，顶部采用四页胶囊切换，统一游戏库、容器、虚拟控制与设置界面。
@@ -58,12 +64,13 @@
 - 在 `app/src/main/cpp/subreaper/` 下构建纯原生 ARM64 静态 PIE `libsubreaper.so`（64KB 段对齐、零外部动态库依赖）。
 - 通过 `PR_SET_CHILD_SUBREAPER` 将 `wineserver`、`services.exe`、`winedevice.exe`、`plugplay.exe`、`explorer.exe` 等子进程收拢到受管进程树下，缓解 Android 15/16 后台孤儿进程查杀；同步修复精简启动模式遗漏 `winebus:2`、`winehid:2` 导致实体手柄总线未拉起的问题。
 
-### 7. 全量简体中文界面、国内镜像加速与虚拟按键/HUD
+### 7. 全量简体中文、原生输入法桥接、Steam 离线回退、镜像加速与底层稳定性
 - **中文与 CP936 运行环境**：补齐 `values-zh-rCN` 词条，内置 `wqy-microhei.ttc` 字体，默认启用 `LC_ALL=zh_CN.UTF-8`（CP936），通过运行时 PE 本地化器（`WinePeLocalizer.kt`）原地汉化 `explorer.exe`、`shell32.dll` 与 4 项 `.cpl` 控制面板组件。
-- **国内 GitHub 镜像加速 (`GitHubMirrorManager`)**：接管组件目录、Proton/Wine、Box64/FEXCore/DXVK/VKD3D `.wcp` 与驱动包的 GitHub 下载链路（不干扰 Steam/GOG/itch.io 官方 CDN），支持多节点测速、自定义反代前缀与坏节点自动回退。
-- **重制虚拟按键引擎**：向下兼容 `.icp` 配置，提供「棱镜玻璃 / 极简线框 / 原版经典」三套皮肤、线性马达短震、静置自动柔暗、ABXY 拇指滑按滚键、游戏内实时拖拽调键位及 4 套中文预设。
-- **悬浮 HUD、性能报告与配置口令**：HUD 展示 FPS、`1% Low`、帧时间波形、功耗（支持双电芯 ×2）、温度与 `WFG`/`LSFG` 标签；支持 `PixelCopy` 生成竖版性能报告（可点击标签切换插帧/原生帧率曲线）以及 `PRISM1:...` 配置口令分享导入。
-- **底层稳定性加固**：DNS 空指针/切网防崩（中文环境兜底 `223.5.5.5`）、实体手柄热插拔接管 P1 并自动隐显虚拟按键、双向剪贴板防崩并默认启用、多任务划掉回收子进程与限时 `WakeLock`。
+- **原生 Android 中文输入法桥接 (`PrismImeBridgeView`)**：在游戏内呼出搜狗/微信/Gboard 等系统输入法时，ASCII 字符直发 X11 键码，中文/日文字符通过剪贴板安全桥接并保留原剪贴板内容（关闭剪贴板同步时自动回退单字 Unicode KeySym），可直接给存档/角色起中文名。
+- **Steam 离线回退与云存档防覆盖快照 (`PrismSteamOffline` & `PrismSteamSaveSnapshot`)**：已安装 Steam 游戏在无网/离线状态下自动绕过强制联网阻塞，优先复用本地离线票据或临时 Goldberg 离线配置（保留原 `RealSteam` 偏好与自定义参数，仅在游戏首次需要联网激活/D 加密时给出中文提示）；云存档拉取覆写本地文件前自动保存最近 5 份滚动快照并支持面板内一键恢复。
+- **5 节点国内 GitHub 镜像与防卡死看门狗 (`GitHubMirrorManager`)**：内置 5 个常用反代节点，接管组件、`.wcp`、Proton 与驱动下载链路（不干扰商店 CDN）；支持 15 秒 0 字节卡死检测、拦截 HTML 伪装页、失败节点 5 分钟自动降权轮换并最终回退直连。
+- **手柄、显示与切屏稳定性加固**：修复双向扳机开机半按与 L2/R2 共享轴互相抵消问题，增强 Switch Joy-Con / Xbox USB 与蓝牙识别并排除带摇杆标志的实体键盘；修复 `X++` 顶部标题栏指针触达（`y = 0`）与切出微信再返回时的黑屏重绘；`ContainerSessionGate` 升级带租约令牌与陈旧锁自动回收，避免异常退出后容器无法再次进入。
+- **重制虚拟按键、悬浮 HUD 与性能报告**：向下兼容 `.icp` 配置，提供 3 套皮肤、线性马达短震、静置自动柔暗、ABXY 滑按、局内拖拽调键与 4 套中文预设；HUD 展示 FPS、`1% Low`、帧时间波形、功耗（双电芯 ×2）、温度与 `WFG`/`LSFG` 标签，支持 `PixelCopy` 竖版性能报告与 `PRISM1:...` 配置口令；包含 DNS 兜底（`223.5.5.5`）、实体手柄热插拔 P1 接管、多任务划掉回收子进程与限时 `WakeLock`。
 
 ---
 

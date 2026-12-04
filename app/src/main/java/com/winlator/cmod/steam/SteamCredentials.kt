@@ -29,6 +29,7 @@ object SteamCredentials {
         val temp = File(context.noBackupFilesDir, "steam-login.tmp")
         temp.writeBytes(cipher.iv + cipher.doFinal(bytes))
         check(temp.renameTo(file)) { "Could not save Steam login" }
+        PrismSteamOffline.cacheAccountMetadata(context, account, id)
     }
     fun load(context: Context): JSONObject? = runCatching {
         val bytes = File(context.noBackupFilesDir, "steam-login").readBytes()

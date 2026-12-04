@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_ime_clipboard_disabled_hint">Enable \"Share Android Clipboard\" in Settings to type Chinese or Japanese directly.</string>
+    <string name="prism_container_components_busy">This container is busy applying components.</string>
+    <string name="prism_container_session_busy">This container already has an active Wine session.</string>
+</resources>

@@ -2,10 +2,13 @@ package com.winlator.cmod.services;
 
 import android.app.ActivityManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -46,9 +49,15 @@ public class NotificationService extends Service {
         if (Build.VERSION.SDK_INT >= 33
                 && ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "POST_NOTIFICATIONS permission not granted on API " + Build.VERSION.SDK_INT
+                    + "; stopping NotificationService instead of starting foreground keep-alive. "
+                    + "Grant notification permission so OEM/Android background policies do not kill running games.");
+            isRunning = false;
             stopSelf();
             return START_NOT_STICKY;
         }
+
+        ensureNotificationChannel();
 
         Intent launchIntent = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -68,9 +77,36 @@ public class NotificationService extends Service {
                 .setOngoing(true)
                 .build();
 
-        startForeground(MainActivity.NOTIFICATION_ID, notification);
-        isRunning = true;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                        MainActivity.NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                );
+            } else {
+                startForeground(MainActivity.NOTIFICATION_ID, notification);
+            }
+            isRunning = true;
+        } catch (SecurityException | IllegalStateException e) {
+            Log.e(TAG, "Failed to start foreground notification service on API " + Build.VERSION.SDK_INT, e);
+            isRunning = false;
+            stopSelf();
+        }
         return START_NOT_STICKY;
+    }
+
+    private void ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null && manager.getNotificationChannel(MainActivity.NOTIFICATION_CHANNEL_ID) == null) {
+            NotificationChannel channel = new NotificationChannel(
+                    MainActivity.NOTIFICATION_CHANNEL_ID,
+                    getString(R.string.app_name),
+                    NotificationManager.IMPORTANCE_LOW
+            );
+            manager.createNotificationChannel(channel);
+        }
     }
 
     public static synchronized void acquireKeepAliveWakeLock(android.content.Context context) {

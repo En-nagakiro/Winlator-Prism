@@ -675,12 +675,39 @@ public class FileManagerController {
         writer.println("container_id:" + container.id);
     }
 
+    private void ensureGameFolderNomedia(File file) {
+        if (file == null) return;
+        File parent = file.getParentFile();
+        if (parent == null) return;
+
+        // Skip app-internal storage (imagefs / drive_c), which Android MediaStore never indexes.
+        String parentPath = normalizeFilePath(parent.getAbsolutePath());
+        String appFilesPath = normalizeFilePath(activity.getFilesDir().getAbsolutePath());
+        if (parentPath.equals(appFilesPath) || parentPath.startsWith(appFilesPath + File.separator)) {
+            return;
+        }
+
+        FileUtils.ensureNomedia(parent);
+
+        String parentLower = parent.getName().toLowerCase(Locale.ENGLISH);
+        if (parentLower.equals("bin") || parentLower.equals("bin32") || parentLower.equals("bin64")
+                || parentLower.equals("x64") || parentLower.equals("x86")
+                || parentLower.equals("win64") || parentLower.equals("win32")
+                || parentLower.equals("binaries") || parentLower.equals("system")) {
+            File grandParent = parent.getParentFile();
+            if (grandParent != null) {
+                FileUtils.ensureNomedia(grandParent);
+            }
+        }
+    }
+
     private void runFileDirectly(File file, Container container) {
         try {
             if (!ensureExternalStorageMapped(container, file)) {
                 WinToast.show(activity, UiStrings.get(R.string.ui_no_free_drive_letter), Toast.LENGTH_LONG);
                 return;
             }
+            ensureGameFolderNomedia(file);
 
             File tempShortcut = new File(activity.getCacheDir(), "temp_run.desktop");
             String winePrefix = getContainerWineHome(container) + "/.wine";
@@ -710,6 +737,7 @@ public class FileManagerController {
                 WinToast.show(activity, UiStrings.get(R.string.ui_no_free_drive_letter), Toast.LENGTH_LONG);
                 return;
             }
+            ensureGameFolderNomedia(file);
 
             String displayName = getSmartDisplayName(file);
             String unixPath = file.getAbsolutePath();

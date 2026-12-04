@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -294,6 +295,10 @@ internal fun LibraryRoot(
                     onApply = { _, payload ->
                         importTarget = null
                         cb.onImportConfigCode(target.shortcutPath, payload)
+                    },
+                    onOpenPresetCatalog = {
+                        importTarget = null
+                        cb.onAction(target.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
                     }
                 )
             }
@@ -826,6 +831,10 @@ private fun MenuButtonCompat(item: LibraryItem, cb: LibraryCallbacks, light: Boo
             onApply = { _, payload ->
                 importCodeOpen = false
                 cb.onImportConfigCode(item.shortcutPath, payload)
+            },
+            onOpenPresetCatalog = {
+                importCodeOpen = false
+                cb.onAction(item.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
             }
         )
     }
@@ -944,6 +953,15 @@ internal fun LibraryItemMenuCompat(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    LibraryActionTileCompat(
+                        Icons.Outlined.AutoAwesome,
+                        uiStr(R.string.prism_lib_action_presets),
+                        Modifier.weight(1f),
+                        horizontal = landscape
+                    ) {
+                        close()
+                        cb.onAction(item.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
+                    }
                     LibraryActionTileCompat(
                         Icons.Outlined.TouchApp,
                         uiStr(R.string.prism_lib_action_touch_toggle),

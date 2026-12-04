@@ -5,8 +5,11 @@ import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.os.StatFs;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.system.ErrnoException;
@@ -17,6 +20,7 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -26,12 +30,17 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Stack;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -333,45 +342,332 @@ public abstract class FileUtils {
         return tempFile;
     }
 
-    public static String getFilePathFromUriUsingSAF(Context context, Uri uri) {
-        Log.d(TAG, "getFilePathFromUriUsingSAF called with URI: " + uri.toString());
+    public interface PathAccessChecker {
+        boolean isReadable(File file);
+    }
 
-        String documentId;
+    private static final PathAccessChecker DEFAULT_READABLE_CHECKER =
+            file -> file != null && file.exists() && file.canRead();
+
+    private static final Set<String> PROTECTED_NOMEDIA_NAMES = new HashSet<>(Arrays.asList(
+            "dcim", "pictures", "download", "downloads", "movies", "music",
+            "documents", "alarms", "notifications", "ringtones", "podcasts",
+            "audiobooks", "recordings", "android"
+    ));
+
+    public static String extractSafDocumentId(Context context, Uri uri) {
+        if (uri == null) return null;
         try {
-            documentId = DocumentsContract.getTreeDocumentId(uri);
-        } catch (IllegalArgumentException e) {
-            Log.e(TAG, "Invalid URI: " + uri.toString(), e);
+            if (context != null && DocumentsContract.isDocumentUri(context, uri)) {
+                return DocumentsContract.getDocumentId(uri);
+            }
+        } catch (IllegalArgumentException | UnsupportedOperationException ignored) {}
+
+        try {
+            return DocumentsContract.getDocumentId(uri);
+        } catch (IllegalArgumentException | UnsupportedOperationException ignored) {}
+
+        try {
+            return DocumentsContract.getTreeDocumentId(uri);
+        } catch (IllegalArgumentException | UnsupportedOperationException e) {
+            Log.e(TAG, "Invalid SAF URI: " + uri, e);
+            return null;
+        }
+    }
+
+    public static String decodePercentEscapesSafely(String raw) {
+        if (raw == null || raw.indexOf('%') < 0) return raw == null ? "" : raw;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(raw.length());
+        int len = raw.length();
+        for (int i = 0; i < len; i++) {
+            char c = raw.charAt(i);
+            if (c == '%' && i + 2 < len) {
+                int hi = Character.digit(raw.charAt(i + 1), 16);
+                int lo = Character.digit(raw.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.write((hi << 4) | lo);
+                    i += 2;
+                    continue;
+                }
+            }
+            byte[] utf8 = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+            out.write(utf8, 0, utf8.length);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private static String normalizeRelativeSafPath(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) return "";
+        String decoded = decodePercentEscapesSafely(rawPath).replace('\\', '/');
+        while (decoded.startsWith("/")) decoded = decoded.substring(1);
+        while (decoded.endsWith("/")) decoded = decoded.substring(0, decoded.length() - 1);
+        return decoded;
+    }
+
+    private static String joinStoragePath(File root, String relativePath) {
+        if (root == null) return null;
+        if (relativePath == null || relativePath.isEmpty()) return root.getAbsolutePath();
+        return new File(root, relativePath).getAbsolutePath();
+    }
+
+    public static String resolveExternalVolumePath(
+            String volumeId,
+            String relativePath,
+            List<File> matchedVolumeDirs,
+            File storageFallbackRoot,
+            File mediaRwFallbackRoot,
+            PathAccessChecker accessChecker
+    ) {
+        if (volumeId == null || volumeId.trim().isEmpty()) return null;
+        String cleanRel = normalizeRelativeSafPath(relativePath);
+        PathAccessChecker checker = accessChecker != null ? accessChecker : DEFAULT_READABLE_CHECKER;
+
+        LinkedHashSet<File> candidates = new LinkedHashSet<>();
+        if (matchedVolumeDirs != null) {
+            for (File dir : matchedVolumeDirs) {
+                if (dir != null) candidates.add(dir);
+            }
+        }
+        if (storageFallbackRoot != null) candidates.add(storageFallbackRoot);
+        if (mediaRwFallbackRoot != null) candidates.add(mediaRwFallbackRoot);
+
+        for (File root : candidates) {
+            File target = cleanRel.isEmpty() ? root : new File(root, cleanRel);
+            if (checker.isReadable(target)) {
+                return target.getAbsolutePath();
+            }
+        }
+        return null;
+    }
+
+    public static String resolveSafDocumentId(
+            String documentId,
+            List<File> matchedVolumeDirs,
+            File primaryRoot,
+            PathAccessChecker accessChecker
+    ) {
+        if (documentId == null || documentId.trim().isEmpty()) return null;
+        PathAccessChecker checker = accessChecker != null ? accessChecker : DEFAULT_READABLE_CHECKER;
+
+        if (documentId.regionMatches(true, 0, "raw:", 0, 4)) {
+            String rawPath = decodePercentEscapesSafely(documentId.substring(4)).trim();
+            if (rawPath.isEmpty()) return null;
+            File rawFile = new File(rawPath);
+            if (rawPath.startsWith("/mnt/media_rw/") && !checker.isReadable(rawFile)) {
+                return null;
+            }
+            return rawFile.getAbsolutePath();
+        }
+
+        int colonIndex = documentId.indexOf(':');
+        String type = colonIndex >= 0 ? documentId.substring(0, colonIndex).trim() : documentId.trim();
+        String rawRel = colonIndex >= 0 ? documentId.substring(colonIndex + 1) : "";
+        String relativePath = normalizeRelativeSafPath(rawRel);
+
+        if (type.isEmpty()) return null;
+
+        if ("primary".equalsIgnoreCase(type)) {
+            return joinStoragePath(primaryRoot, relativePath);
+        }
+
+        if ("home".equalsIgnoreCase(type)) {
+            if (primaryRoot == null) return null;
+            return joinStoragePath(new File(primaryRoot, "Documents"), relativePath);
+        }
+
+        return resolveExternalVolumePath(
+                type,
+                relativePath,
+                matchedVolumeDirs,
+                new File("/storage", type),
+                new File("/mnt/media_rw", type),
+                checker
+        );
+    }
+
+    private static List<File> findMatchingStorageVolumeDirs(Context context, String volumeId) {
+        if (context == null || volumeId == null || volumeId.isEmpty()) {
+            return Collections.emptyList();
+        }
+        LinkedHashSet<File> matched = new LinkedHashSet<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                StorageManager storageManager =
+                        (StorageManager) context.getSystemService(Context.STORAGE_SERVICE);
+                if (storageManager != null) {
+                    for (StorageVolume volume : storageManager.getStorageVolumes()) {
+                        if (volume == null || volume.isPrimary()) continue;
+                        File dir = volume.getDirectory();
+                        if (dir == null) continue;
+                        String uuid = volume.getUuid();
+                        if ((uuid != null && volumeId.equalsIgnoreCase(uuid))
+                                || volumeId.equalsIgnoreCase(dir.getName())) {
+                            matched.add(dir);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "StorageManager volume lookup failed for " + volumeId, e);
+            }
+        }
+
+        try {
+            File[] appExternalDirs = context.getExternalFilesDirs(null);
+            if (appExternalDirs != null) {
+                for (File appDir : appExternalDirs) {
+                    File cursor = appDir;
+                    while (cursor != null && cursor.getParentFile() != null) {
+                        File parent = cursor.getParentFile();
+                        if ("/storage".equals(parent.getAbsolutePath())) {
+                            if (volumeId.equalsIgnoreCase(cursor.getName())) {
+                                matched.add(cursor);
+                            }
+                            break;
+                        }
+                        cursor = parent;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        return new ArrayList<>(matched);
+    }
+
+    public static String getFilePathFromUriUsingSAF(Context context, Uri uri) {
+        if (uri == null) return null;
+        Log.d(TAG, "getFilePathFromUriUsingSAF called with URI: " + uri);
+
+        if ("file".equalsIgnoreCase(uri.getScheme())) {
+            return uri.getPath();
+        }
+
+        String documentId = extractSafDocumentId(context, uri);
+        if (documentId == null || documentId.isEmpty()) {
             return null;
         }
 
         Log.d(TAG, "Document ID: " + documentId);
-        String[] split = documentId.split(":");
-        String type = split[0];
-        String path = split.length > 1 ? split[1] : "";
+        int colonIndex = documentId.indexOf(':');
+        String type = colonIndex >= 0 ? documentId.substring(0, colonIndex).trim() : documentId.trim();
+        List<File> matchedVolumeDirs = ("primary".equalsIgnoreCase(type) || "home".equalsIgnoreCase(type) || "raw".equalsIgnoreCase(type))
+                ? Collections.emptyList()
+                : findMatchingStorageVolumeDirs(context, type);
 
-        try {
-            path = URLDecoder.decode(path, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            Log.e(TAG, "Error decoding path: " + path, e);
-            return null;
+        String resolved = resolveSafDocumentId(
+                documentId,
+                matchedVolumeDirs,
+                Environment.getExternalStorageDirectory(),
+                DEFAULT_READABLE_CHECKER
+        );
+        if (resolved == null) {
+            Log.w(TAG, "SAF volume path is inaccessible for documentId=" + documentId);
         }
-
-        if ("primary".equalsIgnoreCase(type)) {
-            return Environment.getExternalStorageDirectory() + "/" + path;
-        }
-
-        String volumePath = "/storage/" + type + (path.isEmpty() ? "" : "/" + path);
-        if (new File(volumePath).exists()) return volumePath;
-
-        Log.w(TAG, volumePath + " is not accessible, falling back to /mnt/media_rw");
-        return "/mnt/media_rw/" + type + "/" + path;
+        return resolved;
     }
 
     public static String getFilePathFromUri(Context context, Uri uri) {
-        Log.d(TAG, "getFilePathFromUri called with URI: " + uri.toString());
+        if (uri == null) return null;
+        Log.d(TAG, "getFilePathFromUri called with URI: " + uri);
         String filePath = getFilePathFromUriUsingSAF(context, uri);
         Log.d(TAG, "File path obtained: " + filePath);
         return filePath;
+    }
+
+    private static String normalizePathForCompare(File file) {
+        String path;
+        try {
+            path = file.getCanonicalPath();
+        } catch (IOException e) {
+            path = file.getAbsolutePath();
+        }
+        path = path.replace('\\', '/');
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        return path.toLowerCase(Locale.ENGLISH);
+    }
+
+    public static boolean isProtectedNomediaDirectory(File dir) {
+        if (dir == null) return true;
+        String lowerPath = normalizePathForCompare(dir);
+        if (lowerPath.isEmpty() || "/".equals(lowerPath)
+                || (lowerPath.length() == 2 && lowerPath.charAt(1) == ':')) {
+            return true;
+        }
+
+        // Strip Windows drive prefix (e.g. "a:/storage/emulated/0" -> "/storage/emulated/0")
+        // so Android storage root guards behave identically on Windows host JVM tests.
+        String posixPath = (lowerPath.length() >= 3 && lowerPath.charAt(1) == ':' && lowerPath.charAt(2) == '/')
+                ? lowerPath.substring(2)
+                : lowerPath;
+
+        if (posixPath.equals("/storage")
+                || posixPath.equals("/storage/emulated")
+                || posixPath.equals("/storage/self")
+                || posixPath.equals("/sdcard")
+                || posixPath.equals("/mnt")
+                || posixPath.equals("/mnt/sdcard")
+                || posixPath.equals("/mnt/media_rw")
+                || posixPath.matches("^/storage/emulated/[0-9]+$")
+                || posixPath.matches("^/storage/[^/]+$")
+                || posixPath.matches("^/mnt/media_rw/[^/]+$")) {
+            return true;
+        }
+
+        try {
+            File extRoot = Environment.getExternalStorageDirectory();
+            if (extRoot != null && lowerPath.equals(normalizePathForCompare(extRoot))) {
+                return true;
+            }
+            String[] publicDirs = new String[] {
+                    Environment.DIRECTORY_DCIM,
+                    Environment.DIRECTORY_PICTURES,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    Environment.DIRECTORY_MOVIES,
+                    Environment.DIRECTORY_MUSIC,
+                    Environment.DIRECTORY_DOCUMENTS,
+                    Environment.DIRECTORY_ALARMS,
+                    Environment.DIRECTORY_NOTIFICATIONS,
+                    Environment.DIRECTORY_RINGTONES,
+                    Environment.DIRECTORY_PODCASTS
+            };
+            for (String type : publicDirs) {
+                File pub = Environment.getExternalStoragePublicDirectory(type);
+                if (pub != null) {
+                    String pubPath = normalizePathForCompare(pub);
+                    if (lowerPath.equals(pubPath)) return true;
+                    if ((Environment.DIRECTORY_DCIM.equals(type) || Environment.DIRECTORY_PICTURES.equals(type))
+                            && lowerPath.startsWith(pubPath + "/")) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        String name = dir.getName().toLowerCase(Locale.ENGLISH);
+        if (PROTECTED_NOMEDIA_NAMES.contains(name)) return true;
+        if (lowerPath.contains("/dcim/") || lowerPath.contains("/pictures/")) return true;
+
+        return false;
+    }
+
+    public static boolean ensureNomedia(File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory() || !dir.canWrite()) {
+            return false;
+        }
+        if (isProtectedNomediaDirectory(dir)) {
+            return false;
+        }
+        File nomedia = new File(dir, ".nomedia");
+        if (nomedia.exists()) {
+            return true;
+        }
+        try {
+            return nomedia.createNewFile();
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "Unable to create .nomedia in " + dir.getAbsolutePath(), e);
+            return false;
+        }
     }
 
     public static boolean contentEquals(File origin, File target) {

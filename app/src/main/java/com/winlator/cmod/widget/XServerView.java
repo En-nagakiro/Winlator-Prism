@@ -1,9 +1,11 @@
 package com.winlator.cmod.widget;
 
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Choreographer;
+import android.view.WindowInsets;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import com.winlator.cmod.R;
@@ -61,10 +63,17 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
     private boolean pipMode;
     private volatile int fpsLimit;
     private volatile boolean destroyed;
+    private volatile boolean paused;
+    private volatile boolean surfaceActive;
+    private final Runnable resumeRepaintRunnable = () -> {
+        if (!destroyed && !paused) requestRender();
+    };
     
     public XServerView(Context context, XServer xserver) {
         super(context, xserver);
         this.context = context;
+        setFitsSystemWindows(false);
+        setPadding(0, 0, 0, 0);
         xServer.setXServerView(this);
         getHolder().addCallback(this);
         xServer.windowManager.addOnWindowModificationListener(this);
@@ -72,15 +81,36 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
         xServer.cursorManager.addOnCursorModificationListener(this);
         nativeInit(this.context, xServer);
     }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return WindowInsets.CONSUMED;
+        }
+        return insets.consumeSystemWindowInsets();
+    }
+
+    private void notifyActivitySurfaceChanged() {
+        post(() -> {
+            if (!destroyed && context instanceof com.winlator.cmod.XServerDisplayActivity) {
+                ((com.winlator.cmod.XServerDisplayActivity) context).onRendererSurfaceChanged();
+            }
+        });
+    }
     
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         if (destroyed) return;
-        nativeCreateSurface(getHolder().getSurface());
+        Surface surface = holder != null ? holder.getSurface() : getHolder().getSurface();
+        if (surface != null && surface.isValid()) {
+            surfaceActive = true;
+            nativeCreateSurface(surface);
+        }
     }
     
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        surfaceActive = false;
         if (destroyed) return;
         nativeDestroySurface();
     }
@@ -88,23 +118,53 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (destroyed) return;
+        surfaceWidth = width;
+        surfaceHeight = height;
+        if (width > 0 && height > 0) {
+            viewTransformation.update(width, height, xServer.screenInfo.width, xServer.screenInfo.height);
+        }
         nativeChangeSurface(width, height);
+        notifyActivitySurfaceChanged();
     }
     
     public void onDestroy() {
         if (destroyed) return;
         destroyed = true;
+        surfaceActive = false;
+        removeCallbacks(resumeRepaintRunnable);
         nativeStop();
     }
     
     public void onPause() {
         if (destroyed) return;
+        paused = true;
+        removeCallbacks(resumeRepaintRunnable);
         nativePause();
     }
     
     public void onResume() {
         if (destroyed) return;
+        paused = false;
         nativeResume();
+        SurfaceHolder holder = getHolder();
+        Surface surface = holder != null ? holder.getSurface() : null;
+        if (surface != null && surface.isValid()) {
+            if (!surfaceActive) {
+                surfaceActive = true;
+                nativeCreateSurface(surface);
+            }
+            int w = surfaceWidth > 0 ? surfaceWidth : getWidth();
+            int h = surfaceHeight > 0 ? surfaceHeight : getHeight();
+            if (w > 0 && h > 0) {
+                surfaceWidth = w;
+                surfaceHeight = h;
+                viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+                nativeChangeSurface(w, h);
+            }
+            notifyActivitySurfaceChanged();
+        }
+        removeCallbacks(resumeRepaintRunnable);
+        postDelayed(resumeRepaintRunnable, 150L);
     }
     
     public void toggleFullscreen() {
@@ -210,6 +270,9 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
     @Override
     public void requestRender() {
         postInvalidateOnAnimation();
+        if (!destroyed && !paused && surfaceActive) {
+            nativeSetCursorVisible(cursorVisible);
+        }
     }
 
     @Override

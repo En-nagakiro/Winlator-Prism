@@ -109,6 +109,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         com.winlator.cmod.core.PrismCrashRecovery.showIfPending(this);
     }
 
+    public void relaunchShortcutFromRecovery(@NonNull Shortcut shortcut) {
+        if (shortcut.container == null || shortcut.file == null) return;
+        Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
+        if (current instanceof ShortcutsFragment) {
+            ((ShortcutsFragment) current).loadShortcutsList();
+        }
+        if (!XrActivity.isEnabled(this)) {
+            Intent intent = new Intent(this, XServerDisplayActivity.class);
+            intent.putExtra("container_id", shortcut.container.id);
+            intent.putExtra("shortcut_path", shortcut.file.getAbsolutePath());
+            intent.putExtra("shortcut_name", shortcut.name);
+            intent.putExtra("disableXinput", shortcut.getExtra("disableXinput", "0"));
+            intent.putExtra("native_rendering", shortcut.getRendererNative());
+            startActivity(intent);
+        } else {
+            XrActivity.openIntent(this, shortcut.container.id, shortcut.file.getAbsolutePath());
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);

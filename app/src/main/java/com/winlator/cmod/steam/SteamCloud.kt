@@ -51,8 +51,11 @@ object SteamCloud {
         listOf("ludashi-steam-cloud-launch-answer.txt", "ludashi-steam-cloud-status.txt", "ludashi-steam-cloud-conflict.txt", "ludashi-steam-cloud-conflict-answer.txt", "ludashi-steam-shutdown-complete.txt", "ludashi-steam-launcher-ready.txt", "ludashi-launcher.shutdown")
             .forEach { File(root, it).delete() }
         if (!enabled) return
-        val activity = context as? ComponentActivity ?: return
         val id = shortcut.getExtra("steamAppId").toInt()
+        val user = SteamCredentials.load(context)?.optLong("id") ?: 0L
+        // Snapshot existing local saves before Wine Steam Client AutoCloud can overwrite them.
+        PrismSteamSaveSnapshot.captureContainerSaves(context, id, shortcut.container, user, "steam_client_launch_cloud")
+        val activity = context as? ComponentActivity ?: return
         val destination = cached(context, id, shortcut)
         activity.runOnUiThread {
             activity.lifecycleScope.launch {
@@ -89,6 +92,15 @@ object SteamCloud {
                                 fun answer(choice: String) {
                                     activity.lifecycleScope.launch {
                                         val result = withContext(Dispatchers.IO) { runCatching {
+                                            if (choice == "cloud") {
+                                                PrismSteamSaveSnapshot.captureContainerSaves(
+                                                    context,
+                                                    id,
+                                                    shortcut.container,
+                                                    user,
+                                                    "steam_cloud_conflict_use_remote",
+                                                )
+                                            }
                                             val temp = File(root, "ludashi-steam-cloud-conflict-answer.tmp")
                                             temp.writeText(choice)
                                             check(temp.renameTo(File(root, "ludashi-steam-cloud-conflict-answer.txt")))
@@ -145,7 +157,8 @@ object SteamCloud {
         if (!File(root, "ludashi-steam-launcher-ready.txt").isFile) return
         runCatching {
             File(root, "ludashi-launcher.shutdown").writeText("shutdown")
-            val deadline = android.os.SystemClock.elapsedRealtime() + 75000
+            val waitBudgetMs = if (PrismSteamOffline.isNetworkAvailable(context)) 75000L else 10000L
+            val deadline = android.os.SystemClock.elapsedRealtime() + waitBudgetMs
             while (!File(root, "ludashi-steam-shutdown-complete.txt").exists() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(100)
             val status = File(root, "ludashi-steam-cloud-status.txt")
             val id = shortcut.getExtra("steamAppId").toInt()

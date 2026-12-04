@@ -52,8 +52,12 @@ class SteamActivity : ImmersiveSteamActivity() {
     }
     @Composable private fun SteamScreen() {
         val state = observeSteam()
+        val offlineWithInstalled = remember(state.tick) {
+            PrismSteamOffline.isOfflineOrSessionUnavailable(this@SteamActivity) &&
+                PrismSteamOffline.hasAnyInstalledGame(this@SteamActivity)
+        }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            if (state.signedIn || state.savedAccount) {
+            if (state.signedIn || state.savedAccount || offlineWithInstalled) {
                 SteamManagerScreen(state, intent.getIntExtra("steam_tab", 0), { finish() }, ::signOut, ::showDetail)
             } else {
                 Column(Modifier.fillMaxSize().imePadding()) {

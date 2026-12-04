@@ -33,6 +33,7 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
@@ -103,6 +104,7 @@ import com.winlator.cmod.widget.WinlatorHUD;
 import com.winlator.cmod.widget.InputControlsView;
 import com.winlator.cmod.widget.LogView;
 import com.winlator.cmod.widget.MagnifierView;
+import com.winlator.cmod.widget.PrismImeBridgeView;
 import com.winlator.cmod.widget.TouchpadView;
 import com.winlator.cmod.widget.XServerRendererView;
 import com.winlator.cmod.widget.XServerView;
@@ -138,6 +140,7 @@ import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -163,6 +166,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private InputControlsView inputControlsView;
     private com.winlator.cmod.widget.PrismLiveEditToolbar liveEditToolbar;
     private TouchpadView touchpadView;
+    private PrismImeBridgeView imeBridgeView;
+    private boolean softKeyboardVisible;
+    private boolean activityResumed;
+    private final Runnable resumeDisplayRefreshRunnable = () -> {
+        if (exiting.get() || isFinishing() || isDestroyed()) return;
+        if (xServerView != null) xServerView.requestRender();
+        if (touchpadView != null) touchpadView.updateTransformNow();
+    };
     private XEnvironment environment;
     private DrawerLayout drawerLayout;
     private ContainerManager containerManager;
@@ -341,7 +352,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        AppUtils.hideSystemUI(this);
+        applyImmersiveDisplayBounds();
         AppUtils.keepScreenOn(this);
 
         setContentView(R.layout.xserver_display_activity);
@@ -398,8 +409,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         contentsManager.syncContents();
 
         drawerLayout = findViewById(R.id.DrawerLayout);
-        drawerLayout.setOnApplyWindowInsetsListener(
-                (view, windowInsets) -> windowInsets.replaceSystemWindowInsets(0, 0, 0, 0));
+        drawerLayout.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                return WindowInsets.CONSUMED;
+            }
+            return windowInsets.replaceSystemWindowInsets(0, 0, 0, 0);
+        });
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
@@ -481,11 +496,25 @@ public class XServerDisplayActivity extends AppCompatActivity {
             return;
         }
 
-        if (!com.winlator.cmod.core.ContainerSessionGate.start(container.id)) {
-            android.widget.Toast.makeText(this, "This container is busy applying components.", android.widget.Toast.LENGTH_LONG).show();
-            finish(); return;
+        final WeakReference<XServerDisplayActivity> activityRef = new WeakReference<>(this);
+        long leaseToken = com.winlator.cmod.core.ContainerSessionGate.startOrRecover(
+                container.id,
+                this,
+                () -> {
+                    XServerDisplayActivity activity = activityRef.get();
+                    return activity != null && !activity.isFinishing() && !activity.isDestroyed();
+                },
+                () -> !ProcessHelper.listRunningWineProcesses().isEmpty());
+        if (leaseToken == 0L) {
+            int busyResId = com.winlator.cmod.core.ContainerSessionGate.isSessionActive(container.id)
+                    ? R.string.prism_container_session_busy
+                    : R.string.prism_container_components_busy;
+            android.widget.Toast.makeText(this, busyResId, android.widget.Toast.LENGTH_LONG).show();
+            finish();
+            return;
         }
-        ownsPrefixLease = true;
+        prefixLeaseToken = leaseToken;
+        prefixLeaseContainerId = container.id;
         com.winlator.cmod.stores.StoreSessions.pauseForGame();
         containerManager.activateContainer(container);
 
@@ -493,6 +522,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             shortcut = new Shortcut(container, new File(shortcutPath));
             if (!com.winlator.cmod.steam.SteamLaunch.canLaunch(this, shortcut)) {
                 android.widget.Toast.makeText(this, "Configure the Steam game first, then enable Steam and sign in if required.", android.widget.Toast.LENGTH_LONG).show();
+                releasePrefixLease();
                 finish(); return;
             }
         }
@@ -888,7 +918,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
+        activityResumed = true;
         com.winlator.cmod.services.NotificationService.releaseKeepAliveWakeLock();
+        if (!isImeOpen()) {
+            applyImmersiveDisplayBounds();
+        }
 
         if (!isInPictureInPictureMode()) {
             // Respect user's manual Pause button across screen lock/unlock cycles.
@@ -897,6 +931,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 if (environment != null) environment.onResume();
             }
             if (xServerView != null) xServerView.onResume();
+            if (handler != null) {
+                handler.removeCallbacks(resumeDisplayRefreshRunnable);
+                handler.postDelayed(resumeDisplayRefreshRunnable, 150L);
+            }
         }
         if (modernHud != null) modernHud.onHostResume();
         if (!BuildConfig.IS_LITE && prismSessionRecorder != null) {
@@ -911,6 +949,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public void onPause() {
+        activityResumed = false;
+        if (handler != null) handler.removeCallbacks(resumeDisplayRefreshRunnable);
+        if (isImeOpen()) closeSoftKeyboard();
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
         if (touchAssistPill != null) touchAssistPill.releaseHeldKeys();
         if (modernHud != null) modernHud.onHostPause();
@@ -1026,19 +1067,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void finishExitAfterSteam() {
-        if (xServerView != null) xServerView.forceCleanup();
-        if (midiHandler != null)
-            midiHandler.stop();
+        try {
+            if (imeBridgeView != null) imeBridgeView.release();
+            if (xServerView != null) xServerView.forceCleanup();
+            if (midiHandler != null)
+                midiHandler.stop();
 
-        if (environment != null)
-            environment.stopEnvironmentComponents();
-        if (winHandler != null)
-            winHandler.stop();
-        if (wineRequestHandler != null)
-            wineRequestHandler.stop();
-        if (ownsPrefixLease) {
-            com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
-            ownsPrefixLease = false;
+            if (environment != null)
+                environment.stopEnvironmentComponents();
+            if (winHandler != null)
+                winHandler.stop();
+            if (wineRequestHandler != null)
+                wineRequestHandler.stop();
+        } finally {
+            releasePrefixLease();
         }
 
         Executors.newSingleThreadExecutor().execute(() -> {
@@ -1094,6 +1136,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        activityResumed = false;
+        if (handler != null) handler.removeCallbacks(resumeDisplayRefreshRunnable);
+        if (imeBridgeView != null) imeBridgeView.release();
         com.winlator.cmod.services.NotificationService.releaseKeepAliveWakeLock();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         runtimeStatusProbeStopped = true;
@@ -1107,19 +1152,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
         persistPrismSessionTelemetryOnce();
         // Defensive teardown if Activity is destroyed abnormally without passing through exit().
         if (!exiting.get()) {
+            try { if (xServerView != null) xServerView.forceCleanup(); } catch (Throwable ignored) {}
             try { if (midiHandler != null) midiHandler.stop(); } catch (Throwable ignored) {}
             try { if (environment != null) environment.stopEnvironmentComponents(); } catch (Throwable ignored) {}
             try { if (winHandler != null) winHandler.stop(); } catch (Throwable ignored) {}
             try { if (wineRequestHandler != null) wineRequestHandler.stop(); } catch (Throwable ignored) {}
-            if (ownsPrefixLease && container != null) {
-                com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
-                ownsPrefixLease = false;
-            }
         }
-        if (ownsPrefixLease && environment == null && container != null) {
-            com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
-            ownsPrefixLease = false;
-        }
+        releasePrefixLease();
         if (ownsSteamSessionPause) {
             ownsSteamSessionPause = false;
             if (shortcut != null && !shortcut.getExtra("steamAppId").isEmpty()) {
@@ -1144,6 +1183,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             liveEditToolbar.finishEditing();
             return;
         }
+        if (isImeOpen()) {
+            closeSoftKeyboard();
+            return;
+        }
         if (environment != null) {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
                 drawerLayout.openDrawer(GravityCompat.START);
@@ -1152,7 +1195,90 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
-    private boolean ownsPrefixLease;
+    private long prefixLeaseToken = 0L;
+    private int prefixLeaseContainerId = -1;
+
+    private synchronized void releasePrefixLease() {
+        if (prefixLeaseToken != 0L && prefixLeaseContainerId >= 0) {
+            com.winlator.cmod.core.ContainerSessionGate.stop(prefixLeaseContainerId, prefixLeaseToken);
+            prefixLeaseToken = 0L;
+            prefixLeaseContainerId = -1;
+        }
+    }
+
+    private void applyImmersiveDisplayBounds() {
+        android.view.Window window = getWindow();
+        if (window != null) {
+            android.view.WindowManager.LayoutParams params = window.getAttributes();
+            int desiredCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            if (params.layoutInDisplayCutoutMode != desiredCutoutMode) {
+                params.layoutInDisplayCutoutMode = desiredCutoutMode;
+                window.setAttributes(params);
+            }
+        }
+        AppUtils.hideSystemUI(this);
+    }
+
+    public void onRendererSurfaceChanged() {
+        if (touchpadView != null) {
+            touchpadView.updateTransformNow();
+        }
+    }
+
+    private boolean isImeOpen() {
+        return softKeyboardVisible || (imeBridgeView != null && imeBridgeView.isImeActive());
+    }
+
+    private void openSoftKeyboard(boolean delayForDrawer) {
+        if (imeBridgeView == null) {
+            AppUtils.showKeyboard(this);
+            return;
+        }
+        if (touchpadView != null) {
+            touchpadView.releasePointerCapture();
+        }
+        Runnable showAction = () -> {
+            if (exiting.get() || isFinishing() || isDestroyed() || imeBridgeView == null) return;
+            imeBridgeView.openIme();
+        };
+        if (delayForDrawer && handler != null) {
+            handler.postDelayed(showAction, 140L);
+        } else {
+            showAction.run();
+        }
+    }
+
+    private void closeSoftKeyboard() {
+        softKeyboardVisible = false;
+        if (imeBridgeView != null) {
+            imeBridgeView.closeIme();
+        } else {
+            restoreDisplayFocusAfterIme();
+        }
+    }
+
+    private void toggleSoftKeyboard() {
+        if (isImeOpen()) {
+            closeSoftKeyboard();
+        } else {
+            openSoftKeyboard(false);
+        }
+    }
+
+    private void restoreDisplayFocusAfterIme() {
+        if (!activityResumed || exiting.get() || isFinishing() || isDestroyed()) return;
+        applyImmersiveDisplayBounds();
+        if (touchpadView != null) {
+            touchpadView.requestFocus();
+            if (cursorLock && hasWindowFocus()) {
+                touchpadView.requestPointerCapture();
+            }
+            touchpadView.updateTransformNow();
+        }
+    }
+
     private void showVibrationDialog() {
         if (winHandler == null)
             return;
@@ -1180,12 +1306,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
 
-        if (hasFocus && cursorLock) {
-            touchpadView.requestPointerCapture();
-            touchpadView.requestFocus();
-        }
-        else if (!hasFocus)
+        if (hasFocus) {
+            if (!isImeOpen()) {
+                applyImmersiveDisplayBounds();
+                if (touchpadView != null && cursorLock) {
+                    touchpadView.requestPointerCapture();
+                    touchpadView.requestFocus();
+                }
+            }
+        } else if (touchpadView != null) {
             touchpadView.releasePointerCapture();
+        }
     }
 
     private void setupWineSystemFiles() {
@@ -1472,6 +1603,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void setupUI() {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
+        rootView.setFitsSystemWindows(false);
+        rootView.setPadding(0, 0, 0, 0);
 
         boolean useDisplayX = isDisplayXEnabled();
 
@@ -1618,6 +1751,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         rootView.addView(xServerView);
 
+        boolean shareAndroidClipboard = preferences == null
+                || preferences.getBoolean("share_android_clipboard", true);
+        imeBridgeView = new PrismImeBridgeView(this, xServer, shareAndroidClipboard);
+        imeBridgeView.setFocusReturnCallback(this::restoreDisplayFocusAfterIme);
+        rootView.addView(imeBridgeView);
+
         globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
         touchpadView = new TouchpadView(this, xServer, timeoutHandler, hideControlsRunnable);
         touchpadView.setSensitivity(globalCursorSpeed);
@@ -1648,7 +1787,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         rootView.addView(inputControlsView);
 
         touchAssistPill = new com.winlator.cmod.widget.PrismTouchAssistPill(
-                this, xServer, () -> AppUtils.showKeyboard(this));
+                this, xServer, this::toggleSoftKeyboard);
         rootView.addView(touchAssistPill);
         updateTouchAssistPillVisibility();
 
@@ -1711,7 +1850,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         applyCursorVisibility();
         updateTouchAssistPillVisibility();
 
-        AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+        AppUtils.observeSoftKeyboardVisibility(drawerLayout, visible -> {
+            softKeyboardVisible = Boolean.TRUE.equals(visible);
+            renderer.setScreenOffsetYRelativeToCursor(softKeyboardVisible);
+            if (imeBridgeView != null) {
+                imeBridgeView.onImeVisibilityChanged(softKeyboardVisible);
+            } else if (!softKeyboardVisible) {
+                restoreDisplayFocusAfterIme();
+            }
+        });
 
         setupSidebarHudControls();
         setupSidebarGraphicsControls();
@@ -1795,8 +1942,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         View btSubKeyboard = findViewById(R.id.BTSubKeyboard);
         if (btSubKeyboard != null) {
             btSubKeyboard.setOnClickListener(v -> {
-                AppUtils.showKeyboard(this);
                 drawerLayout.closeDrawers();
+                openSoftKeyboard(true);
             });
         }
 
@@ -3490,6 +3637,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (inputControlsView != null && inputControlsView.onKeyEvent(event)) return true;
         if (winHandler != null && winHandler.onKeyEvent(event)) return true;
+        if (imeBridgeView != null && imeBridgeView.onActivityKeyEvent(event)) return true;
         if (xServer != null && xServer.keyboard.onKeyEvent(event)) return true;
         return !ExternalController.isGameController(event.getDevice()) && super.dispatchKeyEvent(event);
     }

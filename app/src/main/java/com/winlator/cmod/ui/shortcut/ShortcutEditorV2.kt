@@ -120,6 +120,8 @@ import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
 import com.winlator.cmod.ui.settings.WineRuntimeOption
+import com.winlator.cmod.ui.settings.applyHideVmFingerprint
+import com.winlator.cmod.ui.settings.applyTuRenderingMode
 import com.winlator.cmod.ui.settings.dxvkAsyncMode
 import com.winlator.cmod.ui.settings.envPut
 import com.winlator.cmod.ui.settings.envValue
@@ -129,12 +131,14 @@ import com.winlator.cmod.ui.settings.installRuntimeComponent
 import com.winlator.cmod.ui.settings.isDxvkCompatibleWithVkd3d
 import com.winlator.cmod.ui.settings.isTurnipDriver
 import com.winlator.cmod.ui.settings.isVkd3dEnabled
+import com.winlator.cmod.ui.settings.isVmFingerprintHidden
 import com.winlator.cmod.ui.settings.loadSettingsCatalog
 import com.winlator.cmod.ui.settings.loadWineRuntimeOptions
 import com.winlator.cmod.ui.settings.localeDisplayValue
 import com.winlator.cmod.ui.settings.normalizeLocaleValue
 import com.winlator.cmod.ui.settings.normalizeResolution
 import com.winlator.cmod.ui.settings.readConfig
+import com.winlator.cmod.ui.settings.resolveTuRenderingMode
 import com.winlator.cmod.ui.settings.writeConfig
 import com.winlator.cmod.winhandler.WinHandler
 import kotlinx.coroutines.Dispatchers
@@ -246,7 +250,9 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
         }
     }
     var wrapper by mutableStateOf(StringUtils.parseIdentifier(shortcut.getExtra("dxwrapper", container.getDXWrapper())))
-    var wrapperConfig by mutableStateOf(shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()))
+    var wrapperConfig by mutableStateOf(
+        shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG }
+    )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })
     var vkd3dVersion by mutableStateOf(readConfig(wrapperConfig, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D })
     var vkd3dLevel by mutableStateOf(readConfig(wrapperConfig, "vkd3dLevel", ',').ifBlank { "12_1" })
@@ -309,14 +315,8 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
         shortcut.getExtra("hudMode", container.getExtra("hudMode", if (container.isShowFPS) "2" else "0")).toIntOrNull() ?: 0
     )
     var dxvkHud by mutableStateOf(!envValue(envVars, "DXVK_HUD").isNullOrBlank())
-    var renderingMode by mutableStateOf(
-        when {
-            envValue(envVars, "TU_AUTOTUNE_ALGO").equals("profiled", true) -> "Autotuner Profiled"
-            envValue(envVars, "TU_DEBUG")?.split(',')?.any { it.equals("gmem", true) } == true -> "Gmem"
-            envValue(envVars, "TU_DEBUG")?.split(',')?.any { it.equals("sysmem", true) } == true -> "Sysmem"
-            else -> "None"
-        }
-    )
+    var hideVmFingerprint by mutableStateOf(isVmFingerprintHidden(envVars))
+    var renderingMode by mutableStateOf(resolveTuRenderingMode(envVars))
     val components = mutableStateMapOf<String, Int>().apply {
         putAll(parseShortcutComponentsV2(shortcut.getExtra("wincomponents", container.getWinComponents())))
     }
@@ -374,6 +374,9 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
             shortcut.putExtra("autoMesaGlVersionOverride", "0")
         }
         envVars = raw
+        dxvkHud = !envValue(raw, "DXVK_HUD").isNullOrBlank()
+        hideVmFingerprint = isVmFingerprintHidden(raw)
+        renderingMode = resolveTuRenderingMode(raw)
         shortcut.putExtra("envVars", raw.ifBlank { null })
         save()
     }
@@ -414,17 +417,14 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
         setEnvironment(envPut(envVars, "DXVK_HUD", if (enabled) "fps,devinfo,gpuload,version" else null))
     }
 
+    fun updateHideVmFingerprint(enabled: Boolean) {
+        hideVmFingerprint = enabled
+        setEnvironment(applyHideVmFingerprint(envVars, enabled))
+    }
+
     fun applyRenderingMode(mode: String) {
         renderingMode = mode
-        var next = envPut(envVars, "TU_DEBUG", null)
-        next = envPut(next, "TU_AUTOTUNE_ALGO", null)
-        next = when (mode) {
-            "Sysmem" -> envPut(next, "TU_DEBUG", "sysmem")
-            "Gmem" -> envPut(next, "TU_DEBUG", "gmem")
-            "Autotuner Profiled" -> envPut(next, "TU_AUTOTUNE_ALGO", "profiled")
-            else -> next
-        }
-        setEnvironment(next)
+        setEnvironment(applyTuRenderingMode(envVars, mode))
     }
 
     fun saveRenderer() {
@@ -872,6 +872,11 @@ private fun PrismShortcutPrimaryBodyV2(
             }
             PrismShortcutHint(uiStr(R.string.prism_hint_game_stretch))
             SettingsDivider()
+            PrismShortcutFrameRateBar(s.frameRate) { picked ->
+                s.frameRate = picked
+                s.wrapperValue("framerate", picked)
+            }
+            PrismShortcutHint(uiStr(R.string.prism_hint_frame_rate_cap))
             SettingText(uiStr(R.string.frame_rate), s.frameRate) {
                 s.frameRate = it.filter(Char::isDigit).take(4)
                 s.wrapperValue("framerate", s.frameRate.ifBlank { "0" })
@@ -955,6 +960,11 @@ private fun PrismShortcutPrimaryBodyV2(
                 s.extra("autoProxyDlls", if (it) "1" else "0")
             }
             PrismShortcutHint(uiStr(R.string.prism_hint_game_proxy))
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.prism_compat_hide_vm_title), s.hideVmFingerprint) {
+                s.updateHideVmFingerprint(it)
+            }
+            PrismShortcutHint(uiStr(R.string.prism_hint_game_hide_vm))
             SettingsDivider()
             com.winlator.cmod.components.WindowsComponentsEntry(s.container)
             PrismShortcutHint(uiStr(R.string.prism_hint_runtimes_entry))
@@ -1667,6 +1677,7 @@ private fun ShortcutCategoryV2(
                 SettingToggle(uiStr(R.string.ui_sync_cpu_topology), s.syncCpu) { s.syncCpu = it; s.saveCpu() }
                 SettingsDivider()
                 CpuSelectorRow(uiStr(R.string.processor_affinity), s.cpu) { index, checked -> s.cpu[index] = checked; s.saveCpu() }
+                PrismShortcutHint(uiStr(R.string.prism_hint_cpu_wow64_no_cpu0))
             }
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it; s.extra("builtinDecoder", it) },
@@ -1876,6 +1887,39 @@ private fun PrismQuickLocaleBar(
                     selected = selected,
                     modifier = Modifier.weight(1f)
                 ) { onSelect(code) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismShortcutFrameRateBar(
+    currentFrameRate: String,
+    onSelect: (String) -> Unit
+) {
+    val normalized = currentFrameRate.trim().ifBlank { "0" }
+    val presets = listOf(
+        "30" to uiStr(R.string.prism_fps_cap_30),
+        "60" to uiStr(R.string.prism_fps_cap_60),
+        "0" to uiStr(R.string.prism_fps_cap_unlimited)
+    )
+    val isCustom = presets.none { it.first == normalized }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            if (isCustom) uiStr(R.string.prism_fps_cap_custom_title, normalized) else uiStr(R.string.prism_fps_cap_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            presets.forEach { (value, label) ->
+                PrismCompactSegmentChip(
+                    label = label,
+                    selected = normalized == value,
+                    modifier = Modifier.weight(1f)
+                ) { onSelect(value) }
             }
         }
     }

@@ -71,8 +71,28 @@ import kotlinx.coroutines.withContext
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching {
                         check(SteamSettings.enabled(context)) { uiStr(R.string.steam_ui_enable_signin) }
-                        if (SteamSettings.mode(context, id) == "RealSteam") check(SteamCredentials.load(context) != null) { uiStr(R.string.steam_ui_enable_signin) }
                         val container = selected!!
+                        if (SteamSettings.mode(context, id) == "RealSteam") {
+                            val creds = SteamCredentials.load(context)
+                            val offline = PrismSteamOffline.isOfflineOrSessionUnavailable(context)
+                            if (offline) {
+                                val cachedUser = PrismSteamOffline.readCachedUserMetadata(context, id)
+                                val hasTicket = creds != null && PrismSteamOffline.hasPrefixOfflineTicket(container, cachedUser.steamId64)
+                                if (!hasTicket) {
+                                    if (PrismSteamOffline.canFallbackToGoldbergLocally(context, id)) {
+                                        SteamSettings.setMode(context, id, "Goldberg")
+                                    } else {
+                                        error(PrismSteamOffline.safeString(
+                                            context,
+                                            R.string.prism_steam_offline_first_time_activation_needed,
+                                            "无法离线启动：该游戏需要首次联网完成 Steam 授权/DRM 票据激活，或在联网状态下下载 Goldberg 离线组件。",
+                                        ))
+                                    }
+                                }
+                            } else {
+                                check(creds != null) { uiStr(R.string.steam_ui_enable_signin) }
+                            }
+                        }
                         val existing = container.desktopDir.listFiles().orEmpty().any { it.extension == "desktop" && Shortcut(container, it).getExtra("steamAppId") == id.toString() }
                         if (!existing) SteamGames.draft(context, id, container)
                         val file = SteamLaunch.createShortcut(context, container, id, SteamGames.info(context, id), exe)

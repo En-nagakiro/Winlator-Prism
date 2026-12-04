@@ -39,12 +39,26 @@ object PrismGameCompatEngine {
         val suggestJapaneseLocale: Boolean
     )
 
+    data class PathWarningAnalysis(
+        val hasNonAscii: Boolean,
+        val nonAsciiSegments: List<String>,
+        val isOnExternalDDrive: Boolean,
+        val isSmallFileGalgameHint: Boolean,
+        val normalizedPath: String
+    ) {
+        val shouldWarnBeforeLaunch: Boolean get() = hasNonAscii
+    }
+
     /**
      * Common hook / localization / audio / runtime proxy DLLs that Wine defaults to builtin
      * and would ignore unless overridden to native,builtin.
      * Graphics API DLLs (d3d8/9/10/11/dxgi/ddraw/opengl32/vulkan-1) are intentionally EXCLUDED
-     * so DXVK / VKD3D / CNC-DDraw are never disrupted.
+     * by default so DXVK / VKD3D / CNC-DDraw are never disrupted. Advanced users can opt-in per
+     * shortcut via extra `prismAllowGpuProxyDll=1` for local d3d9/ddraw Chinese hook wrappers.
      */
+    const val EXTRA_ALLOW_GPU_PROXY_DLL = "prismAllowGpuProxyDll"
+    const val EXTRA_IGNORE_PATH_WARN = "prismIgnorePathWarn"
+
     private val SAFE_PROXY_DLLS: Set<String> = setOf(
         // Popular Chinese/English localization hook targets for Visual Novels & retro games
         "version", "winmm", "dinput8", "dinput", "dsound", "msimg32",
@@ -57,12 +71,108 @@ object PrismGameCompatEngine {
         "msvcr100", "msvcp100", "msvcr120", "msvcp120", "vcruntime140", "msvcp140"
     )
 
+    private val OPT_IN_GPU_PROXY_DLLS: Set<String> = setOf(
+        "d3d9", "ddraw"
+    )
+
     private val EXCLUDED_GRAPHICS_DLLS: Set<String> = setOf(
         "d3d8", "d3d9", "d3d10", "d3d10core", "d3d11", "dxgi", "ddraw", "opengl32", "vulkan-1"
     )
 
+    private val GALGAME_PATH_KEYWORDS: List<String> = listOf(
+        "galgame", "gal", "visualnovel", "krkr", "kirikiri", "siglus", "artemis",
+        "yuris", "catsystem", "ethornell", "bgi", "renpy", "rpgmaker", "yuzusoft",
+        "视觉小说", "汉化", "千恋", "柚子社", "魔女", "白学", "夏日口袋"
+    )
+
     @JvmStatic
-    fun detectLocalProxyDlls(gameDir: File?): List<String> {
+    fun hasNonAsciiPath(path: String?): Boolean {
+        val cleaned = cleanRawPath(path)
+        if (cleaned.isEmpty()) return false
+        for (ch in cleaned) {
+            if (ch.code > 0x7F) return true
+        }
+        return false
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun analyzePathWarning(exePath: String?, exeDir: File? = null): PathWarningAnalysis {
+        val cleaned = cleanRawPath(exePath)
+        val normalized = cleaned.replace('\\', '/')
+        val segments = normalized.split('/').filter { it.isNotBlank() }
+        val nonAsciiSegments = segments.filter { seg -> seg.any { it.code > 0x7F } }
+        val lower = normalized.lowercase(Locale.ROOT)
+        val isExternalD = (normalized.length >= 2 && normalized[0].equals('d', ignoreCase = true) && normalized[1] == ':') ||
+            lower.contains("/storage/emulated/0/download") ||
+            lower.contains("/sdcard/download")
+
+        val pathSuggestsGal = GALGAME_PATH_KEYWORDS.any { lower.contains(it) }
+        val dirSuggestsGal = if (exeDir != null && exeDir.exists()) {
+            val dir = if (exeDir.isDirectory) exeDir else exeDir.parentFile
+            val detected = detectGameProfile(dir)
+            detected.profile == SceneProfile.GALGAME || hasManySmallLooseFiles(dir)
+        } else {
+            false
+        }
+        return PathWarningAnalysis(
+            hasNonAscii = nonAsciiSegments.isNotEmpty(),
+            nonAsciiSegments = nonAsciiSegments,
+            isOnExternalDDrive = isExternalD,
+            isSmallFileGalgameHint = isExternalD && (pathSuggestsGal || dirSuggestsGal),
+            normalizedPath = normalized
+        )
+    }
+
+    @JvmStatic
+    fun isUnityGame(exeDir: File?): Boolean {
+        if (exeDir == null) return false
+        val dir = if (exeDir.isDirectory) exeDir else exeDir.parentFile
+        if (dir == null || !dir.isDirectory) return false
+        val entries = dir.listFiles() ?: return false
+        for (entry in entries) {
+            val lower = entry.name.lowercase(Locale.ROOT)
+            if (entry.isFile && (
+                    lower == "unityplayer.dll" ||
+                    lower == "unitycrashhandler64.exe" ||
+                    lower == "unitycrashhandler32.exe" ||
+                    lower == "gameassembly.dll"
+                )
+            ) {
+                return true
+            }
+            if (entry.isDirectory && lower.endsWith("_data")) {
+                if (File(entry, "globalgamemanagers").isFile ||
+                    File(entry, "resources.assets").isFile ||
+                    File(entry, "Managed").isDirectory ||
+                    File(entry, "il2cpp_data").isDirectory
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun cleanRawPath(path: String?): String =
+        path?.trim()?.trim('"')?.trim('\'').orEmpty()
+
+    private fun hasManySmallLooseFiles(dir: File?): Boolean {
+        if (dir == null || !dir.isDirectory) return false
+        val entries = dir.listFiles() ?: return false
+        var smallCount = 0
+        for (f in entries) {
+            if (f.isFile && f.length() in 1L..524_288L) {
+                smallCount++
+                if (smallCount >= 40) return true
+            }
+        }
+        return false
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun detectLocalProxyDlls(gameDir: File?, allowGpuProxyDll: Boolean = false): List<String> {
         if (gameDir == null || !gameDir.isDirectory) return emptyList()
         val files = gameDir.listFiles() ?: return emptyList()
         val found = LinkedHashSet<String>()
@@ -71,6 +181,10 @@ object PrismGameCompatEngine {
             val lower = f.name.lowercase(Locale.ROOT)
             if (!lower.endsWith(".dll")) continue
             val stem = lower.removeSuffix(".dll")
+            if (allowGpuProxyDll && stem in OPT_IN_GPU_PROXY_DLLS) {
+                found.add(stem)
+                continue
+            }
             if (stem in EXCLUDED_GRAPHICS_DLLS) continue
             if (stem in SAFE_PROXY_DLLS) found.add(stem)
         }
@@ -78,7 +192,8 @@ object PrismGameCompatEngine {
     }
 
     @JvmStatic
-    fun mergeDllOverrides(existing: String?, dllStems: List<String>): String {
+    @JvmOverloads
+    fun mergeDllOverrides(existing: String?, dllStems: List<String>, allowGpuProxyDll: Boolean = false): String {
         val base = existing?.trim().orEmpty()
         if (dllStems.isEmpty()) return base
 
@@ -96,7 +211,11 @@ object PrismGameCompatEngine {
 
         val toAdd = dllStems
             .map { it.trim().lowercase(Locale.ROOT).removeSuffix(".dll") }
-            .filter { it.isNotEmpty() && it !in alreadyConfigured && it !in EXCLUDED_GRAPHICS_DLLS }
+            .filter { stem ->
+                stem.isNotEmpty() &&
+                    stem !in alreadyConfigured &&
+                    (stem !in EXCLUDED_GRAPHICS_DLLS || (allowGpuProxyDll && stem in OPT_IN_GPU_PROXY_DLLS))
+            }
             .distinct()
 
         if (toAdd.isEmpty()) return base
@@ -172,9 +291,10 @@ object PrismGameCompatEngine {
         }
 
         // 3. Modern 3D engines
-        val is3d = File(dir, "Engine/Binaries").isDirectory || "unityplayer.dll" in nameSet
+        val unity = isUnityGame(dir)
+        val is3d = unity || File(dir, "Engine/Binaries").isDirectory
         if (is3d) {
-            return GameDetectionResult(SceneProfile.ACTION_3D, if ("unityplayer.dll" in nameSet) "Unity" else "Unreal", proxyDlls, false)
+            return GameDetectionResult(SceneProfile.ACTION_3D, if (unity) "Unity" else "Unreal", proxyDlls, false)
         }
 
         return GameDetectionResult(null, null, proxyDlls, suggestJp)
@@ -229,14 +349,15 @@ object PrismGameCompatEngine {
 
         val exeFile = resolveShortcutExeFile(container, shortcut)
         val gameDir = exeFile?.parentFile ?: return
-        val proxyDlls = detectLocalProxyDlls(gameDir)
+        val allowGpuProxy = shortcut.getExtra(EXTRA_ALLOW_GPU_PROXY_DLL, "0") == "1"
+        val proxyDlls = detectLocalProxyDlls(gameDir, allowGpuProxy)
         if (proxyDlls.isEmpty()) return
 
         val current = envVars.get("WINEDLLOVERRIDES")
-        val merged = mergeDllOverrides(current, proxyDlls)
+        val merged = mergeDllOverrides(current, proxyDlls, allowGpuProxy)
         if (merged != current) {
             envVars.put("WINEDLLOVERRIDES", merged)
-            Log.i(TAG, "Auto-enabled local proxy DLLs for ${exeFile.name}: ${proxyDlls.joinToString(",")}")
+            Log.i(TAG, "Auto-enabled local proxy DLLs for ${exeFile.name} (allowGpuProxy=$allowGpuProxy): ${proxyDlls.joinToString(",")}")
         }
     }
 

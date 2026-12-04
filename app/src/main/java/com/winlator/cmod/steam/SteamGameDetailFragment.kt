@@ -40,18 +40,19 @@ class SteamGameDetailFragment : Fragment() {
             override fun onPlay() {
                 val shortcut = SteamGames.shortcut(context, appId)
                 if (shortcut == null || !SteamGames.configured(context, appId)) { setupPlay(true); return }
-                if (!SteamSettings.enabled(context) || (SteamSettings.mode(context, appId) == "RealSteam" && SteamCredentials.load(context) == null)) { notice(uiStr(R.string.steam_ui_enable_signin)); return }
+                if (!SteamSettings.enabled(context)) { notice(uiStr(R.string.steam_ui_enable_signin)); return }
                 if (SteamNativeCloud.busy) { notice(uiStr(R.string.steam_native_cloud_busy)); return }
                 if (preparing || SteamSession.gameActive || SteamLaunch.modeStatus(appId)?.busy == true) return
                 preparing = true
                 viewLifecycleOwner.lifecycleScope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching {
-                        SteamLaunch.prepareConfigured(context, shortcut, SteamSettings.mode(context, appId))
+                        SteamLaunch.prepareForPlay(context, shortcut)
                     } }
                     preparing = false
                     if (isAdded) result.onSuccess { prepared ->
-                        startActivity(Intent(context, XServerDisplayActivity::class.java).putExtra("container_id", prepared.container.id)
-                            .putExtra("shortcut_path", prepared.file.path).putExtra("shortcut_name", title))
+                        prepared.notice?.takeIf { it.isNotBlank() }?.let { notice(it) }
+                        startActivity(Intent(context, XServerDisplayActivity::class.java).putExtra("container_id", prepared.shortcut.container.id)
+                            .putExtra("shortcut_path", prepared.shortcut.file.path).putExtra("shortcut_name", title))
                     }.onFailure { notice(it.message.orEmpty()) }
                 }.invokeOnCompletion { preparing = false }
             }
