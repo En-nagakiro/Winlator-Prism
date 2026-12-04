@@ -28,12 +28,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,8 +90,11 @@ import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.DxvkAsyncMode
 import com.winlator.cmod.ui.settings.EnvironmentVariablesEditor
 import com.winlator.cmod.ui.settings.FrameGenerationSettings
+import com.winlator.cmod.ui.settings.PrismFrameRateSelector
+import com.winlator.cmod.ui.settings.PrismSegmentSelector
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.SettingDriverChoice
+import com.winlator.cmod.ui.settings.SettingHintCaption
 import com.winlator.cmod.ui.settings.SettingInstallChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
@@ -642,24 +649,33 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when {
-                            showExpertSettings -> uiStr(R.string.prism_expert_settings_title)
-                            editing == null -> uiStr(R.string.ui_new_container)
-                            else -> state.name
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { if (showExpertSettings) showExpertSettings = false else onBack() }) {
-                        Icon(Icons.Outlined.ArrowBack, null)
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground
+                    ),
+                    title = {
+                        Text(
+                            when {
+                                showExpertSettings -> uiStr(R.string.prism_expert_settings_title)
+                                editing == null -> uiStr(R.string.ui_new_container)
+                                else -> state.name
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { if (showExpertSettings) showExpertSettings = false else onBack() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
+                        }
                     }
-                }
-            )
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            }
         },
         bottomBar = {
             if (editing == null) {
@@ -708,9 +724,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
             ) {
                 Surface(
                     Modifier.width(220.dp).fillMaxHeight(),
-                    shape = RoundedCornerShape(15.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -720,12 +736,12 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                         item {
                             Text(
                                 uiStr(R.string.ui_container_settings),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(8.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
                         }
-                        items(categories) { item -> ContainerNavItemV2(item, category == item) { category = item } }
+                        items(categories) { item -> ContainerNavItemV2(item, category == item, pill = false) { category = item } }
                     }
                 }
                 LazyColumn(
@@ -746,14 +762,14 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
             Column(Modifier.fillMaxSize().padding(padding)) {
                 LazyRow(
                     Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(categories) { item -> ContainerNavItemV2(item, category == item) { category = item } }
+                    items(categories) { item -> ContainerNavItemV2(item, category == item, pill = true) { category = item } }
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    contentPadding = PaddingValues(bottom = 14.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(category) {
@@ -785,11 +801,17 @@ private fun PrismContainerPrimaryBodyV2(
         SettingsCard {
             SettingText(uiStr(R.string.name), s.name) { s.name = it }
             SettingsDivider()
-            SettingWineRuntimeChoice(uiStr(R.string.ui_wine_proton), s.runtime, runtimes, installing, installWine) { s.runtime = it }
-            PrismSettingHint(uiStr(R.string.prism_hint_container_runtime))
+            SettingWineRuntimeChoice(
+                uiStr(R.string.ui_wine_proton),
+                s.runtime,
+                runtimes,
+                installing,
+                installWine,
+                hint = uiStr(R.string.prism_hint_container_runtime)
+            ) { s.runtime = it }
         }
 
-        // 2. Default display & driver
+        // 2. Default display, driver & frame rate
         SettingsCard {
             var customScreenSelected by remember {
                 mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
@@ -810,79 +832,62 @@ private fun PrismContainerPrimaryBodyV2(
             }
             catalog?.let { c ->
                 SettingsDivider()
-                SettingDriverChoice(uiStr(R.string.ui_driver_version), s.driverVersion, c.drivers, installing, installDriver) {
+                SettingDriverChoice(
+                    uiStr(R.string.ui_driver_version),
+                    s.driverVersion,
+                    c.drivers,
+                    installing,
+                    installDriver,
+                    hint = uiStr(R.string.prism_hint_container_driver)
+                ) {
                     s.driverVersion = it
                     s.graphics("version", it)
                 }
             }
-            PrismSettingHint(uiStr(R.string.prism_hint_container_driver))
             SettingsDivider()
-            PrismContainerFrameRateBar(s.frameRate) { picked ->
+            PrismFrameRateSelector(
+                currentFrameRate = s.frameRate,
+                hint = uiStr(R.string.prism_hint_frame_rate_cap)
+            ) { picked ->
                 s.frameRate = picked
                 s.wrapperValue("framerate", picked)
             }
-            PrismSettingHint(uiStr(R.string.prism_hint_frame_rate_cap))
         }
 
         // 3. Default touch & locale
         SettingsCard {
-            SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) { s.simulatedTouch = it }
-            PrismSettingHint(uiStr(R.string.prism_hint_container_touch))
+            SettingToggle(
+                uiStr(R.string.prism_touch_direct_toggle),
+                s.simulatedTouch,
+                hint = uiStr(R.string.prism_hint_container_touch)
+            ) { s.simulatedTouch = it }
             SettingsDivider()
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    uiStr(R.string.prism_locale_quick_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val quickLocales = listOf(
-                    "zh_CN.UTF-8" to uiStr(R.string.prism_locale_zh_cn),
-                    "ja_JP.UTF-8" to uiStr(R.string.prism_locale_ja_jp),
-                    "zh_TW.UTF-8" to uiStr(R.string.prism_locale_zh_tw)
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    quickLocales.forEach { (code, label) ->
-                        val selected = s.locale.equals(code, ignoreCase = true)
-                        Surface(
-                            onClick = { s.locale = code },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(
-                                if (selected) 1.dp else 0.5.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            val quickLocales = listOf(
+                "zh_CN.UTF-8" to uiStr(R.string.prism_locale_zh_cn),
+                "ja_JP.UTF-8" to uiStr(R.string.prism_locale_ja_jp),
+                "zh_TW.UTF-8" to uiStr(R.string.prism_locale_zh_tw)
+            )
+            PrismSegmentSelector(
+                title = uiStr(R.string.prism_locale_quick_title),
+                options = quickLocales,
+                selected = quickLocales.firstOrNull { it.first.equals(s.locale, ignoreCase = true) }?.first ?: "",
+                hint = uiStr(R.string.prism_hint_game_locale)
+            ) { s.locale = it }
         }
 
         // 4. Windows runtimes & fixes
         SettingsCard {
-            com.winlator.cmod.components.WindowsComponentsEntry(s.editing)
-            PrismSettingHint(uiStr(R.string.prism_hint_runtimes_entry))
+            com.winlator.cmod.components.WindowsComponentsEntry(
+                container = s.editing,
+                hint = uiStr(R.string.prism_hint_runtimes_entry)
+            )
         }
 
         // 5. Expert advanced settings drill-down
         SettingsCard {
             Surface(onClick = onOpenExpert, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -898,70 +903,11 @@ private fun PrismContainerPrimaryBodyV2(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PrismSettingHint(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
-    )
-}
-
-@Composable
-private fun PrismContainerFrameRateBar(
-    currentFrameRate: String,
-    onSelect: (String) -> Unit
-) {
-    val normalized = currentFrameRate.trim().ifBlank { "0" }
-    val presets = listOf(
-        "30" to uiStr(R.string.prism_fps_cap_30),
-        "60" to uiStr(R.string.prism_fps_cap_60),
-        "0" to uiStr(R.string.prism_fps_cap_unlimited)
-    )
-    val isCustom = presets.none { it.first == normalized }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            if (isCustom) uiStr(R.string.prism_fps_cap_custom_title, normalized) else uiStr(R.string.prism_fps_cap_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            presets.forEach { (value, label) ->
-                val selected = normalized == value
-                Surface(
-                    onClick = { onSelect(value) },
-                    modifier = Modifier.weight(1f).height(34.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(
-                        if (selected) 1.dp else 0.5.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                     )
-                ) {
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                 }
             }
         }
@@ -969,17 +915,28 @@ private fun PrismContainerFrameRateBar(
 }
 
 @Composable
-private fun ContainerNavItemV2(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ContainerNavItemV2(label: String, selected: Boolean, pill: Boolean = true, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+        shape = if (pill) CircleShape else RoundedCornerShape(12.dp),
+        color = if (selected) {
+            if (pill) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        } else Color.Transparent,
+        border = if (pill) {
+            BorderStroke(
+                0.75.dp,
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+        } else null,
+        modifier = if (pill) Modifier else Modifier.fillMaxWidth().padding(vertical = 1.dp)
     ) {
         Text(
             uiOptionLabel(label),
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (pill) 7.dp else 10.dp),
+            style = if (pill) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
         )
     }
 }
@@ -1028,39 +985,74 @@ private fun ContainerCategoryV2(
             SettingsCard {
                 SettingText(uiStr(R.string.name), s.name) { s.name = it }
                 SettingsDivider()
-                SettingWineRuntimeChoice(uiStr(R.string.ui_wine_proton), s.runtime, runtimes, installing, installWine) { s.runtime = it }
+                SettingWineRuntimeChoice(
+                    uiStr(R.string.ui_wine_proton),
+                    s.runtime,
+                    runtimes,
+                    installing,
+                    installWine,
+                    hint = uiStr(R.string.prism_hint_container_runtime)
+                ) { s.runtime = it }
             }
             SettingsCard {
                 AudioDriverOptions(
                     s.audio,
                     audioEntries,
                     value = { s.audioOptions[it].orEmpty() },
+                    hint = uiStr(R.string.prism_adv_hint_audio),
                     onDriverChanged = { s.audio = it },
                     onOptionsConfirmed = { s.audioOptions.putAll(it) }
                 )
                 SettingsDivider()
                 val hudEntries = listOf("Off", "Classic", "Modern")
-                SettingChoice(uiStr(R.string.ui_winlator_hud), hudEntries.getOrElse(s.hudMode) { "Off" }, hudEntries) {
+                SettingChoice(
+                    uiStr(R.string.ui_winlator_hud),
+                    hudEntries.getOrElse(s.hudMode) { "Off" },
+                    hudEntries,
+                    hint = uiStr(R.string.prism_adv_hint_hud)
+                ) {
                     s.hudMode = hudEntries.indexOf(it).coerceAtLeast(0)
                 }
             }
             SettingsCard {
-                SettingToggle(uiStr(R.string.ui_dxvk_hud), !envValue(s.envVars, "DXVK_HUD").isNullOrBlank()) {
+                SettingToggle(
+                    uiStr(R.string.ui_dxvk_hud),
+                    !envValue(s.envVars, "DXVK_HUD").isNullOrBlank(),
+                    hint = uiStr(R.string.prism_adv_hint_dxvk_hud)
+                ) {
                     s.setEnvironment(envPut(s.envVars, "DXVK_HUD", if (it) "fps,devinfo,gpuload,version" else null))
                 }
             }
             SettingsCard {
-                SettingChoice(uiStr(R.string.ui_locale_lc_all), localeDisplayValue(s.locale), localeEntries) {
+                SettingChoice(
+                    uiStr(R.string.ui_locale_lc_all),
+                    localeDisplayValue(s.locale),
+                    localeEntries,
+                    hint = uiStr(R.string.prism_hint_game_locale)
+                ) {
                     s.locale = normalizeLocaleValue(it)
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.midi_sound_font), s.soundFont.ifBlank { "Disabled" }, soundFonts) {
+                SettingChoice(
+                    uiStr(R.string.midi_sound_font),
+                    s.soundFont.ifBlank { "Disabled" },
+                    soundFonts,
+                    hint = uiStr(R.string.prism_adv_hint_midi)
+                ) {
                     s.soundFont = if (it == "Disabled") "" else it
                 }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.ui_fullscreen_stretched), s.fullscreen) { s.fullscreen = it }
+                SettingToggle(
+                    uiStr(R.string.ui_fullscreen_stretched),
+                    s.fullscreen,
+                    hint = uiStr(R.string.prism_hint_game_stretch)
+                ) { s.fullscreen = it }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.prism_touch_direct_toggle), s.simulatedTouch) { s.simulatedTouch = it }
+                SettingToggle(
+                    uiStr(R.string.prism_touch_direct_toggle),
+                    s.simulatedTouch,
+                    hint = uiStr(R.string.prism_hint_container_touch)
+                ) { s.simulatedTouch = it }
             }
             SettingsCard {
                 SettingChoice(uiStr(R.string.ui_desktop_theme), s.desktopTheme, listOf("Dark", "Light")) { s.desktopTheme = it }
@@ -1069,7 +1061,7 @@ private fun ContainerCategoryV2(
                 if (s.desktopBackground == "Image") {
                     SettingsDivider()
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -1090,7 +1082,12 @@ private fun ContainerCategoryV2(
                     }
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.mouse_warp_override), s.mouseWarp, listOf("disable", "enable", "force")) { s.mouseWarp = it }
+                SettingChoice(
+                    uiStr(R.string.mouse_warp_override),
+                    s.mouseWarp,
+                    listOf("disable", "enable", "force"),
+                    hint = uiStr(R.string.prism_adv_hint_mouse_warp)
+                ) { s.mouseWarp = it }
             }
         }
 
@@ -1114,10 +1111,19 @@ private fun ContainerCategoryV2(
                     SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { s.screen = it }
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.ui_display_server), s.displayServer,
-                    listOf("X11", "X++")) { s.displayServer = it }
+                SettingChoice(
+                    uiStr(R.string.ui_display_server),
+                    s.displayServer,
+                    listOf("X11", "X++"),
+                    hint = uiStr(R.string.prism_adv_hint_display_server)
+                ) { s.displayServer = it }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.ui_renderer), s.renderer, listOf("Vulkan", "EGL", "DisplayX")) {
+                SettingChoice(
+                    uiStr(R.string.ui_renderer),
+                    s.renderer,
+                    listOf("Vulkan", "EGL", "DisplayX"),
+                    hint = uiStr(R.string.prism_adv_hint_renderer)
+                ) {
                     s.renderer = it
                     s.surfaceFormat = if (it == "DisplayX") "rgba8" else "bgra8"
                     if (it == "EGL" && s.filterMode > 1) s.filterMode = 0
@@ -1126,40 +1132,74 @@ private fun ContainerCategoryV2(
                 SettingChoice(
                     uiStr(R.string.ui_surface_format),
                     if (s.surfaceFormat == "bgra8") "BGRA" else "RGBA",
-                    listOf("RGBA", "BGRA")
+                    listOf("RGBA", "BGRA"),
+                    hint = uiStr(R.string.prism_adv_hint_surface_format)
                 ) { s.surfaceFormat = if (it == "BGRA") "bgra8" else "rgba8" }
                 if (s.renderer == "DisplayX") {
                     SettingsDivider()
-                    SettingChoice(uiStr(R.string.ui_displayx_backend), if (s.trueDisplayX) "DisplayX+" else "X11", listOf("X11", "DisplayX+")) {
+                    SettingChoice(
+                        uiStr(R.string.ui_displayx_backend),
+                        if (s.trueDisplayX) "DisplayX+" else "X11",
+                        listOf("X11", "DisplayX+"),
+                        hint = uiStr(R.string.prism_adv_hint_dx_backend)
+                    ) {
                         s.trueDisplayX = it == "DisplayX+"
                     }
                     SettingsDivider()
-                    SettingToggle(uiStr(R.string.ui_performance_mode), s.displayXPerformanceMode) {
+                    SettingToggle(
+                        uiStr(R.string.ui_performance_mode),
+                        s.displayXPerformanceMode,
+                        hint = uiStr(R.string.prism_adv_hint_dx_perf)
+                    ) {
                         s.displayXPerformanceMode = it
                     }
                     SettingsDivider()
-                    SettingToggle(uiStr(R.string.ui_present_at_refresh_rate), s.displayXPresentAtRefreshRate) {
+                    SettingToggle(
+                        uiStr(R.string.ui_present_at_refresh_rate),
+                        s.displayXPresentAtRefreshRate,
+                        hint = uiStr(R.string.prism_adv_hint_dx_refresh)
+                    ) {
                         s.displayXPresentAtRefreshRate = it
                     }
                     SettingsDivider()
-                    SettingChoice(uiStr(R.string.ui_present_mode), s.displayXPresentMode, listOf("auto", "mailbox", "fifo")) {
+                    SettingChoice(
+                        uiStr(R.string.ui_present_mode),
+                        s.displayXPresentMode,
+                        listOf("auto", "mailbox", "fifo"),
+                        hint = uiStr(R.string.prism_adv_hint_present_mode)
+                    ) {
                         s.displayXPresentMode = it
                     }
                     if (s.trueDisplayX) {
                         SettingsDivider()
-                        SettingChoice(uiStr(R.string.ui_dynamic_range), s.displayXDynamicRange.uppercase(), listOf("SDR", "HDR")) {
+                        SettingChoice(
+                            uiStr(R.string.ui_dynamic_range),
+                            s.displayXDynamicRange.uppercase(),
+                            listOf("SDR", "HDR"),
+                            hint = uiStr(R.string.prism_adv_hint_dx_hdr)
+                        ) {
                             s.displayXDynamicRange = it.lowercase()
                         }
                     }
                 } else {
                     if (s.renderer != "EGL") {
                         SettingsDivider()
-                        SettingChoice(uiStr(R.string.ui_present_mode), s.rendererPresentMode, listOf("fifo", "mailbox")) {
+                        SettingChoice(
+                            uiStr(R.string.ui_present_mode),
+                            s.rendererPresentMode,
+                            listOf("fifo", "mailbox"),
+                            hint = uiStr(R.string.prism_adv_hint_present_mode)
+                        ) {
                             s.rendererPresentMode = it
                         }
                         catalog?.let { c ->
                             SettingsDivider()
-                            SettingMappedChoice(uiStr(R.string.ui_renderer_driver), s.rendererDriver, c.rendererDrivers) {
+                            SettingMappedChoice(
+                                uiStr(R.string.ui_renderer_driver),
+                                s.rendererDriver,
+                                c.rendererDrivers,
+                                hint = uiStr(R.string.prism_adv_hint_renderer_driver)
+                            ) {
                                 s.rendererDriver = it
                             }
                         }
@@ -1174,7 +1214,12 @@ private fun ContainerCategoryV2(
                         "Lanczos 2 (16-tap)",
                         "Color Boost"
                     )
-                    SettingChoice(uiStr(R.string.ui_texture_filter), filters.getOrElse(s.filterMode) { filters.first() }, filters) {
+                    SettingChoice(
+                        uiStr(R.string.ui_texture_filter),
+                        filters.getOrElse(s.filterMode) { filters.first() },
+                        filters,
+                        hint = uiStr(R.string.prism_adv_hint_texture_filter)
+                    ) {
                         s.filterMode = filters.indexOf(it).coerceAtLeast(0)
                     }
                 }
@@ -1197,16 +1242,28 @@ private fun ContainerCategoryV2(
                 SettingChoice(
                     uiStr(R.string.graphics_driver),
                     graphicsEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.graphicsDriver, true) } ?: s.graphicsDriver,
-                    graphicsEntries
+                    graphicsEntries,
+                    hint = uiStr(R.string.prism_adv_hint_gl_driver)
                 ) { s.selectGraphicsDriver(StringUtils.parseIdentifier(it)) }
                 if (s.graphicsDriver.equals("freedreno", true)) {
                     SettingsDivider()
-                    SettingMappedChoice("Freedreno OpenGL", s.freedrenoVersion,
-                        com.winlator.cmod.contents.OpenGLDriverManager(context).versionLabels(s.freedrenoVersion)) { s.freedrenoVersion = it }
+                    SettingMappedChoice(
+                        "Freedreno OpenGL",
+                        s.freedrenoVersion,
+                        com.winlator.cmod.contents.OpenGLDriverManager(context).versionLabels(s.freedrenoVersion),
+                        hint = uiStr(R.string.prism_adv_hint_freedreno_ver)
+                    ) { s.freedrenoVersion = it }
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    SettingDriverChoice(uiStr(R.string.ui_driver_version), s.driverVersion, c.drivers, installing, installDriver) {
+                    SettingDriverChoice(
+                        uiStr(R.string.ui_driver_version),
+                        s.driverVersion,
+                        c.drivers,
+                        installing,
+                        installDriver,
+                        hint = uiStr(R.string.prism_hint_container_driver)
+                    ) {
                         s.driverVersion = it
                         s.graphics("version", it)
                     }
@@ -1216,39 +1273,86 @@ private fun ContainerCategoryV2(
                     }
                     SettingsDivider()
                 }
-                SettingChoice(uiStr(R.string.graphics_driver_vulkan_version), s.vulkanVersion, listOf("1.1", "1.2", "1.3")) {
+                SettingChoice(
+                    uiStr(R.string.graphics_driver_vulkan_version),
+                    s.vulkanVersion,
+                    listOf("1.1", "1.2", "1.3"),
+                    hint = uiStr(R.string.prism_adv_hint_vk_version)
+                ) {
                     s.vulkanVersion = it; s.graphics("vulkanVersion", it)
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.gpu_name), s.gpuName, gpuNames) { s.gpuName = it; s.graphics("gpuName", it) }
+                SettingChoice(
+                    uiStr(R.string.gpu_name),
+                    s.gpuName,
+                    gpuNames,
+                    hint = uiStr(R.string.prism_adv_hint_gpu_name)
+                ) { s.gpuName = it; s.graphics("gpuName", it) }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.max_device_memory), s.maxMemory, listOf("0", "512", "1024", "2048", "4096", "8192", "12288", "16384")) {
+                SettingChoice(
+                    uiStr(R.string.max_device_memory),
+                    s.maxMemory,
+                    listOf("0", "512", "1024", "2048", "4096", "8192", "12288", "16384"),
+                    hint = uiStr(R.string.prism_adv_hint_max_vram)
+                ) {
                     s.maxMemory = it; s.graphics("maxDeviceMemory", it)
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.ui_driver_present_mode), s.driverPresentMode, listOf("mailbox", "fifo", "immediate", "relaxed")) {
+                SettingChoice(
+                    uiStr(R.string.ui_driver_present_mode),
+                    s.driverPresentMode,
+                    listOf("mailbox", "fifo", "immediate", "relaxed"),
+                    hint = uiStr(R.string.prism_adv_hint_driver_present)
+                ) {
                     s.driverPresentMode = it; s.graphics("presentMode", it)
                 }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.ui_sync_frame), s.syncFrame) { s.syncFrame = it; s.graphics("syncFrame", if (it) "1" else "0") }
+                SettingToggle(
+                    uiStr(R.string.ui_sync_frame),
+                    s.syncFrame,
+                    hint = uiStr(R.string.prism_adv_hint_sync_frame)
+                ) { s.syncFrame = it; s.graphics("syncFrame", if (it) "1" else "0") }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.ui_disable_present_wait), s.disablePresentWait) {
+                SettingToggle(
+                    uiStr(R.string.ui_disable_present_wait),
+                    s.disablePresentWait,
+                    hint = uiStr(R.string.prism_adv_hint_no_present_wait)
+                ) {
                     s.disablePresentWait = it; s.graphics("disablePresentWait", if (it) "1" else "0")
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.ui_resource_type), s.resourceType, listOf("auto", "dmabuf", "ahb", "opaque")) {
+                SettingChoice(
+                    uiStr(R.string.ui_resource_type),
+                    s.resourceType,
+                    listOf("auto", "dmabuf", "ahb", "opaque"),
+                    hint = uiStr(R.string.prism_adv_hint_resource_type)
+                ) {
                     s.resourceType = it; s.graphics("resourceType", it)
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.ui_bcn_emulation), s.bcn, listOf("none", "partial", "full", "auto")) {
+                SettingChoice(
+                    uiStr(R.string.ui_bcn_emulation),
+                    s.bcn,
+                    listOf("none", "partial", "full", "auto"),
+                    hint = uiStr(R.string.prism_adv_hint_bcn)
+                ) {
                     s.bcn = it; s.graphics("bcnEmulation", it)
                 }
                 SettingsDivider()
-                SettingChoice(uiStr(R.string.ui_bcn_emulation_type), s.bcnType, listOf("software", "compute")) {
+                SettingChoice(
+                    uiStr(R.string.ui_bcn_emulation_type),
+                    s.bcnType,
+                    listOf("software", "compute"),
+                    hint = uiStr(R.string.prism_adv_hint_bcn_type)
+                ) {
                     s.bcnType = it; s.graphics("bcnEmulationType", it)
                 }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.ui_bcn_emulation_cache), s.bcnCache) {
+                SettingToggle(
+                    uiStr(R.string.ui_bcn_emulation_cache),
+                    s.bcnCache,
+                    hint = uiStr(R.string.prism_adv_hint_bcn_cache)
+                ) {
                     s.bcnCache = it; s.graphics("bcnEmulationCache", if (it) "1" else "0")
                 }
             }
@@ -1257,23 +1361,42 @@ private fun ContainerCategoryV2(
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
                 val shownWrapper = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
-                SettingChoice(uiStr(R.string.dxwrapper), shownWrapper, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it) }
+                SettingChoice(
+                    uiStr(R.string.dxwrapper),
+                    shownWrapper,
+                    wrapperEntries,
+                    hint = uiStr(R.string.prism_hint_game_dx)
+                ) { s.wrapper = StringUtils.parseIdentifier(it) }
                 if (s.wrapper.contains("dxvk", true)) catalog?.let { c ->
                     val dxvkCatalog = filterDxvkForVkd3d(c.dxvk, s.vkd3dVersion)
                     SettingsDivider()
-                    SettingInstallChoice(uiStr(R.string.dxvk_version), s.dxvkVersion, dxvkCatalog, installing, "DXVK", { v ->
-                        installRuntime("DXVK", v) { installed -> s.selectDxvkVersion(installed) }
-                    }) { s.selectDxvkVersion(it) }
+                    SettingInstallChoice(
+                        uiStr(R.string.dxvk_version),
+                        s.dxvkVersion,
+                        dxvkCatalog,
+                        installing,
+                        "DXVK",
+                        { v -> installRuntime("DXVK", v) { installed -> s.selectDxvkVersion(installed) } },
+                        hint = uiStr(R.string.prism_adv_hint_dxvk_ver)
+                    ) { s.selectDxvkVersion(it) }
                     SettingsDivider()
-                    SettingInstallChoice(uiStr(R.string.vkd3d_version), s.vkd3dVersion, c.vkd3d, installing, "VKD3D", { v ->
-                        installRuntime("VKD3D", v) { installed ->
-                            s.vkd3dVersion = installed
-                            s.wrapperValue("vkd3dVersion", installed)
-                            if (isVkd3dEnabled(installed) && !isDxvkCompatibleWithVkd3d(s.dxvkVersion)) {
-                                c.dxvk.all.firstOrNull { candidate -> isDxvkCompatibleWithVkd3d(candidate) && candidate in c.dxvk.installed }?.let(s::selectDxvkVersion)
+                    SettingInstallChoice(
+                        uiStr(R.string.vkd3d_version),
+                        s.vkd3dVersion,
+                        c.vkd3d,
+                        installing,
+                        "VKD3D",
+                        { v ->
+                            installRuntime("VKD3D", v) { installed ->
+                                s.vkd3dVersion = installed
+                                s.wrapperValue("vkd3dVersion", installed)
+                                if (isVkd3dEnabled(installed) && !isDxvkCompatibleWithVkd3d(s.dxvkVersion)) {
+                                    c.dxvk.all.firstOrNull { candidate -> isDxvkCompatibleWithVkd3d(candidate) && candidate in c.dxvk.installed }?.let(s::selectDxvkVersion)
+                                }
                             }
-                        }
-                    }) {
+                        },
+                        hint = uiStr(R.string.prism_adv_hint_vkd3d_ver)
+                    ) {
                         s.vkd3dVersion = it
                         s.wrapperValue("vkd3dVersion", it)
                         if (isVkd3dEnabled(it) && !isDxvkCompatibleWithVkd3d(s.dxvkVersion)) {
@@ -1281,75 +1404,141 @@ private fun ContainerCategoryV2(
                         }
                     }
                     SettingsDivider()
-                    SettingChoice(uiStr(R.string.vkd3d_feature_level), s.vkd3dLevel, listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1")) {
+                    SettingChoice(
+                        uiStr(R.string.vkd3d_feature_level),
+                        s.vkd3dLevel,
+                        listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1"),
+                        hint = uiStr(R.string.prism_adv_hint_vkd3d_level)
+                    ) {
                         s.vkd3dLevel = it; s.wrapperValue("vkd3dLevel", it)
                     }
                     SettingsDivider()
-                    SettingText(uiStr(R.string.frame_rate), s.frameRate) {
-                        s.frameRate = it.filter(Char::isDigit).take(4); s.wrapperValue("framerate", s.frameRate.ifBlank { "0" })
+                    PrismFrameRateSelector(
+                        currentFrameRate = s.frameRate,
+                        hint = uiStr(R.string.prism_hint_frame_rate_cap)
+                    ) { picked ->
+                        s.frameRate = picked
+                        s.wrapperValue("framerate", picked)
                     }
                     SettingsDivider()
-                    SettingToggle(uiStr(R.string.ui_max_frame_latency), s.maxFrameLatency) {
+                    SettingToggle(
+                        uiStr(R.string.ui_max_frame_latency),
+                        s.maxFrameLatency,
+                        hint = uiStr(R.string.prism_adv_hint_max_latency)
+                    ) {
                         s.maxFrameLatency = it; s.wrapperValue("maxFrameLatency", if (it) "1" else "0")
                     }
                     val asyncMode = dxvkAsyncMode(s.dxvkVersion)
                     if (asyncMode != DxvkAsyncMode.NONE) {
                         SettingsDivider()
-                        SettingToggle(uiStr(R.string.ui_async), s.async) { s.async = it; s.wrapperValue("async", if (it) "1" else "0") }
+                        SettingToggle(
+                            uiStr(R.string.ui_async),
+                            s.async,
+                            hint = uiStr(R.string.prism_adv_hint_async)
+                        ) { s.async = it; s.wrapperValue("async", if (it) "1" else "0") }
                     }
                     if (asyncMode == DxvkAsyncMode.GPL_ASYNC) {
                         SettingsDivider()
-                        SettingToggle(uiStr(R.string.ui_async_cache), s.asyncCache) { s.asyncCache = it; s.wrapperValue("asyncCache", if (it) "1" else "0") }
+                        SettingToggle(
+                            uiStr(R.string.ui_async_cache),
+                            s.asyncCache,
+                            hint = uiStr(R.string.prism_adv_hint_async_cache)
+                        ) { s.asyncCache = it; s.wrapperValue("asyncCache", if (it) "1" else "0") }
                     }
                     SettingsDivider()
-                    DDrawWrapperChoice(s.ddrawWrapper) {
+                    DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw)) {
                         s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it)
                     }
                 }
             }
             SettingsCard {
                 if (arm64) {
-                    SettingChoice(uiStr(R.string.ui_32_bit_emulator), s.emulator, listOf("FEXCore", "WOWBox64")) { s.emulator = it }
+                    SettingChoice(
+                        uiStr(R.string.ui_32_bit_emulator),
+                        s.emulator,
+                        listOf("FEXCore", "WOWBox64"),
+                        hint = uiStr(R.string.prism_adv_hint_emu32)
+                    ) { s.emulator = it }
                     catalog?.let { c ->
                         SettingsDivider()
-                        SettingInstallChoice(uiStr(R.string.fexcore_version), s.fexVersion, c.fex, installing, "FEXCore", { v ->
-                            installRuntime("FEXCore", v) { installed -> s.fexVersion = installed }
-                        }) { s.fexVersion = it }
+                        SettingInstallChoice(
+                            uiStr(R.string.fexcore_version),
+                            s.fexVersion,
+                            c.fex,
+                            installing,
+                            "FEXCore",
+                            { v -> installRuntime("FEXCore", v) { installed -> s.fexVersion = installed } },
+                            hint = uiStr(R.string.prism_adv_hint_emu_ver)
+                        ) { s.fexVersion = it }
                     }
                     SettingsDivider()
-                    SettingMappedChoice(uiStr(R.string.fexcore_preset), s.fexPreset, fexPresets) { s.fexPreset = it }
+                    SettingMappedChoice(
+                        uiStr(R.string.fexcore_preset),
+                        s.fexPreset,
+                        fexPresets,
+                        hint = uiStr(R.string.prism_adv_hint_emu_preset)
+                    ) { s.fexPreset = it }
                     SettingsDivider()
-                    SettingToggle(uiStr(R.string.ui_force_ssbs_cpu_speed_fix), s.forceSsbs) { s.forceSsbs = it }
+                    SettingToggle(
+                        uiStr(R.string.ui_force_ssbs_cpu_speed_fix),
+                        s.forceSsbs,
+                        hint = uiStr(R.string.prism_adv_hint_force_ssbs)
+                    ) { s.forceSsbs = it }
                 }
                 if (!arm64 || s.emulator == "WOWBox64") {
                     catalog?.let { c ->
                         val type = if (arm64) "WOWBox64" else "Box64"
                         val versions = if (arm64) c.wow else c.box
                         if (arm64) SettingsDivider()
-                        SettingInstallChoice(uiStr(R.string.ui_1_s_version, type), s.boxVersion, versions, installing, type, { v ->
-                            installRuntime(type, v) { installed -> s.boxVersion = installed }
-                        }) { s.boxVersion = it }
+                        SettingInstallChoice(
+                            uiStr(R.string.ui_1_s_version, type),
+                            s.boxVersion,
+                            versions,
+                            installing,
+                            type,
+                            { v -> installRuntime(type, v) { installed -> s.boxVersion = installed } },
+                            hint = uiStr(R.string.prism_adv_hint_emu_ver)
+                        ) { s.boxVersion = it }
                     }
                     SettingsDivider()
-                    SettingMappedChoice(uiStr(R.string.box64_preset), s.boxPreset, boxPresets) { s.boxPreset = it }
+                    SettingMappedChoice(
+                        uiStr(R.string.box64_preset),
+                        s.boxPreset,
+                        boxPresets,
+                        hint = uiStr(R.string.prism_adv_hint_emu_preset)
+                    ) { s.boxPreset = it }
                 }
             }
         }
 
         "Input" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                SettingToggle(uiStr(R.string.ui_exclusive_input), s.exclusive) { enabled ->
+                SettingToggle(
+                    uiStr(R.string.ui_exclusive_input),
+                    s.exclusive,
+                    hint = uiStr(R.string.prism_adv_hint_exclusive_input)
+                ) { enabled ->
                     s.exclusive = enabled
                     if (!enabled) {
                         s.xinput = true; s.dinput = true
                     } else if (s.xinput && s.dinput) s.dinput = false
                 }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.ui_enable_xinput), s.xinput, s.exclusive) {
+                SettingToggle(
+                    uiStr(R.string.ui_enable_xinput),
+                    s.xinput,
+                    s.exclusive,
+                    hint = uiStr(R.string.prism_adv_hint_xinput)
+                ) {
                     s.xinput = it; if (s.exclusive && it && s.dinput) s.dinput = false
                 }
                 SettingsDivider()
-                SettingToggle(uiStr(R.string.ui_enable_dinput), s.dinput, s.exclusive) {
+                SettingToggle(
+                    uiStr(R.string.ui_enable_dinput),
+                    s.dinput,
+                    s.exclusive,
+                    hint = uiStr(R.string.prism_adv_hint_dinput)
+                ) {
                     s.dinput = it; if (s.exclusive && it && s.xinput) s.xinput = false
                 }
             }
@@ -1362,7 +1551,11 @@ private fun ContainerCategoryV2(
             ) { s.drives = it }
         }
 
-        "Environment" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        "Environment" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingHintCaption(
+                uiStr(R.string.prism_adv_hint_env_header),
+                Modifier.padding(horizontal = 4.dp)
+            )
             EnvironmentVariablesEditor(cleanContainerEnvironment(s.envVars), onChanged = { s.setEnvironment(it) })
         }
 
@@ -1373,22 +1566,52 @@ private fun ContainerCategoryV2(
                     "Essential (Load only essential services)",
                     "Aggressive (Stop services on startup)"
                 )
-                SettingChoice(uiStr(R.string.startup_selection), startupEntries[s.startup.coerceIn(0, 2)], startupEntries) {
+                SettingChoice(
+                    uiStr(R.string.startup_selection),
+                    startupEntries[s.startup.coerceIn(0, 2)],
+                    startupEntries,
+                    hint = uiStr(R.string.prism_adv_hint_startup)
+                ) {
                     s.startup = startupEntries.indexOf(it).coerceAtLeast(0)
                 }
             }
             SettingsCard {
-                SettingToggle(uiStr(R.string.ui_sync_cpu_topology), s.syncCpu) { s.syncCpu = it }
+                SettingToggle(
+                    uiStr(R.string.ui_sync_cpu_topology),
+                    s.syncCpu,
+                    hint = uiStr(R.string.prism_adv_hint_sync_cpu)
+                ) { s.syncCpu = it }
                 SettingsDivider()
-                CpuSelectorRow(uiStr(R.string.processor_affinity), s.cpu64) { index, checked -> s.cpu64[index] = checked }
+                CpuSelectorRow(
+                    uiStr(R.string.processor_affinity),
+                    s.cpu64,
+                    hint = uiStr(R.string.prism_adv_hint_cpu64)
+                ) { index, checked -> s.cpu64[index] = checked }
                 SettingsDivider()
-                CpuSelectorRow(uiStr(R.string.processor_affinity_32_bit_apps), s.cpu32) { index, checked -> s.cpu32[index] = checked }
-                PrismSettingHint(uiStr(R.string.prism_hint_cpu_wow64_no_cpu0))
+                CpuSelectorRow(
+                    uiStr(R.string.processor_affinity_32_bit_apps),
+                    s.cpu32,
+                    hint = uiStr(R.string.prism_hint_cpu_wow64_no_cpu0)
+                ) { index, checked -> s.cpu32[index] = checked }
             }
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it }, { s.softwareDecoding = it })
-            SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.editing) }
             SettingsCard {
+                com.winlator.cmod.components.WindowsComponentsEntry(
+                    container = s.editing,
+                    hint = uiStr(R.string.prism_hint_runtimes_entry)
+                )
+            }
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        uiStr(R.string.prism_adv_section_dll_overrides),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    SettingHintCaption(uiStr(R.string.prism_adv_hint_dll_overrides))
+                }
                 containerComponentRowsV2.forEachIndexed { index, (key, label) ->
                     val entries = listOf("Builtin (Wine)", "Native (Windows)")
                     val selected = entries[(s.components[key] ?: 0).coerceIn(0, 1)]
@@ -1411,16 +1634,25 @@ private fun ContainerVulkanExtensionsV2(
         runCatching { GPUInformation.enumerateExtensions(driver, context).toList().sorted() }.getOrDefault(emptyList())
     }
     if (extensions.isEmpty()) {
-        SettingText(uiStr(R.string.ui_disabled_vulkan_extensions), blacklisted, 2) { onChanged(it.replace(" ", "")) }
+        SettingText(
+            uiStr(R.string.ui_disabled_vulkan_extensions),
+            blacklisted,
+            2,
+            hint = uiStr(R.string.prism_adv_hint_vk_extensions)
+        ) { onChanged(it.replace(" ", "")) }
         return
     }
     val disabled = blacklisted.split(',').map(String::trim).filter(String::isNotBlank).toSet()
     val enabledCount = extensions.count { it !in disabled }
     var open by remember { mutableStateOf(false) }
     Surface(onClick = { open = true }, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(uiStr(R.string.ui_vulkan_extensions), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(uiStr(R.string.ui_1_s_of_2_s_enabled, enabledCount, extensions.size), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            SettingHintCaption(uiStr(R.string.prism_adv_hint_vk_extensions))
         }
     }
     if (open) {
@@ -1429,6 +1661,7 @@ private fun ContainerVulkanExtensionsV2(
         }
         AlertDialog(
             onDismissRequest = { open = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             confirmButton = {
                 TextButton(onClick = {
                     onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false

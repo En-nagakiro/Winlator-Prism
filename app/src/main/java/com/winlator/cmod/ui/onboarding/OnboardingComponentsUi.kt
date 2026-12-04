@@ -1,79 +1,267 @@
 package com.winlator.cmod.ui.onboarding
 
-import com.winlator.cmod.ui.uiOptionLabel
-import com.winlator.cmod.R
-import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.winlator.cmod.R
+import com.winlator.cmod.components.WindowsComponents
+import com.winlator.cmod.container.Container
+import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.core.ProtonPackageManager
+import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.theme.controlAccentColor
 import com.winlator.cmod.ui.theme.destructiveColor
-import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import com.winlator.cmod.ui.theme.WinZShapes
 import com.winlator.cmod.ui.theme.hairlineColor
+import com.winlator.cmod.ui.theme.tabularNumbers
+import com.winlator.cmod.ui.uiStr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val bundledRuntimeId = "bundled:${ProtonPackageManager.DEFAULT_IDENTIFIER}"
 private val bundledRuntimeName = ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER)?.title
     ?: ProtonPackageManager.DEFAULT_IDENTIFIER
 
-private val componentCategories = listOf(
-    "Recommended", "Wine & Proton", "DXVK", "VKD3D", "FEXCore", "Box64", "WOWBox64", "Freedreno", "AdrenoTools"
+internal enum class ComponentGroup(
+    val id: String,
+    val labelRes: Int,
+    val guideRes: Int
+) {
+    RECOMMENDED("recommended", R.string.prism_comp_grp_recommended, R.string.prism_comp_guide_recommended),
+    RUNTIME("runtime", R.string.prism_comp_grp_runtime, R.string.prism_comp_guide_runtime),
+    GRAPHICS("graphics", R.string.prism_comp_grp_graphics, R.string.prism_comp_guide_graphics),
+    EMULATOR("emulator", R.string.prism_comp_grp_emulator, R.string.prism_comp_guide_emulator),
+    DRIVERS("drivers", R.string.prism_comp_grp_drivers, R.string.prism_comp_guide_drivers),
+    INSTALLED("installed", R.string.prism_comp_grp_installed, R.string.prism_comp_guide_installed)
+}
+
+internal data class ComponentSubFilter(
+    val id: String,
+    val labelRes: Int? = null,
+    val literalLabel: String? = null
 )
+
+internal fun componentGroupOf(type: String): ComponentGroup = when (type) {
+    "Wine", "Proton" -> ComponentGroup.RUNTIME
+    "DXVK", "VKD3D" -> ComponentGroup.GRAPHICS
+    "FEXCore", "Box64", "WOWBox64" -> ComponentGroup.EMULATOR
+    "Freedreno", "AdrenoTools" -> ComponentGroup.DRIVERS
+    else -> ComponentGroup.RUNTIME
+}
+
+internal fun subFiltersForGroup(group: ComponentGroup): List<ComponentSubFilter> = when (group) {
+    ComponentGroup.GRAPHICS -> listOf(
+        ComponentSubFilter("all", labelRes = R.string.prism_comp_sub_all),
+        ComponentSubFilter("DXVK", literalLabel = "DXVK"),
+        ComponentSubFilter("VKD3D", literalLabel = "VKD3D")
+    )
+    ComponentGroup.EMULATOR -> listOf(
+        ComponentSubFilter("all", labelRes = R.string.prism_comp_sub_all),
+        ComponentSubFilter("FEXCore", literalLabel = "FEXCore"),
+        ComponentSubFilter("WOWBox64", literalLabel = "WOWBox64"),
+        ComponentSubFilter("Box64", literalLabel = "Box64")
+    )
+    ComponentGroup.DRIVERS -> listOf(
+        ComponentSubFilter("all", labelRes = R.string.prism_comp_sub_all),
+        ComponentSubFilter("AdrenoTools", labelRes = R.string.prism_comp_sub_vulkan_turnip),
+        ComponentSubFilter("Freedreno", labelRes = R.string.prism_comp_sub_opengl_freedreno)
+    )
+    else -> emptyList()
+}
+
+internal fun componentDescriptionRes(type: String, name: String): Int {
+    val lower = name.lowercase()
+    return when (type) {
+        "Proton", "Wine" -> when {
+            lower.contains("arm64ec") -> R.string.prism_comp_desc_proton_arm64ec
+            else -> R.string.prism_comp_desc_proton_x86
+        }
+        "DXVK" -> when {
+            lower.contains("async") || lower.contains("gplasync") -> R.string.prism_comp_desc_dxvk_async
+            lower.startsWith("1.") -> R.string.prism_comp_desc_dxvk_classic
+            else -> R.string.prism_comp_desc_dxvk_modern
+        }
+        "VKD3D" -> R.string.prism_comp_desc_vkd3d
+        "FEXCore" -> R.string.prism_comp_desc_fexcore
+        "WOWBox64" -> R.string.prism_comp_desc_wowbox64
+        "Box64" -> R.string.prism_comp_desc_box64
+        "Freedreno" -> R.string.prism_comp_desc_freedreno
+        "AdrenoTools" -> R.string.prism_comp_desc_adrenotools
+        else -> R.string.prism_comp_desc_proton_arm64ec
+    }
+}
+
+internal fun componentDisplayTitle(type: String, name: String): String {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty() || type.isBlank() || type == "AdrenoTools") return cleanName
+    return if (cleanName.contains(type, ignoreCase = true)) cleanName else "$type $cleanName"
+}
+
+internal fun componentTagResIds(
+    type: String,
+    name: String,
+    isRecommended: Boolean
+): List<Int> = buildList {
+    val lower = name.lowercase()
+    val driverTitle = name.substringBefore("•").lowercase()
+    if (isRecommended) add(R.string.prism_comp_tag_recommended)
+    when (type) {
+        "Proton", "Wine" -> {
+            if (lower.contains("arm64ec")) add(R.string.prism_comp_tag_arm64ec)
+            else if (lower.contains("x86")) add(R.string.prism_comp_tag_x86)
+        }
+        "DXVK" -> {
+            add(R.string.prism_comp_tag_dx9_11)
+            if (lower.contains("async") || lower.contains("gplasync")) add(R.string.prism_comp_tag_async)
+            if (lower.contains("arm64ec")) add(R.string.prism_comp_tag_arm64ec)
+        }
+        "VKD3D" -> {
+            add(R.string.prism_comp_tag_dx12)
+            if (lower.contains("arm64ec")) add(R.string.prism_comp_tag_arm64ec)
+        }
+        "FEXCore" -> add(R.string.prism_comp_tag_arm64ec)
+        "WOWBox64" -> add(R.string.prism_comp_tag_arm64ec)
+        "Box64" -> add(R.string.prism_comp_tag_x86)
+        "AdrenoTools" -> {
+            if (driverTitle.contains("turnip")) add(R.string.prism_comp_tag_turnip)
+        }
+        "Freedreno" -> add(R.string.prism_comp_tag_opengl)
+    }
+}
+
+internal fun matchesBundledRuntimeQuery(query: String, bundledName: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    if (bundledName.contains(q, ignoreCase = true)) return true
+    val lower = q.lowercase()
+    return lower == "proton" ||
+        lower == "wine" ||
+        lower == "arm64" ||
+        lower == "arm64ec" ||
+        lower == "runtime" ||
+        lower == "recommended" ||
+        lower.contains("推荐") ||
+        lower.contains("兼容")
+}
+
+internal fun filterOnboardingComponents(
+    all: List<OnboardingComponent>,
+    group: ComponentGroup,
+    subFilter: String,
+    query: String,
+    recommendedIds: Set<String>
+): List<OnboardingComponent> {
+    val q = query.trim()
+    val searching = q.isNotEmpty()
+    val filtered = all.filter { item ->
+        if (searching) {
+            val lowerName = item.name.lowercase()
+            val matches = item.name.contains(q, ignoreCase = true) ||
+                item.type.contains(q, ignoreCase = true) ||
+                (item.id in recommendedIds && (q.equals("recommended", true) || q.contains("推荐"))) ||
+                ((item.type == "Proton" || item.type == "Wine") && (q.equals("runtime", true) || q.contains("兼容"))) ||
+                (item.type == "DXVK" && (q.contains("dx9", true) || q.contains("dx10", true) || q.contains("dx11", true) || ((lowerName.contains("async") || lowerName.contains("gplasync")) && q.contains("异步")))) ||
+                (item.type == "VKD3D" && q.contains("dx12", true)) ||
+                ((item.type == "FEXCore" || item.type == "Box64" || item.type == "WOWBox64") && (q.contains("translator", true) || q.contains("转译"))) ||
+                (item.type == "AdrenoTools" && (q.contains("vulkan", true) || q.contains("driver", true) || q.contains("驱动"))) ||
+                (item.type == "Freedreno" && (q.contains("opengl", true) || q.contains("driver", true) || q.contains("驱动")))
+            if (!matches) return@filter false
+            if (group == ComponentGroup.INSTALLED && !item.installed) return@filter false
+            return@filter true
+        }
+        val groupMatch = when (group) {
+            ComponentGroup.RECOMMENDED -> item.id in recommendedIds
+            ComponentGroup.INSTALLED -> item.installed
+            else -> componentGroupOf(item.type) == group
+        }
+        if (!groupMatch) return@filter false
+        if (subFilter != "all" && subFiltersForGroup(group).isNotEmpty()) {
+            return@filter item.type == subFilter
+        }
+        true
+    }
+    return filtered.sortedWith(
+        compareByDescending<OnboardingComponent> { it.installed }
+            .thenByDescending { it.id in recommendedIds }
+    )
+}
 
 private val latestRecommendedTypes = setOf("DXVK", "VKD3D", "FEXCore", "Box64", "WOWBox64")
 
@@ -153,6 +341,14 @@ internal fun recommendedComponentIds(all: List<OnboardingComponent>): Set<String
     return result
 }
 
+private fun componentGroupIcon(type: String): ImageVector = when (componentGroupOf(type)) {
+    ComponentGroup.RUNTIME -> Icons.Outlined.Memory
+    ComponentGroup.GRAPHICS -> Icons.Outlined.Layers
+    ComponentGroup.EMULATOR -> Icons.Outlined.Speed
+    ComponentGroup.DRIVERS -> Icons.Outlined.Tune
+    else -> Icons.Outlined.Extension
+}
+
 @Composable
 internal fun OnboardingComponentsScreen(
     ready: State<Boolean>,
@@ -164,63 +360,164 @@ internal fun OnboardingComponentsScreen(
     installingLabel: String?,
     installingProgress: Int,
     managerMode: Boolean,
+    gpuStatus: OnboardingGpuStatus? = null,
     onBack: () -> Unit,
     onContinue: () -> Unit,
     cb: OnboardingCallbacks
 ) {
-    var category by rememberSaveable { mutableStateOf("Recommended") }
+    val context = LocalContext.current
+    var groupId by rememberSaveable { mutableStateOf(ComponentGroup.RECOMMENDED.id) }
+    var subFilter by rememberSaveable { mutableStateOf("all") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var containerPickerOpen by remember { mutableStateOf(false) }
+
+    val group = ComponentGroup.values().firstOrNull { it.id == groupId } ?: ComponentGroup.RECOMMENDED
+    val subFilters = remember(group) { subFiltersForGroup(group) }
+    val activeSubFilter = if (subFilters.any { it.id == subFilter }) subFilter else "all"
+
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val recommendedIds = remember(all) { recommendedComponentIds(all) }
-    val visible = remember(all, category, recommendedIds) {
-        all.filter {
-            when (category) {
-                "Recommended" -> it.id in recommendedIds
-                "Wine & Proton" -> it.type == "Wine" || it.type == "Proton"
-                else -> it.type == category
-            }
-        // Installed rows first. The catalog order is by type and version code, so an installed
-        // row with a low version code (a local package, an older build) or of the second type
-        // in "Wine & Proton" used to sink below the uninstalled ones. The sort is stable, so the
-        // order inside each group stays as the catalog gave it.
-        }.sortedByDescending { it.installed }
+    val installedTotal = remember(all, bundledInstalled.value) {
+        all.count { it.installed } + if (bundledInstalled.value) 1 else 0
     }
+    val visible = remember(all, group, activeSubFilter, query, recommendedIds) {
+        filterOnboardingComponents(all, group, activeSubFilter, query, recommendedIds)
+    }
+    val containers by produceState<List<Container>>(initialValue = emptyList(), key1 = managerMode) {
+        value = if (managerMode) {
+            withContext(Dispatchers.IO) { runCatching { ContainerManager(context).containers }.getOrDefault(emptyList()) }
+        } else {
+            emptyList()
+        }
+    }
+
     val hasInstalledRuntime = bundledInstalled.value || all.any {
         it.installed && (it.type == "Wine" || it.type == "Proton") && !it.runtimeIdentifier.isNullOrBlank()
     }
-    val showBundled = category == "Recommended" || category == "Wine & Proton"
+    val queryTrimmed = query.trim()
+    val bundledMatchesQuery = matchesBundledRuntimeQuery(queryTrimmed, bundledRuntimeName)
+    val showBundled = bundledMatchesQuery && when {
+        queryTrimmed.isNotEmpty() -> group != ComponentGroup.INSTALLED || bundledInstalled.value
+        group == ComponentGroup.RECOMMENDED || group == ComponentGroup.RUNTIME -> true
+        group == ComponentGroup.INSTALLED -> bundledInstalled.value
+        else -> false
+    }
     val showLocalInstallProgress = installing == "local" || installing == "driver-local"
+    val showWindowsBridge = managerMode && queryTrimmed.isEmpty() && containers.isNotEmpty() &&
+        (group == ComponentGroup.RECOMMENDED || group == ComponentGroup.INSTALLED)
+    val activeGpuStatus = gpuStatus?.takeIf {
+        queryTrimmed.isEmpty() && (group == ComponentGroup.RECOMMENDED || group == ComponentGroup.DRIVERS)
+    }
+    val horizontalPad = if (landscape) 20.dp else 16.dp
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (landscape) {
-            // Landscape: height is the scarce axis, so the list owns the whole width and everything
-            // else is packed above it — title/subtitle and the source card share one header row,
-            // category chips get a full-width scrollable row, and the bundled
-            // runtime and local-install progress ride at the top of the list
-            // instead of a fixed side column (which used to clip at the bottom on phones).
-            LandscapeComponentsHeader(
-                managerMode = managerMode,
-                onBack = onBack,
-                title = if (managerMode) uiStr(R.string.ui_components) else uiStr(R.string.ui_choose_components),
-                subtitle = if (managerMode) uiStr(R.string.ui_install_and_manage_runtime_versions)
-                else uiStr(R.string.ui_install_a_wine_or_proton_layer_before_con),
-                onBrowseLocal = { cb.onBrowseLocal() },
-                onOpenServers = { Unit }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    ) {
+        ComponentsHeaderBar(
+            managerMode = managerMode,
+            landscape = landscape,
+            installedTotal = installedTotal,
+            locked = installing != null,
+            onBack = onBack,
+            onImportLocal = { cb.onBrowseLocal() }
+        )
+
+        // Unified search bar matching WindowsComponents center
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = {
+                Text(
+                    uiStr(R.string.prism_comp_search_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(19.dp)) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Outlined.Close, null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else null,
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPad, vertical = if (landscape) 6.dp else 8.dp)
+        )
+
+        // Primary 6-group capsule strip
+        GroupSelectorRow(
+            selected = group,
+            installedTotal = installedTotal,
+            contentPadding = PaddingValues(horizontal = horizontalPad),
+            onSelect = { picked ->
+                if (query.isNotEmpty() && picked != ComponentGroup.INSTALLED) {
+                    query = ""
+                }
+                groupId = picked.id
+                subFilter = "all"
+            }
+        )
+
+        // Secondary sub-filter chips (DXVK/VKD3D, FEXCore/WOWBox64/Box64, Vulkan/OpenGL)
+        if (subFilters.isNotEmpty() && queryTrimmed.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            SubFilterRow(
+                filters = subFilters,
+                selectedId = activeSubFilter,
+                contentPadding = PaddingValues(horizontal = horizontalPad),
+                onSelect = { subFilter = it }
             )
-            // 12dp under the 64dp header, like the Containers list: first content row at 76dp.
-            Spacer(Modifier.height(12.dp))
-            CategorySelector(category, contentPadding = PaddingValues(horizontal = 22.dp)) { category = it }
-            Spacer(Modifier.height(10.dp))
-            ComponentList(
-                visible,
-                all.isEmpty(),
-                installing,
-                installingLabel,
-                installingProgress,
-                cb,
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 12.dp)
-            ) {
-                if (showBundled) item(key = "bundled-runtime") {
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (showLocalInstallProgress) {
+                item(key = "local-progress") {
+                    InstallProgressCard(installingLabel, installingProgress)
+                }
+            }
+
+            if (queryTrimmed.isEmpty()) {
+                item(key = "guide-${group.id}") {
+                    GroupGuideStrip(uiStr(group.guideRes))
+                }
+            }
+
+            if (activeGpuStatus != null) {
+                item(key = "gpu-banner") {
+                    OnboardingGpuStatusBanner(status = activeGpuStatus)
+                }
+            }
+
+            if (showWindowsBridge) {
+                item(key = "wc-bridge") {
+                    WindowsComponentsBridgeCard(
+                        onClick = {
+                            if (containers.size == 1) {
+                                WindowsComponents.show(context, containers.first())
+                            } else {
+                                containerPickerOpen = true
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (showBundled) {
+                item(key = "bundled-runtime") {
                     CoreComponentCard(
                         ready = ready,
                         progress = progress,
@@ -232,69 +529,46 @@ internal fun OnboardingComponentsScreen(
                         onRemove = cb::onRemoveBundledRuntime
                     )
                 }
-                if (showLocalInstallProgress) item(key = "local-progress") {
-                    InstallProgressCard(installingLabel, installingProgress)
-                }
             }
-        } else {
-            // Opened from Settings (manager mode): a top bar with a back arrow, like Containers,
-            // instead of the first-run wizard's Back/Done footer.
-            if (managerMode) ManagerTopBar(onBack)
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                // Manager mode: 12dp under the 64dp top bar, same as the Containers list, so the
-                // subtitle starts at the height of the first container card (76dp).
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (managerMode) 12.dp else 20.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    if (!managerMode) {
-                        Text(uiStr(R.string.ui_choose_components), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+
+            if (all.isEmpty()) {
+                item(key = "loading") { LoadingCard() }
+            } else if (visible.isEmpty() && !showBundled) {
+                item(key = "empty") {
+                    val emptyText = when {
+                        queryTrimmed.isNotEmpty() -> uiStr(R.string.prism_comp_empty_search, queryTrimmed)
+                        group == ComponentGroup.INSTALLED -> uiStr(R.string.prism_comp_empty_installed)
+                        else -> uiStr(R.string.ui_no_components_available_in_this_category)
                     }
-                    Text(
-                        if (managerMode) uiStr(R.string.ui_install_and_manage_runtime_versions)
-                        else uiStr(R.string.ui_install_as_many_versions_as_you_want_at_l),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = LocalTextStyle.current.copy(
-                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.FirstLineTop)
-                        )
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    SourceSelector(servers = { Unit }, local = { cb.onBrowseLocal() })
-                    if (showLocalInstallProgress) {
-                        Spacer(Modifier.height(10.dp))
-                        InstallProgressCard(installingLabel, installingProgress)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    CategorySelector(category) { category = it }
-                    if (showBundled) {
-                        Spacer(Modifier.height(10.dp))
-                        CoreComponentCard(
-                            ready = ready,
-                            progress = progress,
-                            installed = bundledInstalled.value,
-                            inUse = bundledInUse.value,
-                            busy = installing == bundledRuntimeId,
-                            locked = installing != null,
-                            onInstall = cb::onInstallBundledRuntime,
-                            onRemove = cb::onRemoveBundledRuntime
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            emptyText,
+                            Modifier.padding(18.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                if (all.isEmpty()) item { LoadingCard() }
-                else items(visible, key = { it.id }) {
+            } else {
+                items(visible, key = { it.id }) { item ->
                     ComponentCard(
-                        it,
-                        installing == it.id,
-                        installing != null,
-                        installingLabel,
-                        installingProgress,
-                        cb
+                        item = item,
+                        isRecommended = item.id in recommendedIds,
+                        busy = installing == item.id,
+                        locked = installing != null,
+                        installingLabel = installingLabel,
+                        installingProgress = installingProgress,
+                        cb = cb
                     )
                 }
             }
         }
-        // The Back/Continue footer only belongs to the first-run flow.
+
         if (!managerMode) {
             ComponentsFooter(
                 back = onBack,
@@ -305,156 +579,277 @@ internal fun OnboardingComponentsScreen(
             )
         }
     }
+
+    if (containerPickerOpen) {
+        AlertDialog(
+            onDismissRequest = { containerPickerOpen = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(uiStr(R.string.prism_comp_wc_pick_container)) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(containers, key = { it.id }) { container ->
+                        Surface(
+                            onClick = {
+                                containerPickerOpen = false
+                                WindowsComponents.show(context, container)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    container.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { containerPickerOpen = false }) {
+                    Text(uiStr(R.string.cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun ComponentList(
-    list: List<OnboardingComponent>,
-    loading: Boolean,
-    installing: String?,
-    installingLabel: String?,
-    installingProgress: Int,
-    cb: OnboardingCallbacks,
-    modifier: Modifier,
-    contentPadding: PaddingValues = PaddingValues(bottom = 8.dp),
-    header: LazyListScope.() -> Unit = {}
+private fun ComponentsHeaderBar(
+    managerMode: Boolean,
+    landscape: Boolean,
+    installedTotal: Int,
+    locked: Boolean,
+    onBack: () -> Unit,
+    onImportLocal: () -> Unit
 ) {
-    LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        header()
-        if (loading) item { LoadingCard() }
-        else if (list.isEmpty()) item {
-            Surface(Modifier.fillMaxWidth(), shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surface) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = if (managerMode) 6.dp else if (landscape) 20.dp else 16.dp,
+                    end = if (landscape) 20.dp else 16.dp,
+                    top = if (landscape) 8.dp else 10.dp,
+                    bottom = if (landscape) 6.dp else 8.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (managerMode) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = uiStr(R.string.ui_back))
+                }
+                Spacer(Modifier.width(2.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    uiStr(R.string.ui_no_components_available_in_this_category),
-                    Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = if (managerMode) uiStr(R.string.ui_components) else uiStr(R.string.ui_choose_components),
+                    style = if (managerMode || landscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (managerMode) {
+                        uiStr(R.string.prism_comp_installed_count, installedTotal)
+                    } else {
+                        uiStr(R.string.ui_install_a_wine_or_proton_layer_before_con)
+                    },
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            val importAlpha = if (locked) 0.45f else 1f
+            Surface(
+                onClick = onImportLocal,
+                enabled = !locked,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f * importAlpha),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f * importAlpha))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = importAlpha),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        uiStr(R.string.prism_comp_import_local),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = importAlpha),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+    }
+}
+
+@Composable
+private fun GroupSelectorRow(
+    selected: ComponentGroup,
+    installedTotal: Int,
+    contentPadding: PaddingValues,
+    onSelect: (ComponentGroup) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        items(ComponentGroup.values().toList(), key = { it.id }) { item ->
+            val active = item == selected
+            val label = if (item == ComponentGroup.INSTALLED && installedTotal > 0) {
+                "${uiStr(item.labelRes)} ($installedTotal)"
+            } else {
+                uiStr(item.labelRes)
+            }
+            Surface(
+                onClick = { onSelect(item) },
+                shape = CircleShape,
+                color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
+                border = BorderStroke(
+                    0.75.dp,
+                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                )
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
-        else items(list, key = { it.id }) {
-            ComponentCard(
-                it,
-                installing == it.id,
-                installing != null,
-                installingLabel,
-                installingProgress,
-                cb
-            )
-        }
     }
 }
 
-// compact = the landscape header variant: wraps its content (no stretched halves) at 44dp.
 @Composable
-private fun SourceSelector(compact: Boolean = false, servers: () -> Unit, local: () -> Unit) {
-    Surface(
-        if (compact) Modifier else Modifier.fillMaxWidth(),
-        shape = WinZShapes.Medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, hairlineColor())
+private fun SubFilterRow(
+    filters: List<ComponentSubFilter>,
+    selectedId: String,
+    contentPadding: PaddingValues,
+    onSelect: (String) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(Modifier.height(if (compact) 44.dp else 56.dp)) {
-            val part = if (compact) Modifier else Modifier.weight(1f)
-            SourcePart(Icons.Outlined.Dns, uiStr(R.string.ui_winlator_servers), true, servers, part)
-            SourcePart(Icons.Outlined.Folder, uiStr(R.string.ui_local_package), false, local, part, accent = true)
+        items(filters, key = { it.id }) { filter ->
+            val active = filter.id == selectedId
+            val label = filter.labelRes?.let { uiStr(it) } ?: filter.literalLabel.orEmpty()
+            Surface(
+                onClick = { onSelect(filter.id) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(
+                    0.5.dp,
+                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SourcePart(icon: ImageVector, label: String, selected: Boolean, click: () -> Unit, modifier: Modifier, accent: Boolean = false) {
-    val accentColor = controlAccentColor()
+private fun GroupGuideStrip(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+private fun WindowsComponentsBridgeCard(onClick: () -> Unit) {
     Surface(
-        onClick = click,
-        enabled = !selected,
-        modifier = modifier.fillMaxHeight(),
-        color = if (accent) accentColor else if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-        contentColor = if (accent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)),
+        tonalElevation = 0.dp
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            // softWrap = false: with maxLines = 1 alone a two-word label that is a bit too wide
-            // wraps at the space and the second line is clipped ("Winlator servers" -> "Winlator").
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-// Landscape header: [back] Title / subtitle ............ [Winlator servers | Local package]
-// Manager mode gets the back arrow (same slot as ManagerTopBar); first-run onboarding has its
-// own Back in the footer, so it just starts at the content inset.
-@Composable
-private fun LandscapeComponentsHeader(
-    managerMode: Boolean,
-    onBack: () -> Unit,
-    title: String,
-    subtitle: String,
-    onBrowseLocal: () -> Unit,
-    onOpenServers: () -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .padding(start = if (managerMode) 4.dp else 22.dp, end = 22.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (managerMode) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = uiStr(R.string.ui_back))
+            AtelierIconBadge(icon = Icons.Outlined.AutoAwesome, active = true, size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    uiStr(R.string.prism_comp_wc_bridge_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    uiStr(R.string.prism_comp_wc_bridge_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(Modifier.width(4.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = if (managerMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                fontWeight = if (managerMode) null else FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
             )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        SourceSelector(compact = true, servers = onOpenServers, local = onBrowseLocal)
-    }
-}
-
-
-@Composable
-private fun CategorySelector(
-    selected: String,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    select: (String) -> Unit
-) {
-    // Padding goes inside the scroll so chips scroll out to the screen edge instead of being
-    // clipped at the padded boundary.
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        componentCategories.forEach {
-            Surface(
-                onClick = { select(it) },
-                shape = WinZShapes.Small,
-                color = if (selected == it) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-                contentColor = if (selected == it) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                border = BorderStroke(1.dp, hairlineColor())
-            ) {
-                Text(uiOptionLabel(it), Modifier.padding(horizontal = 13.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
-            }
         }
     }
 }
@@ -472,15 +867,24 @@ private fun CoreComponentCard(
 ) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = WinZShapes.Medium,
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, hairlineColor())
+        border = BorderStroke(
+            0.75.dp,
+            if (installed) MaterialTheme.colorScheme.outlineVariant
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+        ),
+        tonalElevation = 0.dp
     ) {
-        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null, modifier = Modifier.size(28.dp))
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            AtelierIconBadge(icon = Icons.Outlined.Memory, active = true, size = 36.dp)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ScrollableName(bundledRuntimeName)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    CapabilityTagPill(uiStr(R.string.prism_comp_tag_recommended), accent = true)
+                    CapabilityTagPill(uiStr(R.string.prism_comp_tag_arm64ec), accent = false)
+                }
                 val status = when {
                     busy -> uiStr(R.string.ui_working)
                     installed && inUse -> uiStr(R.string.ui_bundled_installed_in_use)
@@ -490,26 +894,50 @@ private fun CoreComponentCard(
                 }
                 Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
+            Spacer(Modifier.width(8.dp))
             when {
-                busy || (!ready.value && !installed) -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                busy || (!ready.value && !installed) -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
                 installed -> Button(
                     onClick = onRemove,
                     enabled = !locked && !inUse,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = destructiveColor(), contentColor = MaterialTheme.colorScheme.onError)
                 ) {
-                    Text(if (inUse) uiStr(R.string.ui_in_use) else uiStr(R.string.ui_delete))
+                    Text(if (inUse) uiStr(R.string.ui_in_use) else uiStr(R.string.ui_delete), style = MaterialTheme.typography.labelMedium)
                 }
                 else -> Button(
                     onClick = onInstall,
                     enabled = !locked,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Icon(Icons.Outlined.Download, null)
-                    Spacer(Modifier.width(5.dp))
-                    Text(uiStr(R.string.install))
+                    Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(uiStr(R.string.install), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CapabilityTagPill(label: String, accent: Boolean) {
+    Surface(
+        shape = CircleShape,
+        color = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = if (accent) BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)) else null
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -541,6 +969,7 @@ private fun ScrollableName(text: String, modifier: Modifier = Modifier) {
                 }
             }
             .horizontalScroll(scroll),
+        style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         softWrap = false
@@ -552,62 +981,125 @@ private val NAME_FADE_WIDTH = 24.dp
 @Composable
 private fun ComponentCard(
     item: OnboardingComponent,
+    isRecommended: Boolean,
     busy: Boolean,
     locked: Boolean,
     installingLabel: String?,
     installingProgress: Int,
     cb: OnboardingCallbacks
 ) {
+    val tags = remember(item.type, item.name, isRecommended) {
+        componentTagResIds(item.type, item.name, isRecommended)
+    }
+    val descRes = remember(item.type, item.name) {
+        componentDescriptionRes(item.type, item.name)
+    }
+
     Surface(
         Modifier.fillMaxWidth(),
-        shape = WinZShapes.Medium,
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, hairlineColor())
+        border = BorderStroke(
+            0.5.dp,
+            if (busy) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        tonalElevation = 0.dp
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null, modifier = Modifier.size(28.dp))
+                AtelierIconBadge(
+                    icon = componentGroupIcon(item.type),
+                    active = item.installed || isRecommended,
+                    size = 34.dp
+                )
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    ScrollableName(item.name)
-                    val status = when {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ScrollableName(componentDisplayTitle(item.type, item.name))
+                    if (tags.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            tags.forEach { tagRes ->
+                                CapabilityTagPill(
+                                    label = uiStr(tagRes),
+                                    accent = tagRes == R.string.prism_comp_tag_recommended || tagRes == R.string.prism_comp_tag_async
+                                )
+                            }
+                        }
+                    }
+                    val subtitle = when {
                         busy && installingProgress >= 0 ->
-                            "${installingLabel ?: "Installing"} • ${installingProgress}%"
+                            "${installingLabel ?: uiStr(R.string.ui_downloading)} • $installingProgress%"
                         busy -> installingLabel ?: uiStr(R.string.ui_working)
                         item.inUse -> uiStr(R.string.ui_in_use_2, item.type)
-                        else -> item.type
+                        else -> uiStr(descRes)
                     }
                     Text(
-                        status,
+                        subtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                else if (item.installed && item.removable) {
-                    Button(
-                        onClick = { cb.onRemove(item.id) },
-                        enabled = !locked && !item.inUse,
-                        colors = ButtonDefaults.buttonColors(containerColor = destructiveColor(), contentColor = MaterialTheme.colorScheme.onError)
-                    ) {
-                        Text(if (item.inUse) uiStr(R.string.ui_in_use) else uiStr(R.string.ui_delete))
+                Spacer(Modifier.width(8.dp))
+                when {
+                    busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    item.installed && item.removable -> {
+                        if (item.inUse) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            ) {
+                                Text(
+                                    uiStr(R.string.ui_in_use),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { cb.onRemove(item.id) },
+                                enabled = !locked
+                            ) {
+                                Icon(
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = uiStr(R.string.ui_delete),
+                                    tint = destructiveColor(),
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
                     }
-                } else if (!item.installed) {
-                    FilledTonalIconButton(
-                        onClick = { cb.onInstall(item.id) },
-                        enabled = !locked,
-                        modifier = Modifier.padding(start = 8.dp).size(40.dp),
-                        shape = WinZShapes.Small
-                    ) { Icon(Icons.Outlined.Download, uiStr(R.string.ui_download_2), Modifier.size(20.dp)) }
-                } else {
-                    // Built into the app: nothing to download or delete. Shown exactly like an
-                    // in-use Wine/Proton row (disabled grey button) instead of a checkmark.
-                    Button(
-                        onClick = {},
-                        enabled = false,
-                        colors = ButtonDefaults.buttonColors(containerColor = destructiveColor(), contentColor = MaterialTheme.colorScheme.onError)
-                    ) {
-                        Text(uiStr(R.string.ui_built_in))
+                    !item.installed -> {
+                        FilledTonalIconButton(
+                            onClick = { cb.onInstall(item.id) },
+                            enabled = !locked,
+                            modifier = Modifier.size(38.dp),
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Icon(Icons.Outlined.Download, uiStr(R.string.ui_download_2), Modifier.size(19.dp))
+                        }
+                    }
+                    else -> {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                uiStr(R.string.ui_built_in),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -630,18 +1122,18 @@ private fun ComponentCard(
 private fun InstallProgressCard(label: String?, progress: Int) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = WinZShapes.Medium,
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .55f))
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = .5f))
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null, modifier = Modifier.size(28.dp))
+                AtelierIconBadge(icon = Icons.Outlined.FolderOpen, active = true, size = 34.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(uiStr(R.string.ui_component_installation), fontWeight = FontWeight.SemiBold)
+                    Text(uiStr(R.string.ui_component_installation), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (progress >= 0) "${label ?: "Installing"} • ${progress}%"
+                        if (progress >= 0) "${label ?: uiStr(R.string.ui_installing_component)} • $progress%"
                         else label ?: uiStr(R.string.ui_installing_component),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
@@ -649,7 +1141,7 @@ private fun InstallProgressCard(label: String?, progress: Int) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
             Spacer(Modifier.height(10.dp))
             if (progress >= 0) {
@@ -666,34 +1158,17 @@ private fun InstallProgressCard(label: String?, progress: Int) {
 
 @Composable
 private fun LoadingCard() {
-    Surface(Modifier.fillMaxWidth(), shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
-            Spacer(Modifier.width(12.dp))
-            Text(uiStr(R.string.ui_loading_component_catalog))
-        }
-    }
-}
-
-// Same shape as the Containers screen's top app bar: 64dp, back arrow, title.
-@Composable
-private fun ManagerTopBar(onBack: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .padding(start = 4.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = uiStr(R.string.ui_back))
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(uiStr(R.string.ui_loading_component_catalog), style = MaterialTheme.typography.bodyMedium)
         }
-        Spacer(Modifier.width(4.dp))
-        Text(
-            uiStr(R.string.ui_components),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground
-        )
     }
 }
 
@@ -707,27 +1182,27 @@ private fun ComponentsFooter(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
-        border = BorderStroke(1.dp, hairlineColor())
+        border = BorderStroke(0.5.dp, hairlineColor())
     ) {
         Row(
             Modifier.fillMaxWidth().padding(
-                horizontal = if (landscape) 22.dp else 20.dp,
+                horizontal = if (landscape) 20.dp else 16.dp,
                 vertical = if (landscape) 8.dp else 12.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
                 onClick = back,
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = WinZShapes.Medium,
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
-                border = BorderStroke(1.dp, hairlineColor())
+                border = BorderStroke(0.75.dp, hairlineColor())
             ) { Text(uiStr(R.string.ui_back)) }
             Button(
                 onClick = next,
                 enabled = nextEnabled,
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = WinZShapes.Medium,
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
             ) { Text(nextLabel) }
         }

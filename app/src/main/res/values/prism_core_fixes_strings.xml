@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- B0-1: WoW64 CPU0 warning -->
-    <string name="prism_hint_cpu_wow64_no_cpu0">Do not check CPU0 for 32-bit legacy games or Visual Novels to avoid instant crashes on launch (performance cores are selected by default).</string>
+    <string name="prism_hint_cpu_wow64_no_cpu0">Avoid checking CPU0 for 32-bit legacy titles to prevent startup crashes.</string>
 
     <!-- B0-2: 1-click Hide VM / GPU Fingerprint -->
-    <string name="prism_compat_hide_vm_title">Hide VM / GPU Fingerprint</string>
-    <string name="prism_hint_game_hide_vm">Enable when a game reports a VM/emulator detection error (merges TU_DEBUG=deck_emu and FEX_HIDEHYPERVISORBIT=1).</string>
+    <string name="prism_compat_hide_vm_title">Hide VM Fingerprint</string>
+    <string name="prism_hint_game_hide_vm">Enable if a game refuses to start under VM/emulator detection.</string>
 
     <!-- B1: Quick Frame Rate Cap chips -->
     <string name="prism_fps_cap_title">Frame Rate Cap</string>
     <string name="prism_fps_cap_custom_title">Frame Rate Cap · %1$s FPS</string>
-    <string name="prism_fps_cap_30">30 FPS</string>
-    <string name="prism_fps_cap_60">60 FPS</string>
+    <string name="prism_fps_cap_30">30</string>
+    <string name="prism_fps_cap_60">60</string>
     <string name="prism_fps_cap_unlimited">Unlimited</string>
-    <string name="prism_hint_frame_rate_cap">Defaults to 60 FPS to prevent 2D / Visual Novel overheating. Tap 30 FPS for extra battery savings or Unlimited for 3D games.</string>
+    <string name="prism_hint_frame_rate_cap">60 FPS balances smoothness and heat; pick Unlimited for 3D.</string>
 
     <!-- C6: Onboarding GPU auto-safe status & permissions -->
     <string name="prism_onboarding_gpu_card_title">Detected GPU: %1$s</string>

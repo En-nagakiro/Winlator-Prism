@@ -140,8 +140,8 @@
     <string name="prism_more_actions">More actions</string>
 
     <!-- Frame Generation Engine Guidance -->
-    <string name="prism_fg_wfg_note">Built-in open-source WFG engine — works out of the box with no external files.</string>
-    <string name="prism_fg_lsfg_note">LSFG requires importing your own licensed Lossless.dll from Steam Lossless Scaling.</string>
+    <string name="prism_fg_wfg_note">Built-in open-source engine, ready out of the box.</string>
+    <string name="prism_fg_lsfg_note">Requires importing your licensed Steam Lossless.dll.</string>
 
     <!-- Atelier Scheme B Shell & Unified Panels -->
     <string name="prism_nav_library_short">Library</string>
@@ -215,15 +215,15 @@
     <string name="prism_config_fg_off">Off (Native)</string>
 
     <!-- Prism Native Direct-Touch Engine -->
-    <string name="prism_touch_mode_title">Touch &amp; Pointer Mode</string>
+    <string name="prism_touch_mode_title">Touch Mode</string>
     <string name="prism_touch_mode_direct">Direct Touch</string>
     <string name="prism_touch_mode_trackpad">Trackpad</string>
     <string name="prism_touch_mode_relative">Relative</string>
-    <string name="prism_touch_direct_toggle">Direct Touchscreen Mode (Tap &amp; Drag)</string>
-    <string name="prism_touch_assist_pill">Floating Touch Capsule (Skip / R-Click / Log)</string>
+    <string name="prism_touch_direct_toggle">Direct Touchscreen Mode</string>
+    <string name="prism_touch_assist_pill">Floating Touch Capsule</string>
     <string name="prism_touch_long_press_rclick">Hold finger for Right-Click</string>
-    <string name="prism_touch_visual_ripple">Touch tap ripple feedback</string>
-    <string name="prism_touch_gesture_hint">Tap/drag directly · 2-finger tap = Right-Click · 2-finger swipe = Scroll / Backlog</string>
+    <string name="prism_touch_visual_ripple">Touch tap ripple</string>
+    <string name="prism_touch_gesture_hint">Tap/drag · 2-finger tap = Right-Click · 2-finger swipe = Scroll</string>
     <string name="prism_touch_pill_skip">Skip</string>
     <string name="prism_touch_pill_rclick">R-Clk</string>
     <string name="prism_touch_pill_backlog">Log ↑</string>
@@ -241,10 +241,10 @@
     <string name="prism_scene_action">3D / Action</string>
     <string name="prism_scene_action_sub">2x WFG · Gamepad</string>
     <string name="prism_scene_applied">Applied %1$s preset</string>
-    <string name="prism_locale_quick_title">Quick App Locale (Fixes Garbled Text)</string>
-    <string name="prism_locale_zh_cn">Chinese (GBK)</string>
-    <string name="prism_locale_ja_jp">Japanese (SJIS)</string>
-    <string name="prism_locale_zh_tw">Trad. CN (Big5)</string>
+    <string name="prism_locale_quick_title">App Locale</string>
+    <string name="prism_locale_zh_cn">CN (GBK)</string>
+    <string name="prism_locale_ja_jp">JP (SJIS)</string>
+    <string name="prism_locale_zh_tw">TW (Big5)</string>
     <string name="prism_compat_auto_proxy_dlls">Auto-load local patch/mod proxy DLLs</string>
     <string name="prism_compat_detected_galgame">Added · Detected %1$s: Direct Touch &amp; VN compat enabled</string>
     <string name="prism_compat_detected_strategy">Added · Detected %1$s: Direct Touch &amp; Classic BGM compat enabled</string>
@@ -293,23 +293,23 @@
     <string name="prism_expert_settings_title">Advanced Settings (Expert)</string>
     <string name="prism_expert_container_sub">Display server · Vulkan &amp; driver tuning · DX translation · FEX/Box64 · Audio · CPU · Env vars · Drives</string>
     <string name="prism_expert_game_sub">Container · GPU driver &amp; Vulkan · DXVK version/async · FEX/Box64 · Audio · CPU · Env vars · DLL overrides</string>
-    <string name="prism_hint_container_runtime">Base Windows compatibility layer; default Proton 11 works for most titles.</string>
-    <string name="prism_hint_container_driver">Turnip is recommended on Snapdragon; switch to system driver if graphics glitches occur.</string>
-    <string name="prism_hint_container_touch">Enables tap-and-drag direct touch by default; switchable live in-game anytime.</string>
-    <string name="prism_hint_runtimes_entry">Open one-tap fix packs when a game reports missing DLLs, silent BGM, or broken video.</string>
-    <string name="prism_hint_game_pointer">Direct Touch for tap-where-you-point, Trackpad for cursor sliding, Relative for 3D cameras; hot-switchable in-game.</string>
-    <string name="prism_hint_game_controls">Overlay on-screen virtual buttons when playing without a physical gamepad.</string>
-    <string name="prism_hint_game_stretch">Enable to fill black bars; turn off if artwork or UI looks stretched.</string>
-    <string name="prism_hint_game_framegen">Keep off for light/2D games to save battery; turn on 2x for smoother 3D gameplay.</string>
+    <string name="prism_hint_container_runtime">Base compatibility layer; default works for most titles.</string>
+    <string name="prism_hint_container_driver">Turnip for Snapdragon; switch to system driver if glitches appear.</string>
+    <string name="prism_hint_container_touch">Tap where you point; switchable anytime in the in-game sidebar.</string>
+    <string name="prism_hint_runtimes_entry">One-tap packs for missing DLLs, silent BGM, or broken video.</string>
+    <string name="prism_hint_game_pointer">Direct Touch to tap · Trackpad for cursor · Relative for 3D cameras.</string>
+    <string name="prism_hint_game_controls">Overlay on-screen controls when playing without a gamepad.</string>
+    <string name="prism_hint_game_stretch">Fill black bars; disable if artwork or UI looks stretched.</string>
+    <string name="prism_hint_game_framegen">Smoother 3D via built-in WFG; keep off for 2D to save battery.</string>
     <string name="prism_locale_follow">Container</string>
-    <string name="prism_hint_game_locale">Switch locale when text appears garbled or Japanese/Chinese titles fail to find paths.</string>
-    <string name="prism_compat_dx_mode_title">Graphics Translation Layer</string>
-    <string name="prism_compat_dx_dxvk">DXVK (Default)</string>
-    <string name="prism_compat_dx_wined3d">WineD3D (2D/Legacy)</string>
-    <string name="prism_hint_game_dx">Switch to WineD3D first if a 2D or older Windows game black-screens or crashes on launch.</string>
-    <string name="prism_compat_soft_video_title">Software Video Decoding (FFmpeg)</string>
-    <string name="prism_hint_game_video">Enable when opening movies or cutscenes show a black screen or freeze.</string>
-    <string name="prism_hint_game_proxy">Auto-loads translation/mod DLLs (version, winmm, dinput8, etc.) inside the game folder.</string>
+    <string name="prism_hint_game_locale">Switch when text is garbled or Japanese paths fail to open.</string>
+    <string name="prism_compat_dx_mode_title">Graphics Translation</string>
+    <string name="prism_compat_dx_dxvk">DXVK · Fast</string>
+    <string name="prism_compat_dx_wined3d">WineD3D · Compat</string>
+    <string name="prism_hint_game_dx">Try WineD3D if a 2D or older game black-screens or crashes.</string>
+    <string name="prism_compat_soft_video_title">Software Video (FFmpeg)</string>
+    <string name="prism_hint_game_video">Enable if opening movies or cutscenes black-screen or freeze.</string>
+    <string name="prism_hint_game_proxy">Auto-loads version / winmm / dinput8 mod DLLs in the game folder.</string>
     <string name="prism_sidebar_more_expand">More Fine-Tuning</string>
     <string name="prism_sidebar_more_collapse">Hide Fine-Tuning</string>
 </resources>

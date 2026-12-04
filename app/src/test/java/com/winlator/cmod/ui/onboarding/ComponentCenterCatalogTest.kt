@@ -1,0 +1,120 @@
+package com.winlator.cmod.ui.onboarding
+
+import com.winlator.cmod.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ComponentCenterCatalogTest {
+    private fun item(
+        id: String,
+        type: String,
+        name: String,
+        installed: Boolean = false,
+        recommended: Boolean = false
+    ) = OnboardingComponent(id, type, name, installed, recommended, true)
+
+    @Test
+    fun mapsAllComponentTypesToLogicalGroups() {
+        assertEquals(ComponentGroup.RUNTIME, componentGroupOf("Proton"))
+        assertEquals(ComponentGroup.RUNTIME, componentGroupOf("Wine"))
+        assertEquals(ComponentGroup.GRAPHICS, componentGroupOf("DXVK"))
+        assertEquals(ComponentGroup.GRAPHICS, componentGroupOf("VKD3D"))
+        assertEquals(ComponentGroup.EMULATOR, componentGroupOf("FEXCore"))
+        assertEquals(ComponentGroup.EMULATOR, componentGroupOf("WOWBox64"))
+        assertEquals(ComponentGroup.EMULATOR, componentGroupOf("Box64"))
+        assertEquals(ComponentGroup.DRIVERS, componentGroupOf("AdrenoTools"))
+        assertEquals(ComponentGroup.DRIVERS, componentGroupOf("Freedreno"))
+    }
+
+    @Test
+    fun filtersByGroupSubFilterSearchAndInstalled() {
+        val catalog = listOf(
+            item("p11", "Proton", "Proton 11.0-1 arm64ec", installed = true),
+            item("dxvk-async", "DXVK", "2.4.1-gplasync-arm64ec"),
+            item("dxvk-old", "DXVK", "1.10.3", installed = true),
+            item("vkd3d", "VKD3D", "2.13-arm64ec"),
+            item("fex", "FEXCore", "2503"),
+            item("wow", "WOWBox64", "0.3.4"),
+            item("turnip", "AdrenoTools", "Turnip v25.1.0"),
+            item("freedreno", "Freedreno", "Freedreno 24.3")
+        )
+        val recommended = recommendedComponentIds(catalog)
+
+        // Sub-filter under DX Layers
+        val onlyVkd3d = filterOnboardingComponents(catalog, ComponentGroup.GRAPHICS, "VKD3D", "", recommended)
+        assertEquals(listOf("vkd3d"), onlyVkd3d.map { it.id })
+
+        // Installed items sort first inside DX Layers
+        val allDx = filterOnboardingComponents(catalog, ComponentGroup.GRAPHICS, "all", "", recommended)
+        assertEquals("dxvk-old", allDx.first().id)
+
+        // Sub-filter under GPU Drivers
+        val onlyTurnip = filterOnboardingComponents(catalog, ComponentGroup.DRIVERS, "AdrenoTools", "", recommended)
+        assertEquals(listOf("turnip"), onlyTurnip.map { it.id })
+
+        // Cross-group search finds keywords regardless of active category
+        val searchAsync = filterOnboardingComponents(catalog, ComponentGroup.DRIVERS, "all", "async", recommended)
+        assertEquals(listOf("dxvk-async"), searchAsync.map { it.id })
+
+        val searchChineseDrivers = filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "驱动", recommended)
+        assertEquals(setOf("turnip", "freedreno"), searchChineseDrivers.map { it.id }.toSet())
+
+        // Installed group restricts search to installed components only
+        val installedSearch = filterOnboardingComponents(catalog, ComponentGroup.INSTALLED, "all", "dxvk", recommended)
+        assertEquals(listOf("dxvk-old"), installedSearch.map { it.id })
+
+        // Capability-tag and Chinese category keywords match corresponding components
+        assertEquals(listOf("vkd3d"), filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "dx12", recommended).map { it.id })
+        assertEquals(listOf("dxvk-async"), filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "异步", recommended).map { it.id })
+        assertEquals(setOf("fex", "wow"), filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "转译", recommended).map { it.id }.toSet())
+        assertEquals(listOf("p11"), filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "兼容层", recommended).map { it.id })
+    }
+
+    @Test
+    fun matchesBundledRuntimeQueryWithoutSingleCharFalsePositives() {
+        val name = "Proton 11.0-1 ARM64EC"
+        assertTrue(matchesBundledRuntimeQuery("", name))
+        assertTrue(matchesBundledRuntimeQuery("proton", name))
+        assertTrue(matchesBundledRuntimeQuery("ARM64EC", name))
+        assertTrue(matchesBundledRuntimeQuery("推荐", name))
+        assertTrue(matchesBundledRuntimeQuery("兼容层", name))
+        assertFalse(matchesBundledRuntimeQuery("dxvk", name))
+        assertFalse(matchesBundledRuntimeQuery("turnip", name))
+        // Must not false-match via inverted `"arm64ec".contains(q)` on unrelated names
+        assertFalse(matchesBundledRuntimeQuery("4", "Proton 11.0"))
+        assertFalse(matchesBundledRuntimeQuery("c", "Proton 11.0"))
+    }
+
+    @Test
+    fun assignsExpectedTagsAndDescriptions() {
+        assertEquals(R.string.prism_comp_desc_dxvk_async, componentDescriptionRes("DXVK", "2.4.1-gplasync"))
+        assertEquals(R.string.prism_comp_desc_dxvk_classic, componentDescriptionRes("DXVK", "1.10.3"))
+        assertEquals(R.string.prism_comp_desc_proton_arm64ec, componentDescriptionRes("Proton", "Proton 11 arm64ec"))
+        assertEquals(R.string.prism_comp_desc_proton_x86, componentDescriptionRes("Wine", "wine-9.20-x86_64"))
+
+        val dxvkTags = componentTagResIds("DXVK", "2.4.1-gplasync-arm64ec", isRecommended = true)
+        assertTrue(R.string.prism_comp_tag_recommended in dxvkTags)
+        assertTrue(R.string.prism_comp_tag_dx9_11 in dxvkTags)
+        assertTrue(R.string.prism_comp_tag_async in dxvkTags)
+        assertTrue(R.string.prism_comp_tag_arm64ec in dxvkTags)
+
+        // Qualcomm proprietary driver hosted in a Turnip repo must NOT get falsely tagged Turnip
+        val qualcommTags = componentTagResIds("AdrenoTools", "Qualcomm driver v891.17 • StevenMXZ Turnip Drivers", false)
+        assertFalse(R.string.prism_comp_tag_turnip in qualcommTags)
+        val turnipTags = componentTagResIds("AdrenoTools", "Turnip v27.0.0-R3 • StevenMXZ Turnip Drivers", false)
+        assertTrue(R.string.prism_comp_tag_turnip in turnipTags)
+    }
+
+    @Test
+    fun formatsDisplayTitleWithComponentTypeWhenOmitted() {
+        assertEquals("DXVK 3.1-arm64ec-gplasync", componentDisplayTitle("DXVK", "3.1-arm64ec-gplasync"))
+        assertEquals("VKD3D 3.0.1-gamesir", componentDisplayTitle("VKD3D", "3.0.1-gamesir"))
+        assertEquals("FEXCore 2611", componentDisplayTitle("FEXCore", "2611"))
+        assertEquals("Box64 0.4.4", componentDisplayTitle("Box64", "0.4.4"))
+        assertEquals("WOWBox64 0.4.4", componentDisplayTitle("WOWBox64", "0.4.4"))
+        assertEquals("Proton 9 arm64ec", componentDisplayTitle("Proton", "Proton 9 arm64ec"))
+        assertEquals("Turnip v27.0.0-R3 • Repo", componentDisplayTitle("AdrenoTools", "Turnip v27.0.0-R3 • Repo"))
+    }
+}

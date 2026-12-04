@@ -10,9 +10,10 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.AtelierSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ internal fun AudioDriverOptions(
     driverEntries: List<String>,
     value: (String) -> String,
     inherited: ((String) -> String)? = null,
+    hint: String? = null,
     onDriverChanged: (String) -> Unit,
     onOptionsConfirmed: (Map<String, String>) -> Unit
 ) {
@@ -49,7 +51,7 @@ internal fun AudioDriverOptions(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             val selected = driverEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(driver, true) } ?: driver
-            SettingChoice(uiStr(R.string.audio_driver), selected, driverEntries) {
+            SettingChoice(uiStr(R.string.audio_driver), selected, driverEntries, hint = hint) {
                 onDriverChanged(StringUtils.parseIdentifier(it))
             }
         }
@@ -95,6 +97,7 @@ private fun AudioOutputDialog(
     val amountText = uiStr(if (alsa) R.string.audio_buffer_bytes else R.string.audio_latency_ms, amount)
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(title) },
         text = {
             Column {
@@ -106,7 +109,7 @@ private fun AudioOutputDialog(
                     Text(amountLabel, modifier = Modifier.weight(1f))
                     Text(amountText)
                 }
-                Slider(
+                AtelierSlider(
                     value = amount.toFloat(),
                     onValueChange = { amount = (it / increment).roundToInt() * increment },
                     valueRange = 0f..maximum.toFloat(),

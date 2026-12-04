@@ -81,18 +81,17 @@ fun FrameGenerationSettings(
 
     SettingsCard {
         val useWfg = engine != "lsfg"
-        SettingChoice(uiStr(R.string.ui_frame_generation_engine), if (useWfg) "WFG" else "LSFG", listOf("WFG", "LSFG")) { selected ->
+        SettingChoice(
+            uiStr(R.string.ui_frame_generation_engine),
+            if (useWfg) "WFG" else "LSFG",
+            listOf("WFG", "LSFG"),
+            hint = uiStr(if (useWfg) R.string.prism_fg_wfg_note else R.string.prism_fg_lsfg_note)
+        ) { selected ->
             enableAfterImport = false
             onEngineChanged(if (selected == "WFG") "wfg" else "lsfg")
             // Switching to LSFG must not arm it without its imported shaders.
             if (selected == "LSFG" && enabled && !refreshStatus()) onEnabledChanged(false)
         }
-        Text(
-            text = uiStr(if (useWfg) R.string.prism_fg_wfg_note else R.string.prism_fg_lsfg_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-        )
         SettingsDivider()
         SettingToggle(if (useWfg) uiStr(R.string.ui_enable_wfg_frame_generation) else uiStr(R.string.ui_enable_lsfg_frame_generation), enabled) { requested ->
             if (!requested) {
@@ -117,7 +116,12 @@ fun FrameGenerationSettings(
                 144 to "Adaptive 144 FPS",
                 165 to "Adaptive 165 FPS",
             )
-            SettingChoice(uiStr(R.string.ui_generation_mode), targetLabels[targetRate] ?: "Fixed multiplier", targetLabels.values.toList()) { selected ->
+            SettingChoice(
+                uiStr(R.string.ui_generation_mode),
+                targetLabels[targetRate] ?: "Fixed multiplier",
+                targetLabels.values.toList(),
+                hint = uiStr(R.string.prism_fg_hint_mode)
+            ) { selected ->
                 onTargetRateChanged(targetLabels.entries.firstOrNull { it.value == selected }?.key ?: 0)
             }
             if (targetRate == 0) {
@@ -130,7 +134,12 @@ fun FrameGenerationSettings(
             SettingsDivider()
             val qualityLabels = linkedMapOf(40 to "Ultra Performance", 50 to "Performance", 70 to "Balanced", 100 to "Quality")
             val nearestQuality = qualityLabels.keys.minByOrNull { kotlin.math.abs(it - flowScale) } ?: 70
-            SettingChoice(uiStr(R.string.ui_quality_preset), qualityLabels[nearestQuality] ?: "Balanced", qualityLabels.values.toList()) { selected ->
+            SettingChoice(
+                uiStr(R.string.ui_quality_preset),
+                qualityLabels[nearestQuality] ?: "Balanced",
+                qualityLabels.values.toList(),
+                hint = uiStr(R.string.prism_fg_hint_quality)
+            ) { selected ->
                 onFlowScaleChanged(qualityLabels.entries.firstOrNull { it.value == selected }?.key ?: 70)
             }
         }
@@ -138,7 +147,7 @@ fun FrameGenerationSettings(
         if (!useWfg) {
             SettingsDivider()
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (cacheStatus == LosslessScaling.STATUS_OK) {

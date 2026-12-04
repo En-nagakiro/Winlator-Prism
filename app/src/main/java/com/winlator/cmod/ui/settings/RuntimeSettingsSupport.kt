@@ -7,10 +7,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -31,9 +34,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.KeyboardType
+import com.winlator.cmod.ui.AtelierSilkSegmentedPills
+import com.winlator.cmod.ui.AtelierSwitch
+import com.winlator.cmod.ui.theme.tabularNumbers
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -403,9 +410,11 @@ private fun settingChoiceSelected(label: String, selected: String): String =
 internal fun SettingsCard(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .72f))
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp
     ) {
         Column { content() }
     }
@@ -414,9 +423,196 @@ internal fun SettingsCard(content: @Composable () -> Unit) {
 @Composable
 internal fun SettingsDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 14.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .52f)
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
     )
+}
+
+@Composable
+internal fun SettingHintCaption(hint: String?, modifier: Modifier = Modifier) {
+    if (!hint.isNullOrBlank()) {
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.84f),
+            modifier = modifier
+        )
+    }
+}
+
+internal fun resolveFrameRatePresetMode(raw: String): String {
+    val digits = raw.trim().filter(Char::isDigit)
+    val parsed = digits.toIntOrNull() ?: 0
+    return when {
+        parsed <= 0 -> "0"
+        parsed == 30 -> "30"
+        parsed == 60 -> "60"
+        else -> "custom"
+    }
+}
+
+internal fun sanitizeCustomFrameRateInput(raw: String): String =
+    raw.filter(Char::isDigit).take(4)
+
+internal fun normalizedFrameRateValue(draft: String): String {
+    val parsed = draft.trim().filter(Char::isDigit).toIntOrNull() ?: 0
+    return if (parsed <= 0) "0" else parsed.toString()
+}
+
+internal data class FrameRateUiState(
+    val customOpen: Boolean,
+    val customDraft: String,
+    val lastEmitted: String
+)
+
+internal fun initialFrameRateUiState(currentFrameRate: String): FrameRateUiState {
+    val norm = normalizedFrameRateValue(currentFrameRate)
+    return FrameRateUiState(
+        customOpen = resolveFrameRatePresetMode(norm) == "custom",
+        customDraft = if (norm == "0") "" else norm,
+        lastEmitted = norm
+    )
+}
+
+internal fun reconcileFrameRateExternalUpdate(
+    state: FrameRateUiState,
+    incomingFrameRate: String
+): FrameRateUiState {
+    val norm = normalizedFrameRateValue(incomingFrameRate)
+    // Self-emitted edits while typing in the custom field (e.g. clearing, typing "30"/"60")
+    // must keep the field open and untouched.
+    if (norm == state.lastEmitted) return state
+    return FrameRateUiState(
+        customOpen = resolveFrameRatePresetMode(norm) == "custom",
+        customDraft = if (norm == "0") "" else norm,
+        lastEmitted = norm
+    )
+}
+
+@Composable
+internal fun <T> PrismSegmentSelector(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    hint: String? = null,
+    trailing: String? = null,
+    onSelect: (T) -> Unit
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            if (!trailing.isNullOrBlank()) {
+                Text(
+                    trailing,
+                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        AtelierSilkSegmentedPills(
+            options = options,
+            selected = selected,
+            onSelect = onSelect
+        )
+        SettingHintCaption(hint)
+    }
+}
+
+@Composable
+internal fun PrismFrameRateSelector(
+    currentFrameRate: String,
+    hint: String? = null,
+    onChanged: (String) -> Unit
+) {
+    val presetMode = resolveFrameRatePresetMode(currentFrameRate)
+    var uiState by remember { mutableStateOf(initialFrameRateUiState(currentFrameRate)) }
+    LaunchedEffect(currentFrameRate) {
+        uiState = reconcileFrameRateExternalUpdate(uiState, currentFrameRate)
+    }
+    val selectedMode = if (uiState.customOpen) "custom" else presetMode
+    val statusBadge = when (selectedMode) {
+        "0" -> uiStr(R.string.prism_fps_cap_unlimited)
+        "30" -> uiStr(R.string.prism_fps_value_fps, "30")
+        "60" -> uiStr(R.string.prism_fps_value_fps, "60")
+        else -> {
+            val n = uiState.customDraft.toIntOrNull() ?: 0
+            if (n > 0) uiStr(R.string.prism_fps_value_fps, n.toString())
+            else uiStr(R.string.prism_fps_cap_unlimited)
+        }
+    }
+    val options = listOf(
+        "30" to uiStr(R.string.prism_fps_cap_30),
+        "60" to uiStr(R.string.prism_fps_cap_60),
+        "0" to uiStr(R.string.prism_fps_cap_unlimited),
+        "custom" to uiStr(R.string.prism_fps_cap_custom)
+    )
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                uiStr(R.string.prism_fps_cap_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                statusBadge,
+                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        AtelierSilkSegmentedPills(
+            options = options,
+            selected = selectedMode,
+            onSelect = { picked ->
+                if (picked == "custom") {
+                    uiState = uiState.copy(customOpen = true)
+                } else {
+                    uiState = FrameRateUiState(
+                        customOpen = false,
+                        customDraft = if (picked == "0") "" else picked,
+                        lastEmitted = picked
+                    )
+                    onChanged(picked)
+                }
+            }
+        )
+        if (uiState.customOpen) {
+            OutlinedTextField(
+                value = uiState.customDraft,
+                onValueChange = { raw ->
+                    val filtered = sanitizeCustomFrameRateInput(raw)
+                    val norm = normalizedFrameRateValue(filtered)
+                    uiState = FrameRateUiState(
+                        customOpen = true,
+                        customDraft = filtered,
+                        lastEmitted = norm
+                    )
+                    onChanged(norm)
+                },
+                placeholder = { Text(uiStr(R.string.prism_fps_custom_placeholder)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        SettingHintCaption(hint)
+    }
 }
 
 @Composable
@@ -429,10 +625,10 @@ private fun WallpaperPreview() {
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         if (bitmap != null) {
             Image(
@@ -457,6 +653,7 @@ internal fun SettingChoice(
     label: String,
     selected: String,
     entries: List<String>,
+    hint: String? = null,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -471,10 +668,10 @@ internal fun SettingChoice(
                 color = Color.Transparent
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(displayLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             settingDisplayLabel(displaySelected),
@@ -483,19 +680,31 @@ internal fun SettingChoice(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        SettingHintCaption(hint)
                     }
-                    Icon(Icons.Outlined.KeyboardArrowDown, null)
+                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
                 }
             }
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.widthIn(min = 220.dp, max = 420.dp).heightIn(max = 480.dp)
             ) {
                 displayEntries.distinct().forEach { value ->
                     DropdownMenuItem(
-                        text = { Text(settingDisplayLabel(value), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        trailingIcon = { if (value == displaySelected) Icon(Icons.Outlined.Check, null) },
+                        text = {
+                            Text(
+                                settingDisplayLabel(value),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (value == displaySelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (value == displaySelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        trailingIcon = {
+                            if (value == displaySelected) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
+                        },
                         onClick = {
                             expanded = false
                             onSelected(value)
@@ -515,10 +724,11 @@ internal fun SettingMappedChoice(
     label: String,
     selectedId: String,
     entries: Map<String, String>,
+    hint: String? = null,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId
-    SettingChoice(label, shown, entries.values.toList()) { selectedLabel ->
+    SettingChoice(label, shown, entries.values.toList(), hint = hint) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
 }
@@ -530,6 +740,7 @@ internal fun SettingWineRuntimeChoice(
     options: List<WineRuntimeOption>,
     installing: Set<String>,
     onInstall: (WineRuntimeOption) -> Unit,
+    hint: String? = null,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -537,10 +748,10 @@ internal fun SettingWineRuntimeChoice(
     Box(Modifier.fillMaxWidth()) {
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.ui_choose_a_version) },
@@ -549,13 +760,15 @@ internal fun SettingWineRuntimeChoice(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    SettingHintCaption(hint)
                 }
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
             }
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier.widthIn(min = 260.dp, max = 460.dp).heightIn(max = 500.dp)
         ) {
             options.forEach { option ->
@@ -573,7 +786,7 @@ internal fun SettingWineRuntimeChoice(
                     },
                     trailingIcon = {
                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else if (option.installed && option.id == selectedId) Icon(Icons.Outlined.Check, null)
+                        else if (option.installed && option.id == selectedId) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
                     },
                     onClick = {
                         if (option.installed) {
@@ -597,25 +810,28 @@ internal fun SettingInstallChoice(
     installing: Set<String>,
     prefix: String,
     onInstall: (String) -> Unit,
+    hint: String? = null,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(selected.ifBlank { uiStr(R.string.ui_choose_a_version) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    SettingHintCaption(hint)
                 }
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
             }
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier.widthIn(min = 240.dp, max = 440.dp).heightIn(max = 480.dp)
         ) {
             catalog.all.forEach { value ->
@@ -630,7 +846,7 @@ internal fun SettingInstallChoice(
                     },
                     trailingIcon = {
                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else if (value == selected) Icon(Icons.Outlined.Check, null)
+                        else if (value == selected) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
                     },
                     onClick = {
                         if (available) {
@@ -653,6 +869,7 @@ internal fun SettingDriverChoice(
     options: List<DriverOption>,
     installing: Set<String>,
     onInstall: (DriverOption) -> Unit,
+    hint: String? = null,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -660,10 +877,10 @@ internal fun SettingDriverChoice(
     Box(Modifier.fillMaxWidth()) {
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(settingFieldLabel(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         selectedOption?.label ?: selected,
@@ -672,13 +889,15 @@ internal fun SettingDriverChoice(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    SettingHintCaption(hint)
                 }
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
             }
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier.widthIn(min = 260.dp, max = 460.dp).heightIn(max = 500.dp)
         ) {
             options.forEach { option ->
@@ -692,7 +911,7 @@ internal fun SettingDriverChoice(
                     },
                     trailingIcon = {
                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else if (option.installed && option.id.equals(selected, ignoreCase = true)) Icon(Icons.Outlined.Check, null)
+                        else if (option.installed && option.id.equals(selected, ignoreCase = true)) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
                     },
                     onClick = {
                         if (option.installed) {
@@ -713,14 +932,29 @@ internal fun SettingToggle(
     label: String,
     checked: Boolean,
     enabled: Boolean = true,
+    hint: String? = null,
     onChanged: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onChanged(!checked) }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onChanged, enabled = enabled)
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            )
+            SettingHintCaption(hint)
+        }
+        AtelierSwitch(checked = checked, onCheckedChange = onChanged, enabled = enabled)
     }
 }
 
@@ -729,47 +963,60 @@ internal fun SettingText(
     label: String,
     value: String,
     minLines: Int = 1,
+    hint: String? = null,
     onChanged: (String) -> Unit
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChanged,
-        label = { Text(label) },
-        modifier = Modifier.fillMaxWidth().padding(12.dp),
-        minLines = minLines,
-        maxLines = if (minLines > 1) 5 else 1,
-        shape = RoundedCornerShape(10.dp)
-    )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChanged,
+            label = { Text(label) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = minLines,
+            maxLines = if (minLines > 1) 5 else 1,
+            shape = RoundedCornerShape(12.dp)
+        )
+        SettingHintCaption(hint, Modifier.padding(horizontal = 2.dp))
+    }
 }
 
 @Composable
 internal fun CpuSelectorRow(
     title: String,
     selected: List<Boolean>,
+    hint: String? = null,
     onToggle: (Int, Boolean) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             items(selected.indices.toList(), key = { it }) { index ->
+                val isOn = selected[index]
                 Surface(
-                    onClick = { onToggle(index, !selected[index]) },
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (selected[index]) Color.White else Color.Transparent,
-                    contentColor = if (selected[index]) Color.Black else MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, if (selected[index]) Color.White else MaterialTheme.colorScheme.outlineVariant)
+                    onClick = { onToggle(index, !isOn) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    contentColor = if (isOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (isOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    )
                 ) {
                     Text(
                         uiStr(R.string.ui_cpu_1_s, index),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                        color = if (selected[index]) Color.Black else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (selected[index]) FontWeight.SemiBold else FontWeight.Normal
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                        fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
             }
         }
+        SettingHintCaption(hint)
     }
 }

@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +45,7 @@ import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.fexcore.FEXCorePreset
+import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
 import com.winlator.cmod.ui.settings.defaultNewContainerDxWrapperConfig
@@ -336,31 +335,27 @@ internal fun OnboardingGpuStatusBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = if (status.turnipSupported) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-        },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            1.dp,
+            0.75.dp,
             if (status.turnipSupported) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             }
-        )
+        ),
+        tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = if (status.turnipSupported) Icons.Outlined.Memory else Icons.Outlined.VerifiedUser,
-                contentDescription = null,
-                tint = if (status.turnipSupported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(top = 2.dp).size(22.dp)
+            AtelierIconBadge(
+                icon = if (status.turnipSupported) Icons.Outlined.Memory else Icons.Outlined.VerifiedUser,
+                active = status.turnipSupported,
+                size = 34.dp
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -373,9 +368,9 @@ internal fun OnboardingGpuStatusBanner(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = if (status.turnipSupported) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                     } else {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                     }
                 ) {
                     Text(
@@ -387,7 +382,7 @@ internal fun OnboardingGpuStatusBanner(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (status.turnipSupported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
                 Text(
@@ -464,6 +459,7 @@ private fun OnboardingFlow(
             installingLabel = installingLabel.value,
             installingProgress = installingProgress.value,
             managerMode = managerMode,
+            gpuStatus = gpuStatus,
             onBack = {
                 if (managerMode) cb.onCloseComponents()
                 else page = OnboardingPage.Theme

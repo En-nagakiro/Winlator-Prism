@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
@@ -53,9 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -205,7 +204,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
             item("environment-group") {
                 GroupCard {
-                    GroupedNavRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, callbacks::onOpenComponents)
+                    GroupedNavRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, onClick = callbacks::onOpenComponents)
                     InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_file_manager), null) {
                         activity?.navigateToMainDestination(R.id.main_menu_file_manager)
@@ -234,7 +233,11 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GroupDivider()
                     CursorSpeedRow(model.cursorSpeedPercent, callbacks::onCursorSpeedChanged)
                     GroupDivider()
-                    ToggleRow(uiStr(R.string.ui_capture_external_pointer), model.cursorLock) {
+                    ToggleRow(
+                        uiStr(R.string.ui_capture_external_pointer),
+                        model.cursorLock,
+                        uiStr(R.string.prism_set_hint_cursor_lock)
+                    ) {
                         callbacks.onBooleanChanged("cursor_lock", it)
                     }
                 }
@@ -246,7 +249,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GroupedNavRow(
                         icon = Icons.Outlined.Memory,
                         title = uiStr(if (advancedExpanded) R.string.prism_settings_advanced_collapse else R.string.prism_settings_advanced_expand),
-                        subtitle = uiStr(R.string.prism_settings_advanced_sub)
+                        subtitle = uiStr(R.string.prism_settings_advanced_sub),
+                        trailingIcon = if (advancedExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown
                     ) { advancedExpanded = !advancedExpanded }
                 }
             }
@@ -280,9 +284,9 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 item("paths-title") { SectionTitle(uiStr(R.string.ui_path_settings)) }
                 item("paths-group") {
                     GroupCard {
-                        GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, callbacks::onChooseWinlatorPath)
+                        GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, onClick = callbacks::onChooseWinlatorPath)
                         InsetGroupDivider()
-                        GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath)
+                        GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, onClick = callbacks::onChooseShortcutPath)
                     }
                 }
 
@@ -293,13 +297,21 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                             callbacks.onBooleanChanged("animated_artwork", it)
                         }
                         GroupDivider()
-                        ToggleRow(stringResource(R.string.use_dri3_extension), model.useDri3) { callbacks.onBooleanChanged("use_dri3", it) }
+                        ToggleRow(
+                            stringResource(R.string.use_dri3_extension),
+                            model.useDri3,
+                            uiStr(R.string.prism_set_hint_dri3)
+                        ) { callbacks.onBooleanChanged("use_dri3", it) }
                         if (model.xrSupported) {
                             GroupDivider()
                             ToggleRow(stringResource(R.string.use_xr), model.useXr) { callbacks.onBooleanChanged("use_xr", it) }
                         }
                         GroupDivider()
-                        ToggleRow(uiStr(R.string.ui_disable_xinput_used_for_exclusive_m_kb_support), model.xInput) { callbacks.onBooleanChanged("xinput_toggle", it) }
+                        ToggleRow(
+                            uiStr(R.string.ui_disable_xinput_used_for_exclusive_m_kb_support),
+                            model.xInput,
+                            uiStr(R.string.prism_set_hint_xinput_disable)
+                        ) { callbacks.onBooleanChanged("xinput_toggle", it) }
                     }
                 }
 
@@ -329,11 +341,23 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         GroupDivider()
                         ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
                         GroupDivider()
-                        ToggleRow(stringResource(R.string.share_android_clipboard), model.shareClipboard) { callbacks.onBooleanChanged("share_android_clipboard", it) }
+                        ToggleRow(
+                            stringResource(R.string.share_android_clipboard),
+                            model.shareClipboard,
+                            uiStr(R.string.prism_set_hint_clipboard)
+                        ) { callbacks.onBooleanChanged("share_android_clipboard", it) }
                         GroupDivider()
-                        ToggleRow(stringResource(R.string.pause_resume_wine), model.pauseWine) { callbacks.onBooleanChanged("pause_resume_wine", it) }
+                        ToggleRow(
+                            stringResource(R.string.pause_resume_wine),
+                            model.pauseWine,
+                            uiStr(R.string.prism_set_hint_pause_wine)
+                        ) { callbacks.onBooleanChanged("pause_resume_wine", it) }
                         GroupDivider()
-                        ToggleRow(stringResource(R.string.high_refresh_rate), model.highRefreshRate) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
+                        ToggleRow(
+                            stringResource(R.string.high_refresh_rate),
+                            model.highRefreshRate,
+                            uiStr(R.string.prism_set_hint_high_refresh)
+                        ) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
                         GroupDivider()
                         ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
                     }
@@ -343,7 +367,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
                 item("imagefs-group") {
                     GroupCard {
-                        GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs)
+                        GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, onClick = callbacks::onReinstallImageFs)
                         InsetGroupDivider()
                         GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
                             context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
@@ -387,7 +411,13 @@ private fun InsetGroupDivider() {
 }
 
 @Composable
-private fun GroupedNavRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+private fun GroupedNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    trailingIcon: ImageVector = Icons.Outlined.ChevronRight,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -401,14 +431,14 @@ private fun GroupedNavRow(icon: ImageVector, title: String, subtitle: String?, o
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+        Icon(trailingIcon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
     }
 }
 
 @Composable
 private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
     AtelierGroupCard {
-        GroupedNavRow(icon, title, subtitle, onClick)
+        GroupedNavRow(icon, title, subtitle, onClick = onClick)
     }
 }
 
@@ -597,7 +627,7 @@ private fun WineDebugChannelsRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { dialogOpen = true }
-            .padding(horizontal = 15.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -645,6 +675,7 @@ private fun WineDebugChannelsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(uiStr(R.string.ui_wine_debug_channels)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -8,10 +8,10 @@ import androidx.compose.ui.platform.LocalContext
 import com.winlator.cmod.contents.D7VKManager
 
 @Composable
-internal fun DDrawWrapperChoice(selected: String, onSelected: (String) -> Unit) {
+internal fun DDrawWrapperChoice(selected: String, hint: String? = null, onSelected: (String) -> Unit) {
     val context = LocalContext.current
     val entries = remember(context) {
         D7VKManager.getWrapperEntries(context).associateWith(D7VKManager::getWrapperLabel)
     }
-    SettingMappedChoice(uiStr(R.string.ddraw_wrapper), selected, entries, onSelected)
+    SettingMappedChoice(uiStr(R.string.ddraw_wrapper), selected, entries, hint = hint, onSelectedId = onSelected)
 }

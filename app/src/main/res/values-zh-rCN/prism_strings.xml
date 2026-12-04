@@ -102,8 +102,8 @@
     <string name="prism_lite_mode_performance_desc">优先释放帧率与低延迟，精简后台服务</string>
     <string name="prism_lite_mode_compat">高兼容兜底</string>
     <string name="prism_lite_mode_compat_desc">遇到闪退、黑屏或老游戏异常时推荐切换</string>
-    <string name="prism_lite_framegen_title">一键 2x 帧生成</string>
-    <string name="prism_lite_framegen_desc">基于内置 WFG 引擎的流畅 2 倍补帧，免导入外部文件</string>
+    <string name="prism_lite_framegen_title">2x 帧生成 (WFG)</string>
+    <string name="prism_lite_framegen_desc">内置 WFG 补帧引擎，免导入即用</string>
     <string name="prism_lite_section_library_input">游戏库与操控</string>
     <string name="prism_lite_hint_container">精简版已隐藏底层专家参数，默认采用验证过的推荐配置</string>
     <string name="prism_lite_hint_shortcut">精简版仅保留高频游戏参数，省去繁琐底层调参</string>
@@ -140,8 +140,8 @@
     <string name="prism_more_actions">更多操作</string>
 
     <!-- Frame Generation Engine Guidance -->
-    <string name="prism_fg_wfg_note">内置开源 WFG 补帧引擎，开箱即用，无需导入任何外部文件。</string>
-    <string name="prism_fg_lsfg_note">LSFG 需导入您自行合法购得的 Steam Lossless Scaling (Lossless.dll)。</string>
+    <string name="prism_fg_wfg_note">内置开源引擎，免导入即用。</string>
+    <string name="prism_fg_lsfg_note">需导入正版 Steam Lossless.dll。</string>
 
     <!-- Atelier Scheme B Shell & Unified Panels -->
     <string name="prism_nav_library_short">游戏库</string>
@@ -215,15 +215,15 @@
     <string name="prism_config_fg_off">未开启（原生输出）</string>
 
     <!-- Prism Native Direct-Touch Engine -->
-    <string name="prism_touch_mode_title">触控与指针模式</string>
+    <string name="prism_touch_mode_title">触控模式</string>
     <string name="prism_touch_mode_direct">直触屏</string>
     <string name="prism_touch_mode_trackpad">触控板</string>
     <string name="prism_touch_mode_relative">相对鼠标</string>
-    <string name="prism_touch_direct_toggle">直触屏模式（点哪按哪 · 推荐轻游/Gal）</string>
-    <string name="prism_touch_assist_pill">触屏辅助浮丸（快进 / 右键 / 回看 / ESC）</string>
+    <string name="prism_touch_direct_toggle">直触屏模式</string>
+    <string name="prism_touch_assist_pill">触屏辅助浮丸</string>
     <string name="prism_touch_long_press_rclick">单指长按触发右键</string>
-    <string name="prism_touch_visual_ripple">触点微光波纹反馈</string>
-    <string name="prism_touch_gesture_hint">单指直点或拖拽 · 双指轻点 = 右键 · 双指上下滑 = 滚轮 / 回看对话</string>
+    <string name="prism_touch_visual_ripple">触点微光波纹</string>
+    <string name="prism_touch_gesture_hint">单指直点拖拽 · 双指轻点右键 · 双指上下滑滚轮</string>
     <string name="prism_touch_pill_skip">快进</string>
     <string name="prism_touch_pill_rclick">右键</string>
     <string name="prism_touch_pill_backlog">回看</string>
@@ -241,11 +241,11 @@
     <string name="prism_scene_action">3D/动作手柄</string>
     <string name="prism_scene_action_sub">2x 补帧 · 手柄优先</string>
     <string name="prism_scene_applied">已套用「%1$s」开箱模式</string>
-    <string name="prism_locale_quick_title">运行区域快捷切换（解决日文/中文乱码）</string>
+    <string name="prism_locale_quick_title">运行区域</string>
     <string name="prism_locale_zh_cn">简体中文</string>
     <string name="prism_locale_ja_jp">日区原版</string>
     <string name="prism_locale_zh_tw">繁体中文</string>
-    <string name="prism_compat_auto_proxy_dlls">自动加载游戏目录汉化/Mod 代理 DLL</string>
+    <string name="prism_compat_auto_proxy_dlls">自动加载汉化 / Mod 代理 DLL</string>
     <string name="prism_compat_detected_galgame">已入库 · 识别为 %1$s，已自动开启直触屏与视觉小说兼容优化</string>
     <string name="prism_compat_detected_strategy">已入库 · 识别为 %1$s，已自动开启直触屏与经典老游戏音频兼容</string>
 
@@ -285,31 +285,31 @@
     <string name="prism_wc_launch_first">请先运行一次该容器以初始化 Wine 环境，再安装运行库组件。</string>
 
     <!-- Prism Streamlined 4-Layer Settings & Hints -->
-    <string name="prism_settings_experience">游戏库与操控体验</string>
-    <string name="prism_advanced_section_title">进阶与系统维护</string>
+    <string name="prism_settings_experience">游戏库与操控</string>
+    <string name="prism_advanced_section_title">进阶与维护</string>
     <string name="prism_settings_advanced_expand">展开进阶与系统维护</string>
     <string name="prism_settings_advanced_collapse">收起进阶与系统维护</string>
-    <string name="prism_settings_advanced_sub">Box64 / FEX 预设 · 自定义路径 · XServer 底层 · 调试日志 · 实验功能 · 重装 ImageFS · Labs</string>
-    <string name="prism_expert_settings_title">进阶高级设置（专家区）</string>
-    <string name="prism_expert_container_sub">显示服务 · Vulkan 与渲染细调 · DX 翻译层 · FEX/Box64 · 音频 · CPU · 环境变量 · 磁盘映射</string>
-    <string name="prism_expert_game_sub">所属容器 · 显卡驱动与 Vulkan · DXVK 版本与异步 · FEX/Box64 · 音频 · CPU · 环境变量 · DLL 覆写</string>
-    <string name="prism_hint_container_runtime">决定兼容底座，绝大多数游戏保持默认 Proton 11 即可。</string>
-    <string name="prism_hint_container_driver">骁龙机型推荐 Turnip 驱动；若遇花屏或黑屏可尝试切换其他版本。</string>
-    <string name="prism_hint_container_touch">新建/启动游戏默认启用直触屏（点哪按哪），进游戏后侧边栏随时可切换。</string>
-    <string name="prism_hint_runtimes_entry">遇到缺少 DLL 弹窗、老游戏无 BGM 或播片黑屏，点此按症状一键补齐套装。</string>
-    <string name="prism_hint_game_pointer">点哪按哪选直触屏，传统滑光标选触控板，3D 视角选相对鼠标；游戏内随时可热切换。</string>
-    <string name="prism_hint_game_controls">未接实体手柄时，可在此叠加屏幕虚拟按键。</string>
-    <string name="prism_hint_game_stretch">画面四周有黑边时可开启；若人物或界面被压扁变形请关闭。</string>
-    <string name="prism_hint_game_framegen">轻度 / 2D 游戏建议关闭更省电；3D 游戏可开启 2x 补帧提升流畅度。</string>
+    <string name="prism_settings_advanced_sub">转译预设 · 路径 · XServer · 日志 · 实验项 · ImageFS</string>
+    <string name="prism_expert_settings_title">高级设置（专家区）</string>
+    <string name="prism_expert_container_sub">渲染 · 驱动 · DX 翻译 · 转译器 · 音频 · CPU · 环境变量</string>
+    <string name="prism_expert_game_sub">容器 · 驱动与渲染 · DXVK · 转译器 · 音频 · CPU · DLL 覆写</string>
+    <string name="prism_hint_container_runtime">兼容底座，多数游戏保持默认即可。</string>
+    <string name="prism_hint_container_driver">骁龙推荐 Turnip，花屏或黑屏时换系统驱动。</string>
+    <string name="prism_hint_container_touch">点哪按哪，局内侧边栏可随时切换。</string>
+    <string name="prism_hint_runtimes_entry">缺 DLL、无 BGM 或播片黑屏时点此一键补齐。</string>
+    <string name="prism_hint_game_pointer">直触点按 / 触控板滑光标 / 相对鼠标控 3D 视角。</string>
+    <string name="prism_hint_game_controls">无实体手柄时叠加屏幕虚拟按键。</string>
+    <string name="prism_hint_game_stretch">去黑边铺满屏幕，画面变形时关闭。</string>
+    <string name="prism_hint_game_framegen">3D 游戏开启更流畅，2D/轻游建议关。</string>
     <string name="prism_locale_follow">跟随容器</string>
-    <string name="prism_hint_game_locale">文字乱码、方块字或日文游戏报找不到文件时切换对应区域。</string>
+    <string name="prism_hint_game_locale">文字乱码或日文路径报错时切换。</string>
     <string name="prism_compat_dx_mode_title">图形翻译层</string>
-    <string name="prism_compat_dx_dxvk">DXVK（默认高性能）</string>
-    <string name="prism_compat_dx_wined3d">WineD3D（老游/2D 兜底）</string>
-    <string name="prism_hint_game_dx">2D 游戏或早期老游戏黑屏、闪退时，优先切换为 WineD3D 尝试。</string>
-    <string name="prism_compat_soft_video_title">视频软解模式（FFmpeg）</string>
-    <string name="prism_hint_game_video">开场 OP 或过场动画黑屏、卡死时开启此项。</string>
-    <string name="prism_hint_game_proxy">默认开启，自动使游戏目录内的 version / winmm / dinput8 等汉化补丁生效。</string>
+    <string name="prism_compat_dx_dxvk">DXVK · 高性能</string>
+    <string name="prism_compat_dx_wined3d">WineD3D · 兼容</string>
+    <string name="prism_hint_game_dx">2D 或老游戏黑屏闪退时改用 WineD3D。</string>
+    <string name="prism_compat_soft_video_title">视频软解 (FFmpeg)</string>
+    <string name="prism_hint_game_video">开场 OP 或过场动画黑屏卡死时开启。</string>
+    <string name="prism_hint_game_proxy">自动识别目录内 version / winmm / dinput8 等补丁。</string>
     <string name="prism_sidebar_more_expand">更多局内微调</string>
     <string name="prism_sidebar_more_collapse">收起局内微调</string>
 </resources>

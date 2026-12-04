@@ -29,6 +29,9 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     private boolean elementsLoaded = false;
     private boolean controllersLoaded = false;
     private boolean virtualGamepad = false;
+    private int cachedElementCount = -1;
+    private long cachedElementCountMtime = -1L;
+    private long cachedElementCountSize = -1L;
     private final Context context;
     private GamepadState gamepadState;
 
@@ -126,6 +129,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             }
             else for (ControlElement element : elements) elementsJSONArray.put(element.toJSONObject());
             data.put("elements", elementsJSONArray);
+            cachedElementCount = elementsJSONArray.length();
 
             JSONArray controllersJSONArray = new JSONArray();
             if (!controllersLoaded && file.isFile()) {
@@ -141,6 +145,8 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             if (controllersJSONArray.length() > 0) data.put("controllers", controllersJSONArray);
 
             FileUtils.writeString(file, data.toString());
+            cachedElementCountMtime = file.lastModified();
+            cachedElementCountSize = file.length();
         }
         catch (JSONException e) {}
     }
@@ -152,15 +158,40 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     public void addElement(ControlElement element) {
         elements.add(element);
         elementsLoaded = true;
+        cachedElementCount = elements.size();
     }
 
     public void removeElement(ControlElement element) {
         elements.remove(element);
         elementsLoaded = true;
+        cachedElementCount = elements.size();
     }
 
     public List<ControlElement> getElements() {
         return immutableElements;
+    }
+
+    public int getElementCount() {
+        if (elementsLoaded) return elements.size();
+        File file = getProfileFile(context, id);
+        if (!file.isFile()) return 0;
+        long mtime = file.lastModified();
+        long size = file.length();
+        if (cachedElementCount >= 0 && cachedElementCountMtime == mtime && cachedElementCountSize == size) {
+            return cachedElementCount;
+        }
+        try {
+            JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
+            JSONArray arr = profileJSONObject.optJSONArray("elements");
+            cachedElementCount = arr != null ? arr.length() : 0;
+            cachedElementCountMtime = mtime;
+            cachedElementCountSize = size;
+        } catch (Exception ignored) {
+            cachedElementCount = 0;
+            cachedElementCountMtime = -1L;
+            cachedElementCountSize = -1L;
+        }
+        return cachedElementCount;
     }
 
     public boolean isTemplate() {
@@ -256,6 +287,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 elements.add(element);
             }
             elementsLoaded = true;
+            cachedElementCount = elements.size();
         }
         catch (JSONException e) {
             e.printStackTrace();

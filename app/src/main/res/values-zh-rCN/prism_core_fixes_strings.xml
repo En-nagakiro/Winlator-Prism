@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- B0-1: WoW64 CPU0 warning -->
-    <string name="prism_hint_cpu_wow64_no_cpu0">32位老游戏 / Galgame 切勿勾选 CPU0，否则容易启动秒退（默认仅启用大核）。</string>
+    <string name="prism_hint_cpu_wow64_no_cpu0">32 位老游切勿勾选 CPU0，易秒退。</string>
 
     <!-- B0-2: 1-click Hide VM / GPU Fingerprint -->
-    <string name="prism_compat_hide_vm_title">隐藏虚拟机/驱动特征</string>
-    <string name="prism_hint_game_hide_vm">部分游戏检测虚拟机/模拟器报错时开启（自动合并 TU_DEBUG=deck_emu 与 FEX_HIDEHYPERVISORBIT=1）。</string>
+    <string name="prism_compat_hide_vm_title">隐藏虚拟机特征</string>
+    <string name="prism_hint_game_hide_vm">游戏检测模拟器报错时开启。</string>
 
     <!-- B1: Quick Frame Rate Cap chips -->
     <string name="prism_fps_cap_title">帧率上限</string>
-    <string name="prism_fps_cap_custom_title">帧率上限 · 当前 %1$s FPS</string>
-    <string name="prism_fps_cap_30">30 FPS</string>
-    <string name="prism_fps_cap_60">60 FPS</string>
+    <string name="prism_fps_cap_custom_title">帧率上限 · %1$s FPS</string>
+    <string name="prism_fps_cap_30">30</string>
+    <string name="prism_fps_cap_60">60</string>
     <string name="prism_fps_cap_unlimited">不限</string>
-    <string name="prism_hint_frame_rate_cap">默认锁定 60 FPS 以防 2D / Galgame 满载发热；极省电选 30 FPS，3D 大作可一键切「不限」。</string>
+    <string name="prism_hint_frame_rate_cap">60 帧兼顾流畅与控温，3D 游戏可切不限。</string>
 
     <!-- C6: Onboarding GPU auto-safe status & permissions -->
     <string name="prism_onboarding_gpu_card_title">已识别 GPU：%1$s</string>

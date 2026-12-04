@@ -27,6 +27,7 @@ import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.InputControlsManager;
 import com.winlator.cmod.inputcontrols.PrismControlsConfig;
+import com.winlator.cmod.inputcontrols.PrismTouchConfig;
 import com.winlator.cmod.ui.inputcontrols.InputControllerItem;
 import com.winlator.cmod.ui.inputcontrols.InputControlsCallbacks;
 import com.winlator.cmod.ui.inputcontrols.InputControlsComposeHost;
@@ -40,12 +41,15 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class InputControlsFragment extends Fragment {
     private static final String INPUT_CONTROLS_URL =
             "https://raw.githubusercontent.com/brunodev85/winlator/main/input_controls/%s";
     private static final String ARG_SELECTED_PROFILE_ID = "selected_profile_id";
+    private static final String PREF_LAST_PROFILE_ID = "prism_last_controls_profile_id";
 
+    private final Object profileImportLock = new Object();
     private InputControlsManager manager;
     private ControlsProfile currentProfile;
     private SharedPreferences preferences;
@@ -83,9 +87,30 @@ public class InputControlsFragment extends Fragment {
             @Nullable Bundle savedInstanceState
     ) {
         Context context = requireContext();
-        currentProfile = selectedProfileId > 0 ? manager.getProfile(selectedProfileId) : null;
+        currentProfile = resolveInitialProfile();
         composeView = InputControlsComposeHost.create(context, buildModel(), createCallbacks());
         return composeView;
+    }
+
+    @Nullable
+    private ControlsProfile resolveInitialProfile() {
+        if (selectedProfileId > 0) {
+            ControlsProfile explicit = manager.getProfile(selectedProfileId);
+            if (explicit != null) return explicit;
+        }
+        int lastId = preferences != null ? preferences.getInt(PREF_LAST_PROFILE_ID, 0) : 0;
+        if (lastId > 0) {
+            ControlsProfile saved = manager.getProfile(lastId);
+            if (saved != null) return saved;
+        }
+        ArrayList<ControlsProfile> all = manager.getProfiles();
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    private void rememberSelectedProfile(@Nullable ControlsProfile profile) {
+        if (preferences != null) {
+            preferences.edit().putInt(PREF_LAST_PROFILE_ID, profile != null ? profile.id : 0).apply();
+        }
     }
 
     @Override
@@ -137,6 +162,7 @@ public class InputControlsFragment extends Fragment {
         }
         if (lastImported != null) {
             currentProfile = lastImported;
+            rememberSelectedProfile(currentProfile);
             refreshCompose();
         }
         if (failed > 0) {
@@ -151,6 +177,7 @@ public class InputControlsFragment extends Fragment {
             @Override
             public void onProfileSelected(int profileId) {
                 currentProfile = profileId > 0 ? manager.getProfile(profileId) : null;
+                rememberSelectedProfile(currentProfile);
                 refreshCompose();
             }
 
@@ -186,9 +213,28 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
+            public void onTouchAssistPillChanged(boolean enabled) {
+                PrismTouchConfig.setAssistPillEnabled(preferences, enabled);
+                refreshCompose();
+            }
+
+            @Override
+            public void onTouchLongPressRightClickChanged(boolean enabled) {
+                PrismTouchConfig.setLongPressRightClickEnabled(preferences, enabled);
+                refreshCompose();
+            }
+
+            @Override
+            public void onTouchRippleChanged(boolean enabled) {
+                PrismTouchConfig.setTouchRippleEnabled(preferences, enabled);
+                refreshCompose();
+            }
+
+            @Override
             public void onAddProfile() {
                 ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
                     currentProfile = manager.createProfile(name);
+                    rememberSelectedProfile(currentProfile);
                     refreshCompose();
                 });
             }
@@ -221,6 +267,7 @@ public class InputControlsFragment extends Fragment {
                         R.string.do_you_want_to_duplicate_this_profile,
                         () -> {
                             currentProfile = manager.duplicateProfile(currentProfile);
+                            rememberSelectedProfile(currentProfile);
                             refreshCompose();
                         }
                 );
@@ -237,7 +284,9 @@ public class InputControlsFragment extends Fragment {
                         R.string.do_you_want_to_remove_this_profile,
                         () -> {
                             manager.removeProfile(currentProfile);
-                            currentProfile = null;
+                            ArrayList<ControlsProfile> remaining = manager.getProfiles();
+                            currentProfile = remaining.isEmpty() ? null : remaining.get(0);
+                            rememberSelectedProfile(currentProfile);
                             refreshCompose();
                         }
                 );
@@ -246,6 +295,16 @@ public class InputControlsFragment extends Fragment {
             @Override
             public void onImportProfile() {
                 showImportOptions();
+            }
+
+            @Override
+            public void onImportLocalProfile() {
+                openProfileFile();
+            }
+
+            @Override
+            public void onDownloadOnlineProfiles() {
+                downloadProfileList();
             }
 
             @Override
@@ -271,9 +330,13 @@ public class InputControlsFragment extends Fragment {
     }
 
     private InputControlsModel buildModel() {
+        ArrayList<ControlsProfile> profiles = manager.getProfiles();
+        if (currentProfile != null && manager.getProfile(currentProfile.id) == null) {
+            currentProfile = profiles.isEmpty() ? null : profiles.get(0);
+        }
         ArrayList<InputProfileItem> profileItems = new ArrayList<>();
-        for (ControlsProfile profile : manager.getProfiles()) {
-            profileItems.add(new InputProfileItem(profile.id, profile.getName()));
+        for (ControlsProfile profile : profiles) {
+            profileItems.add(new InputProfileItem(profile.id, profile.getName(), profile.getElementCount()));
         }
 
         visibleControllers = collectVisibleControllers();
@@ -300,7 +363,10 @@ public class InputControlsFragment extends Fragment {
                 PrismControlsConfig.getStyle(preferences),
                 PrismControlsConfig.isIdleFadeEnabled(preferences),
                 PrismControlsConfig.isSlideAcrossEnabled(preferences),
-                PrismControlsConfig.isHapticsEnabled(preferences)
+                PrismControlsConfig.isHapticsEnabled(preferences),
+                PrismTouchConfig.isAssistPillEnabled(preferences),
+                PrismTouchConfig.isLongPressRightClickEnabled(preferences),
+                PrismTouchConfig.isTouchRippleEnabled(preferences)
         );
     }
 
@@ -325,7 +391,10 @@ public class InputControlsFragment extends Fragment {
     }
 
     private void showImportOptions() {
-        String[] options = {"Open local profile", "Download profiles"};
+        String[] options = {
+                getString(R.string.prism_ctrl_import_local),
+                getString(R.string.prism_ctrl_import_online)
+        };
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.import_profile)
                 .setItems(options, (dialog, which) -> {
@@ -403,19 +472,31 @@ public class InputControlsFragment extends Fragment {
     private void downloadSelectedProfiles(String[] items, ArrayList<Integer> positions) {
         MainActivity activity = (MainActivity) requireActivity();
         activity.preloaderDialog.show(R.string.downloading_file);
-        currentProfile = null;
         AtomicInteger processedItemCount = new AtomicInteger();
+        AtomicReference<ControlsProfile> lastDownloaded = new AtomicReference<>();
 
         for (int position : positions) {
             HttpUtils.download(String.format(INPUT_CONTROLS_URL, items[position]), content -> {
                 try {
-                    if (content != null) manager.importProfile(new JSONObject(content));
+                    if (content != null) {
+                        ControlsProfile imported;
+                        synchronized (profileImportLock) {
+                            imported = manager.importProfile(new JSONObject(content));
+                        }
+                        if (imported != null) lastDownloaded.set(imported);
+                    }
                 }
                 catch (JSONException ignored) {
                 }
                 if (processedItemCount.incrementAndGet() == positions.size()) {
                     activity.runOnUiThread(() -> {
                         activity.preloaderDialog.close();
+                        if (!isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
+                        ControlsProfile newest = lastDownloaded.get();
+                        if (newest != null) {
+                            currentProfile = newest;
+                            rememberSelectedProfile(currentProfile);
+                        }
                         refreshCompose();
                     });
                 }
@@ -429,6 +510,7 @@ public class InputControlsFragment extends Fragment {
         HttpUtils.download(String.format(INPUT_CONTROLS_URL, "index.txt"), content ->
                 activity.runOnUiThread(() -> {
                     activity.preloaderDialog.close();
+                    if (!isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
                     if (content == null) {
                         AppUtils.showToast(activity, R.string.unable_to_load_profile_list);
                         return;

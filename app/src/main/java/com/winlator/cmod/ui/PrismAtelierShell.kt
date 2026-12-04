@@ -730,10 +730,11 @@ fun <T> AtelierSilkSegmentedPills(
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
     val activeFill = if (isLight) MaterialTheme.colorScheme.surface else Color(0xFF25231E)
     val activeRing = MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.34f else 0.40f)
+    val compact = options.size >= 4
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
         options.forEach { (id, label) ->
             val isSelected = id == selected
@@ -766,11 +767,11 @@ fun <T> AtelierSilkSegmentedPills(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp)
+                    modifier = Modifier.padding(horizontal = if (compact) 4.dp else 6.dp)
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = textColor,
                         maxLines = 1,

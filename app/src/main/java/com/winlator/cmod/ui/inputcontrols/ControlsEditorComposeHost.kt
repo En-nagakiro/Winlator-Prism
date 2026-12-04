@@ -45,10 +45,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import com.winlator.cmod.ui.AtelierSlider
+import com.winlator.cmod.ui.AtelierSwitch
+import com.winlator.cmod.ui.theme.tabularNumbers
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
@@ -158,6 +159,7 @@ private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callback
             modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }.padding(top = 8.dp).onSizeChanged { toolbarWidth = it.width },
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 8.dp
         ) {
             Row(Modifier.width((LocalConfiguration.current.screenWidthDp - 16).coerceAtMost(460).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,7 +213,8 @@ private fun BoxScope.EditorPanel(title: String, onDismiss: () -> Unit, alignment
             .heightIn(max = (configuration.screenHeightDp - 24).dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
         shadowElevation = 8.dp
     ) {
         Column {
@@ -262,7 +265,11 @@ private fun <T> Choice(label: String, selected: T, options: List<T>, text: (T) -
             Text(text(selected), modifier = Modifier.weight(1f))
             Text("▾")
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(text(option)) }, onClick = { expanded = false; onSelected(option) })
             }
@@ -274,8 +281,11 @@ private fun <T> Choice(label: String, selected: T, options: List<T>, text: (T) -
 private fun Percent(label: String, value: Float, step: Int, onChange: (Float) -> Unit, onFinished: () -> Unit, range: ClosedFloatingPointRange<Float> = 0f..1f) {
     var progress by remember(value) { mutableStateOf(value) }
     Column {
-        Text("$label: ${(progress * 100).roundToInt()}%")
-        Slider(
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge.tabularNumbers(), color = MaterialTheme.colorScheme.primary)
+        }
+        AtelierSlider(
             value = progress.coerceIn(range),
             valueRange = range,
             onValueChange = {
@@ -314,7 +324,7 @@ private fun ElementFields(
         var deadZone by remember(element) { mutableStateOf(element.deadZone) }
         Column {
             Text(uiStr(R.string.ui_dead_zone_1_s, (deadZone * 100).roundToInt()))
-            Slider(
+            AtelierSlider(
                 value = deadZone,
                 onValueChange = {
                     deadZone = (it * 100).roundToInt() / 100f
@@ -340,7 +350,7 @@ private fun ElementFields(
     if (type == ControlElement.Type.BUTTON) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.toggle_switch), modifier = Modifier.weight(1f))
-            Switch(checked = element.isToggleSwitch, onCheckedChange = { element.isToggleSwitch = it; save() })
+            AtelierSwitch(checked = element.isToggleSwitch, onCheckedChange = { element.isToggleSwitch = it; save() })
         }
         var customText by remember(element) { mutableStateOf(element.text.orEmpty()) }
         OutlinedTextField(
@@ -375,7 +385,7 @@ private fun ElementFields(
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(uiStr(R.string.ui_move_mouse_cursor_while_dragging), modifier = Modifier.weight(1f))
-        Switch(checked = element.isMouseMoveMode, onCheckedChange = { element.isMouseMoveMode = it; save() })
+        AtelierSwitch(checked = element.isMouseMoveMode, onCheckedChange = { element.isMouseMoveMode = it; save() })
     }
 }
 
@@ -386,8 +396,11 @@ private fun RatioSlider(
 ) {
     var progress by remember(value) { mutableStateOf(value) }
     Column {
-        Text("$label: ${(progress * 100).roundToInt()}%")
-        Slider(
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge.tabularNumbers(), color = MaterialTheme.colorScheme.primary)
+        }
+        AtelierSlider(
             value = progress,
             onValueChange = {
                 progress = ((it * 100).roundToInt() / 100f).coerceIn(min, max)

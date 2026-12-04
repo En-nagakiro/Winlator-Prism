@@ -649,7 +649,11 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void requestRemoveComponent(String componentId) {
         if (componentId.startsWith("adrenotools:")) {
-            com.winlator.cmod.ui.ThemedAlertHost.confirm(this, "Delete driver?", "The installed driver files will be removed.", "Delete", () -> removeDriver(componentId.substring("adrenotools:".length())), true);
+            com.winlator.cmod.ui.ThemedAlertHost.confirm(this,
+                    getString(R.string.prism_comp_delete_driver_title),
+                    getString(R.string.prism_comp_delete_driver_body),
+                    getString(R.string.ui_delete),
+                    () -> removeDriver(componentId.substring("adrenotools:".length())), true);
             return;
         }
         ComponentItem item = findComponent(componentId);
@@ -661,20 +665,31 @@ public class OnboardingActivity extends AppCompatActivity {
         if (profile == null) return;
         if (!WineRuntimeGuard.canRemove(this, profile)) {
             String using = WineRuntimeGuard.getContainerUsing(this, ContentsManager.getEntryName(profile));
-            com.winlator.cmod.ui.ThemedAlertHost.info(this, "Runtime is in use", profile.verName + " cannot be deleted because it is used by " + using + ".");
+            com.winlator.cmod.ui.ThemedAlertHost.info(this,
+                    getString(R.string.prism_comp_in_use_title),
+                    getString(R.string.prism_comp_in_use_body, profile.verName, using));
             return;
         }
-        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, "Delete component?", "The installed files will be removed from Ludashi.", "Delete", () -> removeContent(profile, componentId), true);
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this,
+                getString(R.string.prism_comp_delete_title),
+                getString(R.string.prism_comp_delete_body),
+                getString(R.string.ui_delete),
+                () -> removeContent(profile, componentId), true);
     }
 
     private void requestRemoveProtonPackage(ComponentItem item, String componentId) {
         String identifier = item.packageInfo.identifier;
         String using = WineRuntimeGuard.getContainerUsing(this, identifier);
         if (using != null) {
-            com.winlator.cmod.ui.ThemedAlertHost.info(this, "Runtime is in use", item.name + " cannot be deleted because it is used by " + using + ".");
+            com.winlator.cmod.ui.ThemedAlertHost.info(this,
+                    getString(R.string.prism_comp_in_use_title),
+                    getString(R.string.prism_comp_in_use_body, item.name, using));
             return;
         }
-        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, "Delete component?", "The installed files will be removed from Ludashi.", "Delete", () -> {
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this,
+                getString(R.string.prism_comp_delete_title),
+                getString(R.string.prism_comp_delete_body),
+                getString(R.string.ui_delete), () -> {
                     if (installBusy) return;
                     installBusy = true;
                     composeController.setInstallBusy(componentId, true);
