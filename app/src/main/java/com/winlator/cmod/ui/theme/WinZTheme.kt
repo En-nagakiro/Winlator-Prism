@@ -213,6 +213,21 @@ internal val WinlatorTypography = Typography(
     labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.75.sp)
 )
 
+/** Tabular monospace styling for technical metrics (FPS, GB, resolutions, driver versions). */
+val WinlatorTechnicalStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.Medium,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.2.sp,
+    fontFeatureSettings = "tnum"
+)
+
+fun TextStyle.technicalMonospace(): TextStyle = copy(
+    fontFamily = FontFamily.Monospace,
+    fontFeatureSettings = "tnum"
+)
+
 internal val WinlatorShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(18.dp),

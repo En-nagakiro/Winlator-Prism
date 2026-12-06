@@ -559,9 +559,14 @@ internal fun OnboardingComponentsScreen(
                 }
             }
 
-            if (activeGpuStatus != null) {
+            val showGpuSlot = queryTrimmed.isEmpty() && (group == ComponentGroup.RECOMMENDED || group == ComponentGroup.DRIVERS)
+            if (showGpuSlot) {
                 item(key = "gpu-banner") {
-                    OnboardingGpuStatusBanner(status = activeGpuStatus)
+                    if (activeGpuStatus != null) {
+                        OnboardingGpuStatusBanner(status = activeGpuStatus)
+                    } else {
+                        OnboardingGpuProbingBanner()
+                    }
                 }
             }
 

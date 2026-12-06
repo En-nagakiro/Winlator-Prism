@@ -119,10 +119,17 @@ public final class OpenGLDriverDefaults {
                 ? configuredVersion
                 : DefaultVersion.WRAPPER_ADRENO;
         try {
+            if (context != null) {
+                new com.winlator.cmod.contents.AdrenotoolsManager(context).ensureDriverLibrary(candidate);
+            }
             if (GPUInformation.isDriverSupported(candidate, context)) return candidate;
-            if (!candidate.equals(DefaultVersion.WRAPPER_ADRENO) &&
-                    GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context))
-                return DefaultVersion.WRAPPER_ADRENO;
+            if (!candidate.equals(DefaultVersion.WRAPPER_ADRENO)) {
+                if (context != null) {
+                    new com.winlator.cmod.contents.AdrenotoolsManager(context).ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO);
+                }
+                if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context))
+                    return DefaultVersion.WRAPPER_ADRENO;
+            }
         } catch (Throwable ignored) {}
         return DefaultVersion.WRAPPER;
     }

@@ -10,7 +10,9 @@ import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.Icons
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
@@ -65,6 +69,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,18 +83,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.core.ProcessHelper
 import com.winlator.cmod.ui.AtelierGroupCard
 import com.winlator.cmod.ui.AtelierHairlineDivider
 import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierSectionEyebrow
 import com.winlator.cmod.ui.AtelierSlider
 import com.winlator.cmod.ui.AtelierSwitch
+import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.onboarding.OnboardingGpuStatus
+import com.winlator.cmod.ui.onboarding.detectOnboardingGpuStatus
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceRow
 import com.winlator.cmod.ui.theme.tabularNumbers
+import com.winlator.cmod.ui.theme.technicalMonospace
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Immutable
@@ -179,13 +192,35 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         onDispose { }
     }
 
+    val hostedByShell = BindPrismShellHeader(
+        activity = activity,
+        destination = R.id.main_menu_settings
+    )
+    val gpuStatus by produceState<OnboardingGpuStatus?>(initialValue = null, key1 = context) {
+        value = withContext(Dispatchers.IO) { detectOnboardingGpuStatus(context) }
+    }
+    val subreaperActive = remember {
+        runCatching { ProcessHelper.isSubreaperAvailable() }.getOrDefault(false)
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PrismAtelierStudioHeader(activity, R.id.main_menu_settings)
+        if (!hostedByShell) {
+            PrismAtelierStudioHeader(activity, R.id.main_menu_settings)
+        }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            item("hardware-plate") {
+                DeviceHardwareStatusPlate(
+                    gpuStatus = gpuStatus,
+                    subreaperActive = subreaperActive,
+                    onOpenComponents = callbacks::onOpenComponents,
+                    onOpenLabs = { context.startActivity(Intent(context, WinlatorLabsActivity::class.java)) }
+                )
+            }
+
             item("appearance-title") { SectionTitle(uiStr(R.string.ui_appearance)) }
             item("appearance-group") {
                 GroupCard {
@@ -387,6 +422,141 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DeviceHardwareStatusPlate(
+    gpuStatus: OnboardingGpuStatus?,
+    subreaperActive: Boolean,
+    onOpenComponents: () -> Unit,
+    onOpenLabs: () -> Unit
+) {
+    val subreaperLabel = uiStr(
+        if (subreaperActive) R.string.prism_subreaper_active
+        else R.string.prism_subreaper_inactive
+    )
+
+    AtelierGroupCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenComponents)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AtelierIconBadge(
+                    icon = Icons.Outlined.Memory,
+                    active = gpuStatus?.turnipSupported ?: true,
+                    size = 38.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = uiStr(R.string.prism_settings_hw_eyebrow).uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = gpuStatus?.renderer ?: uiStr(R.string.prism_settings_hw_probing),
+                        style = MaterialTheme.typography.titleSmall.technicalMonospace(),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = onOpenLabs,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Science,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = uiStr(R.string.prism_settings_hw_labs),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    HardwareStatusPill(
+                        text = when {
+                            gpuStatus == null -> uiStr(R.string.prism_settings_hw_probing)
+                            gpuStatus.turnipSupported -> uiStr(R.string.prism_settings_hw_turnip, gpuStatus.driverVersion)
+                            else -> uiStr(R.string.prism_settings_hw_system)
+                        },
+                        accent = gpuStatus?.turnipSupported == true
+                    )
+                    HardwareStatusPill(
+                        text = uiStr(R.string.prism_about_subreaper_chip, subreaperLabel),
+                        accent = subreaperActive
+                    )
+                }
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = uiStr(R.string.prism_settings_hw_components),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HardwareStatusPill(text: String, accent: Boolean) {
+    Surface(
+        shape = CircleShape,
+        color = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(
+            0.5.dp,
+            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+            else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 11.sp),
+            fontWeight = FontWeight.Medium,
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

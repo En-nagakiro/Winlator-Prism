@@ -144,7 +144,7 @@ internal object PrismComponentMetadata {
             tagEn = "Audio & Video",
             descZh = "一键直装 DirectShow、MP3 解码、DirectMusic、MIDI 音源与 Media Foundation，并自动启用原生音视频接管。",
             descEn = "Installs DirectShow, MP3 codec, DirectMusic, MIDI, and Media Foundation offline and switches native DirectShow/DirectMusic on.",
-            keywords = "wmp windows media player bgm 音乐 无声 三国志 op 黑屏 视频 directshow quartz mp3 midi",
+            keywords = "wmp windows media player bgm 音乐 无声 op 黑屏 视频 directshow quartz mp3 midi",
             componentNames = listOf("directshow", "devenum", "l3codecx", "directmusic", "gmdls", "mediafoundation"),
             enableNativeWinComponents = mapOf("directshow" to "1", "directmusic" to "1")
         ),
@@ -182,7 +182,7 @@ internal object PrismComponentMetadata {
             tagEn = "Retro 2D",
             descZh = "包含 CNC-DDraw、DirectPlay、MFC42、DX8VB 与 PhysX，修复老 2D/策略游戏花屏、切屏崩溃或启动无反应。",
             descEn = "Installs CNC-DDraw, DirectPlay, MFC42, DX8VB, and PhysX for classic 2D and early-2000s games.",
-            keywords = "ddraw cnc-ddraw 2d 老游戏 策略 花屏 闪烁 directplay mfc42 dx8vb physx 英雄无敌 三国志 帝国时代 红警",
+            keywords = "ddraw cnc-ddraw 2d 老游戏 策略 复古 花屏 闪烁 联机 directplay mfc42 dx8vb physx",
             componentNames = listOf("cnc-ddraw", "directplay", "mfc42", "dx8vb", "physx")
         ),
         PrismFixBundle(
@@ -204,7 +204,7 @@ internal object PrismComponentMetadata {
             tagEn = ".NET & XNA",
             descZh = "安装 Wine Mono、XNA 4.0、Gecko 网页引擎及 WinHTTP/WinINet，支持 C#/XNA 独立游戏与带网页公告的启动器。",
             descEn = "Installs Wine Mono, XNA 4.0, Gecko, WinHTTP, and WinINet for C#/XNA indie titles and HTML launchers.",
-            keywords = "mono xna dotnet c# 独立游戏 星露谷 泰拉瑞亚 gecko 网页 启动器 winhttp wininet mod",
+            keywords = "mono xna dotnet c# 独立游戏 gecko 网页 启动器 winhttp wininet mod",
             componentNames = listOf("mono", "xna40", "gecko", "winhttp", "wininet")
         )
     )
@@ -217,10 +217,10 @@ internal object PrismComponentMetadata {
         val isSubComponent: Boolean = false
     )
 
-    private val catalogMeta: Map<String, LocalizedInfo> = mapOf(
+    internal val catalogMeta: Map<String, LocalizedInfo> = mapOf(
         // Audio & Video / BGM
         "directshow" to LocalizedInfo("DirectShow 音视频核心", "老游戏无 BGM、WMP 音频与过场视频核心组件包。", PrismComponentCategory.AUDIO_VIDEO, "wmp bgm 音乐 视频 quartz"),
-        "l3codecx" to LocalizedInfo("MP3 DirectShow 解码器", "修复《三国志10》等 2000 年代游戏 MP3 背景音乐静音。", PrismComponentCategory.AUDIO_VIDEO, "wmp bgm mp3 三国志 无声"),
+        "l3codecx" to LocalizedInfo("MP3 DirectShow 解码器", "修复 2000 年代经典游戏 MP3 格式背景音乐静音或无法播放。", PrismComponentCategory.AUDIO_VIDEO, "wmp bgm mp3 音乐 无声"),
         "directmusic" to LocalizedInfo("DirectMusic 背景音乐引擎", "修复依赖 DirectMusic 的老策略/RPG 背景音乐静音。", PrismComponentCategory.AUDIO_VIDEO, "bgm 音乐 midi"),
         "gmdls" to LocalizedInfo("General MIDI 音源库", "修复老游戏与 RPG Maker 的 MIDI 配乐无声。", PrismComponentCategory.AUDIO_VIDEO, "midi bgm 音乐"),
         "mediafoundation" to LocalizedInfo("Media Foundation 媒体框架", "修复 WMV/MP4 过场黑屏、Galgame OP 卡死与语音缺失。", PrismComponentCategory.AUDIO_VIDEO, "wmp wmv mp4 op 视频 黑屏"),
@@ -284,7 +284,7 @@ internal object PrismComponentMetadata {
         "mono-10.4.1" to LocalizedInfo("Wine Mono 10.4.1", "新版 Wine Mono 开源 .NET 兼容层。", PrismComponentCategory.DOTNET, "dotnet mono"),
         "mono-10.3.0" to LocalizedInfo("Wine Mono 10.3.0", "稳定版 Wine Mono .NET 兼容层。", PrismComponentCategory.DOTNET, "dotnet mono"),
         "mono-10.1.0" to LocalizedInfo("Wine Mono 10.1.0", "旧版 Wine Mono .NET 兼容层。", PrismComponentCategory.DOTNET, "dotnet mono", isSubComponent = true),
-        "xna40" to LocalizedInfo("Microsoft XNA 4.0 框架", "修复《星露谷》《泰拉瑞亚》早期版等 XNA 独立游戏。", PrismComponentCategory.DOTNET, "xna 独立游戏"),
+        "xna40" to LocalizedInfo("Microsoft XNA 4.0 框架", "支持依赖 XNA 4.0 框架的早期 2D/3D 独立游戏运行。", PrismComponentCategory.DOTNET, "xna 独立游戏"),
         "xna31" to LocalizedInfo("Microsoft XNA 3.1 框架", "供极早期 XNA 3.1 独立游戏使用。", PrismComponentCategory.DOTNET, "xna 独立游戏"),
         "dotnet48" to LocalizedInfo(".NET Framework 4.8", "供依赖原生 .NET 4.x 的游戏模组管理器与启动器使用。", PrismComponentCategory.DOTNET, "dotnet net 4.8 mod"),
         "dotnet472" to LocalizedInfo(".NET Framework 4.7.2", "原生 .NET Framework 4.7.2 运行环境。", PrismComponentCategory.DOTNET, "dotnet net"),
@@ -318,7 +318,7 @@ internal object PrismComponentMetadata {
         "msxml4" to LocalizedInfo("MSXML 4.0 解析库", "修复依赖 MSXML4 的策略与角色扮演老游戏。", PrismComponentCategory.UI_SYSTEM, "xml 报错"),
         "msxml3" to LocalizedInfo("MSXML 3.0 解析库", "修复老游戏配置脚本缺失 msxml3.dll。", PrismComponentCategory.UI_SYSTEM, "xml 报错 galgame"),
         "wsh57" to LocalizedInfo("Windows Script Host 5.7", "修复调用 VBScript/JScript 启动脚本的日系游戏。", PrismComponentCategory.UI_SYSTEM, "脚本 vbs galgame"),
-        "directplay" to LocalizedInfo("DirectPlay 经典联机库", "修复《英雄无敌》《帝国时代》等缺失 dplayx.dll。", PrismComponentCategory.UI_SYSTEM, "联机 老游戏 dplay"),
+        "directplay" to LocalizedInfo("DirectPlay 经典联机库", "修复依赖 DirectPlay 的经典策略/复古联机游戏缺失 dplayx.dll。", PrismComponentCategory.UI_SYSTEM, "联机 老游戏 dplay"),
         "xinput" to LocalizedInfo("XInput 手柄接口库", "补全 Xbox 手柄原生 XInput DLL。", PrismComponentCategory.UI_SYSTEM, "手柄 xbox"),
         "gecko" to LocalizedInfo("Wine Gecko 网页引擎", "支持内嵌 HTML 公告与启动界面的游戏。", PrismComponentCategory.UI_SYSTEM, "网页 ie html 启动器"),
         "webview2" to LocalizedInfo("Edge WebView2 网页组件", "现代启动器内嵌网页控件（需 Wine 安装）。", PrismComponentCategory.UI_SYSTEM, "网页 webview 启动器"),

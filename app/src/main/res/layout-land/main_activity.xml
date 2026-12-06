@@ -7,48 +7,59 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="false">
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
         android:background="?android:attr/colorBackground">
 
-        <androidx.appcompat.widget.Toolbar
-            android:id="@+id/Toolbar"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="58dp"
-            android:visibility="gone"
-            android:background="@drawable/ui_glass_background"
-            android:paddingStart="6dp"
-            android:paddingEnd="12dp"
-            app:title="@string/app_name"
-            app:titleTextAppearance="@style/GlassToolbarTitle"
-            app:titleTextColor="@color/ui_text_primary" />
+            android:layout_height="match_parent"
+            android:orientation="vertical">
 
-        <FrameLayout
-            android:id="@+id/FLFragmentContainer"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="?android:attr/colorBackground" />
+            <androidx.appcompat.widget.Toolbar
+                android:id="@+id/Toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="58dp"
+                android:visibility="gone"
+                android:background="@drawable/ui_glass_background"
+                android:paddingStart="6dp"
+                android:paddingEnd="12dp"
+                app:title="@string/app_name"
+                app:titleTextAppearance="@style/GlassToolbarTitle"
+                app:titleTextColor="@color/ui_text_primary" />
 
-        <com.winlator.cmod.ui.WinZBottomNavigationView
-            android:id="@+id/BottomNavigation"
+            <FrameLayout
+                android:id="@+id/FLFragmentContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?android:attr/colorBackground" />
+
+            <com.winlator.cmod.ui.WinZBottomNavigationView
+                android:id="@+id/BottomNavigation"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone"
+                android:background="@drawable/ui_bottom_nav_shell"
+                app:itemBackground="@drawable/ui_bottom_nav_item_background"
+                app:itemIconSize="23dp"
+                app:itemIconTint="@color/ui_bottom_navigation_item"
+                app:itemRippleColor="#22FFFFFF"
+                app:itemTextColor="@color/ui_bottom_navigation_item"
+                app:labelVisibilityMode="labeled"
+                app:menu="@menu/enhanced_bottom_navigation" />
+        </LinearLayout>
+
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/PrismPersistentHeader"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="12dp"
-            android:layout_marginBottom="12dp"
-            android:visibility="gone"
-            android:background="@drawable/ui_bottom_nav_shell"
-            app:itemBackground="@drawable/ui_bottom_nav_item_background"
-            app:itemIconSize="23dp"
-            app:itemIconTint="@color/ui_bottom_navigation_item"
-            app:itemRippleColor="#22FFFFFF"
-            app:itemTextColor="@color/ui_bottom_navigation_item"
-            app:labelVisibilityMode="labeled"
-            app:menu="@menu/enhanced_bottom_navigation" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:layout_gravity="top" />
+    </FrameLayout>
 
     <com.google.android.material.navigation.NavigationView
         android:id="@+id/NavigationView"

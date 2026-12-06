@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -94,6 +95,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,6 +106,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ui.AtelierActionButton
 import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierOrientationMenuButton
+import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +131,7 @@ internal fun LibraryRoot(
 ) {
     var filterName by rememberSaveable { mutableStateOf(LibraryFilter.All.name) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var landscapeGrid by rememberSaveable { mutableStateOf(false) }
     val selectedFilter = LibraryFilter.valueOf(filterName)
     val filter = if (selectedFilter == LibraryFilter.Steam) LibraryFilter.All else selectedFilter
     val context = LocalContext.current
@@ -201,71 +205,114 @@ internal fun LibraryRoot(
         }
     }
 
-    val headerBlock: @Composable (Boolean) -> Unit = { onArtwork ->
-        PrismAtelierStudioHeader(
-            activity = activity,
-            selectedDestination = R.id.main_menu_shortcuts,
-            onArtwork = onArtwork,
-            subHeader = {
-                AnimatedVisibility(
-                    visible = searchExpanded || query.isNotBlank(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    LibraryInlineSearchBar(
-                        query = query,
-                        onArtwork = onArtwork,
-                        onQueryChanged = onQueryChanged,
-                        onClose = {
-                            onQueryChanged("")
-                            searchExpanded = false
-                        }
-                    )
-                }
-            }
+    val isLandscapeConsoleStage = landscape && visible.isNotEmpty() && !landscapeGrid
+    val effectiveGrid = if (landscape) landscapeGrid else grid
+
+    val searchSubHeader: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = searchExpanded || query.isNotBlank(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
         ) {
-            AtelierActionButton(
-                icon = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
-                contentDescription = uiStr(R.string.ui_search_games),
-                onArtwork = onArtwork,
-                onClick = {
-                    if (searchExpanded) {
-                        onQueryChanged("")
-                        searchExpanded = false
-                    } else {
-                        searchExpanded = true
-                    }
+            LibraryInlineSearchBar(
+                query = query,
+                onArtwork = isLandscapeConsoleStage,
+                onQueryChanged = onQueryChanged,
+                onClose = {
+                    onQueryChanged("")
+                    searchExpanded = false
                 }
-            )
-            AtelierActionButton(
-                icon = if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView,
-                contentDescription = uiStr(if (grid) R.string.ui_list_view else R.string.ui_grid_view),
-                onArtwork = onArtwork,
-                onClick = { cb.onGridViewChanged(!grid) }
-            )
-            AtelierActionButton(
-                icon = Icons.Outlined.Add,
-                contentDescription = uiStr(R.string.ui_add_games),
-                accented = true,
-                onArtwork = onArtwork,
-                onClick = { showAddGames.value = true }
-            )
-            AtelierOrientationMenuButton(
-                activity = activity,
-                onArtwork = onArtwork,
-                onImportShortcut = cb::onImportShortcut
             )
         }
     }
 
-    if (landscape && visible.isNotEmpty() && !grid) {
+    val headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        AtelierActionButton(
+            icon = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
+            contentDescription = uiStr(R.string.ui_search_games),
+            onArtwork = isLandscapeConsoleStage,
+            onClick = {
+                if (searchExpanded) {
+                    onQueryChanged("")
+                    searchExpanded = false
+                } else {
+                    searchExpanded = true
+                }
+            }
+        )
+        AtelierActionButton(
+            icon = when {
+                landscape && landscapeGrid -> Icons.Outlined.ViewCarousel
+                landscape -> Icons.Outlined.GridView
+                grid -> Icons.Outlined.ViewList
+                else -> Icons.Outlined.GridView
+            },
+            contentDescription = uiStr(
+                when {
+                    landscape && landscapeGrid -> R.string.prism_lib_console_stage
+                    landscape -> R.string.ui_grid_view
+                    grid -> R.string.ui_list_view
+                    else -> R.string.ui_grid_view
+                }
+            ),
+            onArtwork = isLandscapeConsoleStage,
+            onClick = {
+                if (landscape) landscapeGrid = !landscapeGrid
+                else cb.onGridViewChanged(!grid)
+            }
+        )
+        AtelierActionButton(
+            icon = Icons.Outlined.Add,
+            contentDescription = uiStr(R.string.ui_add_games),
+            accented = true,
+            onArtwork = isLandscapeConsoleStage,
+            onClick = { showAddGames.value = true }
+        )
+        AtelierOrientationMenuButton(
+            activity = activity,
+            onArtwork = isLandscapeConsoleStage,
+            onImportShortcut = cb::onImportShortcut
+        )
+    }
+
+    val hostedByShell = BindPrismShellHeader(
+        activity = activity,
+        destination = R.id.main_menu_shortcuts,
+        onArtwork = isLandscapeConsoleStage,
+        subHeader = searchSubHeader,
+        actions = headerActions
+    )
+
+    val headerBlock: @Composable (Boolean) -> Unit = { onArtwork ->
+        if (!hostedByShell) {
+            PrismAtelierStudioHeader(
+                activity = activity,
+                selectedDestination = R.id.main_menu_shortcuts,
+                onArtwork = onArtwork,
+                subHeader = searchSubHeader,
+                actions = headerActions
+            )
+        }
+    }
+
+    if (isLandscapeConsoleStage) {
+        val density = LocalDensity.current
+        val shellHeaderInsetDp = if (hostedByShell) {
+            with(density) { (activity?.prismShellController?.headerHeightPx?.intValue ?: 0).toDp() }
+        } else {
+            0.dp
+        }
         var menu by remember { mutableStateOf<LibraryItem?>(null) }
         LandscapePagerCore(
             items = visible,
             selectedShortcutPath = selectedShortcutPath,
             callbacks = cb,
             header = {
-                headerBlock(true)
+                if (hostedByShell) {
+                    Spacer(Modifier.height(shellHeaderInsetDp))
+                } else {
+                    headerBlock(true)
+                }
                 Box(Modifier.padding(horizontal = 20.dp)) {
                     LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = true)
                 }
@@ -367,14 +414,14 @@ internal fun LibraryRoot(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (grid) 164.dp else 360.dp),
+                    columns = GridCells.Adaptive(if (effectiveGrid) 164.dp else 360.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
                     items(visible, key = { it.id }) { item ->
-                        if (grid) CoverArtworkCard(item, cb) else CompactArtworkCard(item, cb)
+                        if (effectiveGrid) CoverArtworkCard(item, cb) else CompactArtworkCard(item, cb)
                     }
                 }
             }

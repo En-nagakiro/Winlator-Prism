@@ -1088,8 +1088,12 @@ public class OnboardingActivity extends AppCompatActivity {
         try {
             boolean turnipSupported = false;
             try {
+                adrenotoolsManager.ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO);
                 turnipSupported = GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, this);
             } catch (Throwable ignored) {}
+            String driverVersion = turnipSupported ? DefaultVersion.WRAPPER_ADRENO : DefaultVersion.WRAPPER;
+            String graphicsDriverConfig = OnboardingComposeHost.buildGraphicsDriverConfig(
+                    driverVersion, Container.DEFAULT_GRAPHICSDRIVERCONFIG);
             KeyValueSet dxwrapperConfig = new KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG);
             dxwrapperConfig.put("framerate", String.valueOf(Container.DEFAULT_FRAME_RATE));
             dxwrapperConfig.put("version", turnipSupported ? "2.3.1" : "1.10.3");
@@ -1100,7 +1104,7 @@ public class OnboardingActivity extends AppCompatActivity {
             data.put("envVars", Container.DEFAULT_ENV_VARS);
             data.put("cpuListWoW64", Container.getFallbackCPUListWoW64());
             data.put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER);
-            data.put("graphicsDriverConfig", Container.DEFAULT_GRAPHICSDRIVERCONFIG);
+            data.put("graphicsDriverConfig", graphicsDriverConfig);
             data.put("rendererNative", false);
             data.put("rendererPresentMode", "fifo");
             data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);

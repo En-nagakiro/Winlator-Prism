@@ -78,6 +78,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private NavigationView navigationView;
     private BottomNavigationView bottomNavigation;
     private View mainToolbar;
+    private View fragmentContainerView;
+    private androidx.compose.ui.platform.ComposeView persistentHeaderView;
+    private final com.winlator.cmod.ui.PrismShellController prismShellController = new com.winlator.cmod.ui.PrismShellController();
+    private int currentMainTabIndex = -1;
     public final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
     private boolean editInputControls = false;
     private int selectedProfileId;
@@ -204,7 +208,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         drawerLayout.setBackgroundColor(initialBg);
         if (drawerLayout.getChildCount() > 0) drawerLayout.getChildAt(0).setBackgroundColor(initialBg);
         View fragmentContainer = findViewById(R.id.FLFragmentContainer);
+        fragmentContainerView = fragmentContainer;
         if (fragmentContainer != null) fragmentContainer.setBackgroundColor(initialBg);
+        persistentHeaderView = findViewById(R.id.PrismPersistentHeader);
+        if (persistentHeaderView != null) {
+            prismShellController.setOnLayoutSync((visible, onArtwork, heightPx) -> {
+                syncPersistentHeaderLayout(visible, onArtwork, heightPx);
+                return kotlin.Unit.INSTANCE;
+            });
+            com.winlator.cmod.ui.PrismPersistentHeaderHost.attach(this, persistentHeaderView, prismShellController);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(initialBg);
             getWindow().setNavigationBarColor(initialBg);
@@ -404,7 +417,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             default:
                 setRequestedOrientation(orientationLocked
                         ? ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                        : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+                        : ActivityInfo.SCREEN_ORIENTATION_USER);
                 break;
         }
         invalidateOptionsMenu();
@@ -437,36 +450,78 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public void toggleDrawer() {
     }
 
+    public com.winlator.cmod.ui.PrismShellController getPrismShellController() {
+        return prismShellController;
+    }
+
+    private void syncPersistentHeaderLayout(boolean visible, boolean onArtwork, int heightPx) {
+        if (persistentHeaderView != null) {
+            int desiredVisibility = visible ? View.VISIBLE : View.GONE;
+            if (persistentHeaderView.getVisibility() != desiredVisibility) {
+                persistentHeaderView.setVisibility(desiredVisibility);
+            }
+        }
+        if (fragmentContainerView != null) {
+            int topPad = (visible && !onArtwork) ? Math.max(0, heightPx) : 0;
+            if (fragmentContainerView.getPaddingTop() != topPad) {
+                fragmentContainerView.setPadding(
+                        fragmentContainerView.getPaddingLeft(),
+                        topPad,
+                        fragmentContainerView.getPaddingRight(),
+                        fragmentContainerView.getPaddingBottom());
+            }
+        }
+    }
+
+    private static int tabIndexForMenuId(int menuItemId) {
+        if (menuItemId == R.id.main_menu_shortcuts) return 0;
+        if (menuItemId == R.id.main_menu_containers) return 1;
+        if (menuItemId == R.id.main_menu_input_controls) return 2;
+        if (menuItemId == R.id.main_menu_settings) return 3;
+        if (menuItemId == R.id.main_menu_file_manager) return 4;
+        return -1;
+    }
+
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+        int itemId = item.getItemId();
+        if (itemId == R.id.main_menu_about) {
+            showAboutDialog();
+            return true;
+        }
+        if (itemId == R.id.main_menu_steam) {
+            com.winlator.cmod.steam.SteamLibrary.showMenu(this);
+            return true;
+        }
+
         setDetailMode(false);
-        selectBottomDestination(item.getItemId());
+        selectBottomDestination(itemId);
+        prismShellController.setSelectedDestination(itemId);
         FragmentManager fragmentManager = getSupportFragmentManager();
         if (fragmentManager.getBackStackEntryCount() > 0) {
             fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
 
-        switch (item.getItemId()) {
-            case R.id.main_menu_steam:
-                com.winlator.cmod.steam.SteamLibrary.showMenu(this);
-                break;
+        int nextTabIndex = tabIndexForMenuId(itemId);
+        boolean animateTransition = currentMainTabIndex >= 0 && nextTabIndex >= 0 && nextTabIndex != currentMainTabIndex;
+        boolean reverse = currentMainTabIndex >= 0 && nextTabIndex >= 0 && nextTabIndex < currentMainTabIndex;
+        currentMainTabIndex = nextTabIndex;
+
+        switch (itemId) {
             case R.id.main_menu_shortcuts:
-                show(new ShortcutsFragment(), false);
+                show(new ShortcutsFragment(), reverse, animateTransition);
                 break;
             case R.id.main_menu_containers:
-                show(new ContainersFragment(), false);
+                show(new ContainersFragment(), reverse, animateTransition);
                 break;
             case R.id.main_menu_input_controls:
-                show(InputControlsFragment.newInstance(selectedProfileId), false);
+                show(InputControlsFragment.newInstance(selectedProfileId), reverse, animateTransition);
                 break;
             case R.id.main_menu_file_manager:
-                show(new FileManagerFragment(), false);
+                show(new FileManagerFragment(), reverse, animateTransition);
                 break;
             case R.id.main_menu_settings:
-                show(new SettingsFragment(), false);
-                break;
-            case R.id.main_menu_about:
-                showAboutDialog();
+                show(new SettingsFragment(), reverse, animateTransition);
                 break;
         }
         return true;
@@ -534,6 +589,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         this.detailMode = detail;
         setBottomNavigationVisible(false);
         setMainToolbarVisible(detail);
+        prismShellController.setVisible(!detail);
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(detail);
@@ -542,79 +598,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void show(Fragment fragment, boolean reverse) {
+        show(fragment, reverse, true);
+    }
+
+    private void show(Fragment fragment, boolean reverse, boolean animate) {
         FragmentManager fragmentManager = getSupportFragmentManager();
-        if (reverse) {
-            fragmentManager.beginTransaction().setReorderingAllowed(true)
-                    .setCustomAnimations(R.anim.slide_in_down, R.anim.slide_out_up)
-                    .replace(R.id.FLFragmentContainer, fragment)
-                    .commit();
-        } else {
-            fragmentManager.beginTransaction().setReorderingAllowed(true)
-                    .setCustomAnimations(R.anim.slide_in_up, R.anim.slide_out_down)
-                    .replace(R.id.FLFragmentContainer, fragment)
-                    .commit();
+        androidx.fragment.app.FragmentTransaction tx = fragmentManager.beginTransaction().setReorderingAllowed(true);
+        if (animate) {
+            tx.setCustomAnimations(
+                    reverse ? R.anim.prism_tab_enter_left : R.anim.prism_tab_enter_right,
+                    R.anim.prism_tab_exit
+            );
         }
+        tx.replace(R.id.FLFragmentContainer, fragment).commit();
 
         drawerLayout.closeDrawer(GravityCompat.START);
     }
 
     public void showAboutDialog() {
-        ContentDialog dialog = new ContentDialog(this, R.layout.about_dialog);
-        dialog.findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
-
-        if (isDarkMode) {
-            dialog.getWindow().setBackgroundDrawableResource(R.drawable.content_dialog_background_dark);
-        } else {
-            dialog.getWindow().setBackgroundDrawableResource(R.drawable.content_dialog_background);
-        }
-
-        try {
-            final PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-
-            TextView tvWebpage = dialog.findViewById(R.id.TVWebpage);
-            tvWebpage.setText(Html.fromHtml("<a href=\"https://www.winlator.org\">winlator.org</a>", Html.FROM_HTML_MODE_LEGACY));
-            tvWebpage.setMovementMethod(LinkMovementMethod.getInstance());
-
-            ((TextView) dialog.findViewById(R.id.TVAppVersion)).setText(getString(R.string.version) + " " + pInfo.versionName);
-
-            String subreaperStatus = com.winlator.cmod.core.ProcessHelper.isSubreaperAvailable()
-                    ? getString(R.string.prism_subreaper_active)
-                    : getString(R.string.prism_subreaper_inactive);
-
-            String creditsAndThirdPartyAppsHTML = String.join("<br />",
-                    "<b>" + getString(R.string.prism_about_header, subreaperStatus) + "</b>",
-                    "Based on Winlator Ludashi 5.0 by StevenMX, pipetto-crypto (<a href=\"https://github.com/StevenMXZ/Winlator-Ludashi\">Upstream</a>, <a href=\"https://github.com/Pipetto-crypto/winlator\">Bionic</a>)",
-                    "Winlator CMOD by coffincolors (<a href=\"https://github.com/coffincolors/winlator\">GitHub</a>) · Original Winlator by brunodev85",
-                    com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_big_picture_mode_music_by),
-                    "Dale Melvin Blevens III (Fumer)",
-                    "---",
-                    "Termux Package(<a href=\"https://github.com/termux/termux-packages\">github.com/termux/termux-package</a>)",
-                    "Wine (<a href=\"https://www.winehq.org\">winehq.org</a>)",
-                    "Box64 (<a href=\"https://github.com/ptitSeb/box64\">github.com/ptitSeb/box64</a>)",
-                    "Mesa (Turnip/Zink/Wrapper) (<a href=\"https://github.com/xMeM/mesa/tree/wrapper\">github.com/xMeM/mesa</a>)",
-                    "DXVK (<a href=\"https://github.com/doitsujin/dxvk\">github.com/doitsujin/dxvk</a>)",
-                    "VKD3D (<a href=\"https://gitlab.winehq.org/wine/vkd3d\">gitlab.winehq.org/wine/vkd3d</a>)",
-                    "D8VK (<a href=\"https://github.com/AlpyneDreams/d8vk\">github.com/AlpyneDreams/d8vk</a>)",
-                    "CNC DDraw (<a href=\"https://github.com/FunkyFr3sh/cnc-ddraw\">github.com/FunkyFr3sh/cnc-ddraw</a>)",
-                    "dxwrapper (<a href=\"https://github.com/elishacloud/dxwrapper\">github.com/elishacloud/dxwrapper</a>)",
-                    "FEX-Emu (<a href=\"https://github.com/FEX-Emu/FEX\">github.com/FEX-Emu/FEX</a>)",
-                    "libadrenotools (<a href=\"https://github.com/bylaws/libadrenotools\">github.com/bylaws/libadrenotools</a>)"
-            );
-
-            TextView tvCreditsAndThirdPartyApps = dialog.findViewById(R.id.TVCreditsAndThirdPartyApps);
-            tvCreditsAndThirdPartyApps.setText(Html.fromHtml(creditsAndThirdPartyAppsHTML, Html.FROM_HTML_MODE_LEGACY));
-            tvCreditsAndThirdPartyApps.setMovementMethod(LinkMovementMethod.getInstance());
-
-            String glibcExpVersionForkHTML = String.join("<br />",
-                    "longjunyu2's <a href=\"https://github.com/longjunyu2/winlator/tree/use-glibc-instead-of-proot\">(GLIBC Fork)</a>");
-            TextView tvGlibcExpVersionFork = dialog.findViewById(R.id.TVGlibcExpVersionFork);
-            tvGlibcExpVersionFork.setText(Html.fromHtml(glibcExpVersionForkHTML, Html.FROM_HTML_MODE_LEGACY));
-            tvGlibcExpVersionFork.setMovementMethod(LinkMovementMethod.getInstance());
-        } catch (PackageManager.NameNotFoundException e) {
-            e.printStackTrace();
-        }
-
-        dialog.show();
+        com.winlator.cmod.ui.PrismAboutDialog.show(this);
     }
 
     private void setNavigationViewItemTextColor(NavigationView navigationView, int color) {

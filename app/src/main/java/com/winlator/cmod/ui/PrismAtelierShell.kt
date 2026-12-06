@@ -1,6 +1,11 @@
 package com.winlator.cmod.ui
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -9,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,32 +54,322 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.theme.WinZOverlayTheme
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Activity-scoped persistent top-bar state holder shared across all 5 main Fragments.
+ * Monotonic owner-token binding guarantees an outgoing Fragment recomposing or disposing
+ * during a tab-switch exit animation can NEVER hijack ownership or clobber the incoming
+ * Fragment's actions or artwork mode.
+ */
+@Stable
+class PrismShellController {
+    internal val visible = mutableStateOf(true)
+    internal val selectedDestination = mutableIntStateOf(0)
+    internal val onArtwork = mutableStateOf(false)
+    internal val backTitle = mutableStateOf<String?>(null)
+    internal val onBack = mutableStateOf<(() -> Unit)?>(null)
+    internal val subHeader = mutableStateOf<(@Composable () -> Unit)?>(null)
+    internal val actions = mutableStateOf<@Composable RowScope.() -> Unit>({})
+    internal val headerHeightPx = mutableIntStateOf(0)
+
+    private var nextOwnerToken: Long = 0L
+    private var activeOwnerToken: Long = 0L
+    private var layoutSyncListener: ((visible: Boolean, onArtwork: Boolean, heightPx: Int) -> Unit)? = null
+
+    fun setOnLayoutSync(listener: ((visible: Boolean, onArtwork: Boolean, heightPx: Int) -> Unit)?) {
+        layoutSyncListener = listener
+        notifyLayoutSync()
+    }
+
+    fun setVisible(show: Boolean) {
+        if (visible.value != show) {
+            visible.value = show
+            notifyLayoutSync()
+        }
+    }
+
+    fun setSelectedDestination(menuItemId: Int) {
+        val normalized = when (menuItemId) {
+            R.id.main_menu_shortcuts,
+            R.id.main_menu_containers,
+            R.id.main_menu_input_controls,
+            R.id.main_menu_settings -> menuItemId
+            else -> 0
+        }
+        if (selectedDestination.intValue != normalized) {
+            selectedDestination.intValue = normalized
+        }
+    }
+
+    fun setHeaderHeightPx(px: Int) {
+        val clamped = px.coerceAtLeast(0)
+        if (headerHeightPx.intValue != clamped) {
+            headerHeightPx.intValue = clamped
+            notifyLayoutSync()
+        }
+    }
+
+    fun getHeaderHeightPx(): Int = headerHeightPx.intValue
+
+    fun isOnArtwork(): Boolean = onArtwork.value
+
+    fun isVisible(): Boolean = visible.value
+
+    internal fun registerOwner(): Long {
+        val token = ++nextOwnerToken
+        activeOwnerToken = token
+        return token
+    }
+
+    internal fun activateOwner(ownerToken: Long) {
+        if (ownerToken > 0L) {
+            activeOwnerToken = ownerToken
+        }
+    }
+
+    internal fun bind(
+        ownerToken: Long,
+        destination: Int,
+        onArtwork: Boolean = false,
+        backTitle: String? = null,
+        onBack: (() -> Unit)? = null,
+        subHeader: (@Composable () -> Unit)? = null,
+        actions: @Composable RowScope.() -> Unit = {}
+    ): Boolean {
+        if (ownerToken <= 0L || ownerToken != activeOwnerToken) return false
+        setSelectedDestination(destination)
+        val artworkChanged = this.onArtwork.value != onArtwork
+        this.onArtwork.value = onArtwork
+        this.backTitle.value = backTitle
+        this.onBack.value = onBack
+        this.subHeader.value = subHeader
+        this.actions.value = actions
+        if (artworkChanged) notifyLayoutSync()
+        return true
+    }
+
+    internal fun unbind(ownerToken: Long) {
+        if (ownerToken > 0L && activeOwnerToken == ownerToken) {
+            activeOwnerToken = 0L
+            val artworkChanged = onArtwork.value
+            onArtwork.value = false
+            backTitle.value = null
+            onBack.value = null
+            subHeader.value = null
+            actions.value = {}
+            if (artworkChanged) notifyLayoutSync()
+        }
+    }
+
+    private fun notifyLayoutSync() {
+        layoutSyncListener?.invoke(visible.value, onArtwork.value, headerHeightPx.intValue)
+    }
+}
+
+object PrismPersistentHeaderHost {
+    @JvmStatic
+    fun attach(
+        activity: MainActivity,
+        composeView: ComposeView,
+        controller: PrismShellController
+    ) {
+        composeView.setBackgroundColor(AndroidColor.TRANSPARENT)
+        composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        composeView.setContent {
+            WinZOverlayTheme {
+                key(LocalConfiguration.current.locales.toLanguageTags()) {
+                    if (controller.visible.value) {
+                        val onArtwork = controller.onArtwork.value
+                        val headerBg by animateColorAsState(
+                            targetValue = if (onArtwork) Color.Transparent else MaterialTheme.colorScheme.background,
+                            animationSpec = tween(170),
+                            label = "persistentHeaderBg"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(headerBg)
+                                .onGloballyPositioned { coords ->
+                                    controller.setHeaderHeightPx(coords.size.height)
+                                }
+                        ) {
+                            PrismAtelierStudioHeader(
+                                activity = activity,
+                                selectedDestination = controller.selectedDestination.intValue,
+                                onArtwork = onArtwork,
+                                backTitle = controller.backTitle.value,
+                                onBack = controller.onBack.value,
+                                subHeader = controller.subHeader.value,
+                                actions = controller.actions.value
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Binds a Fragment's top-bar configuration into MainActivity's persistent header.
+ * Returns true if hosted by MainActivity's persistent shell (so the Fragment does not render
+ * a duplicate header). Falls back to false if rendered standalone outside MainActivity.
+ */
+@Composable
+fun BindPrismShellHeader(
+    activity: MainActivity?,
+    destination: Int,
+    onArtwork: Boolean = false,
+    backTitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    subHeader: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+): Boolean {
+    val controller = activity?.prismShellController ?: return false
+    val ownerToken = remember(controller) { controller.registerOwner() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestDestination by rememberUpdatedState(destination)
+    val latestOnArtwork by rememberUpdatedState(onArtwork)
+    val latestBackTitle by rememberUpdatedState(backTitle)
+    val latestOnBack by rememberUpdatedState(onBack)
+    val latestSubHeader by rememberUpdatedState(subHeader)
+    val latestActions by rememberUpdatedState(actions)
+
+    SideEffect {
+        controller.bind(
+            ownerToken = ownerToken,
+            destination = destination,
+            onArtwork = onArtwork,
+            backTitle = backTitle,
+            onBack = onBack,
+            subHeader = subHeader,
+            actions = actions
+        )
+    }
+    DisposableEffect(controller, ownerToken, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                controller.activateOwner(ownerToken)
+                controller.bind(
+                    ownerToken = ownerToken,
+                    destination = latestDestination,
+                    onArtwork = latestOnArtwork,
+                    backTitle = latestBackTitle,
+                    onBack = latestOnBack,
+                    subHeader = latestSubHeader,
+                    actions = latestActions
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            controller.unbind(ownerToken)
+        }
+    }
+    return true
+}
+
+/**
+ * Subtle tactile spring press scale for interactive Atelier cards & buttons.
+ */
+@Composable
+fun Modifier.atelierPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.975f
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "atelierPressScale"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Subtle 1px top specular hairline simulating warm paper / machined champagne bevel light.
+ */
+fun Modifier.atelierTopSpecular(
+    isLight: Boolean,
+    cornerInsetDp: Dp = 18.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val insetPx = cornerInsetDp.toPx().coerceAtMost(size.width * 0.35f)
+    if (size.width > insetPx * 2f) {
+        val specular = if (isLight) {
+            Color.White.copy(alpha = 0.78f)
+        } else {
+            Color(0xFFD4BA8B).copy(alpha = 0.24f)
+        }
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, specular, Color.Transparent),
+                startX = insetPx,
+                endX = size.width - insetPx
+            ),
+            start = Offset(insetPx, 0.75f),
+            end = Offset(size.width - insetPx, 0.75f),
+            strokeWidth = 1f
+        )
+    }
+}
 
 private data class PrismNavDestination(
     val menuId: Int,
@@ -96,7 +393,8 @@ private val PrismDestinations = listOf(
 @Composable
 fun PrismAtelierWordmark(
     modifier: Modifier = Modifier,
-    onArtwork: Boolean = false
+    onArtwork: Boolean = false,
+    showIcon: Boolean = true
 ) {
     val inkColor = if (onArtwork) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onBackground
     val accentColor = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
@@ -107,17 +405,19 @@ fun PrismAtelierWordmark(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (showIcon) 9.dp else 0.dp)
     ) {
-        Image(
-            painter = painterResource(R.drawable.winlator_launcher_full),
-            contentDescription = "Winlator Prism",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(0.65.dp, badgeRing, RoundedCornerShape(8.dp))
-        )
+        if (showIcon) {
+            Image(
+                painter = painterResource(R.drawable.winlator_launcher_full),
+                contentDescription = "Winlator Prism",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(0.65.dp, badgeRing, RoundedCornerShape(8.dp))
+            )
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +523,7 @@ private fun ArchitecturalPrismWordmarkVector(
 
 /**
  * Floating Silk Pills top navigation cluster (微光胶囊) — zero outer container box,
- * luminous tactile pill on active tab with Champagne hairline ring and gentle ambient lift.
+ * a single shared luminous indicator pill gliding smoothly across tabs via spring physics.
  */
 @Composable
 fun PrismFloatingSilkTabs(
@@ -246,71 +546,132 @@ fun PrismFloatingSilkTabs(
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val narrowPortrait = !compact && screenWidthDp < 420
+    val compactTight = compact && screenWidthDp < 780
+    val density = LocalDensity.current
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = if (narrowPortrait) Arrangement.SpaceBetween else Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PrismDestinations.forEach { dest ->
-            val selected = dest.menuId == selectedDestination
-            val pillBg by animateColorAsState(
-                targetValue = if (selected) activeFill else Color.Transparent,
-                animationSpec = tween(210),
-                label = "silkPillBg"
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (selected) activeRing else Color.Transparent,
-                animationSpec = tween(210),
-                label = "silkPillBorder"
-            )
-            val iconColor by animateColorAsState(
-                targetValue = if (selected) activeAccent else idleText,
-                animationSpec = tween(200),
-                label = "silkPillIcon"
-            )
-            val labelColor by animateColorAsState(
-                targetValue = if (selected) activeText else idleText,
-                animationSpec = tween(200),
-                label = "silkPillText"
-            )
+    val tabBounds = remember(compact, screenWidthDp) { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    var rowHeightPx by remember(compact, screenWidthDp) { mutableIntStateOf(0) }
+    val pillLeftPx = remember(compact, screenWidthDp) { Animatable(0f) }
+    val pillWidthPx = remember(compact, screenWidthDp) { Animatable(0f) }
+    var hasSnapped by remember(compact, screenWidthDp) { mutableStateOf(false) }
 
+    val selectedBounds = tabBounds[selectedDestination]
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (selectedBounds != null && rowHeightPx > 0) 1f else 0f,
+        animationSpec = tween(160),
+        label = "silkPillAlpha"
+    )
+
+    LaunchedEffect(selectedDestination, selectedBounds, compact, screenWidthDp) {
+        val target = selectedBounds ?: return@LaunchedEffect
+        val (targetLeft, targetWidth) = target
+        if (!hasSnapped || pillWidthPx.value <= 0f) {
+            pillLeftPx.snapTo(targetLeft)
+            pillWidthPx.snapTo(targetWidth)
+            hasSnapped = true
+        } else {
+            val spec = spring<Float>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+            launch { pillLeftPx.animateTo(targetLeft, spec) }
+            launch { pillWidthPx.animateTo(targetWidth, spec) }
+        }
+    }
+
+    Box(modifier = modifier) {
+        if (pillAlpha > 0.01f && pillWidthPx.value > 0f && rowHeightPx > 0) {
+            val pillWidthDp = with(density) { pillWidthPx.value.toDp() }
+            val pillHeightDp = with(density) { rowHeightPx.toDp() }
             Surface(
-                onClick = { if (!selected) onSelect(dest.menuId) },
-                modifier = if (compact || narrowPortrait) Modifier else Modifier.weight(1f),
+                modifier = Modifier
+                    .absoluteOffset { IntOffset(pillLeftPx.value.roundToInt(), 0) }
+                    .width(pillWidthDp)
+                    .height(pillHeightDp)
+                    .alpha(pillAlpha),
                 shape = CircleShape,
-                color = pillBg,
-                border = BorderStroke(0.75.dp, borderColor),
-                shadowElevation = if (selected && isLight && !onArtwork) 2.dp else 0.dp,
+                color = activeFill,
+                border = BorderStroke(0.75.dp, activeRing),
+                shadowElevation = if (isLight && !onArtwork) 2.dp else 0.dp,
                 tonalElevation = 0.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = when {
-                            compact -> 13.dp
-                            narrowPortrait -> 7.dp
-                            else -> 6.dp
-                        },
-                        vertical = if (compact || narrowPortrait) 7.dp else 8.dp
-                    ),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+            ) {}
+        }
+
+        Row(
+            modifier = Modifier
+                .then(if (compact) Modifier else Modifier.fillMaxWidth())
+                .onGloballyPositioned { coords ->
+                    if (coords.size.height > 0) rowHeightPx = coords.size.height
+                },
+            horizontalArrangement = when {
+                narrowPortrait -> Arrangement.SpaceBetween
+                compactTight -> Arrangement.spacedBy(3.dp)
+                else -> Arrangement.spacedBy(6.dp)
+            },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PrismDestinations.forEach { dest ->
+                val selected = dest.menuId == selectedDestination
+                val interactionSource = remember(dest.menuId) { MutableInteractionSource() }
+                val iconColor by animateColorAsState(
+                    targetValue = if (selected) activeAccent else idleText,
+                    animationSpec = tween(180),
+                    label = "silkPillIcon"
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (selected) activeText else idleText,
+                    animationSpec = tween(180),
+                    label = "silkPillText"
+                )
+
+                Box(
+                    modifier = (if (compact || narrowPortrait) Modifier else Modifier.weight(1f))
+                        .onGloballyPositioned { coords ->
+                            val left = coords.positionInParent().x
+                            val width = coords.size.width.toFloat()
+                            val existing = tabBounds[dest.menuId]
+                            if (existing == null || existing.first != left || existing.second != width) {
+                                tabBounds[dest.menuId] = left to width
+                            }
+                        }
+                        .atelierPressScale(interactionSource, pressedScale = 0.965f)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { if (!selected) onSelect(dest.menuId) }
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = dest.icon,
-                        contentDescription = null,
-                        tint = iconColor,
-                        modifier = Modifier.size(if (narrowPortrait) 14.dp else 15.dp)
-                    )
-                    Spacer(Modifier.width(if (narrowPortrait) 3.dp else 5.dp))
-                    Text(
-                        text = uiStr(dest.labelRes),
-                        color = labelColor,
-                        fontSize = if (narrowPortrait) 11.5.sp else 12.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = when {
+                                compactTight -> 8.dp
+                                compact -> 13.dp
+                                narrowPortrait -> 7.dp
+                                else -> 6.dp
+                            },
+                            vertical = if (compact || narrowPortrait) 7.dp else 8.dp
+                        ),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = dest.icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(if (narrowPortrait || compactTight) 14.dp else 15.dp)
+                        )
+                        Spacer(Modifier.width(if (narrowPortrait || compactTight) 3.dp else 5.dp))
+                        Text(
+                            text = uiStr(dest.labelRes),
+                            color = labelColor,
+                            fontSize = if (narrowPortrait || compactTight) 11.5.sp else 12.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -377,10 +738,11 @@ fun PrismAtelierStudioHeader(
         }
 
         if (landscape) {
+            val landscapePad = if (configuration.screenWidthDp < 780) 12.dp else 20.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = landscapePad, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PrismAtelierWordmark(onArtwork = onArtwork)
@@ -393,7 +755,7 @@ fun PrismAtelierStudioHeader(
                 )
                 Spacer(Modifier.weight(1f))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (configuration.screenWidthDp < 780) 2.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     content = actions
                 )
@@ -462,9 +824,13 @@ fun AtelierActionButton(
         else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f)
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        modifier = modifier.size(36.dp),
+        modifier = modifier
+            .size(36.dp)
+            .atelierPressScale(interactionSource, pressedScale = 0.94f),
+        interactionSource = interactionSource,
         shape = CircleShape,
         color = bg,
         border = border,
@@ -620,8 +986,11 @@ fun AtelierGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 18.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,

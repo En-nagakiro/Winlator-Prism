@@ -268,7 +268,7 @@
     <string name="prism_crash_retrying_locale">Switched locale to %1$s, relaunching…</string>
     <string name="prism_crash_retrying_video">Enabled FFmpeg software video decoding, relaunching…</string>
     <string name="prism_crash_dismiss">Not now</string>
-    <string name="prism_wc_search_symptom">Search component or symptom (e.g. WMP, BGM, VC++, DX9)</string>
+    <string name="prism_wc_search_symptom">Search component or symptom (e.g. WMP, BGM, VC++, DX9, OpenAL)</string>
     <string name="prism_wc_bundles_section">One-Tap Scenario Fix Packs</string>
     <string name="prism_wc_all_section">Individual Components</string>
     <string name="prism_wc_bundle_install">One-Tap Fix</string>

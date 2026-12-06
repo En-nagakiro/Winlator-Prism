@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Gamepad
@@ -456,7 +457,8 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
 @Composable
 internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () -> Unit) {
     val context = fragment.requireContext()
-    val state = remember(shortcut.file.path) {
+    var stateReloadVersion by remember { mutableIntStateOf(0) }
+    val state = remember(shortcut.file.path, stateReloadVersion) {
         OpenGLDriverDefaults.initialize(context, shortcut.container)
         OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut)
         ShortcutEditorStateV2(shortcut)
@@ -671,6 +673,16 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                         screenEntries = screenEntries,
                         profiles = profiles,
                         context = context,
+                        onOpenPresets = {
+                            val hostActivity = fragment.activity ?: return@PrismShortcutPrimaryBodyV2
+                            com.winlator.cmod.ui.report.PrismPresetCatalogHost.showForShortcut(
+                                hostActivity,
+                                shortcut
+                            ) {
+                                stateReloadVersion++
+                                if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
+                            }
+                        },
                         onOpenExpert = { showExpertSettings = true }
                     )
                 }
@@ -816,6 +828,7 @@ private fun PrismShortcutPrimaryBodyV2(
     screenEntries: List<String>,
     profiles: Map<String, String>,
     context: Context,
+    onOpenPresets: () -> Unit,
     onOpenExpert: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -857,7 +870,7 @@ private fun PrismShortcutPrimaryBodyV2(
 
         // 2. Display & Performance
         SettingsCard {
-            var customScreenSelected by remember {
+            var customScreenSelected by remember(s) {
                 mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
             }
             val screenChoice = if (customScreenSelected) "Custom"
@@ -929,6 +942,49 @@ private fun PrismShortcutPrimaryBodyV2(
 
         // 3. Compatibility & Troubleshooting
         SettingsCard {
+            Surface(
+                onClick = onOpenPresets,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.winlator.cmod.ui.AtelierIconBadge(
+                        icon = Icons.Outlined.AutoAwesome,
+                        active = true
+                    )
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = uiStr(R.string.prism_shortcut_preset_entry_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = uiStr(R.string.prism_shortcut_preset_entry_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            SettingsDivider()
             PrismQuickLocaleBar(
                 currentLocale = if (s.lcAllFollowsContainer) "" else s.lcAll.ifBlank { "__default__" },
                 includeFollowContainer = true,
@@ -1384,7 +1440,7 @@ private fun ShortcutCategoryV2(
 
         "Video" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                var customScreenSelected by remember {
+                var customScreenSelected by remember(s) {
                     mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
                 }
                 val screenChoice = if (customScreenSelected) "Custom"

@@ -93,6 +93,7 @@ import com.winlator.cmod.ui.AtelierSectionEyebrow
 import com.winlator.cmod.ui.AtelierSilkSegmentedPills
 import com.winlator.cmod.ui.AtelierSlider
 import com.winlator.cmod.ui.AtelierSwitch
+import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.tabularNumbers
@@ -200,22 +201,37 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
         onDispose { }
     }
 
+    val backTitle = if (editOnlyMode) uiStr(R.string.input_controls) else null
+    val onBackAction: (() -> Unit)? = if (editOnlyMode) { { activity?.onBackPressed() } } else null
+    val headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        ImportMenuActionButton(
+            onImportLocal = callbacks::onImportLocalProfile,
+            onDownloadOnline = callbacks::onDownloadOnlineProfiles
+        )
+        AtelierActionButton(
+            icon = Icons.Outlined.Add,
+            contentDescription = uiStr(R.string.prism_controls_act_new),
+            accented = true,
+            onClick = callbacks::onAddProfile
+        )
+    }
+
+    val hostedByShell = BindPrismShellHeader(
+        activity = activity,
+        destination = R.id.main_menu_input_controls,
+        backTitle = backTitle,
+        onBack = onBackAction,
+        actions = headerActions
+    )
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PrismAtelierStudioHeader(
-            activity = activity,
-            selectedDestination = R.id.main_menu_input_controls,
-            backTitle = if (editOnlyMode) uiStr(R.string.input_controls) else null,
-            onBack = if (editOnlyMode) { { activity?.onBackPressed() } } else null
-        ) {
-            ImportMenuActionButton(
-                onImportLocal = callbacks::onImportLocalProfile,
-                onDownloadOnline = callbacks::onDownloadOnlineProfiles
-            )
-            AtelierActionButton(
-                icon = Icons.Outlined.Add,
-                contentDescription = uiStr(R.string.prism_controls_act_new),
-                accented = true,
-                onClick = callbacks::onAddProfile
+        if (!hostedByShell) {
+            PrismAtelierStudioHeader(
+                activity = activity,
+                selectedDestination = R.id.main_menu_input_controls,
+                backTitle = backTitle,
+                onBack = onBackAction,
+                actions = headerActions
             )
         }
 

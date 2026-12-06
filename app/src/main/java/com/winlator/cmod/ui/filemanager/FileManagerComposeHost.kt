@@ -169,8 +169,15 @@ internal fun FileManagerScreen(model: FileManagerModel, callbacks: FileManagerCa
     val activity = LocalContext.current as? MainActivity
     var driveSheetOpen by remember { mutableStateOf(false) }
 
+    val hostedByShell = com.winlator.cmod.ui.BindPrismShellHeader(
+        activity = activity,
+        destination = 0
+    )
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        com.winlator.cmod.ui.PrismAtelierStudioHeader(activity, 0)
+        if (!hostedByShell) {
+            com.winlator.cmod.ui.PrismAtelierStudioHeader(activity, 0)
+        }
 
         Row(
             modifier = Modifier

@@ -179,4 +179,38 @@
     <string name="prism_ctrl_idle_fade_short">Dims after 3s idle, brightens on touch</string>
     <string name="prism_ctrl_slide_short">Roll thumb smoothly across adjacent buttons</string>
     <string name="prism_ctrl_haptics_short">Crisp haptic tick on presses and D-Pad shifts</string>
+
+    <!-- Batch 1 UI Upgrade: GPU Probing, Onboarding Brand, About, Container Plates, Settings Hardware Plate -->
+    <string name="prism_onboarding_gpu_probing_title">Initializing and probing GPU driver…</string>
+    <string name="prism_onboarding_gpu_probing_note">Extracting bundled Turnip driver and verifying device compatibility.</string>
+    <string name="prism_onboarding_step_label">STEP %1$d / %2$d</string>
+    <string name="prism_onboarding_brand_tagline">Desktop-class Windows compatibility for mobile</string>
+    <string name="prism_onboarding_theme_more">More palettes</string>
+    <string name="prism_onboarding_theme_more_sub">Blue · Red · Purple</string>
+    <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
+    <string name="prism_about_license">GPL-3.0 Open Source</string>
+    <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
+    <string name="prism_about_upstream_section">Upstream &amp; Credits</string>
+    <string name="prism_about_components_section">Open-Source Components</string>
+    <string name="prism_about_tagline">Built on Winlator Ludashi 5.0 — refined desktop-class compatibility for mobile.</string>
+    <string name="prism_container_status_running">Running</string>
+    <string name="prism_container_status_ready">Ready</string>
+    <string name="prism_container_spec_runtime">RUNTIME</string>
+    <string name="prism_container_spec_driver">DRIVER</string>
+    <string name="prism_container_spec_translator">TRANSLATOR</string>
+    <string name="prism_container_spec_display">DISPLAY</string>
+    <string name="prism_container_storage_summary">Drive C %1$s · Cache %2$s</string>
+    <string name="prism_container_storage_measuring">Measuring storage…</string>
+    <string name="prism_container_btn_runtimes">Runtimes</string>
+    <string name="prism_container_btn_configure">Configure</string>
+    <string name="prism_container_delete_confirm">Delete container \"%1$s\" and all its files? This cannot be undone.</string>
+    <string name="prism_settings_hw_eyebrow">DEVICE HARDWARE &amp; ENGINE</string>
+    <string name="prism_settings_hw_probing">Probing GPU driver…</string>
+    <string name="prism_settings_hw_turnip">Turnip · %1$s</string>
+    <string name="prism_settings_hw_system">System Wrapper</string>
+    <string name="prism_settings_hw_components">Components</string>
+    <string name="prism_settings_hw_labs">Labs</string>
+    <string name="prism_shortcut_preset_entry_title">One-Tap Game Presets</string>
+    <string name="prism_shortcut_preset_entry_sub">Auto-match this title and adapt settings to your device SoC</string>
+    <string name="prism_lib_console_stage">Console Stage View</string>
 </resources>

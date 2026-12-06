@@ -28,6 +28,7 @@ public class FileManagerFragment extends Fragment {
     }
     @Override public void onResume() {
         super.onResume();
+        if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).setDetailMode(false);
         if (controller != null) { controller.setActive(true); controller.refresh(); }
     }
     @Override public void onSaveInstanceState(@NonNull Bundle out) {

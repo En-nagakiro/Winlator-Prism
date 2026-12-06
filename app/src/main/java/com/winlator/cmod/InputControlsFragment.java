@@ -122,6 +122,7 @@ public class InputControlsFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
+        if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).setDetailMode(false);
         refreshCompose();
     }
 

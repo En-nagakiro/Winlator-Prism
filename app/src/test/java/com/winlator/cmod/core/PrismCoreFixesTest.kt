@@ -1,8 +1,14 @@
 package com.winlator.cmod.core
 
+import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.services.NotificationService
+import com.winlator.cmod.ui.PrismShellController
+import com.winlator.cmod.ui.containers.ContainerSpecFormatters
+import com.winlator.cmod.ui.onboarding.OnboardingComposeHost
+import com.winlator.cmod.ui.onboarding.detectOnboardingGpuStatus
 import com.winlator.cmod.ui.onboarding.resolveOnboardingGpuStatus
+import com.winlator.cmod.ui.onboarding.shouldPublishOnboardingGpuStatus
 import com.winlator.cmod.ui.settings.applyHideVmFingerprint
 import com.winlator.cmod.ui.settings.applyTuRenderingMode
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
@@ -179,6 +185,172 @@ class PrismCoreFixesTest {
         assertFalse(adreno8EliteFallback.turnipSupported)
         assertEquals("System", adreno8EliteFallback.driverVersion)
         assertEquals("1.10.3", adreno8EliteFallback.dxvkVersion)
+    }
+
+    @Test
+    fun coldInstallExtractsBundledTurnipBeforeProbingVulkan() {
+        val events = mutableListOf<String>()
+        var extracted = false
+
+        val adreno740 = detectOnboardingGpuStatus(
+            ensureDriverLibrary = { id ->
+                events += "ensure:$id"
+                extracted = true
+                "vulkan.freedreno.so"
+            },
+            queryRenderer = {
+                events += "renderer"
+                "Adreno (TM) 740"
+            },
+            queryDriverSupported = { id ->
+                events += "probe:$id"
+                // Simulates vulkan.c returning false if turnip27.0.0 is not yet extracted on disk.
+                extracted && id == DefaultVersion.WRAPPER_ADRENO
+            }
+        )
+
+        assertEquals(
+            listOf("ensure:${DefaultVersion.WRAPPER_ADRENO}", "renderer", "probe:${DefaultVersion.WRAPPER_ADRENO}"),
+            events
+        )
+        assertTrue(adreno740.turnipSupported)
+        assertEquals(DefaultVersion.WRAPPER_ADRENO, adreno740.driverVersion)
+        assertEquals("2.3.1", adreno740.dxvkVersion)
+
+        // Extraction failure must not crash and must safely fall back to System Wrapper + DXVK 1.10.3.
+        val fallbackOnError = detectOnboardingGpuStatus(
+            ensureDriverLibrary = { throw IllegalStateException("asset IO error") },
+            queryRenderer = { "Adreno (TM) 830" },
+            queryDriverSupported = { false }
+        )
+        assertFalse(fallbackOnError.turnipSupported)
+        assertEquals(DefaultVersion.WRAPPER, fallbackOnError.driverVersion)
+        assertEquals("1.10.3", fallbackOnError.dxvkVersion)
+
+        // While core extraction is still running on cold install, suppress false "Turnip unsupported"
+        // warnings, but publish Turnip success immediately and publish fallback once core is ready.
+        assertFalse(shouldPublishOnboardingGpuStatus(fallbackOnError, coreReady = false, managerMode = false))
+        assertTrue(shouldPublishOnboardingGpuStatus(adreno740, coreReady = false, managerMode = false))
+        assertTrue(shouldPublishOnboardingGpuStatus(fallbackOnError, coreReady = true, managerMode = false))
+        assertTrue(shouldPublishOnboardingGpuStatus(fallbackOnError, coreReady = false, managerMode = true))
+    }
+
+    @Test
+    fun onboardingGraphicsDriverConfigAlwaysInjectsNonEmptyVersion() {
+        val turnipConfig = OnboardingComposeHost.buildGraphicsDriverConfig(
+            DefaultVersion.WRAPPER_ADRENO,
+            Container.DEFAULT_GRAPHICSDRIVERCONFIG
+        )
+        assertEquals(DefaultVersion.WRAPPER_ADRENO, readConfig(turnipConfig, "version", ';'))
+        assertFalse(turnipConfig.contains(";version=;"))
+
+        val systemConfig = OnboardingComposeHost.buildGraphicsDriverConfig(
+            DefaultVersion.WRAPPER,
+            Container.DEFAULT_GRAPHICSDRIVERCONFIG
+        )
+        assertEquals(DefaultVersion.WRAPPER, readConfig(systemConfig, "version", ';'))
+        assertFalse(systemConfig.contains(";version=;"))
+
+        val blankFallback = OnboardingComposeHost.buildGraphicsDriverConfig("   ", Container.DEFAULT_GRAPHICSDRIVERCONFIG)
+        assertEquals(DefaultVersion.WRAPPER, readConfig(blankFallback, "version", ';'))
+
+        val missingKeyConfig = OnboardingComposeHost.buildGraphicsDriverConfig(
+            DefaultVersion.WRAPPER_ADRENO,
+            "vulkanVersion=1.3;presentMode=mailbox"
+        )
+        assertEquals(DefaultVersion.WRAPPER_ADRENO, readConfig(missingKeyConfig, "version", ';'))
+
+        val leadingEmptyVersion = OnboardingComposeHost.buildGraphicsDriverConfig(
+            DefaultVersion.WRAPPER_ADRENO,
+            "version=;gpuName=Device"
+        )
+        assertEquals(DefaultVersion.WRAPPER_ADRENO, readConfig(leadingEmptyVersion, "version", ';'))
+
+        val trailingEmptyVersion = OnboardingComposeHost.buildGraphicsDriverConfig(
+            DefaultVersion.WRAPPER_ADRENO,
+            "vulkanVersion=1.3;version="
+        )
+        assertEquals(DefaultVersion.WRAPPER_ADRENO, readConfig(trailingEmptyVersion, "version", ';'))
+    }
+
+    @Test
+    fun containerSpecFormattersAndShellControllerOwnerScoping() {
+        assertEquals(
+            "turnip27.0.0",
+            ContainerSpecFormatters.formatDriverLabel("wrapper", "vulkanVersion=1.3;version=turnip27.0.0;presentMode=mailbox")
+        )
+        assertEquals(
+            "Freedreno",
+            ContainerSpecFormatters.formatDriverLabel("freedreno", "vulkanVersion=1.3;version=;")
+        )
+        assertEquals(
+            DefaultVersion.WRAPPER,
+            ContainerSpecFormatters.formatDriverLabel("wrapper", "")
+        )
+        assertEquals(
+            "FEXCore 2611",
+            ContainerSpecFormatters.formatTranslatorLabel("proton-10-arm64ec", "FEXCore", "2611", "0.4.2")
+        )
+        assertEquals(
+            "WOWBox64 0.4.2",
+            ContainerSpecFormatters.formatTranslatorLabel("proton-10-arm64ec", "Box64", "2611", "0.4.2")
+        )
+        assertEquals(
+            "Box64 0.4.5",
+            ContainerSpecFormatters.formatTranslatorLabel("wine-10-x86_64", "Box64", "2611", "0.4.5")
+        )
+
+        // Persistent shell controller: monotonic owner tokens prevent an outgoing Fragment
+        // recomposing OR disposing during its exit animation from hijacking ownership or
+        // wiping the incoming Fragment's actions/destination/onArtwork state.
+        val shell = PrismShellController()
+        val layoutEvents = mutableListOf<Triple<Boolean, Boolean, Int>>()
+        shell.setOnLayoutSync { visible, onArtwork, height ->
+            layoutEvents += Triple(visible, onArtwork, height)
+        }
+        val ownerA = shell.registerOwner()
+        assertTrue(shell.bind(ownerA, destination = R.id.main_menu_shortcuts, onArtwork = true, backTitle = null))
+        assertTrue(shell.isOnArtwork())
+
+        val ownerB = shell.registerOwner()
+        val containersActions: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
+        assertTrue(
+            shell.bind(
+                ownerB,
+                destination = R.id.main_menu_containers,
+                onArtwork = false,
+                backTitle = null,
+                actions = containersActions
+            )
+        )
+        assertFalse(shell.isOnArtwork())
+        assertEquals(R.id.main_menu_containers, shell.selectedDestination.intValue)
+
+        // Simulate outgoing Fragment A recomposing mid-exit-animation: MUST be ignored!
+        assertFalse(shell.bind(ownerA, destination = R.id.main_menu_shortcuts, onArtwork = true))
+        assertEquals(R.id.main_menu_containers, shell.selectedDestination.intValue)
+        assertFalse(shell.isOnArtwork())
+        assertTrue(shell.actions.value === containersActions)
+
+        // Stale Fragment A disposes after Fragment B has already bound: MUST NOT clear B's actions!
+        shell.unbind(ownerA)
+        assertEquals(R.id.main_menu_containers, shell.selectedDestination.intValue)
+        assertFalse(shell.isOnArtwork())
+        assertTrue(shell.actions.value === containersActions)
+
+        // If Fragment A is later explicitly resumed (ON_RESUME), activateOwner lets it re-bind cleanly.
+        shell.activateOwner(ownerA)
+        assertTrue(shell.bind(ownerA, destination = R.id.main_menu_shortcuts, onArtwork = true))
+        assertEquals(R.id.main_menu_shortcuts, shell.selectedDestination.intValue)
+        assertTrue(shell.isOnArtwork())
+
+        // FileManager destination maps to 0 (no main tab active).
+        shell.setSelectedDestination(R.id.main_menu_file_manager)
+        assertEquals(0, shell.selectedDestination.intValue)
+
+        shell.setVisible(false)
+        assertFalse(shell.isVisible())
+        assertTrue(layoutEvents.last().first.not())
     }
 
     @Test

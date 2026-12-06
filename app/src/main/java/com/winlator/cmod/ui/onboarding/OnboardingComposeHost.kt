@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +32,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +44,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.GPUInformation
@@ -49,9 +54,11 @@ import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
 import com.winlator.cmod.ui.settings.defaultNewContainerDxWrapperConfig
+import com.winlator.cmod.ui.settings.writeConfig
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -95,13 +102,32 @@ internal fun resolveOnboardingGpuStatus(renderer: String, turnipSupported: Boole
     }
 }
 
-internal fun detectOnboardingGpuStatus(context: Context): OnboardingGpuStatus {
-    val renderer = runCatching { GPUInformation.getRenderer(null, context).orEmpty() }.getOrDefault("")
+internal fun shouldPublishOnboardingGpuStatus(
+    probed: OnboardingGpuStatus,
+    coreReady: Boolean,
+    managerMode: Boolean
+): Boolean = probed.turnipSupported || coreReady || managerMode
+
+internal fun detectOnboardingGpuStatus(
+    ensureDriverLibrary: (String) -> String,
+    queryRenderer: () -> String,
+    queryDriverSupported: (String) -> Boolean
+): OnboardingGpuStatus {
+    // Guarantee the bundled Turnip driver is extracted on disk before vulkan.c probes it.
+    runCatching { ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO) }
+    val renderer = runCatching { queryRenderer() }.getOrDefault("")
     val turnipSupported = runCatching {
-        GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)
+        queryDriverSupported(DefaultVersion.WRAPPER_ADRENO)
     }.getOrDefault(false)
     return resolveOnboardingGpuStatus(renderer, turnipSupported)
 }
+
+internal fun detectOnboardingGpuStatus(context: Context): OnboardingGpuStatus =
+    detectOnboardingGpuStatus(
+        ensureDriverLibrary = { driverId -> AdrenotoolsManager(context).ensureDriverLibrary(driverId) },
+        queryRenderer = { GPUInformation.getRenderer(null, context).orEmpty() },
+        queryDriverSupported = { driverId -> GPUInformation.isDriverSupported(driverId, context) }
+    )
 
 interface OnboardingCallbacks {
     fun onInstall(componentId: String)
@@ -181,6 +207,21 @@ class OnboardingComposeController internal constructor(
 
 object OnboardingComposeHost {
     @JvmStatic
+    @JvmOverloads
+    fun buildGraphicsDriverConfig(
+        driverVersion: String,
+        baseConfig: String = Container.DEFAULT_GRAPHICSDRIVERCONFIG
+    ): String {
+        val cleanVersion = driverVersion.trim().ifBlank { DefaultVersion.WRAPPER }
+        val seed = baseConfig.ifBlank { Container.DEFAULT_GRAPHICSDRIVERCONFIG }
+        return if (seed.contains(";version=;")) {
+            seed.replace(";version=;", ";version=$cleanVersion;")
+        } else {
+            writeConfig(seed, "version", cleanVersion, ';')
+        }
+    }
+
+    @JvmStatic
     fun attach(
         activity: ComponentActivity,
         initialCoreReady: Boolean,
@@ -253,7 +294,8 @@ private fun prepareInitialContainer(
     runtimeIdentifier: String,
     detectedGpu: OnboardingGpuStatus?,
     preparing: MutableState<Boolean>,
-    ready: MutableState<Boolean>
+    ready: MutableState<Boolean>,
+    onGpuResolved: (OnboardingGpuStatus) -> Unit = {}
 ) {
     if (preparing.value || ready.value || runtimeIdentifier.isBlank()) return
 
@@ -272,59 +314,113 @@ private fun prepareInitialContainer(
 
     preparing.value = true
     ready.value = false
-    try {
-        val gpuStatus = detectedGpu ?: detectOnboardingGpuStatus(activity)
-        val graphicsConfig = Container.DEFAULT_GRAPHICSDRIVERCONFIG.replace(
-            ";version=;",
-            ";version=${gpuStatus.driverVersion};"
-        )
-        val dxwrapperConfig = defaultNewContainerDxWrapperConfig(
-            baseConfig = Container.DEFAULT_DXWRAPPERCONFIG,
-            defaultFrameRate = Container.DEFAULT_FRAME_RATE,
-            dxvkVersionOverride = gpuStatus.dxvkVersion
-        )
-        val data = JSONObject().apply {
-            put("name", "Container-${manager.nextContainerId}")
-            put("screenSize", Container.DEFAULT_SCREEN_SIZE)
-            put("envVars", cleanContainerEnvironment(Container.DEFAULT_ENV_VARS))
-            put("cpuListWoW64", Container.getFallbackCPUListWoW64())
-            put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER)
-            put("graphicsDriverConfig", graphicsConfig)
-            put("rendererNative", false)
-            put("rendererPresentMode", "fifo")
-            put("dxwrapper", Container.DEFAULT_DXWRAPPER)
-            put("dxwrapperConfig", dxwrapperConfig)
-            put("audioDriver", Container.DEFAULT_AUDIO_DRIVER)
-            put("emulator", if (wineInfo.isArm64EC) "FEXCore" else "Box64")
-            put("wincomponents", Container.DEFAULT_WINCOMPONENTS)
-            put("drives", Container.DEFAULT_DRIVES)
-            put("box64Version", if (wineInfo.isArm64EC) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64)
-            put("box64Preset", Box64Preset.COMPATIBILITY)
-            put("fexcoreVersion", DefaultVersion.FEXCORE)
-            put("fexcorePreset", FEXCorePreset.INTERMEDIATE)
-            put("wineVersion", runtimeIdentifier)
-            val sysLocale = java.util.Locale.getDefault()
-            if (sysLocale.language.equals("zh", ignoreCase = true)) {
-                put("lc_all", if (sysLocale.country.equals("TW", true) || sysLocale.country.equals("HK", true)) "zh_TW.UTF-8" else "zh_CN.UTF-8")
+    activity.lifecycleScope.launch {
+        try {
+            val gpuStatus = withContext(Dispatchers.IO) {
+                if (detectedGpu != null && detectedGpu.turnipSupported) {
+                    detectedGpu
+                } else {
+                    detectOnboardingGpuStatus(activity)
+                }
             }
-            put("extraData", JSONObject()
-                .put("simTouchScreen", "1")
-                .put("softwareDecoding", "1"))
-        }
+            onGpuResolved(gpuStatus)
+            val graphicsConfig = OnboardingComposeHost.buildGraphicsDriverConfig(gpuStatus.driverVersion)
+            val dxwrapperConfig = defaultNewContainerDxWrapperConfig(
+                baseConfig = Container.DEFAULT_DXWRAPPERCONFIG,
+                defaultFrameRate = Container.DEFAULT_FRAME_RATE,
+                dxvkVersionOverride = gpuStatus.dxvkVersion
+            )
+            val data = JSONObject().apply {
+                put("name", "Container-${manager.nextContainerId}")
+                put("screenSize", Container.DEFAULT_SCREEN_SIZE)
+                put("envVars", cleanContainerEnvironment(Container.DEFAULT_ENV_VARS))
+                put("cpuListWoW64", Container.getFallbackCPUListWoW64())
+                put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER)
+                put("graphicsDriverConfig", graphicsConfig)
+                put("rendererNative", false)
+                put("rendererPresentMode", "fifo")
+                put("dxwrapper", Container.DEFAULT_DXWRAPPER)
+                put("dxwrapperConfig", dxwrapperConfig)
+                put("audioDriver", Container.DEFAULT_AUDIO_DRIVER)
+                put("emulator", if (wineInfo.isArm64EC) "FEXCore" else "Box64")
+                put("wincomponents", Container.DEFAULT_WINCOMPONENTS)
+                put("drives", Container.DEFAULT_DRIVES)
+                put("box64Version", if (wineInfo.isArm64EC) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64)
+                put("box64Preset", Box64Preset.COMPATIBILITY)
+                put("fexcoreVersion", DefaultVersion.FEXCORE)
+                put("fexcorePreset", FEXCorePreset.INTERMEDIATE)
+                put("wineVersion", runtimeIdentifier)
+                val sysLocale = java.util.Locale.getDefault()
+                if (sysLocale.language.equals("zh", ignoreCase = true)) {
+                    put("lc_all", if (sysLocale.country.equals("TW", true) || sysLocale.country.equals("HK", true)) "zh_TW.UTF-8" else "zh_CN.UTF-8")
+                }
+                put("extraData", JSONObject()
+                    .put("simTouchScreen", "1")
+                    .put("softwareDecoding", "1"))
+            }
 
-        manager.createContainerAsync(data, contents) { created ->
+            manager.createContainerAsync(data, contents) { created ->
+                preparing.value = false
+                if (created == null) {
+                    ready.value = false
+                    Toast.makeText(activity, uiStr(R.string.ui_unable_to_create_the_first_container), Toast.LENGTH_LONG).show()
+                } else {
+                    ready.value = true
+                }
+            }
+        } catch (_: Exception) {
             preparing.value = false
-            if (created == null) {
-                ready.value = false
-                Toast.makeText(activity, uiStr(R.string.ui_unable_to_create_the_first_container), Toast.LENGTH_LONG).show()
-            } else {
-                ready.value = true
+            ready.value = false
+            Toast.makeText(activity, uiStr(R.string.ui_unable_to_prepare_the_first_container), Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+@Composable
+internal fun OnboardingGpuProbingBanner(
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(34.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = uiStr(R.string.prism_onboarding_gpu_probing_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = uiStr(R.string.prism_onboarding_gpu_probing_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-    } catch (_: Exception) {
-        preparing.value = false
-        ready.value = false
-        Toast.makeText(activity, uiStr(R.string.ui_unable_to_prepare_the_first_container), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -422,9 +518,19 @@ private fun OnboardingFlow(
         mutableStateOf(if (managerMode) OnboardingPage.Components else OnboardingPage.Theme)
     }
 
-    val gpuStatus by produceState<OnboardingGpuStatus?>(initialValue = null, key1 = activity) {
-        value = withContext(Dispatchers.IO) { detectOnboardingGpuStatus(activity) }
+    var resolvedGpuOverride by remember { mutableStateOf<OnboardingGpuStatus?>(null) }
+    val probedGpuStatus by produceState<OnboardingGpuStatus?>(
+        initialValue = null,
+        key1 = activity,
+        key2 = ready.value
+    ) {
+        val probed = withContext(Dispatchers.IO) { detectOnboardingGpuStatus(activity) }
+        // Avoid flashing a false "Turnip unsupported" warning while core extraction is still running.
+        if (shouldPublishOnboardingGpuStatus(probed, coreReady = ready.value, managerMode = managerMode)) {
+            value = probed
+        }
     }
+    val gpuStatus = resolvedGpuOverride ?: probedGpuStatus
 
     val hasInstalledRuntime = bundledInstalled.value || components.value.any {
         it.installed && (it.type == "Wine" || it.type == "Proton") && !it.runtimeIdentifier.isNullOrBlank()
@@ -477,9 +583,14 @@ private fun OnboardingFlow(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
         ) {
-            gpuStatus?.let { status ->
+            val runtimeGpuStatus = gpuStatus
+            if (runtimeGpuStatus != null) {
                 OnboardingGpuStatusBanner(
-                    status = status,
+                    status = runtimeGpuStatus,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)
+                )
+            } else {
+                OnboardingGpuProbingBanner(
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)
                 )
             }
@@ -492,7 +603,14 @@ private fun OnboardingFlow(
                     onContinue = { runtime ->
                         if (ready.value && hasInstalledRuntime && !containerPreparing.value) {
                             cb.onRuntimeSelected(runtime)
-                            prepareInitialContainer(activity, runtime, gpuStatus, containerPreparing, containerReady)
+                            prepareInitialContainer(
+                                activity = activity,
+                                runtimeIdentifier = runtime,
+                                detectedGpu = gpuStatus,
+                                preparing = containerPreparing,
+                                ready = containerReady,
+                                onGpuResolved = { resolved -> resolvedGpuOverride = resolved }
+                            )
                         }
                     }
                 )

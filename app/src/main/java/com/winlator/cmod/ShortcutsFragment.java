@@ -199,6 +199,9 @@ public class ShortcutsFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).setDetailMode(false);
+        }
         requireActivity().invalidateOptionsMenu();
         if (manager != null && libraryController != null) loadShortcutsList();
     }

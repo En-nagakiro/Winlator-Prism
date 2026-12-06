@@ -268,7 +268,7 @@
     <string name="prism_crash_retrying_locale">已切换运行区域为 %1$s，正在重新启动…</string>
     <string name="prism_crash_retrying_video">已切换 FFmpeg 视频软解模式，正在重新启动…</string>
     <string name="prism_crash_dismiss">暂不处理</string>
-    <string name="prism_wc_search_symptom">搜索组件名或症状（如 WMP、BGM、三国志、VC++、DX9）</string>
+    <string name="prism_wc_search_symptom">搜索组件名或症状（如 WMP、BGM、VC++、DX9、OpenAL）</string>
     <string name="prism_wc_bundles_section">一键场景修复套餐</string>
     <string name="prism_wc_all_section">全部单项运行库</string>
     <string name="prism_wc_bundle_install">一键补齐</string>

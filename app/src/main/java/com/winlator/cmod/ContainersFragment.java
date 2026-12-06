@@ -9,13 +9,13 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.ui.container.ContainerCreateComposeFragment;
+import com.winlator.cmod.ui.containers.ContainerSpecFormatters;
 import com.winlator.cmod.ui.containers.ContainerUiModel;
 import com.winlator.cmod.ui.containers.ContainersCallbacks;
 import com.winlator.cmod.ui.containers.ContainersComposeHost;
@@ -93,23 +93,23 @@ public class ContainersFragment extends Fragment {
                 ContainerManager manager = new ContainerManager(requireContext());
                 Container container = manager.getContainerById(containerId);
                 if (container == null) return;
-                new AlertDialog.Builder(requireContext())
-                        .setTitle(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_remove_container))
-                        .setMessage(container.getName() + com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_and_its_files_will_be_deleted))
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.remove), (dialog, which) ->
-                                manager.removeContainerAsync(container, () -> {
-                                    if (!isAdded()) return;
-                                    refreshContainers();
-                                    Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_container_removed), Toast.LENGTH_SHORT).show();
-                                }))
-                        .show();
+                manager.removeContainerAsync(container, () -> {
+                    if (!isAdded()) return;
+                    refreshContainers();
+                    Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_container_removed), Toast.LENGTH_SHORT).show();
+                });
             }
 
             @Override
             public void onStorage(int containerId) {
                 Container container = new ContainerManager(requireContext()).getContainerById(containerId);
                 if (container != null) com.winlator.cmod.ui.containers.ContainerStorageDialog.show((AppCompatActivity) requireActivity(), container);
+            }
+
+            @Override
+            public void onRuntimes(int containerId) {
+                Container container = new ContainerManager(requireContext()).getContainerById(containerId);
+                if (container != null) com.winlator.cmod.components.WindowsComponents.show(requireContext(), container);
             }
 
             @Override
@@ -168,13 +168,27 @@ public class ContainersFragment extends Fragment {
         ContainerManager manager = new ContainerManager(requireContext());
         ArrayList<ContainerUiModel> items = new ArrayList<>();
         for (Container container : manager.getContainers()) {
+            String driverLabel = ContainerSpecFormatters.formatDriverLabel(
+                    container.getGraphicsDriver(),
+                    container.getGraphicsDriverConfig());
+            String translatorLabel = ContainerSpecFormatters.formatTranslatorLabel(
+                    container.getWineVersion(),
+                    container.getEmulator(),
+                    container.getFEXCoreVersion(),
+                    container.getBox64Version());
             items.add(new ContainerUiModel(
                     container.id,
                     container.getName(),
                     container.getWineVersion(),
                     container.getScreenSize(),
                     container.getUseDisplayX() ? "DisplayX" : container.isRendererNative() ? "EGL" : "Vulkan",
-                    container.getRootDir().getPath()));
+                    container.getRootDir().getPath(),
+                    driverLabel,
+                    translatorLabel,
+                    -1L,
+                    -1L,
+                    -1L,
+                    com.winlator.cmod.core.ContainerSessionGate.isSessionActive(container.id)));
         }
         composeHost.submitList(items);
     }

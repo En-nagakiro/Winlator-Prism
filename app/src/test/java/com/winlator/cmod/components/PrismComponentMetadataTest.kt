@@ -52,11 +52,32 @@ class PrismComponentMetadataTest {
     fun matchesChineseSymptomKeywordsAndEnglishDescriptions() {
         val mp3 = comp("l3codecx", "MP3 codec")
         val ddraw = comp("cnc-ddraw", "DirectDraw wrapper")
-        assertTrue(PrismComponentMetadata.matchesQuery(mp3, "三国志"))
+        val dplay = comp("directplay", "DirectPlay")
+        assertTrue(PrismComponentMetadata.matchesQuery(mp3, "BGM"))
         assertTrue(PrismComponentMetadata.matchesQuery(mp3, "无声"))
         assertTrue(PrismComponentMetadata.matchesQuery(mp3, "MP3"))
         assertTrue(PrismComponentMetadata.matchesQuery(ddraw, "花屏"))
+        assertTrue(PrismComponentMetadata.matchesQuery(dplay, "联机"))
         assertFalse(PrismComponentMetadata.matchesQuery(ddraw, "dotnet"))
+    }
+
+    @Test
+    fun visibleDescriptionsAndBundlesExcludeNamedGameTitles() {
+        val forbiddenTitles = listOf("三国志", "星露谷", "泰拉瑞亚", "英雄无敌", "帝国时代", "红警")
+        for ((key, info) in PrismComponentMetadata.catalogMeta) {
+            for (title in forbiddenTitles) {
+                assertFalse("Component $key titleZh must not contain $title", info.titleZh.contains(title))
+                assertFalse("Component $key descZh must not contain $title", info.descZh.contains(title))
+                assertFalse("Component $key keywords must not contain $title", info.keywords.contains(title))
+            }
+        }
+        for (bundle in PrismComponentMetadata.fixBundles) {
+            for (title in forbiddenTitles) {
+                assertFalse("Bundle ${bundle.id} titleZh must not contain $title", bundle.titleZh.contains(title))
+                assertFalse("Bundle ${bundle.id} descZh must not contain $title", bundle.descZh.contains(title))
+                assertFalse("Bundle ${bundle.id} keywords must not contain $title", bundle.keywords.contains(title))
+            }
+        }
     }
 
     @Test

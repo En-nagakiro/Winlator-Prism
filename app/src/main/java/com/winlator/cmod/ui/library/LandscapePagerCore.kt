@@ -87,9 +87,8 @@ internal fun LandscapePagerCore(
         val drawer = activity?.findViewById<DrawerLayout>(R.id.DrawerLayout)
         drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         onDispose {
-            if (activity?.resources?.configuration?.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-            }
+            // Deprecated DrawerLayout stays permanently locked closed in Scheme B.
+            drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         }
     }
 
