@@ -31,30 +31,30 @@
 
     <!-- App Updates -->
     <string name="prism_upd_title">应用更新</string>
-    <string name="prism_upd_intro">检查 Winlator Prism版本更新。</string>
+    <string name="prism_upd_intro">检查 Winlator Prism 版本更新。</string>
     <string name="prism_upd_checking">正在检查更新…</string>
     <string name="prism_upd_check">检查更新</string>
     <string name="prism_upd_update">立即更新</string>
     <string name="prism_upd_close">关闭</string>
     <string name="prism_upd_latest">当前已是最新版本。</string>
-    <string name="prism_upd_no_channel">Winlator Prism暂未配置在线增量更新通道，请前往 GitHub Releases 获取新版。</string>
+    <string name="prism_upd_no_channel">Winlator Prism 暂未配置在线更新通道，请前往 GitHub Releases 获取新版。</string>
 
     <!-- GitHub Mirror Accelerator -->
     <string name="prism_mirror_title">国内 GitHub 镜像加速</string>
-    <string name="prism_mirror_summary_auto">智能开启 · %1$s（失败自动回退直连）</string>
-    <string name="prism_mirror_summary_custom">自定义反代 · %1$s（失败自动回退直连）</string>
+    <string name="prism_mirror_summary_auto">自动加速 · %1$s（失败回退直连）</string>
+    <string name="prism_mirror_summary_custom">自定义反代 · %1$s（失败回退直连）</string>
     <string name="prism_mirror_summary_off">已关闭 · 直连 GitHub</string>
-    <string name="prism_mirror_dialog_title">国内 GitHub 镜像加速引擎</string>
+    <string name="prism_mirror_dialog_title">GitHub 镜像加速</string>
     <string name="prism_mirror_enable">开启 GitHub 镜像加速</string>
-    <string name="prism_mirror_enable_help">自动加速 Proton、Turnip 驱动、Box64、FEXCore 与组件包下载；若加速节点不可用会自动无缝回退至 GitHub 直连。Steam 走官方独立 CDN，不受影响。</string>
-    <string name="prism_mirror_node_section">加速节点选择</string>
-    <string name="prism_mirror_mode_auto">智能自动加速（推荐）</string>
-    <string name="prism_mirror_mode_auto_desc">优先走已验证的高速镜像，异常时按序切换并兜底直连</string>
+    <string name="prism_mirror_enable_help">加速 Proton、Turnip、Box64、FEXCore 与组件下载；节点不可用时自动回退 GitHub 直连。不影响 Steam 下载。</string>
+    <string name="prism_mirror_node_section">加速节点</string>
+    <string name="prism_mirror_mode_auto">自动（推荐）</string>
+    <string name="prism_mirror_mode_auto_desc">优先使用可用镜像，失败时回退直连</string>
     <string name="prism_mirror_mode_custom">自定义反代前缀</string>
     <string name="prism_mirror_custom_hint">例如 https://gh-proxy.org/</string>
     <string name="prism_mirror_custom_label">自定义镜像前缀地址</string>
-    <string name="prism_mirror_speedtest">一键测速 &amp; 连通性检测</string>
-    <string name="prism_mirror_testing">正在并发测速中…</string>
+    <string name="prism_mirror_speedtest">测速与连通性检测</string>
+    <string name="prism_mirror_testing">正在测速…</string>
     <string name="prism_mirror_direct_label">GitHub 直连</string>
     <string name="prism_mirror_ok_ms">正常 · %1$d ms</string>
     <string name="prism_mirror_fail">连接失败</string>
@@ -99,51 +99,55 @@
     <string name="prism_lite_mode_balanced">均衡推荐</string>
     <string name="prism_lite_mode_balanced_desc">兼顾帧率与稳定性，适合绝大多数游戏</string>
     <string name="prism_lite_mode_performance">高帧性能</string>
-    <string name="prism_lite_mode_performance_desc">优先释放帧率与低延迟，精简后台服务</string>
-    <string name="prism_lite_mode_compat">高兼容兜底</string>
-    <string name="prism_lite_mode_compat_desc">遇到闪退、黑屏或老游戏异常时推荐切换</string>
+    <string name="prism_lite_mode_performance_desc">优先高帧率与低延迟，精简后台服务</string>
+    <string name="prism_lite_mode_compat">高兼容模式</string>
+    <string name="prism_lite_mode_compat_desc">遇到闪退、黑屏或老游戏异常时切换</string>
     <string name="prism_lite_framegen_title">2x 帧生成 (WFG)</string>
-    <string name="prism_lite_framegen_desc">内置 WFG 补帧引擎，免导入即用</string>
+    <string name="prism_lite_framegen_desc">内置 WFG 补帧，无需导入外部文件</string>
     <string name="prism_lite_section_library_input">游戏库与操控</string>
-    <string name="prism_lite_hint_container">精简版已隐藏底层专家参数，默认采用验证过的推荐配置</string>
-    <string name="prism_lite_hint_shortcut">精简版仅保留高频游戏参数，省去繁琐底层调参</string>
+    <string name="prism_lite_hint_container">隐藏底层参数，使用默认配置</string>
+    <string name="prism_lite_hint_shortcut">仅保留常用游戏选项</string>
 
     <!-- Prism Virtual Controls Engine -->
     <string name="prism_dynamic_stick_zone">浮动摇杆区</string>
-    <string name="prism_controls_experience_title">棱镜虚拟按键体验</string>
-    <string name="prism_controls_style_title">按键皮肤风格</string>
-    <string name="prism_controls_style_glass">棱镜玻璃</string>
+    <string name="prism_controls_experience_title">虚拟按键</string>
+    <string name="prism_controls_style_title">按键样式</string>
+    <string name="prism_controls_style_glass">半透玻璃</string>
     <string name="prism_controls_style_glass_short">玻璃</string>
-    <string name="prism_controls_style_minimal">极简线框</string>
+    <string name="prism_controls_style_minimal">线框</string>
     <string name="prism_controls_style_minimal_short">线框</string>
-    <string name="prism_controls_style_classic">原版经典</string>
+    <string name="prism_controls_style_classic">经典</string>
     <string name="prism_controls_style_classic_short">经典</string>
-    <string name="prism_controls_idle_fade">静置自动柔暗</string>
-    <string name="prism_controls_idle_fade_desc">3 秒无操作平滑变淡不挡视野，触碰瞬间恢复清晰</string>
-    <string name="prism_controls_slide_across">拇指滑按滚键</string>
-    <string name="prism_controls_slide_across_desc">支持大拇指在 ABXY 等相邻按键间直接滑动触发</string>
-    <string name="prism_controls_haptics_title">线性马达清脆微震</string>
-    <string name="prism_controls_haptics_desc">按键与十字键切向提供轻脆短震反馈</string>
+    <string name="prism_controls_idle_fade">静置淡出</string>
+    <string name="prism_controls_idle_fade_desc">3 秒无操作自动变淡，触碰恢复</string>
+    <string name="prism_controls_slide_across">滑动连按</string>
+    <string name="prism_controls_slide_across_desc">可在 ABXY 等相邻按键间滑动触发</string>
+    <string name="prism_controls_haptics_title">按键触感反馈</string>
+    <string name="prism_controls_haptics_desc">按下按键和切换方向时短震</string>
     <string name="prism_live_edit_button">游戏内实时调键位</string>
     <string name="prism_live_edit_hint">拖拽调位置 · 双指捏合调大小</string>
     <string name="prism_live_edit_done">完成</string>
     <string name="prism_live_edit_select_profile_first">请先选择一个按键预设</string>
     <string name="prism_notif_running">正在后台运行</string>
 
-    <!-- Atelier Editorial Theme System -->
-    <string name="prism_theme_auto_name">跟随系统（暖纸 / 炭墨）</string>
-    <string name="prism_theme_auto_desc">日间自动呈现暖象牙纸白，夜间自动切换徕卡炭墨黑</string>
-    <string name="prism_theme_ivory_name">暖纸白 · Ivory</string>
-    <string name="prism_theme_ivory_desc">温润象牙纸白底色，配深墨文字与拉丝香槟青铜点缀</string>
-    <string name="prism_theme_charcoal_name">炭墨黑 · Charcoal</string>
-    <string name="prism_theme_charcoal_desc">深邃哑光炭墨底色，配柔象牙文字与温润香槟金点缀</string>
+    <!-- Theme System -->
+    <string name="prism_theme_titanium_light_name">钛白</string>
+    <string name="prism_theme_titanium_light_desc">浅灰背景配纯白卡片</string>
+    <string name="prism_theme_titanium_dark_name">钛黑</string>
+    <string name="prism_theme_titanium_dark_desc">纯黑背景配深灰卡片</string>
+    <string name="prism_theme_auto_name">跟随系统</string>
+    <string name="prism_theme_auto_desc">按系统深浅色切换钛白与钛黑</string>
+    <string name="prism_theme_ivory_name">象牙白</string>
+    <string name="prism_theme_ivory_desc">暖米白背景配古铜强调色</string>
+    <string name="prism_theme_charcoal_name">炭黑</string>
+    <string name="prism_theme_charcoal_desc">暖黑背景配香槟金强调色</string>
     <string name="prism_more_actions">更多操作</string>
 
     <!-- Frame Generation Engine Guidance -->
     <string name="prism_fg_wfg_note">内置开源引擎，免导入即用。</string>
     <string name="prism_fg_lsfg_note">需导入正版 Steam Lossless.dll。</string>
 
-    <!-- Atelier Scheme B Shell & Unified Panels -->
+    <!-- Shell & Unified Panels -->
     <string name="prism_nav_library_short">游戏库</string>
     <string name="prism_nav_containers_short">容器</string>
     <string name="prism_nav_controls_short">控制</string>
@@ -173,7 +177,7 @@
     <string name="prism_controls_act_import">导入</string>
     <string name="prism_controls_act_export">导出</string>
     <string name="prism_controls_act_delete">删除</string>
-    <string name="prism_controls_empty_hint">接入蓝牙或 USB 实体手柄后自动接管 P1 并隐藏虚拟按键</string>
+    <string name="prism_controls_empty_hint">连接蓝牙或 USB 手柄后自动接管 P1 并隐藏虚拟按键</string>
 
     <!-- Performance Report & Prism Config Code -->
     <string name="prism_report_btn">生成性能报告</string>
@@ -200,9 +204,9 @@
     <string name="prism_config_import">导入配置口令</string>
     <string name="prism_config_export">复制配置口令</string>
     <string name="prism_config_paste_hint">粘贴 PRISM1:... 配置口令</string>
-    <string name="prism_config_paste_clipboard">一键粘贴剪贴板口令</string>
+    <string name="prism_config_paste_clipboard">从剪贴板粘贴</string>
     <string name="prism_config_invalid">无效或不受支持的 Prism 配置口令</string>
-    <string name="prism_config_safe_note">仅同步渲染、补帧与性能参数，保留您本机原有游戏路径、存档与已装驱动版本。</string>
+    <string name="prism_config_safe_note">仅同步渲染、补帧与性能参数，不改动游戏路径、存档与驱动。</string>
     <string name="prism_config_apply">应用配置</string>
     <string name="prism_config_applied">已应用 Prism 配置口令</string>
     <string name="prism_config_select_target">应用到目标容器</string>
@@ -222,7 +226,7 @@
     <string name="prism_touch_direct_toggle">直触屏模式</string>
     <string name="prism_touch_assist_pill">触屏辅助浮丸</string>
     <string name="prism_touch_long_press_rclick">单指长按触发右键</string>
-    <string name="prism_touch_visual_ripple">触点微光波纹</string>
+    <string name="prism_touch_visual_ripple">点击波纹</string>
     <string name="prism_touch_gesture_hint">单指直点拖拽 · 双指轻点右键 · 双指上下滑滚轮</string>
     <string name="prism_touch_pill_skip">快进</string>
     <string name="prism_touch_pill_rclick">右键</string>
@@ -232,15 +236,15 @@
     <string name="prism_touch_pill_collapse">折叠触屏浮丸</string>
 
     <!-- Prism Scene Templates & Auto Compatibility -->
-    <string name="prism_scene_title">开箱场景模式</string>
-    <string name="prism_scene_hint">一键配好直触屏、图形翻译层、视频解码与功耗策略</string>
+    <string name="prism_scene_title">场景预设</string>
+    <string name="prism_scene_hint">自动配置触控、图形翻译、视频解码与功耗</string>
     <string name="prism_scene_galgame">视觉小说/Gal</string>
     <string name="prism_scene_galgame_sub">直触屏 · 省电防黑屏</string>
     <string name="prism_scene_strategy">策略/复古老游</string>
     <string name="prism_scene_strategy_sub">直触屏 · DDraw/音频</string>
     <string name="prism_scene_action">3D/动作手柄</string>
     <string name="prism_scene_action_sub">2x 补帧 · 手柄优先</string>
-    <string name="prism_scene_applied">已套用「%1$s」开箱模式</string>
+    <string name="prism_scene_applied">已应用「%1$s」预设</string>
     <string name="prism_locale_quick_title">运行区域</string>
     <string name="prism_locale_zh_cn">简体中文</string>
     <string name="prism_locale_ja_jp">日区原版</string>
@@ -250,28 +254,28 @@
     <string name="prism_compat_detected_strategy">已入库 · 识别为 %1$s，已自动开启直触屏与经典老游戏音频兼容</string>
 
     <!-- Prism Crash Recovery & Runtime Center -->
-    <string name="prism_crash_title">启动异常 · 兼容急救箱</string>
-    <string name="prism_crash_summary">《%1$s》在 %2$s 秒内异常退出（退出码 %3$d），可点选下方方案一键重试：</string>
-    <string name="prism_crash_fix_wined3d">切换 WineD3D + CNC-DDraw 高兼容模式重试</string>
-    <string name="prism_crash_fix_wined3d_sub">专治 2D 游戏、Galgame、老游戏启动黑屏或 DXVK 秒退</string>
-    <string name="prism_crash_fix_dxvk">切换 DXVK 1.10.3 经典翻译层重试</string>
-    <string name="prism_crash_fix_dxvk_sub">适合 DX9 / DX11 引擎遇到 WineD3D 花屏或报错</string>
+    <string name="prism_crash_title">启动异常修复</string>
+    <string name="prism_crash_summary">《%1$s》在 %2$s 秒内退出（代码 %3$d），可尝试以下方案重试：</string>
+    <string name="prism_crash_fix_wined3d">切换 WineD3D + CNC-DDraw 重试</string>
+    <string name="prism_crash_fix_wined3d_sub">适用于 2D、视觉小说或旧游戏启动黑屏与闪退</string>
+    <string name="prism_crash_fix_dxvk">切换 DXVK 1.10.3 重试</string>
+    <string name="prism_crash_fix_dxvk_sub">适用于 DX9 / DX11 游戏在 WineD3D 下花屏或报错</string>
     <string name="prism_crash_fix_locale_jp">切换日区环境（Shift-JIS）并重试</string>
     <string name="prism_crash_fix_locale_cn">切换简体中文环境（GBK）并重试</string>
-    <string name="prism_crash_fix_locale_sub">专治日文原版 Galgame 或中文版路径/编码错误秒退</string>
+    <string name="prism_crash_fix_locale_sub">适用于日文或中文游戏路径乱码与编码报错</string>
     <string name="prism_crash_fix_video">切换视频软解模式（FFmpeg DMO）重试</string>
-    <string name="prism_crash_fix_video_sub">专治开场 OP/ED 播片黑屏、卡死或解码器崩溃</string>
-    <string name="prism_crash_fix_runtime">打开中文运行库与 BGM 修复中心</string>
-    <string name="prism_crash_fix_runtime_sub">一键离线补全 VC++、DX9、OpenAL、老游戏无 BGM 音频包</string>
+    <string name="prism_crash_fix_video_sub">适用于开场动画黑屏、卡死或解码崩溃</string>
+    <string name="prism_crash_fix_runtime">打开运行库与音频修复中心</string>
+    <string name="prism_crash_fix_runtime_sub">离线安装 VC++、DX9、OpenAL 与音频组件</string>
     <string name="prism_crash_retrying_wined3d">已切换 WineD3D + CNC-DDraw，正在重新启动…</string>
     <string name="prism_crash_retrying_dxvk">已切换 DXVK 1.10.3，正在重新启动…</string>
     <string name="prism_crash_retrying_locale">已切换运行区域为 %1$s，正在重新启动…</string>
     <string name="prism_crash_retrying_video">已切换 FFmpeg 视频软解模式，正在重新启动…</string>
     <string name="prism_crash_dismiss">暂不处理</string>
     <string name="prism_wc_search_symptom">搜索组件名或症状（如 WMP、BGM、VC++、DX9、OpenAL）</string>
-    <string name="prism_wc_bundles_section">一键场景修复套餐</string>
+    <string name="prism_wc_bundles_section">常用修复组合</string>
     <string name="prism_wc_all_section">全部单项运行库</string>
-    <string name="prism_wc_bundle_install">一键补齐</string>
+    <string name="prism_wc_bundle_install">安装组合</string>
     <string name="prism_wc_bundle_ready">已全部就绪</string>
     <string name="prism_wc_bundle_missing">还缺 %1$d / %2$d 项</string>
     <string name="prism_wc_bundle_done">已完成「%1$s」安装与配置</string>
@@ -280,8 +284,8 @@
     <string name="prism_lib_action_runtimes">运行库 / BGM</string>
     <string name="prism_lib_touch_enabled">已为此游戏开启「直触屏模式」</string>
     <string name="prism_lib_touch_disabled">已为此游戏切换为「触控板模式」</string>
-    <string name="prism_sidebar_rescue_btn">黑屏 / 启动异常 · 兼容急救</string>
-    <string name="prism_crash_summary_blackscreen">《%1$s》未检测到可见游戏画面，可点选下方方案一键重试：</string>
+    <string name="prism_sidebar_rescue_btn">黑屏 / 兼容修复</string>
+    <string name="prism_crash_summary_blackscreen">《%1$s》未检测到游戏画面，可尝试以下方案重试：</string>
     <string name="prism_wc_launch_first">请先运行一次该容器以初始化 Wine 环境，再安装运行库组件。</string>
 
     <!-- Prism Streamlined 4-Layer Settings & Hints -->
@@ -293,14 +297,14 @@
     <string name="prism_expert_settings_title">高级设置（专家区）</string>
     <string name="prism_expert_container_sub">渲染 · 驱动 · DX 翻译 · 转译器 · 音频 · CPU · 环境变量</string>
     <string name="prism_expert_game_sub">容器 · 驱动与渲染 · DXVK · 转译器 · 音频 · CPU · DLL 覆写</string>
-    <string name="prism_hint_container_runtime">兼容底座，多数游戏保持默认即可。</string>
-    <string name="prism_hint_container_driver">骁龙推荐 Turnip，花屏或黑屏时换系统驱动。</string>
+    <string name="prism_hint_container_runtime">多数游戏保持默认。</string>
+    <string name="prism_hint_container_driver">骁龙优先 Turnip，花屏或黑屏时换系统驱动。</string>
     <string name="prism_hint_container_touch">点哪按哪，局内侧边栏可随时切换。</string>
-    <string name="prism_hint_runtimes_entry">缺 DLL、无 BGM 或播片黑屏时点此一键补齐。</string>
+    <string name="prism_hint_runtimes_entry">缺 DLL、无背景音乐或播片黑屏时在此安装。</string>
     <string name="prism_hint_game_pointer">直触点按 / 触控板滑光标 / 相对鼠标控 3D 视角。</string>
     <string name="prism_hint_game_controls">无实体手柄时叠加屏幕虚拟按键。</string>
     <string name="prism_hint_game_stretch">去黑边铺满屏幕，画面变形时关闭。</string>
-    <string name="prism_hint_game_framegen">3D 游戏开启更流畅，2D/轻游建议关。</string>
+    <string name="prism_hint_game_framegen">仅建议 3D 游戏开启，2D 游戏关闭更省电。</string>
     <string name="prism_locale_follow">跟随容器</string>
     <string name="prism_hint_game_locale">文字乱码或日文路径报错时切换。</string>
     <string name="prism_compat_dx_mode_title">图形翻译层</string>

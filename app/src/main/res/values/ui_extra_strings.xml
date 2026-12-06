@@ -34,7 +34,7 @@
   <string name="ui_container_duplicated">"Container duplicated"</string>
   <string name="ui_full">"full"</string>
   <string name="ui_classic">"Classic"</string>
-  <string name="ui_dark_interface_with_rich_purple_accents">"Dark interface with rich purple accents"</string>
+  <string name="ui_dark_interface_with_rich_purple_accents">"Dark canvas with purple accent"</string>
   <string name="ui_sharpness">"Sharpness"</string>
   <string name="ui_black">"Black"</string>
   <string name="ui_unknown_error">"unknown error"</string>
@@ -68,7 +68,7 @@
   <string name="ui_backup_complete_1_s_files_the_wine_profile_was_used_because_no_pe">"Backup complete: %1$s files. The Wine profile was used because no per-game folder was detected."</string>
   <string name="ui_adaptive">"Adaptive"</string>
   <string name="ui_default">"Default"</string>
-  <string name="ui_dark_interface_with_warm_red_accents">"Dark interface with warm red accents"</string>
+  <string name="ui_dark_interface_with_warm_red_accents">"Dark canvas with red accent"</string>
   <string name="ui_unable_to_save_image">"Unable to save image"</string>
   <string name="ui_force">"force"</string>
   <string name="ui_balanced_dark_theme_default">"Balanced dark theme · Default"</string>
@@ -113,7 +113,7 @@
   <string name="ui_gpu_driver_crashed_or_exited">"GPU driver crashed or exited"</string>
   <string name="ui_sampled_textures_supported">" sampled textures supported"</string>
   <string name="ui_icon_updated">"Icon updated!"</string>
-  <string name="ui_dark_interface_with_cool_blue_accents">"Dark interface with cool blue accents"</string>
+  <string name="ui_dark_interface_with_cool_blue_accents">"Dark canvas with blue accent"</string>
   <string name="ui_nearest_neighbor">"Nearest neighbor"</string>
   <string name="ui_container_default_1_s">"Container default (%1$s)"</string>
   <string name="ui_and_its_files_will_be_deleted">" and its files will be deleted."</string>

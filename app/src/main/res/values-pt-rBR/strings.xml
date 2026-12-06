@@ -361,8 +361,8 @@
   <string name="enable_xinput_for_wine_game">"Ativar XInput para jogos no Wine"</string>
   <string name="help_xinput">"Ative esta opção se o jogo usa a &lt;i&gt;&lt;b&gt;API XInput&lt;/b&gt;&lt;/i&gt; para suporte a controles.&lt;br/&gt;&lt;br/&gt;Ela afeta os controles &lt;i&gt;&lt;b&gt;virtuais&lt;/b&gt;&lt;/i&gt; (controles na tela) e os controles &lt;i&gt;&lt;b&gt;físicos&lt;/b&gt;&lt;/i&gt;."</string>
   <string name="help_dinput">"Ative esta opção se o jogo usa a &lt;i&gt;&lt;b&gt;API DInput&lt;/b&gt;&lt;/i&gt; para suporte a controles.&lt;br/&gt;&lt;br/&gt;Ela afeta os controles &lt;i&gt;&lt;b&gt;virtuais&lt;/b&gt;&lt;/i&gt; (controles na tela) e os controles &lt;i&gt;&lt;b&gt;físicos&lt;/b&gt;&lt;/i&gt;."</string>
-  <string name="help_exclusive_xinput">"Alguns jogos, como Rayman Origins e Need for Speed: Most Wanted 2005, precisam desta opção desativada ao usar DInput."</string>
-  <string name="enable_xinput_and_dinput_same_time">"Alguns jogos oferecem suporte às duas APIs. Nesses casos, ativar XInput e DInput ao mesmo tempo pode causar problemas nos controles, como em The Binding of Isaac e na série Resident Evil."</string>
+  <string name="help_exclusive_xinput">"Alguns jogos que usam DInput precisam desta opção desativada."</string>
+  <string name="enable_xinput_and_dinput_same_time">"Alguns jogos oferecem suporte às duas APIs. Ativar XInput e DInput ao mesmo tempo pode causar conflitos nos controles."</string>
   <string name="warning_gamepad_mouse_mix">"Aviso: misturar atribuições de controle de jogo e mouse no mesmo controle pode causar comportamentos inesperados. Recomenda-se usar apenas atribuições de controle de jogo ou apenas de mouse e teclado."</string>
   <string name="startup_normal">"Normal (carregar todos os serviços)"</string>
   <string name="startup_essential">"Essencial (carregar apenas os serviços essenciais)"</string>
@@ -690,7 +690,7 @@
     <string name="storage_backup">Backup</string>
     <string name="storage_restore">Restaurar backup</string>
     <string name="storage_backup_done">Backup salvo.</string>
-    <string name="storage_restore_done">Backup restaurado. Reinicie o Ludashi para recarregar todas as configurações.</string>
+    <string name="storage_restore_done">Backup restaurado. Reinicie o Winlator Prism para recarregar todas as configurações.</string>
     <string name="storage_restore_confirm">Restaurar componentes, jogos, saves e configurações? Arquivos existentes serão substituídos. Containers não são incluídos.</string>
     <string name="storage_remove_container">Jogos e saves dentro deste container também serão removidos.</string>
     <string name="ui_hide_cursor">Esconder ponteiro do mouse</string>

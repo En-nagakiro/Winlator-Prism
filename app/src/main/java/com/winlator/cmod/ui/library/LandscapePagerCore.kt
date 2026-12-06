@@ -9,6 +9,7 @@ import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -86,6 +87,8 @@ import com.winlator.cmod.R
 import com.winlator.cmod.inputcontrols.ExternalController
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.atelierPressScale
+import com.winlator.cmod.ui.prismSpectralBorder
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.delay
@@ -141,11 +144,11 @@ internal fun resolveConsoleGamepadAction(
 }
 
 /**
- * PS5 / SteamOS Wide Console Stage for Landscape Library:
- * - Full-bleed background with smooth Crossfade(tween(360)) + dominant-color ambient glow + vignette
- * - Top transparent status strip (live clock, battery %, connected physical gamepad pill)
- * - Center-stage title, monospace environment/FPS pills, champagne Launch CTA + Details & Presets pills
- * - Wide Bottom Horizontal Cover Ribbon supporting both touch flicking & full physical gamepad navigation
+ * Wide Pro Stage for Landscape Library:
+ * - Full-bleed background with smooth Crossfade(tween(360)) + dominant-color ambient glow + neutral scrim
+ * - Top frosted status strip (live clock, battery %, connected physical gamepad pill)
+ * - Center-stage title, tabular monospace environment/FPS pills, monochrome Launch CTA + Details & Presets pills
+ * - Wide bottom horizontal cover ribbon supporting both touch flicking & full physical gamepad navigation
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -240,6 +243,10 @@ internal fun LandscapePagerCore(
         cacheKeySeed = "console:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
         bitmap = posterBmp ?: iconBmp
     )
+    val tokens = LocalPrismVisualTokens.current
+    val stageBase = if (!tokens.isLight) tokens.heroScrimBase else Color.Black
+    val stageInk = Color(0xFFF5F5F7)
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val isLocal = !item.shortcutPath.startsWith("steam://") &&
         !item.shortcutPath.startsWith("gog://") &&
         com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
@@ -248,7 +255,7 @@ internal fun LandscapePagerCore(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(Color(0xFF0E0D0B))
+            .background(stageBase)
     ) {
         // 1. Full-bleed smooth Crossfade background (eliminates hard page cuts!)
         Crossfade(
@@ -267,14 +274,14 @@ internal fun LandscapePagerCore(
             )
         }
 
-        // 2. Dominant color ambient glow + editorial dark vignette
+        // 2. Dominant color ambient glow + neutral Pro Titanium scrim
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xE00C0B09),
-                        0.45f to Color(0x9A0E0D0B),
-                        1.0f to dominantAccent.copy(alpha = 0.22f)
+                        0.0f to stageBase.copy(alpha = 0.86f),
+                        0.46f to stageBase.copy(alpha = 0.54f),
+                        1.0f to dominantAccent.copy(alpha = if (tokens.isProTitanium) 0.16f else 0.22f)
                     )
                 )
             )
@@ -283,10 +290,10 @@ internal fun LandscapePagerCore(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0x9E0B0A08),
-                        0.28f to Color.Transparent,
-                        0.68f to Color(0xB80E0D0B),
-                        1.0f to Color(0xF20B0A08)
+                        0.0f to stageBase.copy(alpha = 0.56f),
+                        0.30f to Color.Transparent,
+                        0.68f to stageBase.copy(alpha = 0.72f),
+                        1.0f to stageBase.copy(alpha = 0.94f)
                     )
                 )
             )
@@ -356,9 +363,9 @@ internal fun LandscapePagerCore(
                     ) {
                         Text(
                             text = item.name,
-                            color = Color(0xFFF6F3EC),
+                            color = stageInk,
                             style = if (compactHeight) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = if (compactHeight) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(end = if (statusState.gamepadConnected) 208.dp else 124.dp)
@@ -398,21 +405,42 @@ internal fun LandscapePagerCore(
 
                         Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
 
-                        // Prominent Champagne Launch CTA + Frosted Details/Configure & Presets pills
+                        // High-contrast monochrome Launch CTA pill + frosted titanium Details & Presets pills
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val launchInteraction = remember { MutableInteractionSource() }
+                            val ctaBg = when {
+                                tokens.isProTitanium -> Color(0xFFF5F5F7)
+                                !tokens.isLight -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.primaryContainer
+                            }
+                            val ctaFg = when {
+                                tokens.isProTitanium -> Color(0xFF000000)
+                                !tokens.isLight -> MaterialTheme.colorScheme.onPrimary
+                                else -> MaterialTheme.colorScheme.onPrimaryContainer
+                            }
                             Surface(
                                 onClick = { callbacks.onRun(item.shortcutPath) },
                                 interactionSource = launchInteraction,
                                 modifier = Modifier
                                     .height(42.dp)
-                                    .atelierPressScale(launchInteraction, 0.96f),
-                                shape = RoundedCornerShape(13.dp),
-                                color = Color(0xFFD4BA8B),
-                                contentColor = Color(0xFF1A1610)
+                                    .atelierPressScale(launchInteraction, 0.96f)
+                                    .then(
+                                        if (tokens.isProTitanium) {
+                                            Modifier.prismSpectralBorder(
+                                                shape = CircleShape,
+                                                width = 1.dp,
+                                                alpha = 0.95f
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                shape = CircleShape,
+                                color = ctaBg,
+                                contentColor = ctaFg
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -423,7 +451,9 @@ internal fun LandscapePagerCore(
                                     Text(
                                         text = uiStr(R.string.prism_lib_launch_now),
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -488,8 +518,10 @@ internal fun LandscapePagerCore(
                     if (statusState.gamepadConnected) {
                         Text(
                             text = uiStr(R.string.prism_lib_gamepad_hint),
-                            color = Color(0xFFD4BA8B).copy(alpha = 0.72f),
+                            color = if (tokens.isProTitanium) stageInk.copy(alpha = 0.58f) else legacyStageAccent.copy(alpha = 0.72f),
                             style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 24.dp, top = 5.dp)
                         )
                     }
@@ -511,13 +543,16 @@ private fun ConsoleCoverRibbonCard(
     onTap: () -> Unit
 ) {
     // Single focus node per card via clickable(interactionSource) + collectIsFocusedAsState()
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val interactionSource = remember(item.id) { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val cardShape = RoundedCornerShape(14.dp)
 
     val breathingAlpha = if (isFocused) {
         val transition = rememberInfiniteTransition(label = "gamepadFocusPulse")
         transition.animateFloat(
-            initialValue = 0.62f,
+            initialValue = 0.68f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
                 animation = tween(900),
@@ -530,14 +565,29 @@ private fun ConsoleCoverRibbonCard(
     }
 
     val scale by animateFloatAsState(
-        targetValue = if (selected || isFocused) 1.0f else 0.91f,
+        targetValue = when {
+            isFocused -> 1.04f
+            selected -> 1.0f
+            else -> 0.91f
+        },
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "ribbonScale"
     )
-    val borderColor = if (selected || isFocused) {
-        Color(0xFFD4BA8B).copy(alpha = breathingAlpha)
-    } else {
-        Color.White.copy(alpha = 0.20f)
+    val liftDp by animateDpAsState(
+        targetValue = when {
+            isFocused -> (-4).dp
+            selected -> (-2).dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "ribbonLift"
+    )
+    val active = selected || isFocused
+    val useSpectralRim = tokens.isProTitanium && active
+    val surfaceBorder = when {
+        useSpectralRim -> null
+        active -> BorderStroke(if (isFocused) 1.8.dp else 1.5.dp, legacyStageAccent.copy(alpha = breathingAlpha))
+        else -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
     }
 
     Surface(
@@ -546,8 +596,19 @@ private fun ConsoleCoverRibbonCard(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                translationY = liftDp.toPx()
             }
-            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (useSpectralRim) {
+                    Modifier.prismSpectralBorder(
+                        shape = cardShape,
+                        width = if (isFocused) 1.25.dp else 1.dp,
+                        alpha = breathingAlpha
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .focusRequester(focusRequester)
             .onFocusChanged { state ->
                 if (state.isFocused) onFocusSelected()
@@ -557,10 +618,10 @@ private fun ConsoleCoverRibbonCard(
                 indication = null,
                 onClick = onTap
             ),
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF1A1916),
-        border = BorderStroke(if (isFocused) 2.2.dp else if (selected) 1.8.dp else 0.8.dp, borderColor),
-        shadowElevation = if (selected || isFocused) 8.dp else 0.dp
+        shape = cardShape,
+        color = Color(0xFF141416),
+        border = surfaceBorder,
+        shadowElevation = if (isFocused) 10.dp else if (selected) 6.dp else 0.dp
     ) {
         Box(Modifier.fillMaxSize()) {
             LibraryArtworkOrCartridge(
@@ -571,7 +632,7 @@ private fun ConsoleCoverRibbonCard(
                 showCartridgeText = false,
                 modifier = Modifier.fillMaxSize()
             )
-            if (!selected && !isFocused) {
+            if (!active) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
             }
             Box(
@@ -579,13 +640,13 @@ private fun ConsoleCoverRibbonCard(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0D0C0A)))
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))
                     )
                     .padding(horizontal = 6.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = item.name,
-                    color = Color(0xFFF6F3EC),
+                    color = Color(0xFFF5F5F7),
                     fontSize = 10.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
@@ -602,9 +663,25 @@ private fun ConsoleSpecPill(
     accented: Boolean = false,
     icon: ImageVector? = null
 ) {
-    val bg = if (accented) Color(0x38D4BA8B) else Color(0x88141310)
-    val border = if (accented) Color(0x78D4BA8B) else Color.White.copy(alpha = 0.18f)
-    val fg = if (accented) Color(0xFFF2DFB9) else Color(0xFFEBE6DC)
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val bg = when {
+        tokens.isProTitanium && accented -> Color(0xCC222226)
+        tokens.isProTitanium -> Color(0xA6141416)
+        accented -> legacyStageAccent.copy(alpha = 0.22f)
+        else -> Color(0xA6141416)
+    }
+    val border = when {
+        tokens.isProTitanium -> Color.White.copy(alpha = if (accented) 0.24f else 0.12f)
+        accented -> legacyStageAccent.copy(alpha = 0.48f)
+        else -> Color.White.copy(alpha = 0.16f)
+    }
+    val fg = when {
+        tokens.isProTitanium && accented -> Color(0xFFF5F5F7)
+        tokens.isProTitanium -> Color(0xFFD1D1D6)
+        accented -> legacyStageAccent
+        else -> Color(0xFFF5F5F7).copy(alpha = 0.88f)
+    }
     Surface(
         shape = CircleShape,
         color = bg,
@@ -616,7 +693,7 @@ private fun ConsoleSpecPill(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (icon != null) {
-                Icon(icon, null, tint = Color(0xFFD4BA8B), modifier = Modifier.size(12.dp))
+                Icon(icon, null, tint = fg, modifier = Modifier.size(12.dp))
             }
             Text(
                 text = text,
@@ -637,20 +714,28 @@ private fun ConsoleFrostedButton(
     accented: Boolean = false,
     onClick: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val interaction = remember { MutableInteractionSource() }
+    val bg = if (tokens.isProTitanium && accented) Color(0xBF222226) else Color(0xA6141416)
+    val borderColor = when {
+        tokens.isProTitanium -> Color.White.copy(alpha = if (accented) 0.24f else 0.12f)
+        accented -> legacyStageAccent.copy(alpha = 0.48f)
+        else -> Color.White.copy(alpha = 0.16f)
+    }
+    val iconTint = if (tokens.isProTitanium) Color(0xFFF5F5F7)
+    else if (accented) legacyStageAccent else Color(0xFFF5F5F7)
+
     Surface(
         onClick = onClick,
         interactionSource = interaction,
         modifier = Modifier
             .height(42.dp)
             .atelierPressScale(interaction, 0.96f),
-        shape = RoundedCornerShape(13.dp),
-        color = Color(0x94141310),
-        contentColor = Color(0xFFF6F3EC),
-        border = BorderStroke(
-            0.75.dp,
-            if (accented) Color(0x70D4BA8B) else Color.White.copy(alpha = 0.22f)
-        )
+        shape = CircleShape,
+        color = bg,
+        contentColor = Color(0xFFF5F5F7),
+        border = BorderStroke(0.75.dp, borderColor)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp),
@@ -660,14 +745,15 @@ private fun ConsoleFrostedButton(
             Icon(
                 icon,
                 null,
-                tint = if (accented) Color(0xFFD4BA8B) else Color(0xFFF6F3EC),
+                tint = iconTint,
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -720,6 +806,8 @@ private fun ConsoleStatusStrip(
     status: ConsoleSystemStatus,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -728,25 +816,38 @@ private fun ConsoleStatusStrip(
         if (status.gamepadConnected) {
             Surface(
                 shape = CircleShape,
-                color = Color(0x38D4BA8B),
-                border = BorderStroke(0.65.dp, Color(0x70D4BA8B))
+                color = if (tokens.isProTitanium) Color(0xA6141416) else legacyStageAccent.copy(alpha = 0.22f),
+                border = BorderStroke(
+                    0.65.dp,
+                    if (tokens.isProTitanium) Color.White.copy(alpha = 0.16f) else legacyStageAccent.copy(alpha = 0.45f)
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (tokens.isProTitanium) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(tokens.statusGreen)
+                        )
+                    }
                     Icon(
                         Icons.Outlined.SportsEsports,
                         contentDescription = null,
-                        tint = Color(0xFFD4BA8B),
+                        tint = if (tokens.isProTitanium) Color(0xFFF5F5F7) else legacyStageAccent,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = uiStr(R.string.prism_lib_gamepad_connected),
-                        color = Color(0xFFF6F3EC),
+                        color = Color(0xFFF5F5F7),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -754,8 +855,8 @@ private fun ConsoleStatusStrip(
 
         Surface(
             shape = CircleShape,
-            color = Color(0x78141310),
-            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f))
+            color = Color(0xA6141416),
+            border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.12f))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
@@ -764,7 +865,7 @@ private fun ConsoleStatusStrip(
             ) {
                 Text(
                     text = status.clockText,
-                    color = Color(0xFFF6F3EC),
+                    color = Color(0xFFF5F5F7),
                     style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.5.sp)
                 )
                 if (status.batteryPct in 0..100) {
@@ -772,12 +873,12 @@ private fun ConsoleStatusStrip(
                         Icon(
                             Icons.Outlined.BatteryStd,
                             contentDescription = null,
-                            tint = Color(0xFFD4BA8B),
+                            tint = if (tokens.isProTitanium) Color(0xFFD1D1D6) else legacyStageAccent,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = "${status.batteryPct}%",
-                            color = Color(0xFFEAE4D8),
+                            color = Color(0xFFD1D1D6),
                             style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.5.sp)
                         )
                     }

@@ -102,7 +102,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -123,6 +122,8 @@ import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 
@@ -332,8 +333,17 @@ internal fun LibraryRoot(
                 }
             },
             footerActions = { item ->
-                IconButton(onClick = { menu = item }) {
-                    Icon(Icons.Outlined.MoreHoriz, uiStr(R.string.ui_more_options), tint = Color.White)
+                Surface(
+                    onClick = { menu = item },
+                    modifier = Modifier.size(42.dp),
+                    shape = CircleShape,
+                    color = Color(0xA6141416),
+                    contentColor = Color(0xFFF5F5F7),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.MoreHoriz, uiStr(R.string.ui_more_options), modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         )
@@ -480,10 +490,10 @@ internal fun LibraryRoot(
 }
 
 /**
- * Collapsible Edge-to-Edge Hero Cinema Stage (~38%–40% height) at the top of the Portrait Library.
+ * Collapsible Edge-to-Edge Hero Stage (~38%–40% height) at the top of the Portrait Library.
  * Features Crossfade artwork/cartridge transitions, low-saturation dominant ambient glow
- * (clamped to 0.08–0.11 on Light Ivory and 0.20–0.25 on Dark Charcoal/AMOLED), monospace
- * environment/FPS badges, prominent Launch CTA, and Configure/Presets quick pills.
+ * (clamped to 0.08–0.11 on Light and 0.20–0.25 on Dark), tabular monospace environment/FPS
+ * badges, monochrome Launch CTA with 1px spectral border, and Configure/Presets quick pills.
  */
 @Composable
 private fun PortraitHeroCinemaStage(
@@ -492,8 +502,11 @@ private fun PortraitHeroCinemaStage(
     screenHeightDp: Int
 ) {
     RequestArtworkCompat(item, cb)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     val bgColor = MaterialTheme.colorScheme.background
+    val scrimBase = tokens.heroScrimBase
+    val narrowPortrait = LocalConfiguration.current.screenWidthDp < 380
     val stageHeight = (screenHeightDp * 0.39f).dp.coerceIn(268.dp, 360.dp)
     val posterPath = libraryPosterPath(item, preferBanner = false)
     val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
@@ -531,7 +544,7 @@ private fun PortraitHeroCinemaStage(
             }
         }
 
-        // Dominant color ambient glow — strictly clamped to keep Light Ivory crisp and clean
+        // Dominant color ambient glow — strictly clamped to keep Light mode crisp and clean
         Box(
             Modifier
                 .fillMaxSize()
@@ -539,15 +552,15 @@ private fun PortraitHeroCinemaStage(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to dominantAccent.copy(alpha = glowAlpha),
-                            0.48f to Color.Transparent,
-                            0.74f to bgColor.copy(alpha = if (isLight) 0.72f else 0.76f),
-                            1.0f to bgColor
+                            0.45f to Color.Transparent,
+                            0.72f to scrimBase.copy(alpha = if (isLight) 0.78f else 0.76f),
+                            1.0f to scrimBase
                         )
                     )
                 )
         )
 
-        // Additional soft dark reading scrim over bright posters in dark mode / bottom edge
+        // Neutral reading scrim melting smoothly into page background
         if (!isLight) {
             Box(
                 Modifier
@@ -555,10 +568,10 @@ private fun PortraitHeroCinemaStage(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.22f),
-                                0.45f to Color.Transparent,
-                                0.85f to bgColor.copy(alpha = 0.90f),
-                                1.0f to bgColor
+                                0.0f to Color.Black.copy(alpha = 0.36f),
+                                0.42f to Color.Transparent,
+                                0.80f to scrimBase.copy(alpha = 0.88f),
+                                1.0f to scrimBase
                             )
                         )
                     )
@@ -570,10 +583,11 @@ private fun PortraitHeroCinemaStage(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.50f to bgColor.copy(alpha = 0.30f),
-                                0.82f to bgColor.copy(alpha = 0.92f),
-                                1.0f to bgColor
+                                0.0f to Color.Black.copy(alpha = 0.16f),
+                                0.36f to Color.Transparent,
+                                0.66f to scrimBase.copy(alpha = 0.82f),
+                                0.88f to scrimBase,
+                                1.0f to scrimBase
                             )
                         )
                     )
@@ -589,7 +603,7 @@ private fun PortraitHeroCinemaStage(
             MenuButtonCompat(item, cb, light = true)
         }
 
-        // Bottom cinema foreground: title, monospace spec/FPS badges, Launch CTA & Configure/Presets
+        // Bottom stage foreground: title, monospace spec/FPS badges, Launch CTA & Configure/Presets
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -601,7 +615,7 @@ private fun PortraitHeroCinemaStage(
                 text = item.name,
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -636,10 +650,10 @@ private fun PortraitHeroCinemaStage(
                 }
             }
 
-            // Primary Launch CTA + Configure & Presets quick pills
+            // Primary Launch CTA pill + Configure & Presets quick pills
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (narrowPortrait) 6.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val launchInteraction = remember { MutableInteractionSource() }
@@ -649,23 +663,37 @@ private fun PortraitHeroCinemaStage(
                     modifier = Modifier
                         .weight(1.25f)
                         .height(42.dp)
-                        .atelierPressScale(launchInteraction, 0.97f),
-                    shape = RoundedCornerShape(13.dp),
+                        .atelierPressScale(launchInteraction, 0.97f)
+                        .then(
+                            if (tokens.isProTitanium) {
+                                Modifier.prismSpectralBorder(
+                                    shape = CircleShape,
+                                    width = 1.dp,
+                                    alpha = 0.92f
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = if (narrowPortrait) 10.dp else 14.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(19.dp))
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = uiStr(R.string.prism_lib_launch_now),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -674,6 +702,7 @@ private fun PortraitHeroCinemaStage(
                 HeroSecondaryPill(
                     icon = Icons.Outlined.Tune,
                     label = uiStr(if (isLocal) R.string.prism_lib_quick_configure else R.string.prism_lib_quick_details),
+                    compact = narrowPortrait,
                     onClick = { cb.onOpen(item.shortcutPath) }
                 )
 
@@ -682,6 +711,7 @@ private fun PortraitHeroCinemaStage(
                         icon = Icons.Outlined.AutoAwesome,
                         label = uiStr(R.string.prism_lib_quick_presets),
                         accented = true,
+                        compact = narrowPortrait,
                         onClick = {
                             cb.onAction(item.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
                         }
@@ -698,19 +728,31 @@ private fun HeroSpecPill(
     accented: Boolean = false,
     icon: ImageVector? = null
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     val bg = when {
+        tokens.isProTitanium && accented -> MaterialTheme.colorScheme.primary
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) 0.92f else 0.84f)
         accented -> MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.14f else 0.18f)
         else -> MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) 0.88f else 0.78f)
     }
-    val border = if (accented) MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
-    else MaterialTheme.colorScheme.outlineVariant
-    val fg = if (accented) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val border = when {
+        tokens.isProTitanium && accented -> null
+        tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        accented -> BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f))
+        else -> BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    val fg = when {
+        tokens.isProTitanium && accented -> MaterialTheme.colorScheme.onPrimary
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+        accented -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Surface(
         shape = CircleShape,
         color = bg,
-        border = BorderStroke(0.6.dp, border)
+        border = border
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.5.dp, vertical = 3.5.dp),
@@ -726,6 +768,7 @@ private fun HeroSpecPill(
                 fontWeight = if (accented) FontWeight.SemiBold else FontWeight.Medium,
                 color = fg,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -737,13 +780,24 @@ private fun HeroSecondaryPill(
     icon: ImageVector,
     label: String,
     accented: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     val interaction = remember { MutableInteractionSource() }
-    val bg = if (isLight) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f)
-    val border = if (accented) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outlineVariant
-    val iconTint = if (accented) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val bg = when {
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant
+        isLight -> MaterialTheme.colorScheme.surface
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f)
+    }
+    val border = when {
+        tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        accented -> BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+        else -> BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    val iconTint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface
+    else if (accented) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
 
     Surface(
         onClick = onClick,
@@ -751,15 +805,15 @@ private fun HeroSecondaryPill(
         modifier = Modifier
             .height(42.dp)
             .atelierPressScale(interaction, 0.96f),
-        shape = RoundedCornerShape(13.dp),
+        shape = CircleShape,
         color = bg,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(0.7.dp, border)
+        border = border
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 9.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
         ) {
             Icon(icon, null, tint = iconTint, modifier = Modifier.size(16.dp))
             Text(
@@ -767,6 +821,7 @@ private fun HeroSecondaryPill(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -774,7 +829,7 @@ private fun HeroSecondaryPill(
 }
 
 /**
- * One-Hand Horizontal Cover Dock directly beneath the Portrait Hero Cinema Stage.
+ * One-Hand Horizontal Cover Dock directly beneath the Portrait Hero Stage.
  * Tapping or swiping selects which game headlines the stage.
  */
 @Composable
@@ -784,6 +839,7 @@ private fun PortraitOneHandCoverDock(
     onSelect: (LibraryItem) -> Unit,
     onOpenFocused: (LibraryItem) -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val listState = rememberLazyListState()
     LaunchedEffect(focusedIndex) {
         if (focusedIndex in items.indices) {
@@ -802,6 +858,8 @@ private fun PortraitOneHandCoverDock(
     ) {
         itemsIndexed(items, key = { _, it -> "dock:${it.id}" }) { index, candidate ->
             val selected = index == focusedIndex
+            val cardShape = RoundedCornerShape(12.dp)
+            val useSpectralRim = tokens.isProTitanium && selected
             val scale by animateFloatAsState(
                 targetValue = if (selected) 1.0f else 0.92f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
@@ -816,14 +874,26 @@ private fun PortraitOneHandCoverDock(
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                    },
-                shape = RoundedCornerShape(12.dp),
+                    }
+                    .then(
+                        if (useSpectralRim) {
+                            Modifier.prismSpectralBorder(
+                                shape = cardShape,
+                                width = 1.25.dp,
+                                alpha = 0.95f
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                shape = cardShape,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = if (selected) 1.8.dp else 0.6.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                ),
-                shadowElevation = if (selected) 4.dp else 0.dp
+                border = when {
+                    useSpectralRim -> null
+                    selected -> BorderStroke(1.8.dp, MaterialTheme.colorScheme.primary)
+                    else -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+                },
+                shadowElevation = if (selected) (if (tokens.isLight) 5.dp else 4.dp) else 0.dp
             ) {
                 Box(Modifier.fillMaxSize()) {
                     LibraryArtworkOrCartridge(
@@ -848,7 +918,8 @@ private fun PrismEmptyLibraryQuickStart(
     onScanLocal: () -> Unit,
     onOpenStores: () -> Unit
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier
@@ -857,7 +928,8 @@ private fun PrismEmptyLibraryQuickStart(
                 .atelierTopSpecular(isLight = isLight, cornerInsetDp = 20.dp),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+            shadowElevation = tokens.cardShadowElevation,
             tonalElevation = 0.dp
         ) {
             Column(
@@ -867,8 +939,12 @@ private fun PrismEmptyLibraryQuickStart(
                 Surface(
                     modifier = Modifier.size(62.dp),
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
-                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                    color = if (tokens.isProTitanium) tokens.iconBadgeIdleBg
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                    border = BorderStroke(
+                        if (tokens.isProTitanium) tokens.cardBorderWidth else 0.7.dp,
+                        if (tokens.isProTitanium) tokens.cardBorderColor else MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                    )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
@@ -901,8 +977,17 @@ private fun PrismEmptyLibraryQuickStart(
                 ) {
                     Surface(
                         onClick = onScanLocal,
-                        modifier = Modifier.weight(1f).height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .then(
+                                if (tokens.isProTitanium) {
+                                    Modifier.prismSpectralBorder(CircleShape, width = 1.dp, alpha = 0.90f)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
@@ -918,6 +1003,7 @@ private fun PrismEmptyLibraryQuickStart(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -925,23 +1011,30 @@ private fun PrismEmptyLibraryQuickStart(
                     Surface(
                         onClick = onOpenStores,
                         modifier = Modifier.weight(1f).height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(12.dp),
+                        color = if (tokens.isProTitanium) MaterialTheme.colorScheme.surfaceVariant
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
                     ) {
                         Row(
                             Modifier.fillMaxSize().padding(horizontal = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Outlined.Storefront, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                Icons.Outlined.Storefront,
+                                null,
+                                Modifier.size(16.dp),
+                                tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+                            )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = uiStr(R.string.prism_lib_empty_open_stores),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -959,10 +1052,16 @@ private fun LibraryInlineSearchBar(
     onQueryChanged: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    val bg = if (onArtwork) Color(0xFF141310).copy(alpha = 0.72f) else MaterialTheme.colorScheme.surface
-    val border = if (onArtwork) Color(0xFFD4BA8B).copy(alpha = 0.36f) else MaterialTheme.colorScheme.outlineVariant
-    val ink = if (onArtwork) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onSurface
-    val hint = if (onArtwork) Color.White.copy(alpha = 0.56f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val bg = if (onArtwork) Color(0xA6141416) else MaterialTheme.colorScheme.surface
+    val border = when {
+        onArtwork && tokens.isProTitanium -> Color.White.copy(alpha = 0.16f)
+        onArtwork -> legacyStageAccent.copy(alpha = 0.36f)
+        else -> tokens.cardBorderColor
+    }
+    val ink = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
+    val hint = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.56f) else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         modifier = Modifier
@@ -970,7 +1069,8 @@ private fun LibraryInlineSearchBar(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = CircleShape,
         color = bg,
-        border = BorderStroke(0.75.dp, border)
+        border = BorderStroke(0.75.dp, border),
+        shadowElevation = if (!onArtwork) tokens.cardShadowElevation else 0.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
@@ -980,14 +1080,20 @@ private fun LibraryInlineSearchBar(
             Spacer(Modifier.width(9.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) {
-                    Text(uiStr(R.string.ui_search_games), color = hint, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        uiStr(R.string.ui_search_games),
+                        color = hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChanged,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(if (onArtwork && tokens.isProTitanium) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.primary),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1007,22 +1113,23 @@ private fun LibraryAddGamesChoice(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.55f else 0.45f),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AtelierIconBadge(icon = icon)
+            AtelierIconBadge(icon = icon, active = !tokens.isProTitanium)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(
                 Icons.Outlined.ChevronRight,
@@ -1036,10 +1143,11 @@ private fun LibraryAddGamesChoice(
 
 @Composable
 private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
+    val tokens = LocalPrismVisualTokens.current
     val gog = item.shortcutPath.startsWith("gog://")
     val steam = item.shortcutPath.startsWith("steam://")
     val extra = com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath)
-    val color = if (onArtwork) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
     if (!gog && !steam && extra == null) {
         val text = buildString {
             append(item.containerName)
@@ -1060,9 +1168,11 @@ private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(
             shape = CircleShape,
-            color = if (gog) Color(0xFF654080).copy(alpha = 0.75f)
-            else if (onArtwork) Color.Black.copy(alpha = 0.48f)
-            else MaterialTheme.colorScheme.surfaceVariant
+            color = if (onArtwork) Color(0xA6141416) else MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(
+                0.5.dp,
+                if (onArtwork) Color.White.copy(alpha = 0.14f) else tokens.cardBorderColor
+            )
         ) {
             Row(
                 Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
@@ -1073,12 +1183,14 @@ private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
                     painterResource(if (gog) R.drawable.ic_gog else extra?.icon ?: R.drawable.ic_steam),
                     null,
                     Modifier.size(14.dp),
-                    tint = if (gog || extra != null) Color.Unspecified else if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (gog || extra != null) Color.Unspecified else if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     if (gog) "GOG" else extra?.title ?: "Steam",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface
+                    color = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1100,6 +1212,8 @@ private fun LibraryFilters(
     stores: (Int) -> Unit,
     onArtwork: Boolean
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val showUninstalled = LocalShowUninstalled.current
@@ -1130,15 +1244,20 @@ private fun LibraryFilters(
         }
         Spacer(Modifier.width(8.dp))
         Box {
-            val pillBg = if (onArtwork) Color.Black.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
-            val pillBorder = if (onArtwork) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.outlineVariant
-            val textColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface
-            val accentTint = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
+            val pillBg = if (onArtwork) Color(0xA6141416) else MaterialTheme.colorScheme.surface
+            val pillBorder = if (onArtwork) Color.White.copy(alpha = 0.16f) else tokens.cardBorderColor
+            val textColor = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
+            val accentTint = when {
+                onArtwork && tokens.isProTitanium -> Color(0xFFF5F5F7)
+                onArtwork -> legacyStageAccent
+                else -> MaterialTheme.colorScheme.primary
+            }
             Surface(
                 onClick = { expanded = true },
                 shape = CircleShape,
                 color = pillBg,
                 border = BorderStroke(0.75.dp, pillBorder),
+                shadowElevation = if (!onArtwork) tokens.cardShadowElevation else 0.dp,
                 tonalElevation = 0.dp
             ) {
                 Row(
@@ -1147,7 +1266,15 @@ private fun LibraryFilters(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(Icons.Outlined.Storefront, null, Modifier.size(15.dp), tint = accentTint)
-                    Text(uiStr(R.string.steam_ui_stores), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = textColor)
+                    Text(
+                        uiStr(R.string.steam_ui_stores),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Icon(Icons.Outlined.ExpandMore, null, Modifier.size(15.dp), tint = textColor.copy(alpha = 0.65f))
                 }
             }
@@ -1168,7 +1295,7 @@ private fun LibraryFilters(
                         onClick = { stores(mask xor bit) }
                     )
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
                 DropdownMenuItem(
                     text = { Text(uiStr(R.string.library_show_uninstalled)) },
                     leadingIcon = { Checkbox(showUninstalled.value, null) },
@@ -1196,28 +1323,56 @@ private fun LibraryFilterChip(
     onArtwork: Boolean,
     click: () -> Unit
 ) {
-    val accent = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
-    val bg = when {
-        selected -> accent.copy(alpha = if (onArtwork) 0.24f else 0.12f)
-        onArtwork -> Color.Black.copy(alpha = 0.34f)
-        else -> Color.Transparent
-    }
-    val border = when {
-        selected -> accent.copy(alpha = if (onArtwork) 0.55f else 0.36f)
-        onArtwork -> Color.White.copy(alpha = 0.18f)
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
-    val textColor = when {
-        selected -> accent
-        onArtwork -> Color.White.copy(alpha = 0.80f)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val bg: Color
+    val border: BorderStroke?
+    val textColor: Color
+    if (tokens.isProTitanium) {
+        bg = when {
+            selected && onArtwork -> Color(0xFFF5F5F7)
+            selected -> MaterialTheme.colorScheme.primary
+            onArtwork -> Color(0x88141416)
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
+        border = when {
+            selected -> null
+            onArtwork -> BorderStroke(0.65.dp, Color.White.copy(alpha = 0.14f))
+            else -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        }
+        textColor = when {
+            selected && onArtwork -> Color(0xFF000000)
+            selected -> MaterialTheme.colorScheme.onPrimary
+            onArtwork -> Color(0xFFF5F5F7).copy(alpha = 0.80f)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    } else {
+        val accent = if (onArtwork) legacyStageAccent else MaterialTheme.colorScheme.primary
+        bg = when {
+            selected -> accent.copy(alpha = if (onArtwork) 0.24f else 0.12f)
+            onArtwork -> Color.Black.copy(alpha = 0.34f)
+            else -> Color.Transparent
+        }
+        border = BorderStroke(
+            0.75.dp,
+            when {
+                selected -> accent.copy(alpha = if (onArtwork) 0.55f else 0.36f)
+                onArtwork -> Color.White.copy(alpha = 0.18f)
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+        )
+        textColor = when {
+            selected -> accent
+            onArtwork -> Color(0xFFF5F5F7).copy(alpha = 0.80f)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
     }
 
     Surface(
         onClick = click,
         shape = CircleShape,
         color = bg,
-        border = BorderStroke(0.75.dp, border),
+        border = border,
         tonalElevation = 0.dp
     ) {
         Text(
@@ -1225,7 +1380,10 @@ private fun LibraryFilterChip(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.5.dp),
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = textColor
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1234,7 +1392,8 @@ private fun LibraryFilterChip(
 @Composable
 internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     RequestArtworkCompat(item, cb)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     val posterPath = libraryPosterPath(item, preferBanner = true)
     val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
     val hasPoster = isHighResPosterBitmap(posterBmp)
@@ -1252,7 +1411,8 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             ),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Box {
@@ -1268,7 +1428,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                     Modifier.fillMaxSize().background(
                         Brush.horizontalGradient(
                             listOf(
-                                dominantAccent.copy(alpha = if (isLight) 0.08f else 0.14f),
+                                dominantAccent.copy(alpha = if (tokens.isProTitanium) (if (isLight) 0.05f else 0.09f) else (if (isLight) 0.08f else 0.14f)),
                                 Color.Transparent
                             )
                         )
@@ -1309,14 +1469,21 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                         if (item.lastAvgFps > 0) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                                color = if (tokens.isProTitanium) MaterialTheme.colorScheme.surfaceVariant
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                border = BorderStroke(
+                                    0.5.dp,
+                                    if (tokens.isProTitanium) tokens.cardBorderColor
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                )
                             ) {
                                 Text(
                                     text = "${item.lastAvgFps} FPS",
                                     style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 9.5.sp),
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
                                 )
                             }
@@ -1336,7 +1503,9 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
 @Composable
 internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     RequestArtworkCompat(item, cb)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
+    val legacyStageAccent = if (!isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val posterPath = libraryPosterPath(item, preferBanner = false)
     val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
     val hasPoster = isHighResPosterBitmap(posterBmp)
@@ -1351,7 +1520,8 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             ),
         shape = RoundedCornerShape(17.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Box(Modifier.aspectRatio(2f / 3f)) {
@@ -1378,26 +1548,40 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                             listOf(
                                 Color.Transparent,
                                 Color.Transparent,
-                                if (isLight) Color(0xE8F6F3EC) else Color(0xEB11100E)
+                                tokens.heroScrimBase.copy(alpha = if (isLight) 0.92f else 0.94f)
                             )
                         )
                     )
                 )
             }
             val onDarkOverlay = hasPoster || !isLight
-            val titleColor = if (onDarkOverlay) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onSurface
+            val titleColor = if (onDarkOverlay) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
             if (item.lastAvgFps > 0) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                     shape = CircleShape,
-                    color = if (onDarkOverlay) Color(0xBF141310) else MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f))
+                    color = if (onDarkOverlay) Color(0xBF141416) else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(
+                        0.6.dp,
+                        when {
+                            onDarkOverlay && tokens.isProTitanium -> Color.White.copy(alpha = 0.18f)
+                            onDarkOverlay -> legacyStageAccent.copy(alpha = 0.48f)
+                            tokens.isProTitanium -> tokens.cardBorderColor
+                            else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+                        }
+                    )
                 ) {
                     Text(
                         text = "${item.lastAvgFps} FPS",
                         style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 9.5.sp),
                         fontWeight = FontWeight.SemiBold,
-                        color = if (onDarkOverlay) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary,
+                        color = when {
+                            onDarkOverlay && tokens.isProTitanium -> Color(0xFFF5F5F7)
+                            onDarkOverlay -> legacyStageAccent
+                            tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
                     )
                 }
@@ -1415,7 +1599,7 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                 LibraryStoreLabel(item, onArtwork = onDarkOverlay)
             }
             Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { MenuButtonCompat(item, cb, light = onDarkOverlay) }
-            Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
+            Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, overlay = onDarkOverlay) }
         }
     }
 }
@@ -1430,12 +1614,15 @@ private fun RequestArtworkCompat(item: LibraryItem, cb: LibraryCallbacks) {
 
 @Composable
 private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks, overlay: Boolean) {
+    val tokens = LocalPrismVisualTokens.current
+    val bg = if (overlay && tokens.isProTitanium) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.primary
+    val fg = if (overlay && tokens.isProTitanium) Color(0xFF000000) else MaterialTheme.colorScheme.onPrimary
     Surface(
         onClick = { cb.onRun(item.shortcutPath) },
         modifier = Modifier.size(if (overlay) 36.dp else 40.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary
+        color = bg,
+        contentColor = fg
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.PlayArrow, uiStr(R.string.play), modifier = Modifier.size(20.dp))
@@ -1497,6 +1684,7 @@ internal fun LibraryItemMenuCompat(
     onRequestImportConfig: (() -> Unit)? = null,
     close: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -1508,7 +1696,7 @@ internal fun LibraryItemMenuCompat(
             Surface(
                 modifier = Modifier.padding(top = 10.dp, bottom = 8.dp).size(width = 36.dp, height = 4.dp),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.outlineVariant
+                color = tokens.dividerColor
             ) {}
         }
     ) {
@@ -1528,7 +1716,7 @@ internal fun LibraryItemMenuCompat(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
             val favoriteLabel = uiStr(if (item.favorite) R.string.prism_lib_action_unfavorite else R.string.prism_lib_action_favorite)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -1680,19 +1868,24 @@ private fun LibraryActionTileCompat(
     horizontal: Boolean = false,
     click: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    val iconTint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val iconTint = when {
+        destructive -> MaterialTheme.colorScheme.error
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.primary
+    }
     Surface(
         onClick = click,
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = if (destructive)
             MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.55f else 0.45f),
         border = BorderStroke(
-            0.5.dp,
+            tokens.cardBorderWidth,
             if (destructive) MaterialTheme.colorScheme.error.copy(alpha = 0.36f)
-            else MaterialTheme.colorScheme.outlineVariant
+            else tokens.cardBorderColor
         )
     ) {
         Row(

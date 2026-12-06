@@ -33,7 +33,7 @@ import android.widget.TextView;
 import com.winlator.cmod.R;
 import com.winlator.cmod.inputcontrols.PrismControlsConfig;
 import com.winlator.cmod.inputcontrols.PrismTouchConfig;
-import com.winlator.cmod.ui.theme.WinlatorThemeManager;
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import com.winlator.cmod.xserver.Pointer;
 import com.winlator.cmod.xserver.XKeycode;
 import com.winlator.cmod.xserver.XServer;
@@ -112,8 +112,25 @@ public final class PrismTouchAssistPill extends LinearLayout {
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         this.collapsed = PrismTouchConfig.isAssistPillCollapsed(prefs);
 
-        boolean light = WinlatorThemeManager.INSTANCE.isLightTheme(context);
-        if (light) {
+        boolean light = WinlatorLegacyTheme.isLight(context);
+        boolean proTitanium = WinlatorLegacyTheme.isProTitanium(context);
+        if (proTitanium && light) {
+            colorSurface = Color.argb(236, 255, 255, 255);
+            colorBorder = Color.argb(40, 29, 29, 31);
+            colorAccent = Color.rgb(29, 29, 31);
+            colorAccentBg = Color.argb(28, 29, 29, 31);
+            colorInkPrimary = Color.rgb(29, 29, 31);
+            colorInkMuted = Color.argb(170, 29, 29, 31);
+            colorDivider = Color.argb(28, 29, 29, 31);
+        } else if (proTitanium) {
+            colorSurface = Color.argb(222, 20, 20, 22);
+            colorBorder = Color.argb(46, 255, 255, 255);
+            colorAccent = Color.rgb(245, 245, 247);
+            colorAccentBg = Color.argb(46, 255, 255, 255);
+            colorInkPrimary = Color.rgb(245, 245, 247);
+            colorInkMuted = Color.argb(188, 245, 245, 247);
+            colorDivider = Color.argb(38, 255, 255, 255);
+        } else if (light) {
             colorSurface = Color.argb(232, 252, 251, 248);
             colorBorder = Color.argb(115, 140, 109, 70);
             colorAccent = Color.rgb(140, 109, 70);

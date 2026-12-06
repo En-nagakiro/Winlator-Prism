@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.R
 import com.winlator.cmod.core.ProcessHelper
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.technicalMonospace
 
@@ -75,7 +77,7 @@ private val UpstreamCredits = listOf(
 private val OpenSourceComponents = listOf(
     AboutCreditLink("Wine", "winehq.org", "https://www.winehq.org"),
     AboutCreditLink("Box64", "ptitSeb/box64", "https://github.com/ptitSeb/box64"),
-    AboutCreditLink("FEX-Emu", "FEX-Emu/FEX", "https://github.com/FEX-Emu/FEX"),
+    AboutCreditLink("FEXCore (FEX-Emu)", "FEX-Emu/FEX", "https://github.com/FEX-Emu/FEX"),
     AboutCreditLink("Mesa (Turnip / Zink / Wrapper)", "xMeM/mesa", "https://github.com/xMeM/mesa/tree/wrapper"),
     AboutCreditLink("DXVK", "doitsujin/dxvk", "https://github.com/doitsujin/dxvk"),
     AboutCreditLink("VKD3D", "wine/vkd3d", "https://gitlab.winehq.org/wine/vkd3d"),
@@ -128,11 +130,12 @@ private fun PrismAboutCard(
     subreaperActive: Boolean,
     onDismiss: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val uriHandler = LocalUriHandler.current
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
     val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp.coerceAtLeast(340.dp)
     val subreaperLabel = uiStr(if (subreaperActive) R.string.prism_subreaper_active else R.string.prism_subreaper_inactive)
     val editionSuffix = if (BuildConfig.IS_LITE) "Lite" else "v2.0"
+    val iconShape = RoundedCornerShape(15.dp)
 
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
@@ -158,11 +161,12 @@ private fun PrismAboutCard(
                     indication = null,
                     onClick = {}
                 )
-                .atelierTopSpecular(isLight = isLight, cornerInsetDp = 22.dp),
-            shape = RoundedCornerShape(22.dp),
+                .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 24.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+            shadowElevation = tokens.cardShadowElevation,
             tonalElevation = 0.dp
         ) {
             Column(
@@ -171,7 +175,7 @@ private fun PrismAboutCard(
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header crest
+                // App & runtime spec header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -182,11 +186,17 @@ private fun PrismAboutCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(54.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .border(
-                                0.75.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                                RoundedCornerShape(15.dp)
+                            .clip(iconShape)
+                            .then(
+                                if (tokens.isProTitanium) {
+                                    Modifier.prismSpectralBorder(iconShape, width = 1.dp, alpha = 0.85f)
+                                } else {
+                                    Modifier.border(
+                                        0.75.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                                        iconShape
+                                    )
+                                }
                             )
                     )
                     Spacer(Modifier.width(14.dp))
@@ -194,14 +204,17 @@ private fun PrismAboutCard(
                         Text(
                             text = uiStr(R.string.prism_about_title),
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "v$versionName · $editionSuffix",
                             style = MaterialTheme.typography.labelMedium.technicalMonospace(),
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
@@ -220,7 +233,7 @@ private fun PrismAboutCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                // Status & License Pills
+                // License & process isolation spec pills
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -232,7 +245,9 @@ private fun PrismAboutCard(
                     )
                     AboutStatusChip(
                         text = uiStr(R.string.prism_about_subreaper_chip, subreaperLabel),
-                        accent = subreaperActive
+                        accent = subreaperActive,
+                        statusDot = subreaperActive,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
 
@@ -270,12 +285,18 @@ private fun PrismAboutCard(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = RoundedCornerShape(13.dp)
+                    shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text(
                         text = uiStr(R.string.prism_upd_close),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -284,26 +305,60 @@ private fun PrismAboutCard(
 }
 
 @Composable
-private fun AboutStatusChip(text: String, accent: Boolean) {
+private fun AboutStatusChip(
+    text: String,
+    accent: Boolean,
+    statusDot: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalPrismVisualTokens.current
+    val bg = when {
+        tokens.isProTitanium && accent && !statusDot -> MaterialTheme.colorScheme.primary
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant
+        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    }
+    val border = when {
+        tokens.isProTitanium && accent && !statusDot -> null
+        tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        accent -> BorderStroke(0.65.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
+        else -> BorderStroke(0.65.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    val fg = when {
+        tokens.isProTitanium && accent && !statusDot -> MaterialTheme.colorScheme.onPrimary
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+        accent -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Surface(
+        modifier = modifier,
         shape = CircleShape,
-        color = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(
-            0.65.dp,
-            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
-            else MaterialTheme.colorScheme.outlineVariant
-        )
+        color = bg,
+        border = border
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.technicalMonospace(),
-            fontWeight = FontWeight.SemiBold,
-            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (statusDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(tokens.statusGreen)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.technicalMonospace(),
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -312,11 +367,12 @@ private fun AboutCreditGroup(
     items: List<AboutCreditLink>,
     onOpenUrl: (String) -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.55f else 0.42f),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Column(Modifier.fillMaxWidth()) {
             items.forEachIndexed { idx, item ->
@@ -354,7 +410,8 @@ private fun AboutCreditGroup(
                         Icon(
                             Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                            tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
                             modifier = Modifier.size(15.dp)
                         )
                     }

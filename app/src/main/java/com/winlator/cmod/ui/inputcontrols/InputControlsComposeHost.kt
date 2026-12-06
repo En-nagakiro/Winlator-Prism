@@ -95,6 +95,7 @@ import com.winlator.cmod.ui.AtelierSlider
 import com.winlator.cmod.ui.AtelierSwitch
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.tabularNumbers
 import com.winlator.cmod.ui.uiStr
@@ -366,6 +367,7 @@ private fun ProfileGroupCard(
     var pickerOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
     val hasProfile = selectedProfile != null
+    val tokens = LocalPrismVisualTokens.current
 
     AtelierGroupCard {
         Row(
@@ -492,7 +494,7 @@ private fun ProfileGroupCard(
                             text = { Text(uiStr(R.string.prism_controls_act_export)) },
                             onClick = { overflowOpen = false; callbacks.onExportProfile() }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
@@ -518,7 +520,7 @@ private fun ProfileGroupCard(
                 onClick = callbacks::onOpenEditor,
                 enabled = hasProfile,
                 modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(14.dp),
                 color = if (hasProfile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = if (hasProfile) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
             ) {
@@ -646,6 +648,14 @@ private fun VirtualControlsLivePreview(
     onToggleIdleSimulation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val accentOnDark = if (tokens.isProTitanium || tokens.isLight) {
+        Color(0xFFF5F5F7)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val glassStrokeTint = if (tokens.isProTitanium) Color(0xFFF5F5F7) else accentOnDark
+
     val targetAlpha = effectivePreviewAlpha(opacityPercent, idleFadeEnabled, simulateIdle)
     val animatedAlpha by animateFloatAsState(
         targetValue = targetAlpha,
@@ -653,14 +663,24 @@ private fun VirtualControlsLivePreview(
         label = "controlsPreviewAlpha"
     )
     val idleChipBg by animateColorAsState(
-        targetValue = if (idleFadeEnabled && simulateIdle) {
-            Color(0xFFD4BA8B).copy(alpha = 0.24f)
-        } else {
-            Color.White.copy(alpha = 0.08f)
+        targetValue = when {
+            idleFadeEnabled && simulateIdle && tokens.isProTitanium -> Color(0xFFF5F5F7)
+            idleFadeEnabled && simulateIdle -> accentOnDark.copy(alpha = 0.24f)
+            else -> Color.White.copy(alpha = 0.10f)
         },
         animationSpec = tween(200),
         label = "idleChipBg"
     )
+    val stageBorder = if (tokens.isProTitanium) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        accentOnDark.copy(alpha = 0.24f)
+    }
+    val stageSheen = if (tokens.isProTitanium) {
+        Color.White.copy(alpha = 0.06f)
+    } else {
+        accentOnDark.copy(alpha = 0.14f)
+    }
 
     val stageShape = RoundedCornerShape(14.dp)
     Box(
@@ -670,16 +690,16 @@ private fun VirtualControlsLivePreview(
             .clip(stageShape)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1F1D19), Color(0xFF13120F))
+                    colors = listOf(Color(0xFF18181C), Color(0xFF0A0A0C))
                 )
             )
-            .border(0.65.dp, Color(0xFFD4BA8B).copy(alpha = 0.24f), stageShape)
+            .border(0.65.dp, stageBorder, stageShape)
     ) {
-        // Subtle ambient Champagne studio sheen fading smoothly across the stage
+        // Subtle ambient radial sheen across the dark preview stage
         Canvas(Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFD4BA8B).copy(alpha = 0.14f), Color.Transparent),
+                    colors = listOf(stageSheen, Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.72f),
                     radius = maxOf(size.width * 0.56f, size.height * 0.9f)
                 )
@@ -700,7 +720,7 @@ private fun VirtualControlsLivePreview(
                 Text(
                     text = "${uiStr(R.string.prism_ctrl_preview_label)} · $opacityPercent%",
                     style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = Color(0xFFEBE5D9).copy(alpha = 0.72f),
+                    color = Color(0xFFF5F5F7).copy(alpha = 0.72f),
                     letterSpacing = 0.4.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -714,14 +734,21 @@ private fun VirtualControlsLivePreview(
                         color = idleChipBg,
                         border = BorderStroke(
                             0.6.dp,
-                            if (simulateIdle) Color(0xFFD4BA8B).copy(alpha = 0.6f)
-                            else Color.White.copy(alpha = 0.18f)
+                            when {
+                                simulateIdle && tokens.isProTitanium -> Color.Transparent
+                                simulateIdle -> accentOnDark.copy(alpha = 0.6f)
+                                else -> Color.White.copy(alpha = 0.18f)
+                            }
                         )
                     ) {
                         Text(
                             text = uiStr(R.string.prism_ctrl_preview_idle_tag),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = if (simulateIdle) Color(0xFFD4BA8B) else Color(0xFFEBE5D9).copy(alpha = 0.75f),
+                            color = when {
+                                simulateIdle && tokens.isProTitanium -> Color(0xFF000000)
+                                simulateIdle -> accentOnDark
+                                else -> Color(0xFFF5F5F7).copy(alpha = 0.78f)
+                            },
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -743,15 +770,15 @@ private fun VirtualControlsLivePreview(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PreviewShoulderPill("L1", style, animatedAlpha)
-                    PreviewDPad(style, animatedAlpha)
+                    PreviewShoulderPill("L1", style, animatedAlpha, glassStrokeTint)
+                    PreviewDPad(style, animatedAlpha, glassStrokeTint)
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PreviewShoulderPill("R1", style, animatedAlpha)
-                    PreviewAbxyCluster(style, animatedAlpha)
+                    PreviewShoulderPill("R1", style, animatedAlpha, glassStrokeTint)
+                    PreviewAbxyCluster(style, animatedAlpha, glassStrokeTint)
                 }
             }
         }
@@ -759,16 +786,16 @@ private fun VirtualControlsLivePreview(
 }
 
 @Composable
-private fun PreviewShoulderPill(label: String, style: Int, alpha: Float) {
+private fun PreviewShoulderPill(label: String, style: Int, alpha: Float, glassStrokeTint: Color) {
     val fill = when (style) {
         PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color.White.copy(alpha = alpha * 0.08f)
-        PrismControlsConfig.STYLE_CLASSIC -> Color(0xFF282622).copy(alpha = alpha * 0.52f)
+        PrismControlsConfig.STYLE_CLASSIC -> Color(0xFF222226).copy(alpha = alpha * 0.52f)
         else -> Color.White.copy(alpha = alpha * 0.22f)
     }
     val strokeColor = when (style) {
         PrismControlsConfig.STYLE_CLASSIC -> Color.White.copy(alpha = alpha * 0.9f)
-        PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color(0xFFE8DCC8).copy(alpha = alpha * 0.85f)
-        else -> Color(0xFFD4BA8B).copy(alpha = alpha * 0.68f)
+        PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color(0xFFF5F5F7).copy(alpha = alpha * 0.85f)
+        else -> glassStrokeTint.copy(alpha = alpha * 0.68f)
     }
     val strokeWidth = if (style == PrismControlsConfig.STYLE_CLASSIC) 1.4.dp else 0.85.dp
 
@@ -794,16 +821,16 @@ private fun PreviewShoulderPill(label: String, style: Int, alpha: Float) {
 }
 
 @Composable
-private fun PreviewDPad(style: Int, alpha: Float) {
+private fun PreviewDPad(style: Int, alpha: Float, glassStrokeTint: Color) {
     val fill = when (style) {
         PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color.White.copy(alpha = alpha * 0.07f)
-        PrismControlsConfig.STYLE_CLASSIC -> Color(0xFF262420).copy(alpha = alpha * 0.56f)
+        PrismControlsConfig.STYLE_CLASSIC -> Color(0xFF222226).copy(alpha = alpha * 0.56f)
         else -> Color.White.copy(alpha = alpha * 0.22f)
     }
     val stroke = when (style) {
         PrismControlsConfig.STYLE_CLASSIC -> Color.White.copy(alpha = alpha * 0.88f)
-        PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color(0xFFE8DCC8).copy(alpha = alpha * 0.82f)
-        else -> Color(0xFFD4BA8B).copy(alpha = alpha * 0.65f)
+        PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color(0xFFF5F5F7).copy(alpha = alpha * 0.82f)
+        else -> glassStrokeTint.copy(alpha = alpha * 0.65f)
     }
     val strokeDp = if (style == PrismControlsConfig.STYLE_CLASSIC) 1.4.dp else 0.9.dp
 
@@ -852,13 +879,13 @@ private fun PreviewDPad(style: Int, alpha: Float) {
 }
 
 @Composable
-private fun PreviewAbxyCluster(style: Int, alpha: Float) {
+private fun PreviewAbxyCluster(style: Int, alpha: Float, glassStrokeTint: Color) {
     val btnSize: Dp = 21.dp
     Box(Modifier.size(62.dp)) {
-        PreviewRoundButton("Y", style, alpha, btnSize, Modifier.align(Alignment.TopCenter))
-        PreviewRoundButton("X", style, alpha, btnSize, Modifier.align(Alignment.CenterStart))
-        PreviewRoundButton("B", style, alpha, btnSize, Modifier.align(Alignment.CenterEnd))
-        PreviewRoundButton("A", style, alpha, btnSize, Modifier.align(Alignment.BottomCenter))
+        PreviewRoundButton("Y", style, alpha, btnSize, glassStrokeTint, Modifier.align(Alignment.TopCenter))
+        PreviewRoundButton("X", style, alpha, btnSize, glassStrokeTint, Modifier.align(Alignment.CenterStart))
+        PreviewRoundButton("B", style, alpha, btnSize, glassStrokeTint, Modifier.align(Alignment.CenterEnd))
+        PreviewRoundButton("A", style, alpha, btnSize, glassStrokeTint, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -868,17 +895,18 @@ private fun PreviewRoundButton(
     style: Int,
     alpha: Float,
     size: Dp,
+    glassStrokeTint: Color,
     modifier: Modifier = Modifier
 ) {
     val fill = when (style) {
         PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color.White.copy(alpha = alpha * 0.07f)
-        PrismControlsConfig.STYLE_CLASSIC -> Color(0xFF282622).copy(alpha = alpha * 0.56f)
+        PrismControlsConfig.STYLE_CLASSIC -> Color(0xFF222226).copy(alpha = alpha * 0.56f)
         else -> Color.White.copy(alpha = alpha * 0.24f)
     }
     val strokeColor = when (style) {
         PrismControlsConfig.STYLE_CLASSIC -> Color.White.copy(alpha = alpha * 0.92f)
-        PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color(0xFFE8DCC8).copy(alpha = alpha * 0.85f)
-        else -> Color(0xFFD4BA8B).copy(alpha = alpha * 0.72f)
+        PrismControlsConfig.STYLE_MINIMAL_OUTLINE -> Color(0xFFF5F5F7).copy(alpha = alpha * 0.85f)
+        else -> glassStrokeTint.copy(alpha = alpha * 0.72f)
     }
     val strokeWidth = if (style == PrismControlsConfig.STYLE_CLASSIC) 1.5.dp else 0.9.dp
 
@@ -987,6 +1015,7 @@ private fun ExternalControllersGroupCard(
     onShowBlockedChange: (Boolean) -> Unit,
     callbacks: InputControlsCallbacks
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val visible = remember(controllers, showBlocked) {
         controllers.filter { showBlocked || !it.blocked }
     }
@@ -1051,29 +1080,48 @@ private fun ExternalControllersGroupCard(
                                     shape = CircleShape,
                                     color = when {
                                         controller.blocked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                        controller.connected && tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant
                                         controller.connected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                                         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
                                     },
-                                    border = if (controller.connected && !controller.blocked) {
-                                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                                    } else null
+                                    border = when {
+                                        controller.connected && !controller.blocked && tokens.isProTitanium ->
+                                            BorderStroke(0.5.dp, tokens.cardBorderColor)
+                                        controller.connected && !controller.blocked ->
+                                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                                        else -> null
+                                    }
                                 ) {
-                                    Text(
-                                        text = uiStr(
-                                            when {
-                                                controller.blocked -> R.string.prism_ctrl_blocked_badge
-                                                controller.connected -> R.string.prism_ctrl_connected_badge
-                                                else -> R.string.prism_ctrl_saved_badge
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (controller.connected && !controller.blocked && tokens.isProTitanium) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(tokens.statusGreen)
+                                            )
+                                        }
+                                        Text(
+                                            text = uiStr(
+                                                when {
+                                                    controller.blocked -> R.string.prism_ctrl_blocked_badge
+                                                    controller.connected -> R.string.prism_ctrl_connected_badge
+                                                    else -> R.string.prism_ctrl_saved_badge
+                                                }
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = when {
+                                                controller.blocked -> MaterialTheme.colorScheme.onErrorContainer
+                                                controller.connected && tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+                                                controller.connected -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             }
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = when {
-                                            controller.blocked -> MaterialTheme.colorScheme.onErrorContainer
-                                            controller.connected -> MaterialTheme.colorScheme.primary
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
+                                        )
+                                    }
                                 }
                             }
                             Text(

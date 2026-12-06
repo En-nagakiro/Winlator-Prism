@@ -5,17 +5,17 @@
     <string name="prism_crash_recommended_badge">推荐优先</string>
     <string name="prism_crash_fix_to_box64">切换 Box64 兼容重试（当前 FEXCore）</string>
     <string name="prism_crash_fix_to_fex">切换 FEXCore 重试（当前 Box64）</string>
-    <string name="prism_crash_fix_emu_sub">专治日文原版能进、打中文汉化补丁后报内存错误/红字闪退的 32 位游戏</string>
+    <string name="prism_crash_fix_emu_sub">适用于 32 位游戏（尤其是打补丁后）在 FEXCore 下内存报错或闪退</string>
     <string name="prism_crash_retrying_emu">已切换转译器为 %1$s，正在重新启动…</string>
-    <string name="prism_crash_fix_unity">Unity 一键修复重试（-force-gfx-direct）</string>
-    <string name="prism_crash_fix_unity_sub">自动追加 -force-gfx-direct、关闭调试日志并配置稳妥 DXVK 与显存上限</string>
-    <string name="prism_crash_retrying_unity">已应用 Unity 一键修复参数，正在重新启动…</string>
-    <string name="prism_crash_fix_dxvk231">回退 DXVK 2.3.1 经典稳定版重试</string>
-    <string name="prism_crash_fix_dxvk231_sub">专治新版 DXVK 2.6+ 贴图异常、黑屏或启动回退闪退</string>
-    <string name="prism_crash_retrying_dxvk231">已回退至 DXVK 2.3.1 经典稳定版，正在重新启动…</string>
+    <string name="prism_crash_fix_unity">Unity 兼容修复并重试（-force-gfx-direct）</string>
+    <string name="prism_crash_fix_unity_sub">追加 -force-gfx-direct，关闭调试日志并设置兼容 DXVK 与显存上限</string>
+    <string name="prism_crash_retrying_unity">已应用 Unity 修复参数，正在重启…</string>
+    <string name="prism_crash_fix_dxvk231">回退 DXVK 2.3.1 重试</string>
+    <string name="prism_crash_fix_dxvk231_sub">适用于新版 DXVK 2.6+ 贴图异常、黑屏或闪退</string>
+    <string name="prism_crash_retrying_dxvk231">已回退至 DXVK 2.3.1，正在重新启动…</string>
     <string name="prism_crash_fix_to_x11">切换 X11 显示服务重试（当前 X++）</string>
     <string name="prism_crash_fix_to_xpp">切换 X++ 显示服务重试（当前 X11）</string>
-    <string name="prism_crash_fix_display_sub">专治顶栏光标错位、部分窗口点不到以及 CatSystem2 悬停卡顿</string>
+    <string name="prism_crash_fix_display_sub">适用于顶栏光标错位、窗口点不到及 CatSystem2 悬停卡顿</string>
     <string name="prism_crash_retrying_display">已切换显示服务为 %1$s，正在重新启动…</string>
 
     <!-- Pre-Launch Non-ASCII / Chinese Path Warning -->
@@ -26,11 +26,11 @@
     <string name="prism_path_warn_ignore_and_launch">不再提示此游戏并启动</string>
 
     <!-- Prism One-Tap Game Preset Catalog -->
-    <string name="prism_lib_action_presets">一键抄作业</string>
+    <string name="prism_lib_action_presets">游戏预设</string>
     <string name="prism_preset_dialog_eyebrow">PRISM GAME PRESETS</string>
-    <string name="prism_preset_dialog_title">一键抄作业 · 游戏预设库</string>
-    <string name="prism_preset_dialog_entry_btn">一键抄作业 · 浏览游戏预设库</string>
-    <string name="prism_preset_dialog_entry_sub">内置 65+ 热门游戏参数，自动适配本机芯片，免手动调参</string>
+    <string name="prism_preset_dialog_title">游戏预设库</string>
+    <string name="prism_preset_dialog_entry_btn">浏览游戏预设库</string>
+    <string name="prism_preset_dialog_entry_sub">内置 65+ 款游戏配置，按本机芯片自动适配</string>
     <string name="prism_preset_search_hint">搜中文名 / 英文名 / exe / Steam AppID</string>
     <string name="prism_preset_cat_all">全部</string>
     <string name="prism_preset_cat_indie">独立 / 轻度</string>
@@ -44,10 +44,10 @@
     <string name="prism_preset_soc_8elite">骁龙 8 Elite · 系统驱动</string>
     <string name="prism_preset_soc_mali">天玑 / Mali · 安全兼容</string>
     <string name="prism_preset_soc_generic">通用 / 省电兜底</string>
-    <string name="prism_preset_match_banner">已智能匹配当前游戏</string>
-    <string name="prism_preset_apply_btn">一键套用配置</string>
+    <string name="prism_preset_match_banner">已匹配当前游戏</string>
+    <string name="prism_preset_apply_btn">应用预设</string>
     <string name="prism_preset_applied_toast">已为《%1$s》套用「%2$s」预设（%3$s）</string>
-    <string name="prism_preset_safe_note">仅同步画面、翻译层、帧率与操控参数，保留您本机游戏路径、存档与已装驱动。</string>
+    <string name="prism_preset_safe_note">仅更新画面、翻译层、帧率与操控参数，不改动路径、存档与驱动。</string>
     <string name="prism_preset_empty">未找到匹配的游戏预设，可尝试搜索英文名或引擎类型</string>
     <string name="prism_preset_refresh_cd">从云端同步最新预设</string>
     <string name="prism_preset_refresh_ok">预设库已更新（共 %1$d 款游戏）</string>
@@ -62,6 +62,6 @@
     <string name="prism_preset_ctrl_gamepad">手柄 / 虚拟按键</string>
     <string name="prism_preset_ctrl_relative">相对鼠标（3D 视角）</string>
     <string name="prism_preset_fps_unlimited">不限帧</string>
-    <string name="prism_preset_tip_label">实测避坑提示</string>
+    <string name="prism_preset_tip_label">兼容提示</string>
     <string name="prism_preset_count_badge">%1$d 款预设</string>
 </resources>

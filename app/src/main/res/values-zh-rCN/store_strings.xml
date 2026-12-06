@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="store_library_subtitle">你在 Winlator Prism中的 %1$s 游戏库</string>
+    <string name="store_library_subtitle">你在 Winlator Prism 中的 %1$s 游戏库</string>
     <string name="store_sign_in">登录 %1$s</string>
     <string name="store_sign_out">退出 %1$s</string>
     <string name="store_add">添加</string>
@@ -34,7 +34,7 @@
     <string name="store_new_games">最新上架</string>
     <string name="store_on_sale">正在促销</string>
     <string name="store_free_games">免费游戏</string>
-    <string name="store_popular">热门精选</string>
+    <string name="store_popular">热门</string>
     <string name="store_top_rated">高分好评</string>
     <string name="store_top_sellers">热销榜单</string>
     <string name="store_new_popular">新品热门</string>

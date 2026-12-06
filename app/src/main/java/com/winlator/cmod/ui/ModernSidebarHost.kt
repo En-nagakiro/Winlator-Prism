@@ -73,7 +73,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -92,11 +91,10 @@ import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.ui.report.PrismLiveTelemetrySnapshot
 import com.winlator.cmod.ui.report.computeFpsScale
 import com.winlator.cmod.ui.theme.IngameSidebarThemeLayout
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.PrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
-import com.winlator.cmod.ui.theme.WinZShapes
-import com.winlator.cmod.ui.theme.dividerColor
-import com.winlator.cmod.ui.theme.hairlineColor
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.widget.SeekBar as LegacySlider
 import kotlinx.coroutines.delay
@@ -233,9 +231,10 @@ private fun Sidebar(state: ModernSidebarController) {
         }
     }
 
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
-    val floatingAcrylic = if (isLight) Color(0xE8FCFBF8) else Color(0xDC141310)
-    val floatingBorder = if (isLight) Color(0x528C6D46) else Color(0x4AD4BA8B)
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
+    val floatingAcrylic = tokens.sidebarAcrylicBg
+    val floatingBorder = tokens.sidebarBorderColor
 
     Surface(
         modifier = Modifier
@@ -246,8 +245,8 @@ private fun Sidebar(state: ModernSidebarController) {
         shape = RoundedCornerShape(24.dp),
         color = floatingAcrylic,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(0.75.dp, floatingBorder),
-        shadowElevation = 10.dp,
+        border = BorderStroke(if (tokens.isProTitanium) 0.5.dp else 0.75.dp, floatingBorder),
+        shadowElevation = if (isLight) 10.dp else 6.dp,
         tonalElevation = 0.dp
     ) {
         Row(Modifier.fillMaxSize()) {
@@ -263,28 +262,28 @@ private fun Sidebar(state: ModernSidebarController) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     sections.forEach { section ->
-                        RailButton(state.selected == section.id, { state.select(section.id) }, cellSize, isLight) {
-                            Icon(painterResource(section.icon), stringResource(section.label), Modifier.size(22.dp))
+                        RailButton(state.selected == section.id, { state.select(section.id) }, cellSize, tokens) {
+                            Icon(painterResource(section.icon), stringResource(section.label), Modifier.size(21.dp))
                         }
                     }
                     if (com.winlator.cmod.steam.SteamSocial.enabled(state.activity)) {
-                        RailButton(state.selected == -310, { state.selected = -310 }, cellSize, isLight) {
+                        RailButton(state.selected == -310, { state.selected = -310 }, cellSize, tokens) {
                             Icon(Icons.Outlined.People, stringResource(R.string.steam_friends))
                         }
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = dividerColor())
-                    RailButton(false, state::pause, cellSize, isLight) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 0.5.dp, color = tokens.dividerColor)
+                    RailButton(false, state::pause, cellSize, tokens) {
                         Icon(
                             if (state.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                             stringResource(if (state.paused) R.string.ui_resume else R.string.ui_pause)
                         )
                     }
-                    RailButton(false, state::exit, cellSize, isLight) {
+                    RailButton(false, state::exit, cellSize, tokens) {
                         Icon(Icons.Outlined.PowerSettingsNew, stringResource(R.string.ui_exit), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-            VerticalDivider(thickness = 0.5.dp, color = dividerColor())
+            VerticalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
 
             // Right content cockpit pane
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -307,14 +306,14 @@ private fun Sidebar(state: ModernSidebarController) {
                     } else if (panel == R.id.LLSubTaskManager && source != null) {
                         TaskManagerPanel(source, true)
                     } else {
-                        // Top Live Telemetry Cockpit Card + 4 Quick-Toggle Tiles
+                        // Top Live Telemetry Cockpit Card + 2x2 Pro Control Center Quick Tiles
                         CockpitTelemetryCard(
                             snapshot = state.liveTelemetry,
-                            isLight = isLight
+                            tokens = tokens
                         )
                         CockpitQuickToggleRow(
                             state = state,
-                            isLight = isLight
+                            tokens = tokens
                         )
 
                         Text(
@@ -324,20 +323,24 @@ private fun Sidebar(state: ModernSidebarController) {
                             modifier = Modifier.padding(top = 2.dp)
                         )
                         if (panel == R.id.LLSubGraphics) {
-                            RuntimeStatusCard(state.activity.sidebarRuntimeStatusRows, isLight)
+                            RuntimeStatusCard(state.activity.sidebarRuntimeStatusRows, tokens)
                             if (state.activity.isShortcutSession) {
                                 OutlinedButton(
                                     onClick = { state.activity.triggerSidebarCrashRescue() },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(13.dp),
-                                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f))
+                                    border = BorderStroke(0.6.dp, tokens.cardBorderColor),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = cockpitCardFill(tokens),
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    )
                                 ) {
                                     Text(uiStr(R.string.prism_sidebar_rescue_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
-                        if (panel == R.id.LLSubScreen) FullscreenModeSelector(state, isLight)
-                        if (panel == R.id.LLSubInput) PrismPointerModeCard(state, isLight)
+                        if (panel == R.id.LLSubScreen) FullscreenModeSelector(state, tokens)
+                        if (panel == R.id.LLSubInput) PrismPointerModeCard(state, tokens)
                         if (source is ViewGroup) {
                             val hasAdvancedDrawer = panel == R.id.LLSubInput || panel == R.id.LLSubGraphics || panel == R.id.LLSubFPS
                             LegacyFields(
@@ -349,21 +352,21 @@ private fun Sidebar(state: ModernSidebarController) {
                                 sidebar = if (panel == R.id.LLSubInput) state else null,
                                 panelId = panel,
                                 filterMode = if (hasAdvancedDrawer) 1 else 0,
-                                isLight = isLight
+                                tokens = tokens
                             )
                             if (hasAdvancedDrawer) {
                                 val expanded = state.advancedExpanded[panel] == true
                                 PrismSidebarAdvancedToggle(
                                     label = uiStr(if (expanded) R.string.prism_sidebar_more_collapse else R.string.prism_sidebar_more_expand),
                                     expanded = expanded,
-                                    isLight = isLight
+                                    tokens = tokens
                                 ) { state.advancedExpanded[panel] = !expanded }
                                 if (expanded) {
                                     if (panel == R.id.LLSubInput && state.activity.sidebarPointerMode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH) {
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
-                                            color = cockpitCardFill(isLight),
-                                            border = BorderStroke(0.5.dp, hairlineColor())
+                                            color = cockpitCardFill(tokens),
+                                            border = BorderStroke(0.5.dp, tokens.cardBorderColor)
                                         ) {
                                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 PrismSidebarInlineToggle(
@@ -386,7 +389,7 @@ private fun Sidebar(state: ModernSidebarController) {
                                         sidebar = if (panel == R.id.LLSubInput) state else null,
                                         panelId = panel,
                                         filterMode = 2,
-                                        isLight = isLight
+                                        tokens = tokens
                                     )
                                 }
                             }
@@ -398,67 +401,96 @@ private fun Sidebar(state: ModernSidebarController) {
     }
 }
 
-private fun cockpitCardFill(isLight: Boolean): Color =
-    if (isLight) Color(0xCCEEEAE0) else Color(0x9922201B)
+@Composable
+private fun cockpitCardFill(tokens: PrismVisualTokens): Color = when {
+    tokens.isProTitanium && tokens.isLight -> MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+    tokens.isProTitanium -> tokens.sidebarTileIdleBg.copy(alpha = 0.78f)
+    tokens.isLight -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
+    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
+}
 
 /**
- * Compact Live 15-Second Telemetry Cockpit Card with smooth Champagne FPS Sparkline Curve,
- * dashed 30/60 reference lines, live FPS/WFG badge, and live Watts/Temp readout.
+ * Live 15-second telemetry card with dashed 30/60 reference lines, live FPS/WFG readout,
+ * Prism spectral sparkline stroke in Pro Titanium mode, and Watts/Temp readout.
  */
 @Composable
 private fun CockpitTelemetryCard(
     snapshot: PrismLiveTelemetrySnapshot,
-    isLight: Boolean
+    tokens: PrismVisualTokens
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val subtleGrid = if (isLight) Color(0x456E6A60) else Color(0x38D4BA8B)
-    val cardBg = if (isLight) Color(0xDDF3EFE6) else Color(0xB81C1A16)
+    val subtleGrid = tokens.dividerColor
+    val cardBg = cockpitCardFill(tokens)
+    val spectralMid = tokens.prismSpectralColors.getOrElse(1) { accent }
+    val headlineColor = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface else accent
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 16.dp),
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 16.dp),
         shape = RoundedCornerShape(16.dp),
         color = cardBg,
-        border = BorderStroke(0.65.dp, accent.copy(alpha = if (isLight) 0.28f else 0.34f))
+        border = BorderStroke(
+            if (tokens.isProTitanium) 0.5.dp else 0.65.dp,
+            if (tokens.isProTitanium) tokens.cardBorderColor else accent.copy(alpha = if (tokens.isLight) 0.28f else 0.34f)
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Header: Live FPS (+ WFG badge) on left, Watts · °C on right
+            // Header: Live FPS + 15s label (+ WFG pill) on left, Watts · °C on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f, fill = false),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = formatCockpitFpsHeadline(snapshot),
-                        style = MaterialTheme.typography.titleMedium.technicalMonospace().copy(fontSize = 16.sp),
+                        style = MaterialTheme.typography.titleMedium.technicalMonospace().copy(
+                            fontSize = 18.sp,
+                            letterSpacing = (-0.5).sp
+                        ),
                         fontWeight = FontWeight.Bold,
-                        color = accent,
+                        color = headlineColor,
                         maxLines = 1
                     )
+                    Text(
+                        text = uiStr(R.string.prism_sidebar_fps_15s),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     if (snapshot.fgActive) {
+                        val badgeModifier = if (tokens.isProTitanium) {
+                            Modifier.prismSpectralBorder(CircleShape, width = 0.85.dp, alpha = 0.85f)
+                        } else {
+                            Modifier
+                        }
                         Surface(
+                            modifier = badgeModifier,
                             shape = CircleShape,
-                            color = accent.copy(alpha = 0.18f),
-                            border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f))
+                            color = if (tokens.isProTitanium) tokens.sidebarTileActiveBg else accent.copy(alpha = 0.18f),
+                            border = if (tokens.isProTitanium) null else BorderStroke(0.5.dp, accent.copy(alpha = 0.45f))
                         ) {
                             Text(
                                 text = "${snapshot.fgEngine} ${snapshot.fgMultiplier}×",
                                 style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 9.sp),
                                 fontWeight = FontWeight.SemiBold,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+                                color = if (tokens.isProTitanium) tokens.sidebarTileActiveFg else accent,
+                                modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 1.5.dp),
+                                maxLines = 1
                             )
                         }
                     }
                 }
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = formatCockpitPowerTemp(snapshot),
                     style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.sp),
@@ -471,11 +503,14 @@ private fun CockpitTelemetryCard(
             val samples = snapshot.recentOutputFps
             val peak = max(60f, samples.maxOrNull() ?: 60f)
             val (maxY, refTop, refMid) = computeFpsScale(peak)
+            val spectralBrush = remember(tokens) { prismSpectralBrush(tokens, alpha = 0.96f) }
+            val dotCoreColor = if (tokens.isProTitanium) MaterialTheme.colorScheme.primary else accent
+            val dotHaloColor = if (tokens.isProTitanium) spectralMid.copy(alpha = 0.36f) else accent.copy(alpha = 0.30f)
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(46.dp)
             ) {
                 Row(Modifier.fillMaxSize()) {
                     Column(
@@ -511,8 +546,13 @@ private fun CockpitTelemetryCard(
 
                         if (samples.size == 1) {
                             val y = (h - (samples[0].coerceIn(0f, maxY) / maxY) * h).coerceIn(2f, h - 2f)
-                            drawLine(accent, Offset(0f, y), Offset(w, y), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                            drawCircle(accent, radius = 3.dp.toPx(), center = Offset(w - 2.dp.toPx(), y))
+                            if (tokens.isProTitanium) {
+                                drawLine(spectralBrush, Offset(0f, y), Offset(w, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                            } else {
+                                drawLine(accent, Offset(0f, y), Offset(w, y), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                            }
+                            drawCircle(dotHaloColor, radius = 5.2.dp.toPx(), center = Offset(w - 2.dp.toPx(), y))
+                            drawCircle(dotCoreColor, radius = 2.6.dp.toPx(), center = Offset(w - 2.dp.toPx(), y))
                             return@Canvas
                         }
 
@@ -540,21 +580,34 @@ private fun CockpitTelemetryCard(
                         areaPath.lineTo(w, h)
                         areaPath.close()
 
+                        val areaTopColor = if (tokens.isProTitanium) {
+                            spectralMid.copy(alpha = if (tokens.isLight) 0.22f else 0.24f)
+                        } else {
+                            accent.copy(alpha = 0.26f)
+                        }
                         drawPath(
                             path = areaPath,
                             brush = Brush.verticalGradient(
-                                colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent),
+                                colors = listOf(areaTopColor, Color.Transparent),
                                 startY = 0f,
                                 endY = h
                             )
                         )
-                        drawPath(
-                            path = linePath,
-                            color = accent,
-                            style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
-                        drawCircle(accent.copy(alpha = 0.30f), radius = 5.dp.toPx(), center = Offset(lastX, lastY))
-                        drawCircle(accent, radius = 2.6.dp.toPx(), center = Offset(lastX, lastY))
+                        if (tokens.isProTitanium) {
+                            drawPath(
+                                path = linePath,
+                                brush = spectralBrush,
+                                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        } else {
+                            drawPath(
+                                path = linePath,
+                                color = accent,
+                                style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        }
+                        drawCircle(dotHaloColor, radius = 5.2.dp.toPx(), center = Offset(lastX, lastY))
+                        drawCircle(dotCoreColor, radius = 2.6.dp.toPx(), center = Offset(lastX, lastY))
                     }
                 }
 
@@ -572,7 +625,7 @@ private fun CockpitTelemetryCard(
 }
 
 /**
- * 4 Compact Quick-Toggle Cockpit Tiles delegating directly to the authoritative legacy widgets:
+ * 2x2 Pro Control Center quick-toggle tiles delegating directly to the authoritative legacy widgets:
  * 1. WFG Frame Gen (SWEnableFrameGen)
  * 2. Direct Touch (sidebarPointerMode)
  * 3. Perf HUD (SWHudMaster)
@@ -581,7 +634,7 @@ private fun CockpitTelemetryCard(
 @Composable
 private fun CockpitQuickToggleRow(
     state: ModernSidebarController,
-    isLight: Boolean
+    tokens: PrismVisualTokens
 ) {
     @Suppress("UNUSED_VARIABLE") val snap = state.revision
     val llFg = state.activity.findViewById<View>(R.id.LLFrameGenOptions)
@@ -599,18 +652,19 @@ private fun CockpitQuickToggleRow(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             CockpitQuickTile(
                 icon = Icons.Outlined.AutoAwesome,
                 label = uiStr(R.string.prism_cockpit_tile_fg),
                 active = fgActive,
                 enabled = fgEnabled,
-                isLight = isLight,
+                showStatusDot = true,
+                tokens = tokens,
                 modifier = Modifier.weight(1f)
             ) {
                 swFg?.let {
@@ -623,7 +677,8 @@ private fun CockpitQuickToggleRow(
                 label = uiStr(R.string.prism_cockpit_tile_touch),
                 active = directTouchActive,
                 enabled = true,
-                isLight = isLight,
+                showStatusDot = true,
+                tokens = tokens,
                 modifier = Modifier.weight(1f)
             ) {
                 val next = if (directTouchActive) {
@@ -637,14 +692,15 @@ private fun CockpitQuickToggleRow(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             CockpitQuickTile(
                 icon = Icons.Outlined.Speed,
                 label = uiStr(R.string.prism_cockpit_tile_hud),
                 active = hudActive,
                 enabled = hudAvailable,
-                isLight = isLight,
+                showStatusDot = true,
+                tokens = tokens,
                 modifier = Modifier.weight(1f)
             ) {
                 swHud?.let {
@@ -658,7 +714,8 @@ private fun CockpitQuickToggleRow(
                 else uiStr(if (state.paused) R.string.prism_cockpit_tile_resume else R.string.prism_cockpit_tile_pause),
                 active = btKbd == null && state.paused,
                 enabled = true,
-                isLight = isLight,
+                showStatusDot = btKbd == null,
+                tokens = tokens,
                 modifier = Modifier.weight(1f)
             ) {
                 if (btKbd != null) {
@@ -678,51 +735,81 @@ private fun CockpitQuickTile(
     label: String,
     active: Boolean,
     enabled: Boolean,
-    isLight: Boolean,
+    showStatusDot: Boolean,
+    tokens: PrismVisualTokens,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val idleBg = if (tokens.isProTitanium && tokens.isLight) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+    } else {
+        tokens.sidebarTileIdleBg.copy(alpha = 0.88f)
+    }
     val bg by animateColorAsState(
         targetValue = when {
-            !enabled -> cockpitCardFill(isLight).copy(alpha = 0.45f)
-            active -> accent.copy(alpha = if (isLight) 0.18f else 0.22f)
-            else -> cockpitCardFill(isLight)
+            !enabled -> tokens.sidebarTileIdleBg.copy(alpha = 0.42f)
+            active -> tokens.sidebarTileActiveBg
+            else -> idleBg
         },
-        animationSpec = WinZMotion.standard(150),
+        animationSpec = WinZMotion.standard(160),
         label = "cockpitTileBg"
     )
-    val borderColor = when {
-        !enabled -> hairlineColor().copy(alpha = 0.35f)
-        active -> accent.copy(alpha = 0.56f)
-        else -> hairlineColor()
+    val fg by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+            active -> tokens.sidebarTileActiveFg
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+        },
+        animationSpec = WinZMotion.standard(160),
+        label = "cockpitTileFg"
+    )
+    val tileShape = RoundedCornerShape(16.dp)
+    val border = when {
+        active && tokens.isProTitanium -> null
+        active -> BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.50f))
+        !enabled -> BorderStroke(0.5.dp, tokens.cardBorderColor.copy(alpha = 0.45f))
+        else -> BorderStroke(0.5.dp, tokens.cardBorderColor)
     }
-    val tint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
-        active -> accent
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+    val dotColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
+        active && tokens.isProTitanium -> tokens.statusGreen
+        active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
     }
 
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(36.dp),
-        shape = RoundedCornerShape(11.dp),
+        modifier = modifier.height(54.dp),
+        shape = tileShape,
         color = bg,
-        border = BorderStroke(if (active) 0.85.dp else 0.5.dp, borderColor)
+        border = border,
+        shadowElevation = if (active && tokens.isProTitanium && !tokens.isLight) 3.dp else 0.dp,
+        tonalElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                if (showStatusDot) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(dotColor, CircleShape)
+                    )
+                }
+            }
             Text(
                 text = label,
-                color = tint,
-                fontSize = 11.sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = fg,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -731,21 +818,44 @@ private fun CockpitQuickTile(
 }
 
 @Composable
-private fun RailButton(selected: Boolean, click: () -> Unit, cellSize: Dp, isLight: Boolean, icon: @Composable () -> Unit) {
+private fun RailButton(
+    selected: Boolean,
+    click: () -> Unit,
+    cellSize: Dp,
+    tokens: PrismVisualTokens,
+    icon: @Composable () -> Unit
+) {
     val accent = MaterialTheme.colorScheme.primary
     val fill by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = if (isLight) 0.18f else 0.22f) else Color.Transparent,
+        targetValue = when {
+            selected && tokens.isProTitanium -> tokens.sidebarTileActiveBg
+            selected -> accent.copy(alpha = if (tokens.isLight) 0.18f else 0.22f)
+            else -> Color.Transparent
+        },
         animationSpec = WinZMotion.standard(150),
         label = "railSelection"
     )
-    val ring = if (selected) BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)) else null
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            selected && tokens.isProTitanium -> tokens.sidebarTileActiveFg
+            selected -> accent
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
+        },
+        animationSpec = WinZMotion.standard(150),
+        label = "railContent"
+    )
+    val ring = if (selected && !tokens.isProTitanium) {
+        BorderStroke(0.75.dp, accent.copy(alpha = 0.45f))
+    } else {
+        null
+    }
     Surface(
         onClick = click,
         modifier = Modifier.size(cellSize),
-        shape = RoundedCornerShape(13.dp),
+        shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(13.dp),
         color = fill,
         border = ring,
-        contentColor = if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+        contentColor = contentColor
     ) {
         Box(contentAlignment = Alignment.Center) { icon() }
     }
@@ -836,12 +946,12 @@ private fun isSidebarAdvancedView(panelId: Int, view: View): Boolean {
 }
 
 @Composable
-private fun PrismSidebarAdvancedToggle(label: String, expanded: Boolean, isLight: Boolean, onClick: () -> Unit) {
+private fun PrismSidebarAdvancedToggle(label: String, expanded: Boolean, tokens: PrismVisualTokens, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(13.dp),
-        color = cockpitCardFill(isLight),
-        border = BorderStroke(0.5.dp, hairlineColor()),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -864,7 +974,7 @@ private fun LegacyFields(
     sidebar: ModernSidebarController? = null,
     panelId: Int = 0,
     filterMode: Int = 0,
-    isLight: Boolean = false
+    tokens: PrismVisualTokens = LocalPrismVisualTokens.current
 ) {
     @Suppress("UNUSED_VARIABLE") val snapshot = revision
     for (i in 0 until group.childCount) {
@@ -878,16 +988,16 @@ private fun LegacyFields(
         if (filterMode == 1 && isSidebarAdvancedView(panelId, view)) continue
         if (filterMode == 2 && !isMixedContainer && !isSidebarAdvancedView(panelId, view)) continue
         when {
-            view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh, isLight)
+            view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh, tokens)
             view.tag is FpsLimiterControl -> NativeBlock(view.tag as View, active)
             view is FpsLimiterControl -> NativeBlock(view, active)
             view is CompoundButton -> {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = cockpitCardFill(isLight),
-                    border = BorderStroke(0.5.dp, hairlineColor())
+                    color = cockpitCardFill(tokens),
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(view.text.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         AtelierSwitch(
                             checked = view.isChecked,
@@ -909,9 +1019,9 @@ private fun LegacyFields(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 enabled = view.isEnabled,
-                                border = BorderStroke(0.6.dp, hairlineColor()),
+                                border = BorderStroke(0.5.dp, tokens.cardBorderColor),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = cockpitCardFill(isLight),
+                                    containerColor = cockpitCardFill(tokens),
                                     contentColor = MaterialTheme.colorScheme.onSurface
                                 )
                             ) {
@@ -921,7 +1031,7 @@ private fun LegacyFields(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             DropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
                                 options.forEachIndexed { index, text ->
@@ -947,30 +1057,44 @@ private fun LegacyFields(
             }
             view is LegacySlider -> {
                 var value by remember(view, revision) { mutableFloatStateOf(view.value) }
-                AtelierSlider(
-                    value = value.coerceIn(view.minValue, view.maxValue),
-                    onValueChange = {
-                        value = it
-                        view.value = it
-                        view.onValueChangeListener?.onValueChangeListener(view, view.value, false)
-                    },
-                    onValueChangeFinished = {
-                        view.onValueChangeListener?.onValueChangeListener(view, view.value, true)
-                        refresh()
-                    },
-                    valueRange = view.minValue..view.maxValue,
-                    enabled = view.isEnabled
-                )
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = cockpitCardFill(tokens),
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+                ) {
+                    AtelierSlider(
+                        value = value.coerceIn(view.minValue, view.maxValue),
+                        onValueChange = {
+                            value = it
+                            view.value = it
+                            view.onValueChangeListener?.onValueChangeListener(view, view.value, false)
+                        },
+                        onValueChangeFinished = {
+                            view.onValueChangeListener?.onValueChangeListener(view, view.value, true)
+                            refresh()
+                        },
+                        valueRange = view.minValue..view.maxValue,
+                        enabled = view.isEnabled,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                    )
+                }
             }
             view is android.widget.SeekBar -> {
                 var value by remember(view, revision) { mutableFloatStateOf(view.progress.toFloat()) }
-                AtelierSlider(
-                    value = value,
-                    onValueChange = { value = it; view.progress = it.toInt() },
-                    onValueChangeFinished = refresh,
-                    valueRange = 0f..view.max.toFloat().coerceAtLeast(1f),
-                    enabled = view.isEnabled
-                )
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = cockpitCardFill(tokens),
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+                ) {
+                    AtelierSlider(
+                        value = value,
+                        onValueChange = { value = it; view.progress = it.toInt() },
+                        onValueChangeFinished = refresh,
+                        valueRange = 0f..view.max.toFloat().coerceAtLeast(1f),
+                        enabled = view.isEnabled,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                    )
+                }
             }
             view.hasOnClickListeners() -> {
                 val label = labelOf(view)
@@ -980,9 +1104,9 @@ private fun LegacyFields(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(13.dp),
                         enabled = view.isEnabled,
-                        border = BorderStroke(0.65.dp, hairlineColor()),
+                        border = BorderStroke(0.5.dp, tokens.cardBorderColor),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cockpitCardFill(isLight),
+                            containerColor = cockpitCardFill(tokens),
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
@@ -996,14 +1120,14 @@ private fun LegacyFields(
             view is ViewGroup -> LegacyFields(
                 view, revision, active, refresh, heading, sidebar, panelId,
                 if (isSidebarAdvancedView(panelId, view)) 0 else filterMode,
-                isLight
+                tokens
             )
         }
     }
 }
 
 @Composable
-private fun FullscreenModeSelector(state: ModernSidebarController, isLight: Boolean) {
+private fun FullscreenModeSelector(state: ModernSidebarController, tokens: PrismVisualTokens) {
     val mode = remember(state.revision) { state.activity.sidebarDisplayMode }
     val entries = listOf(
         0 to uiStr(R.string.sidebar_fit),
@@ -1012,40 +1136,46 @@ private fun FullscreenModeSelector(state: ModernSidebarController, isLight: Bool
     )
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = cockpitCardFill(isLight),
-        border = BorderStroke(0.5.dp, hairlineColor())
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
     ) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(uiStr(R.string.ui_display_mode), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                entries.forEach { (selectedMode, label) ->
-                    val selected = mode == selectedMode
-                    val enabled = selectedMode != 2 || state.activity.isSidebarSoftStretchSupported
-                    Surface(
-                        onClick = { state.activity.setSidebarDisplayMode(selectedMode); state.refresh() },
-                        enabled = enabled,
-                        modifier = Modifier.weight(1f).height(34.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.16f else 0.22f)
-                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                        border = BorderStroke(
-                            if (selected) 0.9.dp else 0.5.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else hairlineColor()
-                        )
-                    ) {
-                        Box(Modifier.fillMaxSize().padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = when {
-                                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                    selected -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
-                            )
+            Surface(
+                shape = RoundedCornerShape(11.dp),
+                color = tokens.segmentedTrackColor,
+                border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    entries.forEach { (selectedMode, label) ->
+                        val selected = mode == selectedMode
+                        val enabled = selectedMode != 2 || state.activity.isSidebarSoftStretchSupported
+                        Surface(
+                            onClick = { state.activity.setSidebarDisplayMode(selectedMode); state.refresh() },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f).height(32.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) tokens.segmentedThumbColor else Color.Transparent,
+                            border = if (selected) BorderStroke(0.5.dp, tokens.segmentedThumbBorder) else null,
+                            shadowElevation = if (selected && tokens.isLight) 1.5.dp else 0.dp
+                        ) {
+                            Box(Modifier.fillMaxSize().padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = when {
+                                        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                                        selected -> tokens.segmentedActiveText
+                                        else -> tokens.segmentedIdleText
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -1055,7 +1185,7 @@ private fun FullscreenModeSelector(state: ModernSidebarController, isLight: Bool
 }
 
 @Composable
-private fun PrismPointerModeCard(state: ModernSidebarController, isLight: Boolean) {
+private fun PrismPointerModeCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
     @Suppress("UNUSED_VARIABLE") val snap = state.revision
     val mode = state.activity.sidebarPointerMode
     val entries = listOf(
@@ -1065,40 +1195,21 @@ private fun PrismPointerModeCard(state: ModernSidebarController, isLight: Boolea
     )
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = cockpitCardFill(isLight),
-        border = BorderStroke(0.5.dp, hairlineColor())
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
     ) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(uiStr(R.string.prism_touch_mode_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                entries.forEach { (modeId, label) ->
-                    val selected = mode == modeId
-                    Surface(
-                        onClick = { state.activity.setSidebarPointerMode(modeId); state.refresh() },
-                        modifier = Modifier.weight(1f).height(34.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.16f else 0.22f)
-                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                        border = BorderStroke(
-                            if (selected) 0.9.dp else 0.5.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else hairlineColor()
-                        )
-                    ) {
-                        Box(Modifier.fillMaxSize().padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+            AtelierSilkSegmentedPills(
+                options = entries,
+                selected = mode,
+                onSelect = { modeId ->
+                    state.activity.setSidebarPointerMode(modeId)
+                    state.refresh()
                 }
-            }
+            )
             if (mode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH) {
-                HorizontalDivider(color = dividerColor())
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
                 PrismSidebarInlineToggle(
                     label = uiStr(R.string.prism_touch_assist_pill),
                     checked = state.activity.isTouchAssistPillEnabled
@@ -1135,11 +1246,11 @@ private fun PrismSidebarInlineToggle(label: String, checked: Boolean, onChange: 
 }
 
 @Composable
-private fun RuntimeStatusCard(rows: Array<out Array<out String>>, isLight: Boolean) {
+private fun RuntimeStatusCard(rows: Array<out Array<out String>>, tokens: PrismVisualTokens) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = cockpitCardFill(isLight),
-        border = BorderStroke(0.5.dp, hairlineColor())
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
     ) {
         Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(uiStr(R.string.ui_runtime_status), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -1151,7 +1262,7 @@ private fun RuntimeStatusCard(rows: Array<out Array<out String>>, isLight: Boole
                         Modifier.weight(1.6f),
                         style = MaterialTheme.typography.bodySmall.technicalMonospace(),
                         color = when (row[2]) {
-                            "active" -> Color(0xFF81C995)
+                            "active" -> tokens.statusGreen
                             "warning" -> MaterialTheme.colorScheme.tertiary
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
@@ -1163,19 +1274,19 @@ private fun RuntimeStatusCard(rows: Array<out Array<out String>>, isLight: Boole
 }
 
 @Composable
-private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit, isLight: Boolean) {
+private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit, tokens: PrismVisualTokens) {
     @Suppress("UNUSED_VARIABLE") val snapshot = revision
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = cockpitCardFill(isLight),
+        color = cockpitCardFill(tokens),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(0.5.dp, hairlineColor())
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             for (i in 0 until group.childCount) {
                 val row = group.getChildAt(i)
                 if (row is android.widget.Switch) {
-                    HorizontalDivider(Modifier.padding(top = 4.dp, bottom = 6.dp), color = dividerColor())
+                    HorizontalDivider(Modifier.padding(top = 4.dp, bottom = 6.dp), thickness = 0.5.dp, color = tokens.dividerColor)
                     Row(
                         Modifier
                             .fillMaxWidth()

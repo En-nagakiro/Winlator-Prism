@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -74,7 +73,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.PrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
+import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,7 +85,7 @@ import kotlinx.coroutines.withContext
 
 object PrismPresetCatalogHost {
     /**
-     * Opens the Editorial "一键抄作业" Preset Catalog dialog for a specific Shortcut,
+     * Opens the Game Preset Catalog dialog for a specific Shortcut,
      * auto-matching the game by Steam AppID / .exe / title / folder name.
      */
     @JvmStatic
@@ -203,7 +206,8 @@ internal fun PrismPresetCatalogCard(
     }
 
     val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp.coerceAtLeast(360.dp)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
 
@@ -228,11 +232,12 @@ internal fun PrismPresetCatalogCard(
                 indication = null,
                 onClick = {}
             )
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 22.dp),
-        shape = RoundedCornerShape(22.dp),
+            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 24.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = if (isLight) 10.dp else 0.dp,
         tonalElevation = 0.dp
     ) {
         Column(
@@ -241,7 +246,7 @@ internal fun PrismPresetCatalogCard(
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. Editorial Masthead
+            // 1. Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -251,8 +256,8 @@ internal fun PrismPresetCatalogCard(
                     Text(
                         text = uiStr(R.string.prism_preset_dialog_eyebrow),
                         fontSize = 10.sp,
-                        letterSpacing = 1.6.sp,
-                        color = MaterialTheme.colorScheme.primary,
+                        letterSpacing = 1.4.sp,
+                        color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -330,8 +335,13 @@ internal fun PrismPresetCatalogCard(
                     Surface(
                         onClick = { socMenuOpen = true },
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
+                        color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                        border = BorderStroke(
+                            if (tokens.isProTitanium) 0.5.dp else 0.75.dp,
+                            if (tokens.isProTitanium) tokens.cardBorderColor
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
@@ -353,7 +363,7 @@ internal fun PrismPresetCatalogCard(
                                 text = socBadgeText,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -361,7 +371,7 @@ internal fun PrismPresetCatalogCard(
                             Icon(
                                 Icons.Outlined.KeyboardArrowDown,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -413,7 +423,7 @@ internal fun PrismPresetCatalogCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = uiStr(R.string.prism_preset_count_badge, filtered.size),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.technicalMonospace(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -426,8 +436,8 @@ internal fun PrismPresetCatalogCard(
                         onClick = { targetDropdownOpen = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        color = tokens.segmentedTrackColor,
+                        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
@@ -472,8 +482,8 @@ internal fun PrismPresetCatalogCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = tokens.segmentedTrackColor,
+                border = BorderStroke(0.5.dp, tokens.cardBorderColor)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
@@ -529,12 +539,14 @@ internal fun PrismPresetCatalogCard(
                 PresetCategoryPill(
                     label = uiStr(R.string.prism_preset_cat_all),
                     selected = selectedCategory == null,
+                    tokens = tokens,
                     onClick = { selectedCategory = null }
                 )
                 PresetCategory.entries.forEach { cat ->
                     PresetCategoryPill(
                         label = categoryLabel(cat),
                         selected = selectedCategory == cat,
+                        tokens = tokens,
                         onClick = { selectedCategory = if (selectedCategory == cat) null else cat }
                     )
                 }
@@ -542,12 +554,20 @@ internal fun PrismPresetCatalogCard(
 
             // 5. Auto-Matched Game Banner (when opened from a specific game card)
             if (bestMatch != null && bestMatchResolved != null && query.isBlank()) {
+                val matchShape = RoundedCornerShape(16.dp)
                 Surface(
                     onClick = { expandedPresetId = bestMatch.preset.id },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(15.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (tokens.isProTitanium) Modifier.prismSpectralBorder(matchShape, width = 1.dp, alpha = 0.85f)
+                            else Modifier
+                        ),
+                    shape = matchShape,
+                    color = if (tokens.isProTitanium) MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    border = if (tokens.isProTitanium) null
+                    else BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
@@ -581,7 +601,7 @@ internal fun PrismPresetCatalogCard(
                             )
                             Text(
                                 text = "${bestMatchResolved.dxSummaryLabel()} · ${bestMatchResolved.payload.emulator} · ${formatFps(bestMatchResolved.fpsLimit)}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.technicalMonospace(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -591,7 +611,7 @@ internal fun PrismPresetCatalogCard(
                             onClick = {
                                 onApplyPreset(selectedTargetId, bestMatch.preset, selectedSocTier, bestMatchResolved)
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
@@ -599,7 +619,8 @@ internal fun PrismPresetCatalogCard(
                                 text = uiStr(R.string.prism_preset_apply_btn),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                maxLines = 1
                             )
                         }
                     }
@@ -634,6 +655,7 @@ internal fun PrismPresetCatalogCard(
                             resolved = resolved,
                             expanded = expanded,
                             isAutoMatched = bestMatch?.preset?.id == preset.id,
+                            tokens = tokens,
                             onToggleExpand = {
                                 expandedPresetId = if (expanded) null else preset.id
                             },
@@ -653,24 +675,39 @@ internal fun PrismPresetCatalogCard(
 private fun PresetCategoryPill(
     label: String,
     selected: Boolean,
+    tokens: PrismVisualTokens,
     onClick: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val bg = when {
+        selected && tokens.isProTitanium -> tokens.iconBadgeActiveBg
+        selected -> accent.copy(alpha = 0.14f)
+        tokens.isProTitanium -> tokens.segmentedTrackColor
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    }
+    val fg = when {
+        selected && tokens.isProTitanium -> tokens.iconBadgeActiveFg
+        selected -> accent
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val border = when {
+        selected && tokens.isProTitanium -> null
+        selected -> BorderStroke(0.75.dp, accent.copy(alpha = 0.45f))
+        else -> BorderStroke(0.5.dp, tokens.cardBorderColor)
+    }
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(
-            0.75.dp,
-            if (selected) accent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
-        )
+        color = bg,
+        border = border
     ) {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+            color = fg,
+            maxLines = 1
         )
     }
 }
@@ -681,6 +718,7 @@ private fun PresetItemCard(
     resolved: ResolvedPreset,
     expanded: Boolean,
     isAutoMatched: Boolean,
+    tokens: PrismVisualTokens,
     onToggleExpand: () -> Unit,
     onApply: () -> Unit
 ) {
@@ -688,14 +726,15 @@ private fun PresetItemCard(
         onClick = onToggleExpand,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         shape = RoundedCornerShape(16.dp),
-        color = if (expanded)
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
-        else
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        color = when {
+            expanded -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.86f else 0.62f)
+            tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isLight) 0.55f else 0.68f)
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        },
         border = BorderStroke(
-            if (expanded || isAutoMatched) 0.9.dp else 0.5.dp,
-            if (expanded || isAutoMatched) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant
+            if (expanded || isAutoMatched) 0.85.dp else 0.5.dp,
+            if (expanded || isAutoMatched) MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isProTitanium) 0.32f else 0.45f)
+            else tokens.cardBorderColor
         )
     ) {
         Column(
@@ -738,11 +777,11 @@ private fun PresetItemCard(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                PresetSpecTag(resolved.dxSummaryLabel())
-                PresetSpecTag(formatFps(resolved.fpsLimit))
-                PresetSpecTag(controlShortLabel(preset.controlStyle))
-                PresetSpecTag(resolved.payload.emulator)
-                if (preset.isUnity) PresetSpecTag("Unity")
+                PresetSpecTag(resolved.dxSummaryLabel(), tokens)
+                PresetSpecTag(formatFps(resolved.fpsLimit), tokens)
+                PresetSpecTag(controlShortLabel(preset.controlStyle), tokens)
+                PresetSpecTag(resolved.payload.emulator, tokens)
+                if (preset.isUnity) PresetSpecTag("Unity", tokens)
             }
 
             AnimatedVisibility(visible = expanded) {
@@ -750,7 +789,7 @@ private fun PresetItemCard(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
 
                     // Key-Value preview table
                     val rows = buildList {
@@ -766,7 +805,7 @@ private fun PresetItemCard(
                             add(uiStr(R.string.prism_preset_row_locale) to preset.locale)
                         }
                         if (preset.ffmpegSoftVideo) {
-                            add(uiStr(R.string.prism_preset_row_video) to "FFmpeg (软解防黑屏)")
+                            add(uiStr(R.string.prism_preset_row_video) to "FFmpeg (CPU)")
                         }
                         val flags = resolved.flagsSummaryLabel()
                         if (flags.isNotBlank()) {
@@ -781,7 +820,7 @@ private fun PresetItemCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
                     ) {
                         Column {
                             rows.forEachIndexed { idx, (label, value) ->
@@ -789,7 +828,7 @@ private fun PresetItemCard(
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 12.dp),
                                         thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant
+                                        color = tokens.dividerColor
                                     )
                                 }
                                 Row(
@@ -807,7 +846,7 @@ private fun PresetItemCard(
                                     Spacer(Modifier.width(12.dp))
                                     Text(
                                         text = value,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.technicalMonospace(),
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -817,12 +856,17 @@ private fun PresetItemCard(
                         }
                     }
 
-                    // Chinese tip & SoC note
+                    // Compatibility tip & SoC note
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        color = if (tokens.isProTitanium) MaterialTheme.colorScheme.surface
+                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (tokens.isProTitanium) tokens.cardBorderColor
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        )
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
@@ -853,10 +897,17 @@ private fun PresetItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
+                    val applyShape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(12.dp)
                     Surface(
                         onClick = onApply,
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .then(
+                                if (tokens.isProTitanium) Modifier.prismSpectralBorder(applyShape, width = 1.dp, alpha = 0.88f)
+                                else Modifier
+                            ),
+                        shape = applyShape,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
@@ -875,11 +926,11 @@ private fun PresetItemCard(
 }
 
 @Composable
-private fun PresetSpecTag(text: String) {
+private fun PresetSpecTag(text: String, tokens: PrismVisualTokens) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
     ) {
         Text(
             text = text,

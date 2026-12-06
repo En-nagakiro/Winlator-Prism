@@ -13,7 +13,7 @@
 
     <!-- Concise 1-Line Hints for Container & Shortcut Advanced Settings -->
     <!-- General -->
-    <string name="prism_adv_hint_audio">默认 ALSA 延迟低；爆音或无声可换 PulseAudio。</string>
+    <string name="prism_adv_hint_audio">ALSA 延迟低；爆音或无声时改用 PulseAudio。</string>
     <string name="prism_adv_hint_hud">屏幕性能浮窗（帧率 / 温控 / 功耗）。</string>
     <string name="prism_adv_hint_dxvk_hud">仅 DXVK 生效的底层渲染指标叠加。</string>
     <string name="prism_adv_hint_midi">老 RPG / 策略游戏 MIDI 配乐音色库。</string>
@@ -21,11 +21,11 @@
     <string name="prism_adv_hint_environment">切换该游戏所属容器，或直接进入桌面调试。</string>
 
     <!-- Video -->
-    <string name="prism_adv_hint_display_server">X++ 延迟更低；光标错位或窗口点不到时换 X11。</string>
-    <string name="prism_adv_hint_renderer">默认 Vulkan 最稳；DisplayX 适合低延迟测试。</string>
-    <string name="prism_adv_hint_surface_format">默认即可，画面色偏或发紫时切换。</string>
-    <string name="prism_adv_hint_dx_backend">DisplayX+ 绕过 X11 合成以进一步降低延迟。</string>
-    <string name="prism_adv_hint_dx_perf">优先释放帧率，略增功耗。</string>
+    <string name="prism_adv_hint_display_server">X++ 延迟低；光标错位或点不到窗口时改用 X11。</string>
+    <string name="prism_adv_hint_renderer">多数情况用 Vulkan；需要更低延迟时再试 DisplayX。</string>
+    <string name="prism_adv_hint_surface_format">画面色偏或发紫时切换。</string>
+    <string name="prism_adv_hint_dx_backend">DisplayX+ 绕过 X11 合成以降低延迟。</string>
+    <string name="prism_adv_hint_dx_perf">提高帧率，略增功耗。</string>
     <string name="prism_adv_hint_dx_refresh">按屏幕刷新率节拍呈现，减少帧间隔抖动。</string>
     <string name="prism_adv_hint_dx_hdr">仅 HDR 屏幕且游戏支持时开启。</string>
     <string name="prism_adv_hint_present_mode">fifo 稳帧防撕裂；mailbox 延迟更低。</string>
@@ -34,34 +34,34 @@
     <string name="prism_adv_hint_gl_driver">Freedreno 适合骁龙开源驱动，Zink 转译至 Vulkan。</string>
     <string name="prism_adv_hint_freedreno_ver">Freedreno 对应的 OpenGL 驱动版本，默认内置即可。</string>
     <string name="prism_adv_hint_vk_extensions">排查特定驱动报错时可手动禁用个别扩展。</string>
-    <string name="prism_adv_hint_turnip_mode">默认留空即可，贴图或阴影异常时试 Sysmem。</string>
-    <string name="prism_adv_hint_vk_version">多数游戏保持 1.3；极老驱动才需降级。</string>
-    <string name="prism_adv_hint_gpu_name">绕过游戏显卡型号检测，一般保持默认。</string>
-    <string name="prism_adv_hint_max_vram">0 为不限；部分老游显存溢出报错时限 2048–4096。</string>
-    <string name="prism_adv_hint_driver_present">控制驱动交换链，卡顿切 fifo，低延迟选 mailbox。</string>
+    <string name="prism_adv_hint_turnip_mode">贴图或阴影异常时尝试 Sysmem。</string>
+    <string name="prism_adv_hint_vk_version">现代游戏保持 1.3；旧驱动再下调。</string>
+    <string name="prism_adv_hint_gpu_name">绕过游戏的显卡型号检测。</string>
+    <string name="prism_adv_hint_max_vram">0 为不限；部分老游戏显存报错时可限 2048–4096。</string>
+    <string name="prism_adv_hint_driver_present">fifo 减少撕裂，mailbox 降低延迟。</string>
     <string name="prism_adv_hint_sync_frame">减少画面排队延迟，帧率波动大时关闭。</string>
-    <string name="prism_adv_hint_no_present_wait">修复部分机型高刷卡顿或异常掉帧。</string>
-    <string name="prism_adv_hint_resource_type">显存共享机制，默认自动即可。</string>
-    <string name="prism_adv_hint_bcn">兼容无硬件 BC 压缩的 GPU，默认自动。</string>
+    <string name="prism_adv_hint_no_present_wait">修复部分机型高刷卡顿或掉帧。</string>
+    <string name="prism_adv_hint_resource_type">显存共享方式，通常保持自动。</string>
+    <string name="prism_adv_hint_bcn">在不支持硬件 BC 压缩的 GPU 上启用模拟。</string>
     <string name="prism_adv_hint_bcn_type">计算着色器更快，软件模式仅作兼容兜底。</string>
     <string name="prism_adv_hint_bcn_cache">缓存已解码纹理，减少切换场景卡顿。</string>
 
     <!-- Compatibility -->
-    <string name="prism_adv_hint_dxvk_ver">2.3.1 稳妥均衡；老显卡或老游戏试 1.10.3。</string>
+    <string name="prism_adv_hint_dxvk_ver">2.3.1 兼容性好；旧显卡或老游戏可试 1.10.3。</string>
     <string name="prism_adv_hint_vkd3d_ver">DX12 翻译层，DX9–11 游戏无需调整。</string>
     <string name="prism_adv_hint_vkd3d_level">默认 12_1，兼容绝大多数 DX12 游戏。</string>
     <string name="prism_adv_hint_max_latency">减少渲染缓冲延迟，帧率不稳时关闭。</string>
-    <string name="prism_adv_hint_async">异步编译着色器，显著减轻新场景卡顿。</string>
+    <string name="prism_adv_hint_async">异步编译着色器，减少初次加载卡顿。</string>
     <string name="prism_adv_hint_async_cache">缓存异步着色器，二次游玩更流畅。</string>
-    <string name="prism_adv_hint_ddraw">老 2D / 策略游戏专用，花屏黑屏选 cnc-ddraw。</string>
+    <string name="prism_adv_hint_ddraw">用于老 2D / 策略游戏，花屏黑屏选 cnc-ddraw。</string>
     <string name="prism_adv_hint_csmt">多线程渲染加速，画面异常时关闭。</string>
     <string name="prism_adv_hint_strict_shader">修复模型闪烁或光照错乱，略降性能。</string>
-    <string name="prism_adv_hint_offscreen">默认 fbo 最快，黑块异常改 backbuffer。</string>
-    <string name="prism_adv_hint_wine_renderer">vulkan 更快，老 OpenGL 游戏试 gl。</string>
+    <string name="prism_adv_hint_offscreen">fbo 性能较好；黑块异常改用 backbuffer。</string>
+    <string name="prism_adv_hint_wine_renderer">vulkan 更快；老 OpenGL 游戏可试 gl。</string>
     <string name="prism_adv_hint_vram_size">向老游戏上报的虚拟显存容量 (MB)。</string>
     <string name="prism_adv_hint_emu32">FEXCore 速度快；汉化补丁闪退时换 WOWBox64。</string>
     <string name="prism_adv_hint_emu_ver">新版通常更快，异常时回退稳定版。</string>
-    <string name="prism_adv_hint_emu_preset">Compatibility 最稳，Performance 追求高帧。</string>
+    <string name="prism_adv_hint_emu_preset">Compatibility 更稳，Performance 侧重高帧率。</string>
     <string name="prism_adv_hint_force_ssbs">修复 ARM64 芯片转译降速，建议开启。</string>
 
     <!-- Input / Env / Advanced -->
@@ -72,7 +72,7 @@
     <string name="prism_adv_hint_hide_cursor">游戏自带指针且出现双光标时开启。</string>
     <string name="prism_adv_hint_disable_mouse">纯手柄游玩时防触屏误触鼠标。</string>
     <string name="prism_adv_hint_env_header">自定义 Wine / DXVK / Turnip 环境变量，按需增删。</string>
-    <string name="prism_adv_hint_startup">仅核心服务最均衡；激进模式更省内存。</string>
+    <string name="prism_adv_hint_startup">Essential 均衡；Aggressive 释放更多内存。</string>
     <string name="prism_adv_hint_sync_cpu">多核调度异常的 3D 游戏可开启。</string>
     <string name="prism_adv_hint_cpu64">分配 64 位游戏可用的 CPU 核心。</string>
     <string name="prism_adv_hint_decoder">OP 播片黑屏或卡死时切 FFmpeg。</string>
@@ -91,7 +91,7 @@
     <string name="prism_set_hint_high_refresh">解锁屏幕高刷新率上限（90/120Hz+）。</string>
 
     <!-- Global Component Download Center (OnboardingComponentsUi) -->
-    <string name="prism_comp_grp_recommended">精选推荐</string>
+    <string name="prism_comp_grp_recommended">推荐</string>
     <string name="prism_comp_grp_runtime">兼容层</string>
     <string name="prism_comp_grp_graphics">DX 翻译</string>
     <string name="prism_comp_grp_emulator">转译引擎</string>
@@ -103,7 +103,7 @@
     <string name="prism_comp_search_hint">搜索组件、版本号或关键词（如 async、turnip、arm64）</string>
     <string name="prism_comp_import_local">导入本地包</string>
     <string name="prism_comp_installed_count">已装 %1$d 项</string>
-    <string name="prism_comp_guide_recommended">开箱推荐的核心版本，按需补全即可。</string>
+    <string name="prism_comp_guide_recommended">多数设备的默认推荐版本。</string>
     <string name="prism_comp_guide_runtime">Wine / Proton 兼容底座；ARM64EC 性能与兼容更佳。</string>
     <string name="prism_comp_guide_graphics">DXVK 负责 DX9–11，VKD3D 负责 DX12；gplasync 可减少着色器卡顿。</string>
     <string name="prism_comp_guide_emulator">ARM64EC 默认用 FEXCore；32 位老游戏或汉化补丁可试 WOWBox64。</string>
@@ -112,7 +112,7 @@
     <string name="prism_comp_empty_installed">暂无可管理的外部已装组件。</string>
     <string name="prism_comp_empty_search">未找到匹配「%1$s」的组件。</string>
     <string name="prism_comp_wc_bridge_title">容器 Windows 运行库与 BGM 修复中心</string>
-    <string name="prism_comp_wc_bridge_sub">一键离线补齐 VC++、DX9/11、老游戏无 BGM 与 Galgame 补丁包</string>
+    <string name="prism_comp_wc_bridge_sub">离线安装 VC++、DX9/11、音频与视觉小说运行库</string>
     <string name="prism_comp_wc_pick_container">选择要安装运行库的容器</string>
     <string name="prism_comp_tag_recommended">推荐</string>
     <string name="prism_comp_tag_async">异步防卡</string>
@@ -123,9 +123,9 @@
     <string name="prism_comp_tag_x86">x86_64</string>
     <string name="prism_comp_tag_arm64ec">ARM64EC</string>
     <string name="prism_comp_desc_proton_arm64ec">ARM64EC 主力兼容层，帧率与老游兼容均衡</string>
-    <string name="prism_comp_desc_proton_x86">传统 x86_64 兼容层，配合 Box64 使用</string>
+    <string name="prism_comp_desc_proton_x86">x86_64 兼容层，配合 Box64 使用</string>
     <string name="prism_comp_desc_dxvk_async">含异步着色器编译，减少 3D 场景切换卡顿</string>
-    <string name="prism_comp_desc_dxvk_classic">经典稳妥版 DX9–11 翻译层，适合老显卡或老游戏</string>
+    <string name="prism_comp_desc_dxvk_classic">DX9–11 兼容版本，适合旧显卡或老游戏</string>
     <string name="prism_comp_desc_dxvk_modern">DX9–11 转 Vulkan 图形翻译层</string>
     <string name="prism_comp_desc_vkd3d">DirectX 12 转 Vulkan 图形翻译层</string>
     <string name="prism_comp_desc_fexcore">ARM64EC 高速 x86/x64 指令转译核心</string>
@@ -160,15 +160,15 @@
     <!-- Controls Panel Redesign -->
     <string name="prism_ctrl_section_touch">直触屏手势</string>
     <string name="prism_ctrl_preview_label">实时预览</string>
-    <string name="prism_ctrl_preview_idle_tag">静置柔暗</string>
+    <string name="prism_ctrl_preview_idle_tag">静置淡出</string>
     <string name="prism_ctrl_element_count">%1$d 个控件</string>
-    <string name="prism_ctrl_no_profile_sub">点击右上角新建或导入一个虚拟按键方案</string>
+    <string name="prism_ctrl_no_profile_sub">点击右上角新建或导入虚拟按键方案</string>
     <string name="prism_ctrl_edit_layout">编辑键位布局</string>
-    <string name="prism_ctrl_import_local">从本地导入 (.icp)</string>
-    <string name="prism_ctrl_import_online">在线下载官方方案</string>
-    <string name="prism_ctrl_touch_pill_sub">侧边快捷浮丸：快进 · 右键 · 回看 · 键盘</string>
-    <string name="prism_ctrl_touch_rclick_sub">单指按住不动即可触发鼠标右键</string>
-    <string name="prism_ctrl_touch_ripple_sub">触控落点显示柔和微光波纹</string>
+    <string name="prism_ctrl_import_local">从本地导入</string>
+    <string name="prism_ctrl_import_online">在线下载方案</string>
+    <string name="prism_ctrl_touch_pill_sub">侧边浮丸：快进 · 右键 · 回看 · 键盘</string>
+    <string name="prism_ctrl_touch_rclick_sub">单指长按触发鼠标右键</string>
+    <string name="prism_ctrl_touch_ripple_sub">点击屏幕时显示触控波纹</string>
     <string name="prism_ctrl_connected_badge">已连接</string>
     <string name="prism_ctrl_saved_badge">已保存</string>
     <string name="prism_ctrl_blocked_badge">已屏蔽</string>
@@ -178,27 +178,31 @@
     <string name="prism_ctrl_device_options">设备选项</string>
     <string name="prism_ctrl_idle_fade_short">3 秒无操作变淡，触碰即亮</string>
     <string name="prism_ctrl_slide_short">拇指可在 ABXY 等按键间滑动连按</string>
-    <string name="prism_ctrl_haptics_short">按键与方向切换提供轻脆微震</string>
+    <string name="prism_ctrl_haptics_short">按下按键和切换方向时短震</string>
 
-    <!-- Batch 1 UI Upgrade: GPU Probing, Onboarding Brand, About, Container Plates, Settings Hardware Plate -->
+    <!-- Onboarding, About, Container Plates & Settings Hardware -->
     <string name="prism_onboarding_gpu_probing_title">正在初始化并探测 GPU 驱动…</string>
-    <string name="prism_onboarding_gpu_probing_note">正在解压内置 Turnip 驱动并检测当前设备兼容性，请稍候。</string>
+    <string name="prism_onboarding_gpu_probing_note">正在准备图形驱动并检测设备兼容性。</string>
     <string name="prism_onboarding_step_label">步骤 %1$d / %2$d</string>
-    <string name="prism_onboarding_brand_tagline">移动端桌面级 Windows 兼容引擎</string>
+    <string name="prism_onboarding_brand_tagline">在 Android 上运行 Windows 游戏与程序</string>
+    <string name="prism_onboarding_pro_hello">你好，Prism。</string>
+    <string name="prism_onboarding_pro_subtitle">免配置运行 Windows 游戏与程序</string>
     <string name="prism_onboarding_theme_more">更多配色</string>
-    <string name="prism_onboarding_theme_more_sub">极光蓝 · 绯红 · 暮紫</string>
+    <string name="prism_onboarding_theme_more_sub">蓝 · 红 · 紫</string>
     <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
     <string name="prism_about_license">GPL-3.0 开源协议</string>
     <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
     <string name="prism_about_upstream_section">上游项目与致谢</string>
     <string name="prism_about_components_section">核心开源组件</string>
-    <string name="prism_about_tagline">基于 Winlator Ludashi 5.0 构建，面向移动端优化的桌面级兼容层。</string>
+    <string name="prism_about_tagline">基于 Winlator Ludashi 5.0 构建的 Android Windows 兼容层。</string>
     <string name="prism_container_status_running">运行中</string>
     <string name="prism_container_status_ready">就绪</string>
     <string name="prism_container_spec_runtime">兼容层</string>
     <string name="prism_container_spec_driver">驱动</string>
     <string name="prism_container_spec_translator">转译器</string>
     <string name="prism_container_spec_display">画面</string>
+    <string name="prism_container_spec_drive_c">C 盘</string>
+    <string name="prism_container_spec_cache">着色器缓存</string>
     <string name="prism_container_storage_summary">C 盘 %1$s · 缓存 %2$s</string>
     <string name="prism_container_storage_measuring">正在计算空间…</string>
     <string name="prism_container_btn_runtimes">运行库</string>
@@ -210,18 +214,18 @@
     <string name="prism_settings_hw_system">系统驱动 · System</string>
     <string name="prism_settings_hw_components">组件中心</string>
     <string name="prism_settings_hw_labs">实验室</string>
-    <string name="prism_shortcut_preset_entry_title">一键抄作业（游戏预设库）</string>
-    <string name="prism_shortcut_preset_entry_sub">自动匹配当前游戏并适配本机芯片，免手动调参</string>
-    <string name="prism_lib_console_stage">掌机画廊视图</string>
+    <string name="prism_shortcut_preset_entry_title">游戏预设库</string>
+    <string name="prism_shortcut_preset_entry_sub">按当前游戏与设备芯片自动应用推荐配置</string>
+    <string name="prism_lib_console_stage">宽屏卡片视图</string>
 
-    <!-- Batch 2 UI Upgrade: Console-First Library, Bento Detail, Launch Curtain, Cockpit Sidebar & Dual-Theme Report -->
+    <!-- Library, Detail, Launch, Sidebar & Report -->
     <string name="prism_lib_avg_fps_badge">均帧 %1$d FPS</string>
     <string name="prism_lib_launch_now">启动游戏</string>
     <string name="prism_lib_quick_configure">配置</string>
     <string name="prism_lib_quick_details">详情</string>
-    <string name="prism_lib_quick_presets">抄作业</string>
-    <string name="prism_lib_empty_title">开启你的掌上 PC 游戏库</string>
-    <string name="prism_lib_empty_guide">点击右上角 + 扫描本地 .exe，或登录 Steam / GOG / itch.io 商店。\n建议将本地游戏放入 Download 下的英文子目录，避免中文路径兼容问题。</string>
+    <string name="prism_lib_quick_presets">预设</string>
+    <string name="prism_lib_empty_title">游戏库为空</string>
+    <string name="prism_lib_empty_guide">点击右上角 + 添加本地 .exe，或登录 Steam / GOG / itch.io。\n本地游戏建议放在英文目录，避免路径编码问题。</string>
     <string name="prism_lib_empty_scan_local">扫描本地 .exe</string>
     <string name="prism_lib_empty_open_stores">打开商店库</string>
     <string name="prism_lib_gamepad_connected">手柄已连</string>
@@ -238,7 +242,7 @@
     <string name="prism_detail_stat_mode">操控与渲染</string>
     <string name="prism_detail_stat_unrecorded">--</string>
     <string name="prism_detail_stat_times">%1$d 次</string>
-    <string name="prism_detail_action_presets">一键抄作业</string>
+    <string name="prism_detail_action_presets">游戏预设</string>
     <string name="prism_detail_action_runtimes">运行库 / BGM</string>
     <string name="prism_detail_action_artwork">自定义封面</string>
     <string name="prism_detail_action_export_home">桌面快捷方式</string>
@@ -252,6 +256,7 @@
     <string name="prism_launch_eyebrow">正在启动容器</string>
 
     <string name="prism_cockpit_live_fps">实时性能曲线</string>
+    <string name="prism_sidebar_fps_15s">15秒帧率</string>
     <string name="prism_cockpit_waiting">等待游戏渲染帧…</string>
     <string name="prism_cockpit_tile_fg">WFG 补帧</string>
     <string name="prism_cockpit_tile_touch">直触屏</string>
@@ -262,6 +267,10 @@
 
     <string name="prism_direct_touch_onetime_hint">单指直点 · 长按/双指右键 · 双指滑滚轮 · 边缘浮丸可折叠</string>
 
-    <string name="prism_report_theme_white">纯净白</string>
-    <string name="prism_report_theme_charcoal">炭墨金</string>
+    <string name="prism_report_theme_white">纯白</string>
+    <string name="prism_report_theme_charcoal">炭黑</string>
+    <string name="prism_report_theme_titanium_light">钛白</string>
+    <string name="prism_report_theme_titanium_dark">钛黑</string>
+    <string name="prism_report_subreaper_clean">0 后台残留</string>
+    <string name="prism_report_subreaper_active">进程隔离已启用</string>
 </resources>

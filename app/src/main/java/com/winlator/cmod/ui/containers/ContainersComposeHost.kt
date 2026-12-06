@@ -62,7 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -82,7 +82,6 @@ import com.winlator.cmod.core.ContainerSessionGate
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.ProtonPackageManager
 import com.winlator.cmod.ui.AtelierActionButton
-import com.winlator.cmod.ui.AtelierHairlineDivider
 import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierSectionEyebrow
 import com.winlator.cmod.ui.BindPrismShellHeader
@@ -90,6 +89,7 @@ import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
 import com.winlator.cmod.ui.report.PrismConfigImportDialog
 import com.winlator.cmod.ui.report.PrismConfigPayload
 import com.winlator.cmod.ui.report.PrismImportTarget
@@ -97,8 +97,9 @@ import com.winlator.cmod.ui.report.PrismPerformanceReportDialog
 import com.winlator.cmod.ui.report.PrismReportSnapshot
 import com.winlator.cmod.ui.report.PrismReportStore
 import com.winlator.cmod.ui.settings.readConfig
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZTheme
-import com.winlator.cmod.ui.theme.technicalMonospace
+import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -343,6 +344,7 @@ private fun ContainersScreen(
         }
 
         if (containers.isEmpty()) {
+            val tokens = LocalPrismVisualTokens.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -351,9 +353,11 @@ private fun ContainersScreen(
             ) {
                 Surface(
                     onClick = callbacks::onAdd,
+                    modifier = Modifier.atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 20.dp),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                    shadowElevation = tokens.cardShadowElevation,
                     tonalElevation = 0.dp
                 ) {
                     Column(
@@ -438,7 +442,8 @@ private fun ContainerCard(
     onRequestDelete: () -> Unit
 ) {
     val context = LocalContext.current
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     var menuExpanded by remember(container.id) { mutableStateOf(false) }
     val cardInteraction = remember(container.id) { MutableInteractionSource() }
     val runInteraction = remember(container.id) { MutableInteractionSource() }
@@ -478,16 +483,21 @@ private fun ContainerCard(
     }
     val displayLabel = "${container.screenSize.replace("x", "×")} · ${container.renderer}"
 
-    val borderStroke = if (isFocused) {
-        BorderStroke(1.75.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+    val cardShape = RoundedCornerShape(18.dp)
+    val useSpectralFocus = isFocused && tokens.isProTitanium
+    val borderStroke = when {
+        useSpectralFocus -> null
+        isFocused -> BorderStroke(1.75.dp, MaterialTheme.colorScheme.primary)
+        else -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     }
     val cardBg = if (isFocused) {
-        MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.06f else 0.10f)
+        MaterialTheme.colorScheme.primary
+            .copy(alpha = if (isLight) 0.045f else 0.08f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
     } else {
         MaterialTheme.colorScheme.surface
     }
+    val cardElevation = if (isFocused && isLight) 4.dp else tokens.cardShadowElevation
 
     Surface(
         onClick = { callbacks.onEdit(container.id) },
@@ -495,10 +505,17 @@ private fun ContainerCard(
         modifier = Modifier
             .fillMaxWidth()
             .atelierPressScale(cardInteraction, pressedScale = 0.985f)
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 18.dp),
-        shape = RoundedCornerShape(18.dp),
+            .then(
+                if (useSpectralFocus) {
+                    Modifier.prismSpectralBorder(shape = cardShape, width = 1.75.dp, alpha = 1f)
+                } else {
+                    Modifier.atelierTopSpecular(isLight = isLight, cornerInsetDp = 18.dp)
+                }
+            ),
+        shape = cardShape,
         color = cardBg,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = cardElevation,
         tonalElevation = 0.dp,
         border = borderStroke
     ) {
@@ -506,50 +523,51 @@ private fun ContainerCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 15.dp, vertical = if (compact) 13.dp else 15.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header row: status dot + badge + name + overflow + direct Run button
+            // Header row: status dot + badge + name + overflow + monochrome primary Launch button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AtelierIconBadge(
                     icon = Icons.Outlined.Dns,
-                    active = true,
-                    size = if (compact) 38.dp else 42.dp
+                    active = if (tokens.isProTitanium) activeSession else true,
+                    size = if (compact) 38.dp else 40.dp
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = container.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (activeSession) Color(0xFF4CAF50)
-                                    else MaterialTheme.colorScheme.primary
+                                    if (activeSession) tokens.statusGreen
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                 )
                         )
                         Text(
-                            text = container.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = uiStr(
+                                if (activeSession) R.string.prism_container_status_running
+                                else R.string.prism_container_status_ready
+                            ),
+                            style = WinlatorTechnicalStyle.copy(fontSize = 11.sp),
+                            color = if (activeSession) tokens.statusGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = uiStr(
-                            if (activeSession) R.string.prism_container_status_running
-                            else R.string.prism_container_status_ready
-                        ),
-                        style = MaterialTheme.typography.labelSmall.technicalMonospace(),
-                        color = if (activeSession) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
 
                 Box {
@@ -586,7 +604,7 @@ private fun ContainerCard(
                             onClick = { menuExpanded = false; callbacks.onStorage(container.id) }
                         )
                         if (!BuildConfig.IS_LITE) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(19.dp)) },
                                 text = { Text(uiStr(R.string.prism_config_export)) },
@@ -598,7 +616,7 @@ private fun ContainerCard(
                                 onClick = { menuExpanded = false; onRequestImportConfig() }
                             )
                         }
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
@@ -618,69 +636,68 @@ private fun ContainerCard(
                     onClick = { callbacks.onRun(container.id) },
                     interactionSource = runInteraction,
                     modifier = Modifier
-                        .size(if (compact) 38.dp else 42.dp)
-                        .atelierPressScale(runInteraction, pressedScale = 0.92f),
+                        .size(if (compact) 38.dp else 40.dp)
+                        .atelierPressScale(runInteraction, pressedScale = 0.92f)
+                        .then(
+                            if (tokens.isProTitanium) {
+                                Modifier.prismSpectralBorder(
+                                    shape = CircleShape,
+                                    width = 1.dp,
+                                    alpha = if (activeSession || isFocused) 0.95f else 0.72f
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.run), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.run), modifier = Modifier.size(21.dp))
                     }
                 }
             }
 
-            // 2x2 Monospace Hardware Spec Grid
-            Surface(
+            // 2x2 Industrial Hardware Spec Grid ("About This Device" plate cells)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isLight) 0.50f else 0.44f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                tonalElevation = 0.dp
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth()) {
-                        SpecGridCell(
-                            label = uiStr(R.string.prism_container_spec_runtime),
-                            value = runtimeLabel,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            Modifier
-                                .width(0.5.dp)
-                                .height(46.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
-                        )
-                        SpecGridCell(
-                            label = uiStr(R.string.prism_container_spec_driver),
-                            value = driverLabel,
-                            accent = driverLabel.contains("turnip", ignoreCase = true),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    AtelierHairlineDivider(insetStart = 0.dp, insetEnd = 0.dp)
-                    Row(Modifier.fillMaxWidth()) {
-                        SpecGridCell(
-                            label = uiStr(R.string.prism_container_spec_translator),
-                            value = translatorLabel,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            Modifier
-                                .width(0.5.dp)
-                                .height(46.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
-                        )
-                        SpecGridCell(
-                            label = uiStr(R.string.prism_container_spec_display),
-                            value = displayLabel,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    SpecGridCell(
+                        label = uiStr(R.string.prism_container_spec_runtime),
+                        value = runtimeLabel,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SpecGridCell(
+                        label = uiStr(R.string.prism_container_spec_driver),
+                        value = driverLabel,
+                        accent = driverLabel.contains("turnip", ignoreCase = true),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    SpecGridCell(
+                        label = uiStr(R.string.prism_container_spec_translator),
+                        value = translatorLabel,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SpecGridCell(
+                        label = uiStr(R.string.prism_container_spec_display),
+                        value = displayLabel,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
-            // Segmented Drive C / Cache Storage Bar (tappable to open Storage details)
+            // Monochrome Titanium Segmented Storage Bar (tappable to open Storage details)
             SegmentedContainerStorageBar(
                 usage = storageUsage,
                 context = context,
@@ -716,25 +733,40 @@ private fun SpecGridCell(
     modifier: Modifier = Modifier,
     accent: Boolean = false
 ) {
-    Column(
-        modifier = modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    val tokens = LocalPrismVisualTokens.current
+    val cellBg = if (tokens.isProTitanium) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isLight) 0.62f else 0.92f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isLight) 0.50f else 0.44f)
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = cellBg,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        tonalElevation = 0.dp
     ) {
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.9.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelMedium.technicalMonospace().copy(fontSize = 11.5.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = WinlatorTechnicalStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -744,6 +776,7 @@ private fun SegmentedContainerStorageBar(
     context: Context,
     onClick: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val total = usage?.total?.coerceAtLeast(0L) ?: 0L
     val driveC = usage?.driveC?.coerceAtLeast(0L) ?: 0L
     val cache = usage?.cache?.coerceAtLeast(0L) ?: 0L
@@ -751,13 +784,20 @@ private fun SegmentedContainerStorageBar(
     val driveFraction = if (usage != null && total > 0L) (driveC / denom).coerceIn(0f, 1f) else 0f
     val cacheFraction = if (usage != null && total > 0L) (cache / denom).coerceIn(0f, 1f - driveFraction) else 0f
 
+    val driveColor = MaterialTheme.colorScheme.primary
+    val cacheColor = if (tokens.isProTitanium) {
+        MaterialTheme.colorScheme.secondary
+    } else {
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -765,16 +805,11 @@ private fun SegmentedContainerStorageBar(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = if (usage == null) {
-                    uiStr(R.string.prism_container_storage_measuring)
-                } else {
-                    uiStr(
-                        R.string.prism_container_storage_summary,
-                        Formatter.formatShortFileSize(context, driveC),
-                        Formatter.formatShortFileSize(context, cache)
-                    )
-                },
-                style = MaterialTheme.typography.labelSmall.technicalMonospace(),
+                text = uiStr(
+                    if (usage == null) R.string.prism_container_storage_measuring
+                    else R.string.ui_storage_usage
+                ),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -784,42 +819,100 @@ private fun SegmentedContainerStorageBar(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = Formatter.formatShortFileSize(context, total),
-                    style = MaterialTheme.typography.labelSmall.technicalMonospace(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = WinlatorTechnicalStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
                 )
             }
         }
 
-        // Segmented visual bar: Drive C (primary) + Cache (secondary) + remainder (track)
-        Row(
+        // Monochrome titanium segmented visual bar: Drive C + Shader Cache + track remainder
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .height(6.dp),
+            shape = CircleShape,
+            color = tokens.segmentedTrackColor,
+            border = BorderStroke(0.5.dp, tokens.cardBorderColor),
+            tonalElevation = 0.dp
         ) {
-            if (driveFraction > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(driveFraction)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-            if (cacheFraction > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(cacheFraction)
-                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f))
-                )
-            }
-            val rest = (1f - driveFraction - cacheFraction).coerceAtLeast(0f)
-            if (rest > 0.005f) {
-                Spacer(Modifier.weight(rest))
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (driveFraction > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(driveFraction)
+                            .background(driveColor)
+                    )
+                }
+                if (driveFraction > 0.005f && cacheFraction > 0.005f) {
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.5.dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                    )
+                }
+                if (cacheFraction > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(cacheFraction)
+                            .background(cacheColor)
+                    )
+                }
+                val rest = (1f - driveFraction - cacheFraction).coerceAtLeast(0f)
+                if (rest > 0.005f) {
+                    Spacer(Modifier.weight(rest))
+                }
             }
         }
+
+        if (usage != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StorageLegendItem(
+                    swatch = driveColor,
+                    label = "${uiStr(R.string.prism_container_spec_drive_c)} ${Formatter.formatShortFileSize(context, driveC)}",
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                StorageLegendItem(
+                    swatch = cacheColor,
+                    label = "${uiStr(R.string.prism_container_spec_cache)} ${Formatter.formatShortFileSize(context, cache)}",
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageLegendItem(
+    swatch: Color,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(swatch)
+        )
+        Text(
+            text = label,
+            style = WinlatorTechnicalStyle.copy(fontSize = 10.5.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -830,6 +923,7 @@ private fun ContainerQuickFooterButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
@@ -838,8 +932,9 @@ private fun ContainerQuickFooterButton(
             .height(36.dp)
             .atelierPressScale(interactionSource, pressedScale = 0.965f),
         shape = RoundedCornerShape(11.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
         tonalElevation = 0.dp
     ) {
         Row(
@@ -850,7 +945,7 @@ private fun ContainerQuickFooterButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(Modifier.width(6.dp))

@@ -20,8 +20,8 @@
     <string name="prism_onboarding_gpu_turnip_badge">Auto-selected · Turnip (%1$s) + DXVK %2$s</string>
     <string name="prism_onboarding_gpu_turnip_note">Hardware-accelerated Turnip driver is supported on your Adreno GPU.</string>
     <string name="prism_onboarding_gpu_fallback_badge">Auto-safe fallback · System Wrapper + DXVK %1$s</string>
-    <string name="prism_onboarding_gpu_fallback_note">Turnip is not supported on this GPU (e.g. Mali / Snapdragon 8 Elite / 8s Gen 4). Safe system driver mode is enabled automatically so games launch out of the box.</string>
-    <string name="prism_onboarding_access_subtitle">Grant storage and keep-alive permissions so games load cleanly and stay alive in the background.</string>
+    <string name="prism_onboarding_gpu_fallback_note">Turnip is not supported on this GPU. System driver mode is enabled automatically.</string>
+    <string name="prism_onboarding_access_subtitle">Required to read game folders and keep running games alive in the background.</string>
     <string name="prism_onboarding_storage_title">Storage Access</string>
     <string name="prism_onboarding_storage_desc">Required to scan game folders, mount drives, and save container data.</string>
     <string name="prism_onboarding_notif_title">Keep-Alive Notification (Android 13+)</string>

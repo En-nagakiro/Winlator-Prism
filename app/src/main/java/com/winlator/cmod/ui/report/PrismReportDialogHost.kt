@@ -57,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,7 +74,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,8 +86,13 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.cmod.R
+import com.winlator.cmod.core.ProcessHelper
+import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
+import com.winlator.cmod.ui.prismSpectralBrush
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.PrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
-import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,6 +106,7 @@ import kotlin.math.roundToInt
 private data class ReportComposePalette(
     val bg: Color,
     val surface: Color,
+    val surfaceElevated: Color,
     val hairline: Color,
     val ink: Color,
     val muted: Color,
@@ -111,12 +117,15 @@ private data class ReportComposePalette(
     val accentArea: Color,
     val baseline: Color,
     val onAccent: Color,
-    val isDark: Boolean
+    val statusGreen: Color,
+    val isDark: Boolean,
+    val useSpectralCurve: Boolean
 )
 
 private fun PrismReportPalette.toCompose(): ReportComposePalette = ReportComposePalette(
     bg = Color(bg),
     surface = Color(surface),
+    surfaceElevated = Color(surfaceElevated),
     hairline = Color(hairline),
     ink = Color(ink),
     muted = Color(muted),
@@ -127,7 +136,9 @@ private fun PrismReportPalette.toCompose(): ReportComposePalette = ReportCompose
     accentArea = Color(accentArea),
     baseline = Color(baseline),
     onAccent = Color(onAccent),
-    isDark = isDark
+    statusGreen = Color(statusGreen),
+    isDark = isDark,
+    useSpectralCurve = useSpectralCurve
 )
 
 object PrismReportDialogHost {
@@ -210,11 +221,19 @@ private fun PrismReportDialogSurface(
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
     val landscape = config.screenWidthDp > config.screenHeightDp
-    val appIsLight = WinlatorThemeManager.isLightTheme()
+    val tokens = LocalPrismVisualTokens.current
+    val useTitaniumPair = tokens.isProTitanium
+    val appIsLight = tokens.isLight
 
     var showFrameGen by remember(report) { mutableStateOf(report.hasFrameGen) }
-    var reportTheme by remember(report) {
-        mutableStateOf(if (appIsLight) PrismReportTheme.PURE_WHITE else PrismReportTheme.CHARCOAL_GOLD)
+    var reportTheme by remember(report, useTitaniumPair, appIsLight) {
+        mutableStateOf(
+            if (useTitaniumPair) {
+                if (appIsLight) PrismReportTheme.TITANIUM_LIGHT else PrismReportTheme.TITANIUM_DARK
+            } else {
+                if (appIsLight) PrismReportTheme.PURE_WHITE else PrismReportTheme.CHARCOAL_GOLD
+            }
+        )
     }
     var busy by remember { mutableStateOf(false) }
 
@@ -225,23 +244,23 @@ private fun PrismReportDialogSurface(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.68f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .clickable(
                 interactionSource = backdropInteraction,
                 indication = null,
                 onClick = onDismiss
             )
-            .padding(horizontal = if (landscape) 28.dp else 16.dp, vertical = if (landscape) 12.dp else 18.dp),
+            .padding(horizontal = if (landscape) 24.dp else 14.dp, vertical = if (landscape) 10.dp else 16.dp),
         contentAlignment = Alignment.Center
     ) {
         if (landscape) {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .fillMaxHeight()
                     .clickable(interactionSource = contentInteraction, indication = null, onClick = {}),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
@@ -257,6 +276,8 @@ private fun PrismReportDialogSurface(
                         screenshot = screenshot,
                         showFrameGen = showFrameGen,
                         pal = pal,
+                        tokens = tokens,
+                        compact = true,
                         onToggleFrameGen = { if (report.hasFrameGen) showFrameGen = !showFrameGen }
                     )
                 }
@@ -266,6 +287,7 @@ private fun PrismReportDialogSurface(
                 ) {
                     ReportThemeSwitcher(
                         selected = reportTheme,
+                        useTitaniumPair = useTitaniumPair,
                         pal = pal,
                         onSelect = { reportTheme = it }
                     )
@@ -295,6 +317,7 @@ private fun PrismReportDialogSurface(
             ) {
                 ReportThemeSwitcher(
                     selected = reportTheme,
+                    useTitaniumPair = useTitaniumPair,
                     pal = pal,
                     onSelect = { reportTheme = it }
                 )
@@ -303,6 +326,8 @@ private fun PrismReportDialogSurface(
                     screenshot = screenshot,
                     showFrameGen = showFrameGen,
                     pal = pal,
+                    tokens = tokens,
+                    compact = false,
                     onToggleFrameGen = { if (report.hasFrameGen) showFrameGen = !showFrameGen }
                 )
                 ReportActionsRow(
@@ -325,33 +350,56 @@ private fun PrismReportDialogSurface(
 @Composable
 private fun ReportThemeSwitcher(
     selected: PrismReportTheme,
+    useTitaniumPair: Boolean,
     pal: ReportComposePalette,
     onSelect: (PrismReportTheme) -> Unit
 ) {
+    val entries = if (useTitaniumPair) {
+        listOf(
+            Triple(PrismReportTheme.TITANIUM_LIGHT, Icons.Outlined.LightMode, uiStr(R.string.prism_report_theme_titanium_light)),
+            Triple(PrismReportTheme.TITANIUM_DARK, Icons.Outlined.DarkMode, uiStr(R.string.prism_report_theme_titanium_dark))
+        )
+    } else {
+        listOf(
+            Triple(PrismReportTheme.PURE_WHITE, Icons.Outlined.LightMode, uiStr(R.string.prism_report_theme_white)),
+            Triple(PrismReportTheme.CHARCOAL_GOLD, Icons.Outlined.DarkMode, uiStr(R.string.prism_report_theme_charcoal))
+        )
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CircleShape,
-        color = pal.bg,
-        border = BorderStroke(0.75.dp, pal.hairline),
-        shadowElevation = 4.dp
+        color = if (pal.useSpectralCurve) pal.surface else pal.bg,
+        border = BorderStroke(if (pal.useSpectralCurve) 0.5.dp else 0.75.dp, pal.hairline),
+        shadowElevation = if (pal.isDark) 0.dp else 4.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf(
-                Triple(PrismReportTheme.PURE_WHITE, Icons.Outlined.LightMode, uiStr(R.string.prism_report_theme_white)),
-                Triple(PrismReportTheme.CHARCOAL_GOLD, Icons.Outlined.DarkMode, uiStr(R.string.prism_report_theme_charcoal))
-            ).forEach { (theme, icon, label) ->
+            entries.forEach { (theme, icon, label) ->
                 val active = selected == theme
                 val pillColor by animateColorAsState(
-                    targetValue = if (active) pal.accentSoft else Color.Transparent,
+                    targetValue = when {
+                        active && pal.useSpectralCurve -> pal.accent
+                        active -> pal.accentSoft
+                        else -> Color.Transparent
+                    },
                     animationSpec = tween(180),
                     label = "reportThemePill"
                 )
+                val contentTint by animateColorAsState(
+                    targetValue = when {
+                        active && pal.useSpectralCurve -> pal.onAccent
+                        active -> pal.accent
+                        else -> pal.muted
+                    },
+                    animationSpec = tween(180),
+                    label = "reportThemeTint"
+                )
                 val borderColor by animateColorAsState(
-                    targetValue = if (active) pal.accentRing else Color.Transparent,
+                    targetValue = if (active && !pal.useSpectralCurve) pal.accentRing else Color.Transparent,
                     animationSpec = tween(180),
                     label = "reportThemeRing"
                 )
@@ -360,7 +408,7 @@ private fun ReportThemeSwitcher(
                     modifier = Modifier.weight(1f).height(34.dp),
                     shape = CircleShape,
                     color = pillColor,
-                    border = if (active) BorderStroke(0.75.dp, borderColor) else null
+                    border = if (active && !pal.useSpectralCurve) BorderStroke(0.75.dp, borderColor) else null
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -370,7 +418,7 @@ private fun ReportThemeSwitcher(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (active) pal.accent else pal.muted,
+                            tint = contentTint,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -378,7 +426,7 @@ private fun ReportThemeSwitcher(
                             text = label,
                             fontSize = 11.5.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) pal.accent else pal.muted,
+                            color = contentTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -395,6 +443,8 @@ private fun StyleBReportCard(
     screenshot: Bitmap?,
     showFrameGen: Boolean,
     pal: ReportComposePalette,
+    tokens: PrismVisualTokens,
+    compact: Boolean,
     onToggleFrameGen: () -> Unit
 ) {
     val context = LocalContext.current
@@ -405,17 +455,30 @@ private fun StyleBReportCard(
     val durStr = remember(report.durationSec) {
         PrismReportPosterRenderer.formatDuration(context, report.durationSec)
     }
+    val subreaperAvailable = remember {
+        runCatching { ProcessHelper.isSubreaperAvailable() }.getOrDefault(false)
+    }
+    val hasShot = screenshot != null && !screenshot.isRecycled
+    val displayAvg = if (fgEffective) report.avgOutputFps else report.avgNativeFps
+    val displayLow1 = if (fgEffective) report.onePctLowOutput else report.onePctLowNative
+    val spectralBrush = remember(tokens) { prismSpectralBrush(tokens, alpha = 0.96f) }
+    val cardBorderWidth = if (pal.useSpectralCurve) 0.5.dp else 0.75.dp
 
     Surface(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .atelierTopSpecular(isLight = !pal.isDark, cornerInsetDp = 22.dp),
+        shape = RoundedCornerShape(22.dp),
         color = pal.bg,
-        border = BorderStroke(0.75.dp, pal.hairline),
-        shadowElevation = 10.dp
+        border = BorderStroke(cardBorderWidth, pal.hairline),
+        shadowElevation = if (pal.isDark) 6.dp else 10.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (compact) 13.dp else 15.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             // 1. Clean Masthead
             Row(
@@ -423,139 +486,251 @@ private fun StyleBReportCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val wordmarkAccent = when {
+                    pal.useSpectralCurve && pal.isDark -> tokens.prismSpectralColors.getOrElse(1) { pal.ink }.copy(alpha = 1f)
+                    pal.useSpectralCurve -> pal.ink
+                    else -> pal.accent
+                }
                 PureHairlinePrismWordmark(
                     inkColor = pal.ink,
-                    accentColor = pal.accent,
-                    modifier = Modifier.size(width = 58.dp, height = 16.dp)
+                    accentColor = wordmarkAccent,
+                    modifier = Modifier.size(width = 56.dp, height = 15.dp)
                 )
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "PERFORMANCE REPORT",
-                        fontSize = 9.sp,
-                        letterSpacing = 1.6.sp,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 1.5.sp,
                         color = pal.muted,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
                     )
                     Text(
                         text = "$dateStr · $durStr",
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         color = pal.faint,
+                        maxLines = 1,
                         style = TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
             }
 
-            // 2. Framed Live Screenshot
-            Surface(
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(0.75.dp, pal.hairline),
-                color = Color(0xFF191714)
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    if (screenshot != null && !screenshot.isRecycled) {
+            // 2. Framed 16:9 Live Screenshot (when captured)
+            if (hasShot && screenshot != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(cardBorderWidth, pal.hairline),
+                    color = pal.surface
+                ) {
+                    Box(Modifier.fillMaxSize()) {
                         Image(
                             bitmap = screenshot.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else {
                         Box(
                             Modifier.fillMaxSize().background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF191714), Color(0xFF2A251D), Color(0xFF12110E))
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.56f))
                                 )
                             )
                         )
-                    }
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color(0x8A0D0C0A)))
+                        Text(
+                            text = "${report.screenSize} · $durStr",
+                            color = Color.White.copy(alpha = 0.86f),
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 9.dp, vertical = 6.dp)
                         )
-                    )
-                    Text(
-                        text = "${report.screenSize} · $durStr",
-                        color = Color.White.copy(alpha = 0.80f),
-                        fontSize = 10.sp,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
+                    }
                 }
             }
 
-            // 3. Title + Tappable WFG / Native Toggle Pill + Hardware Line
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = report.gameTitle,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = pal.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    val badgeLabel = when {
-                        fgEffective -> "${report.frameGenEngine} ${report.frameGenMultiplier}x"
-                        report.hasFrameGen -> uiStr(R.string.prism_report_native_mode)
-                        else -> "Vulkan"
-                    }
-                    Surface(
-                        onClick = onToggleFrameGen,
-                        enabled = report.hasFrameGen,
-                        shape = CircleShape,
-                        color = pal.accentSoft,
-                        border = BorderStroke(0.75.dp, pal.accentRing)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = badgeLabel,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = pal.accent
-                            )
-                            if (report.hasFrameGen) {
-                                Icon(
-                                    imageVector = Icons.Outlined.SwapHoriz,
-                                    contentDescription = uiStr(R.string.prism_report_tap_switch_hint),
-                                    tint = pal.accent,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+            // 3. Game Title + Hardware Subtitle
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = report.gameTitle,
+                    fontSize = if (compact) 15.sp else 16.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.25).sp,
+                    color = pal.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 val hwLine = buildString {
                     append(report.deviceModel)
                     if (report.gpuName.isNotBlank()) append(" · ").append(report.gpuName)
                 }
                 Text(
                     text = hwLine,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     color = pal.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // 4. Clean FPS Curve Card
+            // 4. Hero Bento Tile: Giant avgOutputFps + Prism spectral light-leak + WFG/Native & 1% Low pills
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawWithContent {
+                        drawContent()
+                        val inset = 18.dp.toPx().coerceAtMost(size.width * 0.25f)
+                        if (size.width > inset * 2f) {
+                            if (pal.useSpectralCurve) {
+                                drawLine(
+                                    brush = spectralBrush,
+                                    start = Offset(inset, 1.dp.toPx()),
+                                    end = Offset(size.width - inset, 1.dp.toPx()),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            } else {
+                                drawLine(
+                                    color = pal.accentRing,
+                                    start = Offset(inset, 1.dp.toPx()),
+                                    end = Offset(size.width - inset, 1.dp.toPx()),
+                                    strokeWidth = 1.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = pal.surface,
+                border = BorderStroke(cardBorderWidth, pal.hairline)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = if (compact) 11.dp else 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = uiStr(R.string.prism_report_avg_fps),
+                            fontSize = 10.sp,
+                            color = pal.muted,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = if (displayAvg > 0.5f) String.format(Locale.US, "%.1f", displayAvg) else "--",
+                                fontSize = if (compact) 42.sp else 46.sp,
+                                lineHeight = if (compact) 44.sp else 48.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-1.3).sp,
+                                color = if (pal.useSpectralCurve) pal.ink else pal.accent,
+                                maxLines = 1,
+                                style = TextStyle(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                text = "FPS",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = pal.muted,
+                                maxLines = 1,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val badgeLabel = when {
+                            fgEffective -> "${report.frameGenEngine} ${report.frameGenMultiplier}×"
+                            report.hasFrameGen -> uiStr(R.string.prism_report_native_mode)
+                            else -> "Vulkan"
+                        }
+                        val togglePillBg = when {
+                            fgEffective && pal.useSpectralCurve -> pal.accent
+                            pal.useSpectralCurve -> pal.surfaceElevated
+                            else -> pal.accentSoft
+                        }
+                        val togglePillFg = when {
+                            fgEffective && pal.useSpectralCurve -> pal.onAccent
+                            pal.useSpectralCurve -> pal.ink
+                            else -> pal.accent
+                        }
+                        val togglePillMod = if (fgEffective && pal.useSpectralCurve) {
+                            Modifier.prismSpectralBorder(CircleShape, width = 1.dp, alpha = 0.88f)
+                        } else {
+                            Modifier
+                        }
+                        Surface(
+                            onClick = onToggleFrameGen,
+                            enabled = report.hasFrameGen,
+                            modifier = togglePillMod,
+                            shape = CircleShape,
+                            color = togglePillBg,
+                            border = if (fgEffective && pal.useSpectralCurve) null
+                            else BorderStroke(cardBorderWidth, if (pal.useSpectralCurve) pal.hairline else pal.accentRing)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = togglePillFg,
+                                    maxLines = 1
+                                )
+                                if (report.hasFrameGen) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SwapHoriz,
+                                        contentDescription = uiStr(R.string.prism_report_tap_switch_hint),
+                                        tint = togglePillFg,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        val low1Text = if (displayLow1 > 0.5f) String.format(Locale.US, "%.0f", displayLow1) else "--"
+                        Surface(
+                            shape = CircleShape,
+                            color = pal.surfaceElevated,
+                            border = BorderStroke(cardBorderWidth, pal.hairline)
+                        ) {
+                            Text(
+                                text = "${uiStr(R.string.prism_report_one_pct_low)}  $low1Text",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = pal.ink,
+                                maxLines = 1,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Full-width Curve Bento Tile
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = pal.surface,
-                border = BorderStroke(0.75.dp, pal.hairline)
+                border = BorderStroke(cardBorderWidth, pal.hairline)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
@@ -565,9 +740,13 @@ private fun StyleBReportCard(
                     ) {
                         Text(
                             text = uiStr(R.string.prism_report_curve_label),
-                            fontSize = 10.5.sp,
-                            color = pal.muted
+                            fontSize = 10.sp,
+                            color = pal.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (fgEffective) {
                                 uiStr(
@@ -579,9 +758,10 @@ private fun StyleBReportCard(
                             } else {
                                 uiStr(R.string.prism_report_native_mode)
                             },
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = pal.accent,
+                            color = if (pal.useSpectralCurve) pal.ink else pal.accent,
+                            maxLines = 1,
                             style = TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
@@ -589,60 +769,65 @@ private fun StyleBReportCard(
                         report = report,
                         showFrameGen = fgEffective,
                         pal = pal,
-                        modifier = Modifier.fillMaxWidth().height(84.dp)
+                        tokens = tokens,
+                        modifier = Modifier.fillMaxWidth().height(if (compact) 72.dp else 84.dp)
                     )
                 }
             }
 
-            // 5. 4-Column Tabular Metrics Bar
-            val displayAvg = if (fgEffective) report.avgOutputFps else report.avgNativeFps
-            val displayLow1 = if (fgEffective) report.onePctLowOutput else report.onePctLowNative
-            Surface(
+            // 6. Compact 2-Column Bento Spec Grid
+            val powerValue = if (report.avgPowerW > 0.2f) String.format(Locale.US, "%.1f W", report.avgPowerW) else "-- W"
+            val tempValue = if (report.peakTempC > 15f) String.format(Locale.US, "%.1f°C", report.peakTempC) else "--°C"
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = pal.surface,
-                border = BorderStroke(0.75.dp, pal.hairline)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MetricCell(
-                        label = uiStr(R.string.prism_report_avg_fps),
-                        value = if (displayAvg > 0.5f) String.format(Locale.US, "%.1f", displayAvg) else "--",
-                        labelColor = pal.muted,
-                        valueColor = pal.accent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricVertDivider(pal.hairline)
-                    MetricCell(
-                        label = uiStr(R.string.prism_report_one_pct_low),
-                        value = if (displayLow1 > 0.5f) String.format(Locale.US, "%.0f", displayLow1) else "--",
-                        labelColor = pal.muted,
-                        valueColor = pal.ink,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricVertDivider(pal.hairline)
-                    MetricCell(
-                        label = uiStr(R.string.prism_report_avg_power),
-                        value = if (report.avgPowerW > 0.2f) String.format(Locale.US, "%.1f W", report.avgPowerW) else "--",
-                        labelColor = pal.muted,
-                        valueColor = pal.ink,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricVertDivider(pal.hairline)
-                    MetricCell(
-                        label = uiStr(R.string.prism_report_peak_temp),
-                        value = if (report.peakTempC > 15f) String.format(Locale.US, "%.1f°C", report.peakTempC) else "--",
-                        labelColor = pal.muted,
-                        valueColor = pal.ink,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                BentoSpecTile(
+                    label = uiStr(R.string.prism_detail_stat_playtime),
+                    value = durStr,
+                    sub = report.screenSize,
+                    statusDot = null,
+                    pal = pal,
+                    borderWidth = cardBorderWidth,
+                    modifier = Modifier.weight(1f)
+                )
+                BentoSpecTile(
+                    label = uiStr(R.string.prism_report_avg_power),
+                    value = powerValue,
+                    sub = "${uiStr(R.string.prism_report_peak_temp)} $tempValue",
+                    statusDot = null,
+                    pal = pal,
+                    borderWidth = cardBorderWidth,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BentoSpecTile(
+                    label = uiStr(R.string.prism_container_spec_driver),
+                    value = report.gpuName.ifBlank { report.deviceModel },
+                    sub = report.backendLine,
+                    statusDot = null,
+                    pal = pal,
+                    borderWidth = cardBorderWidth,
+                    modifier = Modifier.weight(1f)
+                )
+                BentoSpecTile(
+                    label = "SUBREAPER",
+                    value = if (subreaperAvailable) uiStr(R.string.prism_report_subreaper_clean) else uiStr(R.string.ui_off),
+                    sub = if (subreaperAvailable) uiStr(R.string.prism_report_subreaper_active) else report.runtimeTitle.ifBlank { report.deviceModel },
+                    statusDot = if (subreaperAvailable) pal.statusGreen else pal.faint,
+                    pal = pal,
+                    borderWidth = cardBorderWidth,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            // 6. Clean Minimalist Footer (No QR)
-            HorizontalDivider(thickness = 0.75.dp, color = pal.hairline)
+            // 7. Minimalist Footer
+            HorizontalDivider(thickness = cardBorderWidth, color = pal.hairline)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -651,13 +836,15 @@ private fun StyleBReportCard(
                 Column(Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
                         text = PrismReportPosterRenderer.editionTitleText(),
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = pal.ink
+                        color = pal.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = report.backendLine,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         color = pal.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -665,10 +852,11 @@ private fun StyleBReportCard(
                 }
                 Text(
                     text = PrismReportPosterRenderer.editionBadgeText(),
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.2.sp,
-                    color = pal.accent,
+                    color = if (pal.useSpectralCurve) pal.muted else pal.accent,
+                    maxLines = 1,
                     style = TextStyle(fontFeatureSettings = "tnum")
                 )
             }
@@ -677,31 +865,64 @@ private fun StyleBReportCard(
 }
 
 @Composable
-private fun MetricCell(
+private fun BentoSpecTile(
     label: String,
     value: String,
-    labelColor: Color,
-    valueColor: Color,
-    modifier: Modifier
+    sub: String,
+    statusDot: Color?,
+    pal: ReportComposePalette,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 9.5.sp, color = labelColor, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            value,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = valueColor,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-            style = TextStyle(fontFeatureSettings = "tnum")
-        )
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = pal.surface,
+        border = BorderStroke(borderWidth, pal.hairline)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 9.5.sp,
+                color = pal.muted,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (statusDot != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(statusDot, CircleShape)
+                    )
+                }
+                Text(
+                    text = value,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = pal.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
+            Text(
+                text = sub,
+                fontSize = 9.5.sp,
+                color = pal.faint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFeatureSettings = "tnum")
+            )
+        }
     }
-}
-
-@Composable
-private fun MetricVertDivider(color: Color) {
-    Box(Modifier.width(0.75.dp).height(26.dp).background(color))
 }
 
 @Composable
@@ -709,6 +930,7 @@ private fun PureFpsCurveCanvas(
     report: PrismReportSnapshot,
     showFrameGen: Boolean,
     pal: ReportComposePalette,
+    tokens: PrismVisualTokens,
     modifier: Modifier = Modifier
 ) {
     val samples = report.points
@@ -717,12 +939,14 @@ private fun PureFpsCurveCanvas(
     }
     val peak = primaryVals.maxOrNull() ?: 60f
     val (maxY, refTop, refMid) = computeFpsScale(peak)
+    val spectralBrush = remember(tokens) { prismSpectralBrush(tokens, alpha = 0.96f) }
+    val spectralMid = tokens.prismSpectralColors.getOrElse(1) { pal.accent }
 
     Column(modifier = modifier) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier.width(34.dp).fillMaxSize().padding(vertical = 2.dp),
+                    modifier = Modifier.width(30.dp).fillMaxSize().padding(vertical = 2.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(refTop.toString(), fontSize = 8.5.sp, color = pal.faint, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
@@ -732,41 +956,67 @@ private fun PureFpsCurveCanvas(
                 Canvas(Modifier.weight(1f).fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val yTop = h - (refTop / maxY) * h
-                    val yMid = h - (refMid / maxY) * h
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                    drawLine(pal.hairline, Offset(0f, yTop), Offset(w, yTop), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-                    drawLine(pal.hairline, Offset(0f, yMid), Offset(w, yMid), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                    if (w <= 1f || h <= 1f) return@Canvas
+                    val yTop = (h - (refTop / maxY) * h).coerceIn(1f, h - 1f)
+                    val yMid = (h - (refMid / maxY) * h).coerceIn(1f, h - 1f)
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
+                    drawLine(pal.hairline, Offset(0f, yTop), Offset(w, yTop), strokeWidth = 0.85.dp.toPx(), pathEffect = dash)
+                    drawLine(pal.hairline, Offset(0f, yMid), Offset(w, yMid), strokeWidth = 0.85.dp.toPx(), pathEffect = dash)
 
                     if (samples.size < 2) {
-                        val y = h - (min(maxY, if (showFrameGen) report.avgOutputFps else report.avgNativeFps) / maxY) * h
-                        drawLine(pal.accent, Offset(0f, y), Offset(w, y), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                        val y = (h - (min(maxY, if (showFrameGen) report.avgOutputFps else report.avgNativeFps) / maxY) * h).coerceIn(2f, h - 2f)
+                        if (pal.useSpectralCurve) {
+                            drawLine(spectralBrush, Offset(0f, y), Offset(w, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        } else {
+                            drawLine(pal.accent, Offset(0f, y), Offset(w, y), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                        }
                         return@Canvas
                     }
 
                     val linePath = Path()
                     val areaPath = Path()
+                    var peakX = 0f
+                    var peakY = h
+                    var peakVal = Float.NEGATIVE_INFINITY
+                    var prevX = 0f
+                    var prevY = h
                     primaryVals.forEachIndexed { idx, v ->
                         val x = (idx.toFloat() / (primaryVals.size - 1)) * w
-                        val y = h - (v.coerceIn(0f, maxY) / maxY) * h
+                        val y = (h - (v.coerceIn(0f, maxY) / maxY) * h).coerceIn(2f, h - 2f)
+                        if (v > peakVal) {
+                            peakVal = v
+                            peakX = x
+                            peakY = y
+                        }
                         if (idx == 0) {
                             linePath.moveTo(x, y)
                             areaPath.moveTo(x, h)
                             areaPath.lineTo(x, y)
                         } else {
-                            linePath.lineTo(x, y)
-                            areaPath.lineTo(x, y)
+                            val midX = (prevX + x) * 0.5f
+                            linePath.cubicTo(midX, prevY, midX, y, x, y)
+                            areaPath.cubicTo(midX, prevY, midX, y, x, y)
                         }
+                        prevX = x
+                        prevY = y
                     }
                     areaPath.lineTo(w, h)
                     areaPath.close()
-                    drawPath(areaPath, pal.accentArea)
+
+                    drawPath(
+                        path = areaPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(pal.accentArea, Color.Transparent),
+                            startY = 0f,
+                            endY = h
+                        )
+                    )
 
                     if (showFrameGen) {
                         val basePath = Path()
                         samples.forEachIndexed { idx, pt ->
                             val x = (idx.toFloat() / (samples.size - 1)) * w
-                            val y = h - (pt.nativeFps.coerceIn(0f, maxY) / maxY) * h
+                            val y = (h - (pt.nativeFps.coerceIn(0f, maxY) / maxY) * h).coerceIn(2f, h - 2f)
                             if (idx == 0) basePath.moveTo(x, y) else basePath.lineTo(x, y)
                         }
                         drawPath(
@@ -776,17 +1026,27 @@ private fun PureFpsCurveCanvas(
                         )
                     }
 
-                    drawPath(
-                        linePath,
-                        pal.accent,
-                        style = Stroke(width = 1.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    )
+                    if (pal.useSpectralCurve) {
+                        drawPath(
+                            linePath,
+                            brush = spectralBrush,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                        drawCircle(spectralMid.copy(alpha = 0.34f), radius = 4.8.dp.toPx(), center = Offset(peakX, peakY))
+                        drawCircle(pal.ink, radius = 2.4.dp.toPx(), center = Offset(peakX, peakY))
+                    } else {
+                        drawPath(
+                            linePath,
+                            pal.accent,
+                            style = Stroke(width = 1.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 34.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 30.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("00:00", fontSize = 8.5.sp, color = pal.faint, style = TextStyle(fontFeatureSettings = "tnum"))
@@ -860,10 +1120,10 @@ private fun ReportActionsRow(
     context: Context
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(if (pal.useSpectralCurve) 22.dp else 16.dp),
         color = pal.bg,
-        border = BorderStroke(0.75.dp, pal.hairline),
-        shadowElevation = 6.dp
+        border = BorderStroke(if (pal.useSpectralCurve) 0.5.dp else 0.75.dp, pal.hairline),
+        shadowElevation = if (pal.isDark) 0.dp else 6.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -952,10 +1212,10 @@ private fun ReportActionsColumn(
     context: Context
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(if (pal.useSpectralCurve) 22.dp else 16.dp),
         color = pal.bg,
-        border = BorderStroke(0.75.dp, pal.hairline),
-        shadowElevation = 6.dp
+        border = BorderStroke(if (pal.useSpectralCurve) 0.5.dp else 0.75.dp, pal.hairline),
+        shadowElevation = if (pal.isDark) 0.dp else 6.dp
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1053,14 +1313,20 @@ private fun ReportPillButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val shape = if (pal.useSpectralCurve) CircleShape else RoundedCornerShape(11.dp)
+    val haloModifier = if (primary && pal.useSpectralCurve) {
+        modifier.height(40.dp).prismSpectralBorder(shape, width = 1.dp, alpha = 0.88f)
+    } else {
+        modifier.height(40.dp)
+    }
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(40.dp),
-        shape = RoundedCornerShape(11.dp),
+        modifier = haloModifier,
+        shape = shape,
         color = if (primary) pal.accent else pal.surface,
         contentColor = if (primary) pal.onAccent else pal.ink,
-        border = if (primary) null else BorderStroke(0.75.dp, pal.hairline)
+        border = if (primary) null else BorderStroke(if (pal.useSpectralCurve) 0.5.dp else 0.75.dp, pal.hairline)
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),

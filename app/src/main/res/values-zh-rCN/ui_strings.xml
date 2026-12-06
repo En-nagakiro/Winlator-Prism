@@ -60,8 +60,8 @@
     <string name="ui_choose_environment">选择运行环境</string>
     <string name="ui_choose_folder">选择文件夹</string>
     <string name="ui_choose_image">选择图片</string>
-    <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">选择 Winlator Prism界面主题，更改将立即生效。</string>
-    <string name="ui_choose_your_theme">选择主题风格</string>
+    <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">更改立即生效。</string>
+    <string name="ui_choose_your_theme">外观主题</string>
     <string name="ui_clear_cache">清理缓存</string>
     <string name="ui_clearing">清理中…</string>
     <string name="ui_clone">克隆</string>
@@ -69,7 +69,7 @@
     <string name="ui_compare_drivers">驱动能力对比</string>
     <string name="ui_compare_capabilities_of_two_installed_drivers">对比两个已安装驱动的 Vulkan 特性差异</string>
     <string name="ui_compatibility_checks">兼容性检测</string>
-    <string name="ui_compatibility_checks_do_not_guarantee_dxvk_or_vkd3d_support">兼容性检测结果不代表一定能完美运行所有 DXVK 或 VKD3D 游戏。</string>
+    <string name="ui_compatibility_checks_do_not_guarantee_dxvk_or_vkd3d_support">检测通过不保证所有 DXVK 或 VKD3D 游戏均可正常运行。</string>
     <string name="ui_container_name">容器名称</string>
     <string name="ui_container_properties">容器属性</string>
     <string name="ui_container_settings">容器设置</string>
@@ -171,7 +171,7 @@
     <string name="ui_move_mouse_cursor_while_dragging">拖动时移动鼠标指针</string>
     <string name="ui_move_toolbar">移动工具栏</string>
     <string name="ui_multiplier">插帧倍率</string>
-    <string name="ui_native_x11_protocol_with_the_ludashi_vulkan_renderer">原生 C++ X++ 协议搭配 Vulkan 异步渲染后端。</string>
+    <string name="ui_native_x11_protocol_with_the_ludashi_vulkan_renderer">原生 X++ 协议与 Vulkan 渲染后端。</string>
     <string name="ui_new_container">新建容器</string>
     <string name="ui_no_backup_yet">尚无备份记录</string>
     <string name="ui_no_containers">暂无容器</string>
@@ -192,9 +192,9 @@
     <string name="ui_presets">性能预设</string>
     <string name="ui_path">路径</string>
     <string name="ui_performance_mode">帧提交时拉升 CPU 性能</string>
-    <string name="ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings">选择你喜欢的主题外观，后续可随时在设置中更改。</string>
+    <string name="ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings">后续可在设置中随时切换。</string>
     <string name="ui_precise_presentation">精准帧同步呈像</string>
-    <string name="ui_preparing_winlator_core_in_the_background">正在后台初始化 Winlator Prism核心组件</string>
+    <string name="ui_preparing_winlator_core_in_the_background">正在后台初始化 Winlator Prism 核心组件</string>
     <string name="ui_preparing_environment">正在准备运行环境</string>
     <string name="ui_preparing">准备中…</string>
     <string name="ui_present_mode">呈像模式</string>
@@ -215,7 +215,7 @@
     <string name="ui_renderer_options">渲染器高级选项</string>
     <string name="ui_rendering_mode">渲染模式</string>
     <string name="ui_text_f388457ec89b">渲染中…</string>
-    <string name="ui_replace_auto_latest_zip_when_the_game_exits">游戏退出时自动覆盖 auto-latest.zip 存档包</string>
+    <string name="ui_replace_auto_latest_zip_when_the_game_exits">退出游戏时自动更新最近一次存档备份</string>
     <string name="ui_rescan_save_locations">重新扫描存档路径</string>
     <string name="ui_resource_type">资源分配方式</string>
     <string name="ui_restore">恢复备份</string>
@@ -253,7 +253,7 @@
     <string name="ui_touch_area_width">触控区宽度</string>
     <string name="ui_try_the_system_driver_or_inspect_the_installed_driver_s_package_a">请尝试切换为系统驱动，或检查已安装驱动包及其 Vulkan 依赖。</string>
     <string name="ui_undo">撤销</string>
-    <string name="ui_use_the_components_bundled_with_winlator_and_configure_everything">先使用 Winlator Prism内置组件快速开始，稍后再按需微调。</string>
+    <string name="ui_use_the_components_bundled_with_winlator_and_configure_everything">先使用内置组件，后续可在设置中调整。</string>
     <string name="ui_validate_and_benchmark_compatible_vulkan_drivers">检测并跑分验证兼容的 Vulkan 驱动</string>
     <string name="ui_vertical_mode">纵向卡片模式</string>
     <string name="ui_video_memory">显存大小</string>
@@ -274,12 +274,12 @@
     <string name="ui_wined3d_renderer">WineD3D 渲染器</string>
     <string name="ui_winlator_hud">Prism 性能 HUD</string>
     <string name="ui_winlator_path">Winlator 数据路径</string>
-    <string name="ui_winlator_core_is_ready">Winlator Prism核心已就绪</string>
-    <string name="ui_winlator_needs_storage_and_notification_access_to_manage_games_an">Winlator Prism需要存储与通知权限，以便管理游戏文件并保持后台会话稳定运行。</string>
+    <string name="ui_winlator_core_is_ready">Winlator Prism 核心已就绪</string>
+    <string name="ui_winlator_needs_storage_and_notification_access_to_manage_games_an">需要存储与通知权限，用于读取游戏文件并防止后台中断。</string>
     <string name="ui_winlator_saves_1_s">Winlator/Saves/%1$s/</string>
     <string name="ui_with_exclusive_input_disabled_xinput_and_dinput_stay_enabled_toge">关闭独占输入时，XInput 与 DInput 将同时启用（与经典模式一致）。</string>
     <string name="ui_wrapper_options">转换层选项</string>
-    <string name="ui_your_lightweight_pc_emulator_for_android">面向 Android 16 深度优化的极客中文 PC 游戏模拟器。</string>
+    <string name="ui_your_lightweight_pc_emulator_for_android">在 Android 上运行 Windows 游戏与程序。</string>
     <string name="ui_storage">存储</string>
     <string name="ui_preset_presets">配置预设</string>
     <string name="ui_preset_copy_from_game">从其他游戏复制配置</string>

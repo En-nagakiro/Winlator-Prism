@@ -4513,20 +4513,26 @@ public class XServerDisplayActivity extends AppCompatActivity {
         dismissDirectTouchHintImmediate();
 
         float density = getResources().getDisplayMetrics().density;
-        boolean light = com.winlator.cmod.ui.theme.WinlatorThemeManager.INSTANCE.isLightTheme(this);
+        boolean light = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.isLight(this);
+        boolean proTitanium = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.isProTitanium(this);
         TextView pill = new TextView(this);
         pill.setText(com.winlator.cmod.ui.UiStrings.get(R.string.prism_direct_touch_onetime_hint));
         pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
-        pill.setTextColor(light ? Color.rgb(28, 27, 24) : Color.rgb(246, 243, 236));
+        pill.setTextColor(proTitanium
+                ? (light ? Color.rgb(29, 29, 31) : Color.rgb(245, 245, 247))
+                : (light ? Color.rgb(28, 27, 24) : Color.rgb(246, 243, 236)));
         pill.setGravity(android.view.Gravity.CENTER);
         pill.setPadding(Math.round(16 * density), Math.round(9 * density), Math.round(16 * density), Math.round(9 * density));
         pill.setElevation(8f * density);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
         bg.setCornerRadius(20f * density);
-        bg.setColor(light ? Color.argb(236, 252, 251, 248) : Color.argb(226, 20, 19, 16));
-        bg.setStroke(Math.max(1, Math.round(1f * density)),
-                light ? Color.argb(120, 140, 109, 70) : Color.argb(118, 212, 186, 139));
+        bg.setColor(proTitanium
+                ? (light ? Color.argb(236, 255, 255, 255) : Color.argb(222, 20, 20, 22))
+                : (light ? Color.argb(236, 252, 251, 248) : Color.argb(226, 20, 19, 16)));
+        bg.setStroke(Math.max(1, Math.round(1f * density)), proTitanium
+                ? (light ? Color.argb(40, 29, 29, 31) : Color.argb(46, 255, 255, 255))
+                : (light ? Color.argb(120, 140, 109, 70) : Color.argb(118, 212, 186, 139)));
         pill.setBackground(bg);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(

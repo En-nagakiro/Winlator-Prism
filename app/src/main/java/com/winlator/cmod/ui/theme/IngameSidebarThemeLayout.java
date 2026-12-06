@@ -58,24 +58,30 @@ public class IngameSidebarThemeLayout extends FrameLayout {
         applyChosenTheme(context);
     }
 
+    static int resolveOverlayStyle(@Nullable String theme, boolean systemNight) {
+        if (theme == null || "auto".equals(theme)) {
+            return systemNight
+                    ? R.style.IngameSidebarTheme_TitaniumDark
+                    : R.style.IngameSidebarTheme_TitaniumLight;
+        }
+        if ("titanium_light".equals(theme)) return R.style.IngameSidebarTheme_TitaniumLight;
+        if ("titanium_dark".equals(theme)) return R.style.IngameSidebarTheme_TitaniumDark;
+        if ("white".equals(theme)) return R.style.IngameSidebarTheme_White;
+        if ("black".equals(theme)) return R.style.IngameSidebarTheme_Black;
+        if ("amoled".equals(theme)) return R.style.IngameSidebarTheme_Amoled;
+        if ("blue".equals(theme)) return R.style.IngameSidebarTheme_Blue;
+        if ("red".equals(theme)) return R.style.IngameSidebarTheme_Red;
+        if ("purple".equals(theme)) return R.style.IngameSidebarTheme_Purple;
+        return R.style.IngameSidebarTheme_TitaniumDark;
+    }
+
     private static void applyChosenTheme(Context context) {
         String theme = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
                 .getString("winlator_ui_theme", "auto");
-        int overlay;
-        if ("auto".equals(theme)) {
-            int nightFlags = context.getResources().getConfiguration().uiMode
-                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-            overlay = (nightFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES)
-                    ? R.style.IngameSidebarTheme_Black
-                    : R.style.IngameSidebarTheme_White;
-        }
-        else if ("white".equals(theme)) overlay = R.style.IngameSidebarTheme_White;
-        else if ("amoled".equals(theme)) overlay = R.style.IngameSidebarTheme_Amoled;
-        else if ("blue".equals(theme)) overlay = R.style.IngameSidebarTheme_Blue;
-        else if ("red".equals(theme)) overlay = R.style.IngameSidebarTheme_Red;
-        else if ("purple".equals(theme)) overlay = R.style.IngameSidebarTheme_Purple;
-        else overlay = R.style.IngameSidebarTheme_Black;
-        context.getTheme().applyStyle(overlay, true);
+        int nightFlags = context.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        boolean systemNight = (nightFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        context.getTheme().applyStyle(resolveOverlayStyle(theme, systemNight), true);
     }
 
     @Override
@@ -300,7 +306,7 @@ public class IngameSidebarThemeLayout extends FrameLayout {
             int current = text.getCurrentTextColor();
             if (current == Color.WHITE || current == Color.rgb(238, 247, 255)) {
                 text.setTextColor(onSurface);
-            } else if (isLegacyBlue(current)) {
+            } else if (isLegacyBlue(current) || current == 0xFFD4BA8B) {
                 text.setTextColor(primary);
             } else if (current == Color.rgb(221, 246, 255)) {
                 text.setTextColor(onSurfaceVariant);

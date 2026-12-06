@@ -26,6 +26,8 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.R
+import com.winlator.cmod.core.ProcessHelper
+import com.winlator.cmod.ui.UiStrings
 import com.winlator.cmod.ui.uiStr
 import org.json.JSONArray
 import org.json.JSONObject
@@ -65,8 +67,13 @@ data class PrismLiveTelemetrySnapshot(
 }
 
 enum class PrismReportTheme {
+    TITANIUM_DARK,
+    TITANIUM_LIGHT,
     PURE_WHITE,
-    CHARCOAL_GOLD
+    CHARCOAL_GOLD;
+
+    val isTitanium: Boolean
+        get() = this == TITANIUM_DARK || this == TITANIUM_LIGHT
 }
 
 data class PrismReportPalette(
@@ -82,7 +89,10 @@ data class PrismReportPalette(
     val accentArea: Int,
     val baseline: Int,
     val onAccent: Int,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val useSpectralCurve: Boolean = false,
+    val surfaceElevated: Int = surface,
+    val statusGreen: Int = if (isDark) 0xFF30D158.toInt() else 0xFF34C759.toInt()
 )
 
 data class PrismReportSnapshot(
@@ -660,12 +670,62 @@ object PrismGameFpsStore {
 }
 
 /**
- * Dual-Theme Atelier Performance Report Renderer (`v2.0`):
- * - Pure Gallery White (#FFFFFF) × Brushed Champagne Bronze (#8C6D46)
- * - Leica Charcoal (#141310) × Champagne Gold (#D4BA8B)
- * Zero QR clutter, razor-sharp 1080×1380 print output.
+ * Multi-theme Bento Performance Report Poster Renderer (`v2.0`, 1080×1380 PNG):
+ * - Pro Titanium Dark (#000000 / #141416) & Titanium Light (#F5F5F7 / #FFFFFF) with Prism spectral curve
+ * - Preserved legacy Pure White & Charcoal themes for backward compatibility
  */
 object PrismReportPosterRenderer {
+    private val SPECTRAL_STROKE_COLORS = intArrayOf(
+        0xEB7DD3FC.toInt(),
+        0xF2C4B5FD.toInt(),
+        0xE6FDBA74.toInt()
+    )
+    private val SPECTRAL_LEAK_COLORS = intArrayOf(
+        0x007DD3FC,
+        0xCC7DD3FC.toInt(),
+        0xCCC4B5FD.toInt(),
+        0xB8FDBA74.toInt(),
+        0x00FDBA74
+    )
+
+    private val TITANIUM_DARK_PALETTE = PrismReportPalette(
+        bg = 0xFF000000.toInt(),
+        surface = 0xFF141416.toInt(),
+        hairline = 0xFF28282E.toInt(),
+        ink = 0xFFF5F5F7.toInt(),
+        muted = 0xFFA1A1A6.toInt(),
+        faint = 0xFF6E6E73.toInt(),
+        accent = 0xFFF5F5F7.toInt(),
+        accentSoft = 0x1CF5F5F7,
+        accentRing = 0x3DF5F5F7,
+        accentArea = 0x2E9BB8FA,
+        baseline = 0xFF6E6E73.toInt(),
+        onAccent = 0xFF000000.toInt(),
+        isDark = true,
+        useSpectralCurve = true,
+        surfaceElevated = 0xFF1E1E22.toInt(),
+        statusGreen = 0xFF30D158.toInt()
+    )
+
+    private val TITANIUM_LIGHT_PALETTE = PrismReportPalette(
+        bg = 0xFFF5F5F7.toInt(),
+        surface = 0xFFFFFFFF.toInt(),
+        hairline = 0xFFE2E2E8.toInt(),
+        ink = 0xFF1D1D1F.toInt(),
+        muted = 0xFF6E6E73.toInt(),
+        faint = 0xFF8E8E93.toInt(),
+        accent = 0xFF1D1D1F.toInt(),
+        accentSoft = 0x121D1D1F,
+        accentRing = 0x2E1D1D1F,
+        accentArea = 0x2682AAE6,
+        baseline = 0xFF8E8E93.toInt(),
+        onAccent = 0xFFFFFFFF.toInt(),
+        isDark = false,
+        useSpectralCurve = true,
+        surfaceElevated = 0xFFE8E8ED.toInt(),
+        statusGreen = 0xFF34C759.toInt()
+    )
+
     private val PURE_WHITE_PALETTE = PrismReportPalette(
         bg = 0xFFFFFFFF.toInt(),
         surface = 0xFFF7F5F0.toInt(),
@@ -679,7 +739,10 @@ object PrismReportPosterRenderer {
         accentArea = 0x1C8C6D46,
         baseline = 0xFF9C968A.toInt(),
         onAccent = 0xFFFCFBF8.toInt(),
-        isDark = false
+        isDark = false,
+        useSpectralCurve = false,
+        surfaceElevated = 0xFFEEEAE1.toInt(),
+        statusGreen = 0xFF34C759.toInt()
     )
 
     private val CHARCOAL_GOLD_PALETTE = PrismReportPalette(
@@ -695,11 +758,16 @@ object PrismReportPosterRenderer {
         accentArea = 0x24D4BA8B,
         baseline = 0xFF8C867B.toInt(),
         onAccent = 0xFF1A1610.toInt(),
-        isDark = true
+        isDark = true,
+        useSpectralCurve = false,
+        surfaceElevated = 0xFF282520.toInt(),
+        statusGreen = 0xFF30D158.toInt()
     )
 
     @JvmStatic
     fun paletteFor(theme: PrismReportTheme): PrismReportPalette = when (theme) {
+        PrismReportTheme.TITANIUM_DARK -> TITANIUM_DARK_PALETTE
+        PrismReportTheme.TITANIUM_LIGHT -> TITANIUM_LIGHT_PALETTE
         PrismReportTheme.PURE_WHITE -> PURE_WHITE_PALETTE
         PrismReportTheme.CHARCOAL_GOLD -> CHARCOAL_GOLD_PALETTE
     }
@@ -716,8 +784,9 @@ object PrismReportPosterRenderer {
         report: PrismReportSnapshot,
         screenshot: Bitmap?,
         showFrameGen: Boolean,
-        theme: PrismReportTheme = PrismReportTheme.PURE_WHITE
+        theme: PrismReportTheme = PrismReportTheme.TITANIUM_DARK
     ): Bitmap {
+        UiStrings.install(context)
         val pal = paletteFor(theme)
         val w = 1080
         val h = 1380
@@ -726,109 +795,85 @@ object PrismReportPosterRenderer {
         val canvas = Canvas(bmp)
         canvas.drawColor(pal.bg)
 
-        val pad = 56f
+        val hasShot = screenshot != null && !screenshot.isRecycled
+        val pad = 52f
         val contentW = w - pad * 2f
-        var y = 54f
+        val gap = if (hasShot) 16f else 24f
+        val tileRadius = 28f
+        var y = if (hasShot) 40f else 52f
 
-        // 1. Top Masthead: Architectural Hairline "prism" + PERFORMANCE REPORT + date/duration
-        drawHairlinePrismWordmark(canvas, pad, y + 4f, 174f, 48f, pal.ink, pal.accent)
-
-        val pMetaRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.muted
-            textSize = 24f
-            letterSpacing = 0.16f
-            textAlign = Paint.Align.RIGHT
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        canvas.drawText("PERFORMANCE REPORT", w - pad, y + 24f, pMetaRight)
-
-        val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date(report.timestampMs))
-        val durStr = formatDuration(context, report.durationSec)
-        val pDate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.faint
-            textSize = 25f
-            textAlign = Paint.Align.RIGHT
-            fontFeatureSettings = "tnum"
-        }
-        canvas.drawText("$dateStr · $durStr", w - pad, y + 54f, pDate)
-
-        y += 88f
-
-        // 2. Framed 16:9 Live Capture Still
-        val stillH = 492f
-        val stillRect = RectF(pad, y, w - pad, y + stillH)
-        val stillRadius = 30f
-        canvas.save()
-        val clipPath = Path().apply { addRoundRect(stillRect, stillRadius, stillRadius, Path.Direction.CW) }
-        canvas.clipPath(clipPath)
-        if (screenshot != null && !screenshot.isRecycled) {
-            drawCenterCrop(canvas, screenshot, stillRect)
-            val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, stillRect.bottom - 140f, 0f, stillRect.bottom,
-                    Color.TRANSPARENT, 0x8A0D0C0A.toInt(), Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(stillRect, scrim)
-        } else {
-            val fallbackGrad = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    stillRect.left, stillRect.top, stillRect.right, stillRect.bottom,
-                    intArrayOf(0xFF191714.toInt(), 0xFF2A251D.toInt(), 0xFF12110E.toInt()),
-                    null, Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(stillRect, fallbackGrad)
-        }
-        val pStillMeta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xCCFFFFFF.toInt()
-            textSize = 25f
-            textAlign = Paint.Align.RIGHT
-            fontFeatureSettings = "tnum"
-        }
-        canvas.drawText("${report.screenSize} · $durStr", stillRect.right - 26f, stillRect.bottom - 24f, pStillMeta)
-        canvas.restore()
-
+        val pTileFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface }
         val pBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
             color = pal.hairline
         }
-        canvas.drawRoundRect(stillRect, stillRadius, stillRadius, pBorder)
 
-        y += stillH + 46f
-
-        // 3. Game Title + Champagne Accent Engine Badge + Hardware Line
-        val fgEffective = showFrameGen && report.hasFrameGen
-        val badgeText = when {
-            fgEffective -> "${report.frameGenEngine} ${report.frameGenMultiplier}x"
-            report.hasFrameGen -> uiStr(R.string.prism_report_native_mode)
-            else -> "Vulkan"
+        // 1. Masthead
+        val wordmarkAccent = when {
+            pal.useSpectralCurve && pal.isDark -> 0xFFC4B5FD.toInt()
+            pal.useSpectralCurve -> pal.ink
+            else -> pal.accent
         }
-        val pBadgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.accent
-            textSize = 26f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val badgePadH = 26f
-        val badgeW = pBadgeText.measureText(badgeText) + badgePadH * 2f
-        val badgeH = 48f
-        val badgeRect = RectF(w - pad - badgeW, y - 34f, w - pad, y - 34f + badgeH)
-        canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.accentSoft })
-        canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 2f; color = pal.accentRing
-        })
-        val badgeTextY = badgeRect.centerY() - (pBadgeText.descent() + pBadgeText.ascent()) / 2f
-        canvas.drawText(badgeText, badgeRect.left + badgePadH, badgeTextY, pBadgeText)
+        drawHairlinePrismWordmark(canvas, pad, y + 4f, 168f, 46f, pal.ink, wordmarkAccent)
 
+        val pMetaRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.muted
+            textSize = 22f
+            letterSpacing = 0.16f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText("PERFORMANCE REPORT", w - pad, y + 22f, pMetaRight)
+
+        val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date(report.timestampMs))
+        val durStr = formatDuration(context, report.durationSec)
+        val pDate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.faint
+            textSize = 23f
+            textAlign = Paint.Align.RIGHT
+            fontFeatureSettings = "tnum"
+        }
+        canvas.drawText("$dateStr · $durStr", w - pad, y + 50f, pDate)
+
+        y += if (hasShot) 66f else 82f
+
+        // 2. Optional Framed 16:9 Live Capture Still (rendered only when captured)
+        if (hasShot && screenshot != null) {
+            val stillH = 424f
+            val stillRect = RectF(pad, y, w - pad, y + stillH)
+            val stillRadius = 28f
+            canvas.save()
+            val clipPath = Path().apply { addRoundRect(stillRect, stillRadius, stillRadius, Path.Direction.CW) }
+            canvas.clipPath(clipPath)
+            drawCenterCrop(canvas, screenshot, stillRect)
+            val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, stillRect.bottom - 132f, 0f, stillRect.bottom,
+                    Color.TRANSPARENT, 0x88000000.toInt(), Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(stillRect, scrim)
+            val pStillMeta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xD8FFFFFF.toInt()
+                textSize = 24f
+                textAlign = Paint.Align.RIGHT
+                fontFeatureSettings = "tnum"
+            }
+            canvas.drawText("${report.screenSize} · $durStr", stillRect.right - 24f, stillRect.bottom - 22f, pStillMeta)
+            canvas.restore()
+            canvas.drawRoundRect(stillRect, stillRadius, stillRadius, pBorder)
+            y += stillH + 20f
+        }
+
+        // 3. Game Title + Hardware Line
         val pTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.ink
-            textSize = 46f
+            textSize = if (hasShot) 40f else 46f
+            letterSpacing = -0.02f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val maxTitleW = contentW - badgeW - 24f
-        val titleEllipsized = ellipsize(report.gameTitle, pTitle, maxTitleW)
-        canvas.drawText(titleEllipsized, pad, y + 6f, pTitle)
+        canvas.drawText(ellipsize(report.gameTitle, pTitle, contentW), pad, y + (if (hasShot) 34f else 40f), pTitle)
 
         val hwSubtitle = buildString {
             append(report.deviceModel)
@@ -836,23 +881,132 @@ object PrismReportPosterRenderer {
         }
         val pSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.muted
-            textSize = 27f
+            textSize = if (hasShot) 24f else 26f
         }
-        canvas.drawText(ellipsize(hwSubtitle, pSub, contentW), pad, y + 48f, pSub)
+        canvas.drawText(ellipsize(hwSubtitle, pSub, contentW), pad, y + (if (hasShot) 66f else 76f), pSub)
 
-        y += 84f
+        y += if (hasShot) 82f else 102f
 
-        // 4. Smooth FPS Curve Card
-        val chartCardH = 310f
+        // 4. Hero Bento Tile: Giant avgOutputFps + Prism spectral light-leak + WFG/Native & 1% Low pills
+        val fgEffective = showFrameGen && report.hasFrameGen
+        val displayAvgFps = if (fgEffective) report.avgOutputFps else report.avgNativeFps
+        val displayLow1 = if (fgEffective) report.onePctLowOutput else report.onePctLowNative
+
+        val heroH = if (hasShot) 166f else 242f
+        val heroRect = RectF(pad, y, w - pad, y + heroH)
+        canvas.drawRoundRect(heroRect, tileRadius, tileRadius, pTileFill)
+        canvas.drawRoundRect(heroRect, tileRadius, tileRadius, pBorder)
+
+        // Subtle Prism spectral light-leak along top inset edge
+        val leakInset = 44f
+        val pLeak = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f
+            strokeCap = Paint.Cap.ROUND
+            if (pal.useSpectralCurve) {
+                shader = LinearGradient(
+                    heroRect.left + leakInset, heroRect.top,
+                    heroRect.right - leakInset, heroRect.top,
+                    SPECTRAL_LEAK_COLORS, null, Shader.TileMode.CLAMP
+                )
+            } else {
+                color = pal.accentRing
+            }
+        }
+        canvas.drawLine(heroRect.left + leakInset, heroRect.top + 2.5f, heroRect.right - leakInset, heroRect.top + 2.5f, pLeak)
+
+        val heroPadH = 34f
+        val pHeroLbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.muted
+            textSize = if (hasShot) 23f else 26f
+            letterSpacing = 0.06f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText(uiStr(R.string.prism_report_avg_fps), heroRect.left + heroPadH, heroRect.top + (if (hasShot) 42f else 56f), pHeroLbl)
+
+        val avgValueText = if (displayAvgFps > 0.5f) String.format(Locale.US, "%.1f", displayAvgFps) else "--"
+        val pHeroVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (pal.useSpectralCurve) pal.ink else pal.accent
+            textSize = if (hasShot) 92f else 124f
+            letterSpacing = -0.035f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+        }
+        val heroBaselineY = heroRect.bottom - (if (hasShot) 26f else 40f)
+        canvas.drawText(avgValueText, heroRect.left + heroPadH, heroBaselineY, pHeroVal)
+
+        val avgValWidth = pHeroVal.measureText(avgValueText)
+        val pHeroUnit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.muted
+            textSize = if (hasShot) 28f else 36f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("FPS", heroRect.left + heroPadH + avgValWidth + 14f, heroBaselineY - (if (hasShot) 4f else 6f), pHeroUnit)
+
+        // Right-side stacked pills: Native/WFG mode + 1% Low
+        val badgeText = when {
+            fgEffective -> "${report.frameGenEngine} ${report.frameGenMultiplier}×"
+            report.hasFrameGen -> uiStr(R.string.prism_report_native_mode)
+            else -> "Vulkan"
+        }
+        val pillH = if (hasShot) 46f else 54f
+        val pillGap = if (hasShot) 12f else 16f
+        val pillTextSize = if (hasShot) 23f else 26f
+        val pillsTop = heroRect.centerY() - pillH - pillGap / 2f
+
+        drawPosterPill(
+            canvas = canvas,
+            rightX = heroRect.right - heroPadH,
+            topY = pillsTop,
+            height = pillH,
+            text = badgeText,
+            textSize = pillTextSize,
+            fillColor = when {
+                fgEffective && pal.useSpectralCurve -> pal.accent
+                pal.useSpectralCurve -> pal.surfaceElevated
+                else -> pal.accentSoft
+            },
+            textColor = when {
+                fgEffective && pal.useSpectralCurve -> pal.onAccent
+                pal.useSpectralCurve -> pal.ink
+                else -> pal.accent
+            },
+            strokeColor = when {
+                fgEffective && pal.useSpectralCurve -> null
+                pal.useSpectralCurve -> pal.hairline
+                else -> pal.accentRing
+            },
+            spectralStroke = fgEffective && pal.useSpectralCurve
+        )
+
+        val low1Str = if (displayLow1 > 0.5f) String.format(Locale.US, "%.0f", displayLow1) else "--"
+        val low1PillText = "${uiStr(R.string.prism_report_one_pct_low)}  $low1Str"
+        drawPosterPill(
+            canvas = canvas,
+            rightX = heroRect.right - heroPadH,
+            topY = pillsTop + pillH + pillGap,
+            height = pillH,
+            text = low1PillText,
+            textSize = pillTextSize,
+            fillColor = pal.surfaceElevated,
+            textColor = pal.ink,
+            strokeColor = pal.hairline,
+            spectralStroke = false
+        )
+
+        y += heroH + gap
+
+        // 5. Full-width Curve Bento Tile
+        val chartCardH = if (hasShot) 222f else 376f
         val chartCard = RectF(pad, y, w - pad, y + chartCardH)
-        canvas.drawRoundRect(chartCard, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface })
-        canvas.drawRoundRect(chartCard, 28f, 28f, pBorder)
+        canvas.drawRoundRect(chartCard, tileRadius, tileRadius, pTileFill)
+        canvas.drawRoundRect(chartCard, tileRadius, tileRadius, pBorder)
 
         val pChartLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.muted
-            textSize = 25f
+            textSize = if (hasShot) 23f else 25f
         }
-        canvas.drawText(uiStr(R.string.prism_report_curve_label), chartCard.left + 32f, chartCard.top + 46f, pChartLabel)
+        canvas.drawText(uiStr(R.string.prism_report_curve_label), chartCard.left + 32f, chartCard.top + 42f, pChartLabel)
 
         val curveSub = if (fgEffective) {
             uiStr(R.string.prism_report_native_baseline, report.avgNativeFps.roundToInt(), report.frameGenEngine, report.frameGenMultiplier)
@@ -860,89 +1014,214 @@ object PrismReportPosterRenderer {
             uiStr(R.string.prism_report_native_mode)
         }
         val pChartSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.accent
-            textSize = 25f
+            color = if (pal.useSpectralCurve) pal.ink else pal.accent
+            textSize = if (hasShot) 23f else 25f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             fontFeatureSettings = "tnum"
         }
-        canvas.drawText(curveSub, chartCard.right - 32f, chartCard.top + 46f, pChartSub)
+        canvas.drawText(curveSub, chartCard.right - 32f, chartCard.top + 42f, pChartSub)
 
         drawFpsCurve(
             canvas = canvas,
-            bounds = RectF(chartCard.left + 32f, chartCard.top + 74f, chartCard.right - 32f, chartCard.bottom - 26f),
+            bounds = RectF(chartCard.left + 32f, chartCard.top + 66f, chartCard.right - 32f, chartCard.bottom - 20f),
             report = report,
             showFrameGen = fgEffective,
             pal = pal
         )
 
-        y += chartCardH + 28f
+        y += chartCardH + gap
 
-        // 5. 4-Column Tabular Metric Strip
-        val metricH = 148f
-        val metricRect = RectF(pad, y, w - pad, y + metricH)
-        canvas.drawRoundRect(metricRect, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface })
-        canvas.drawRoundRect(metricRect, 28f, 28f, pBorder)
+        // 6. Compact 2x2 Bento Spec Grid (Duration / Power & Temp / Driver & GPU / Subreaper Isolation)
+        val specCellW = (contentW - gap) / 2f
+        val specCellH = if (hasShot) 98f else 152f
+        val subreaperAvailable = runCatching { ProcessHelper.isSubreaperAvailable() }.getOrDefault(false)
 
-        val displayAvgFps = if (fgEffective) report.avgOutputFps else report.avgNativeFps
-        val displayLow1 = if (fgEffective) report.onePctLowOutput else report.onePctLowNative
-        val metrics = listOf(
-            Triple(uiStr(R.string.prism_report_avg_fps), if (displayAvgFps > 0.5f) String.format(Locale.US, "%.1f", displayAvgFps) else "--", pal.accent),
-            Triple(uiStr(R.string.prism_report_one_pct_low), if (displayLow1 > 0.5f) String.format(Locale.US, "%.0f", displayLow1) else "--", pal.ink),
-            Triple(uiStr(R.string.prism_report_avg_power), if (report.avgPowerW > 0.2f) String.format(Locale.US, "%.1f W", report.avgPowerW) else "--", pal.ink),
-            Triple(uiStr(R.string.prism_report_peak_temp), if (report.peakTempC > 15f) String.format(Locale.US, "%.1f°C", report.peakTempC) else "--", pal.ink)
+        val powerText = if (report.avgPowerW > 0.2f) String.format(Locale.US, "%.1f W", report.avgPowerW) else "-- W"
+        val tempText = if (report.peakTempC > 15f) String.format(Locale.US, "%.1f°C", report.peakTempC) else "--°C"
+
+        // Row 1: Duration & Power/Temp
+        drawBentoSpecTile(
+            canvas = canvas,
+            rect = RectF(pad, y, pad + specCellW, y + specCellH),
+            radius = tileRadius,
+            label = uiStr(R.string.prism_detail_stat_playtime),
+            value = durStr,
+            sub = report.screenSize,
+            statusDotColor = null,
+            compact = hasShot,
+            pal = pal,
+            pFill = pTileFill,
+            pBorder = pBorder
         )
-        val colW = contentW / 4f
-        val pMetLbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.muted
-            textSize = 24f
-            textAlign = Paint.Align.CENTER
-        }
-        val pMetVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 40f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            fontFeatureSettings = "tnum"
-        }
-        metrics.forEachIndexed { idx, (label, value, colorInt) ->
-            val cx = metricRect.left + colW * (idx + 0.5f)
-            if (idx > 0) {
-                val divX = metricRect.left + colW * idx
-                canvas.drawLine(divX, metricRect.top + 32f, divX, metricRect.bottom - 32f, pBorder)
-            }
-            canvas.drawText(label, cx, metricRect.top + 54f, pMetLbl)
-            pMetVal.color = colorInt
-            canvas.drawText(value, cx, metricRect.top + 112f, pMetVal)
-        }
+        drawBentoSpecTile(
+            canvas = canvas,
+            rect = RectF(pad + specCellW + gap, y, w - pad, y + specCellH),
+            radius = tileRadius,
+            label = uiStr(R.string.prism_report_avg_power),
+            value = powerText,
+            sub = "${uiStr(R.string.prism_report_peak_temp)} $tempText",
+            statusDotColor = null,
+            compact = hasShot,
+            pal = pal,
+            pFill = pTileFill,
+            pBorder = pBorder
+        )
 
-        y += metricH + 34f
+        y += specCellH + gap
 
-        // 6. Clean Minimalist Footer (Zero QR clutter!)
+        // Row 2: Driver & GPU | Subreaper Process Isolation
+        drawBentoSpecTile(
+            canvas = canvas,
+            rect = RectF(pad, y, pad + specCellW, y + specCellH),
+            radius = tileRadius,
+            label = uiStr(R.string.prism_container_spec_driver),
+            value = report.gpuName.ifBlank { report.deviceModel },
+            sub = report.backendLine,
+            statusDotColor = null,
+            compact = hasShot,
+            pal = pal,
+            pFill = pTileFill,
+            pBorder = pBorder
+        )
+        drawBentoSpecTile(
+            canvas = canvas,
+            rect = RectF(pad + specCellW + gap, y, w - pad, y + specCellH),
+            radius = tileRadius,
+            label = "SUBREAPER",
+            value = if (subreaperAvailable) uiStr(R.string.prism_report_subreaper_clean) else uiStr(R.string.ui_off),
+            sub = if (subreaperAvailable) uiStr(R.string.prism_report_subreaper_active) else report.runtimeTitle.ifBlank { report.deviceModel },
+            statusDotColor = if (subreaperAvailable) pal.statusGreen else pal.faint,
+            compact = hasShot,
+            pal = pal,
+            pFill = pTileFill,
+            pBorder = pBorder
+        )
+
+        y += specCellH + (if (hasShot) 20f else 30f)
+
+        // 7. Minimalist Footer
         canvas.drawLine(pad, y, w - pad, y, pBorder)
-        y += 38f
+        y += if (hasShot) 30f else 38f
         val pFooterTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.ink
-            textSize = 26f
+            textSize = 25f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val pFooterSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.muted
-            textSize = 23f
+            textSize = 22f
         }
-        canvas.drawText(editionTitleText(), pad, y + 6f, pFooterTitle)
-        canvas.drawText(ellipsize(report.backendLine, pFooterSub, contentW - 150f), pad, y + 40f, pFooterSub)
+        canvas.drawText(editionTitleText(), pad, y + 4f, pFooterTitle)
+        canvas.drawText(ellipsize(report.backendLine, pFooterSub, contentW - 150f), pad, y + 36f, pFooterSub)
 
         val pTagRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.accent
+            color = if (pal.useSpectralCurve) pal.muted else pal.accent
             textSize = 24f
             letterSpacing = 0.14f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             fontFeatureSettings = "tnum"
         }
-        canvas.drawText(editionBadgeText(), w - pad, y + 26f, pTagRight)
+        canvas.drawText(editionBadgeText(), w - pad, y + 22f, pTagRight)
 
         return bmp
+    }
+
+    private fun drawPosterPill(
+        canvas: Canvas,
+        rightX: Float,
+        topY: Float,
+        height: Float,
+        text: String,
+        textSize: Float,
+        fillColor: Int,
+        textColor: Int,
+        strokeColor: Int?,
+        spectralStroke: Boolean
+    ) {
+        val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            this.textSize = textSize
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+        }
+        val padH = 24f
+        val pillW = pText.measureText(text) + padH * 2f
+        val rect = RectF(rightX - pillW, topY, rightX, topY + height)
+        val radius = height / 2f
+        canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor })
+        if (spectralStroke) {
+            val pSpec = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+                shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, SPECTRAL_STROKE_COLORS, null, Shader.TileMode.CLAMP)
+            }
+            canvas.drawRoundRect(rect, radius, radius, pSpec)
+        } else if (strokeColor != null) {
+            canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = strokeColor
+            })
+        }
+        val textY = rect.centerY() - (pText.descent() + pText.ascent()) / 2f
+        canvas.drawText(text, rect.left + padH, textY, pText)
+    }
+
+    private fun drawBentoSpecTile(
+        canvas: Canvas,
+        rect: RectF,
+        radius: Float,
+        label: String,
+        value: String,
+        sub: String,
+        statusDotColor: Int?,
+        compact: Boolean,
+        pal: PrismReportPalette,
+        pFill: Paint,
+        pBorder: Paint
+    ) {
+        canvas.drawRoundRect(rect, radius, radius, pFill)
+        canvas.drawRoundRect(rect, radius, radius, pBorder)
+
+        val padH = 26f
+        val maxW = rect.width() - padH * 2f
+
+        val pLbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.muted
+            textSize = if (compact) 20f else 23f
+            letterSpacing = 0.04f
+        }
+        val pVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.ink
+            textSize = if (compact) 28f else 36f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+        }
+        val pSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.faint
+            textSize = if (compact) 19f else 22f
+            fontFeatureSettings = "tnum"
+        }
+
+        val lblY = rect.top + (if (compact) 30f else 42f)
+        val valY = rect.top + (if (compact) 64f else 94f)
+        val subY = rect.bottom - (if (compact) 12f else 22f)
+
+        canvas.drawText(ellipsize(label, pLbl, maxW), rect.left + padH, lblY, pLbl)
+
+        var valStartX = rect.left + padH
+        var valMaxW = maxW
+        if (statusDotColor != null) {
+            val dotR = if (compact) 6.5f else 8f
+            val dotCenterY = valY - (pVal.textSize * 0.34f)
+            canvas.drawCircle(valStartX + dotR, dotCenterY, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = statusDotColor })
+            valStartX += dotR * 2f + 12f
+            valMaxW -= dotR * 2f + 12f
+        }
+        canvas.drawText(ellipsize(value, pVal, valMaxW), valStartX, valY, pVal)
+        canvas.drawText(ellipsize(sub, pSub, maxW), rect.left + padH, subY, pSub)
     }
 
     private fun drawFpsCurve(
@@ -952,9 +1231,10 @@ object PrismReportPosterRenderer {
         showFrameGen: Boolean,
         pal: PrismReportPalette
     ) {
-        val labelPadL = 78f
+        val labelPadL = 74f
         val labelPadB = 34f
         val plot = RectF(bounds.left + labelPadL, bounds.top + 8f, bounds.right, bounds.bottom - labelPadB)
+        if (plot.width() <= 1f || plot.height() <= 1f) return
 
         val samples = report.points
         val primaryVals = samples.map { if (showFrameGen) it.outputFps else it.nativeFps }
@@ -989,33 +1269,59 @@ object PrismReportPosterRenderer {
         canvas.drawText(midStr, plot.centerX(), bounds.bottom - 2f, pAxisMid)
         canvas.drawText(endStr, plot.right, bounds.bottom - 2f, pAxisEnd)
 
+        val pStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = if (pal.useSpectralCurve) 5.2f else 4.6f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            if (pal.useSpectralCurve) {
+                shader = LinearGradient(plot.left, plot.top, plot.right, plot.top, SPECTRAL_STROKE_COLORS, null, Shader.TileMode.CLAMP)
+            } else {
+                color = pal.accent
+            }
+        }
+
         if (samples.size < 2) {
             val flatY = plot.bottom - (min(maxY, if (showFrameGen) report.avgOutputFps else report.avgNativeFps) / maxY) * plot.height()
-            val pLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; strokeWidth = 4.5f; color = pal.accent; strokeCap = Paint.Cap.ROUND
-            }
-            canvas.drawLine(plot.left, flatY, plot.right, flatY, pLine)
+            canvas.drawLine(plot.left, flatY, plot.right, flatY, pStroke)
             return
         }
 
         val linePath = Path()
         val areaPath = Path()
+        var peakIdx = 0
+        var peakVal = Float.NEGATIVE_INFINITY
+        val xs = FloatArray(primaryVals.size)
+        val ys = FloatArray(primaryVals.size)
         primaryVals.forEachIndexed { i, v ->
             val x = plot.left + (i.toFloat() / (primaryVals.size - 1)) * plot.width()
             val y = plot.bottom - (v.coerceIn(0f, maxY) / maxY) * plot.height()
+            xs[i] = x
+            ys[i] = y
+            if (v > peakVal) {
+                peakVal = v
+                peakIdx = i
+            }
             if (i == 0) {
                 linePath.moveTo(x, y)
                 areaPath.moveTo(x, plot.bottom)
                 areaPath.lineTo(x, y)
             } else {
-                linePath.lineTo(x, y)
-                areaPath.lineTo(x, y)
+                val midX = (xs[i - 1] + x) * 0.5f
+                linePath.cubicTo(midX, ys[i - 1], midX, y, x, y)
+                areaPath.cubicTo(midX, ys[i - 1], midX, y, x, y)
             }
         }
         areaPath.lineTo(plot.right, plot.bottom)
         areaPath.close()
 
-        canvas.drawPath(areaPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.accentArea })
+        val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, plot.top, 0f, plot.bottom,
+                pal.accentArea, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(areaPath, areaPaint)
 
         // Dashed native baseline curve when WFG/LSFG output curve is active
         if (showFrameGen) {
@@ -1033,13 +1339,15 @@ object PrismReportPosterRenderer {
             })
         }
 
-        canvas.drawPath(linePath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 4.6f
-            color = pal.accent
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        })
+        canvas.drawPath(linePath, pStroke)
+
+        // Peak sample highlight dot
+        val px = xs[peakIdx]
+        val py = ys[peakIdx]
+        val haloColor = if (pal.useSpectralCurve) 0x55C4B5FD else pal.accentRing
+        val coreColor = if (pal.useSpectralCurve) pal.ink else pal.accent
+        canvas.drawCircle(px, py, 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = haloColor })
+        canvas.drawCircle(px, py, 5.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = coreColor })
     }
 
     private fun drawHairlinePrismWordmark(

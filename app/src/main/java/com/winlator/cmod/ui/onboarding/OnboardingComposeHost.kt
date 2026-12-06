@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Memory
@@ -37,9 +38,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.winlator.cmod.R
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
@@ -52,10 +55,13 @@ import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.applyAppFullscreen
+import com.winlator.cmod.ui.atelierTopSpecular
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
 import com.winlator.cmod.ui.settings.defaultNewContainerDxWrapperConfig
 import com.winlator.cmod.ui.settings.writeConfig
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -380,11 +386,15 @@ private fun prepareInitialContainer(
 internal fun OnboardingGpuProbingBanner(
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Row(
@@ -393,10 +403,10 @@ internal fun OnboardingGpuProbingBanner(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                modifier = Modifier.size(34.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                modifier = Modifier.size(36.dp),
+                shape = RoundedCornerShape(if (tokens.isProTitanium) 9.dp else 10.dp),
+                color = tokens.iconBadgeIdleBg,
+                border = BorderStroke(0.5.dp, tokens.cardBorderColor)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -429,18 +439,31 @@ internal fun OnboardingGpuStatusBanner(
     status: OnboardingGpuStatus,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val cardBorder = when {
+        tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        status.turnipSupported -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f))
+        else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    val pillBg = when {
+        tokens.isProTitanium -> tokens.segmentedTrackColor
+        status.turnipSupported -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    }
+    val pillTextColor = when {
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+        status.turnipSupported -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            0.75.dp,
-            if (status.turnipSupported) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        ),
+        border = cardBorder,
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Row(
@@ -451,9 +474,9 @@ internal fun OnboardingGpuStatusBanner(
             AtelierIconBadge(
                 icon = if (status.turnipSupported) Icons.Outlined.Memory else Icons.Outlined.VerifiedUser,
                 active = status.turnipSupported,
-                size = 34.dp
+                size = 36.dp
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     text = uiStr(R.string.prism_onboarding_gpu_card_title, status.renderer),
                     style = MaterialTheme.typography.titleSmall,
@@ -462,24 +485,36 @@ internal fun OnboardingGpuStatusBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (status.turnipSupported) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-                    }
+                    shape = CircleShape,
+                    color = pillBg,
+                    border = if (tokens.isProTitanium) BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor) else null,
+                    tonalElevation = 0.dp
                 ) {
-                    Text(
-                        text = if (status.turnipSupported) {
-                            uiStr(R.string.prism_onboarding_gpu_turnip_badge, status.driverVersion, status.dxvkVersion)
-                        } else {
-                            uiStr(R.string.prism_onboarding_gpu_fallback_badge, status.dxvkVersion)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (status.turnipSupported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (status.turnipSupported) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.statusGreen)
+                            )
+                        }
+                        Text(
+                            text = if (status.turnipSupported) {
+                                uiStr(R.string.prism_onboarding_gpu_turnip_badge, status.driverVersion, status.dxvkVersion)
+                            } else {
+                                uiStr(R.string.prism_onboarding_gpu_fallback_badge, status.dxvkVersion)
+                            },
+                            style = WinlatorTechnicalStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                            color = pillTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Text(
                     text = if (status.turnipSupported) {
@@ -544,14 +579,16 @@ private fun OnboardingFlow(
 
     when (page) {
         OnboardingPage.Welcome -> ClassicWinlatorWelcome(
-            ready,
-            progress,
+            ready = ready,
+            progress = progress,
             start = { page = OnboardingPage.Theme },
             skip = { page = OnboardingPage.Runtime },
-            retry = { cb.onRetryCore() }
+            retry = { cb.onRetryCore() },
+            gpuStatus = gpuStatus
         )
 
         OnboardingPage.Theme -> OnboardingThemeScreen(
+            gpuStatus = gpuStatus,
             onContinue = { page = OnboardingPage.Components }
         )
 

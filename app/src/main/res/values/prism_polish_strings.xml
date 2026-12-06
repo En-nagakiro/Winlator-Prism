@@ -22,10 +22,10 @@
 
     <!-- Video -->
     <string name="prism_adv_hint_display_server">X++ lowers latency; try X11 if clicks miss or offset.</string>
-    <string name="prism_adv_hint_renderer">Vulkan is most stable; DisplayX targets low latency.</string>
-    <string name="prism_adv_hint_surface_format">Keep default unless colors look inverted or tinted.</string>
+    <string name="prism_adv_hint_renderer">Vulkan fits most games; try DisplayX for lower latency.</string>
+    <string name="prism_adv_hint_surface_format">Change only if colors look inverted or tinted.</string>
     <string name="prism_adv_hint_dx_backend">DisplayX+ bypasses X11 composition for lower latency.</string>
-    <string name="prism_adv_hint_dx_perf">Prioritizes higher FPS with slightly higher power draw.</string>
+    <string name="prism_adv_hint_dx_perf">Raises FPS with slightly higher power draw.</string>
     <string name="prism_adv_hint_dx_refresh">Paces presentation to display refresh to smooth frametimes.</string>
     <string name="prism_adv_hint_dx_hdr">Enable only on HDR displays with HDR-capable titles.</string>
     <string name="prism_adv_hint_present_mode">fifo prevents tearing; mailbox lowers latency.</string>
@@ -34,11 +34,11 @@
     <string name="prism_adv_hint_gl_driver">Freedreno for Snapdragon open drivers; Zink translates to Vulkan.</string>
     <string name="prism_adv_hint_freedreno_ver">OpenGL Mesa build used with Freedreno; keep Bundled by default.</string>
     <string name="prism_adv_hint_vk_extensions">Disable specific extensions when diagnosing driver crashes.</string>
-    <string name="prism_adv_hint_turnip_mode">Keep None by default; try Sysmem for texture glitches.</string>
+    <string name="prism_adv_hint_turnip_mode">Try Sysmem if textures or shadows glitch.</string>
     <string name="prism_adv_hint_vk_version">Keep 1.3 for modern games; lower only for older drivers.</string>
-    <string name="prism_adv_hint_gpu_name">Spoof GPU model for strict game checks; keep default normally.</string>
+    <string name="prism_adv_hint_gpu_name">Spoofs GPU model for games with strict checks.</string>
     <string name="prism_adv_hint_max_vram">0 = unlimited; cap at 2048–4096 if legacy games misread VRAM.</string>
-    <string name="prism_adv_hint_driver_present">Swapchain mode; fifo for pacing, mailbox for low latency.</string>
+    <string name="prism_adv_hint_driver_present">fifo reduces tearing; mailbox lowers latency.</string>
     <string name="prism_adv_hint_sync_frame">Reduces frame queue lag; disable if FPS fluctuates.</string>
     <string name="prism_adv_hint_no_present_wait">Fixes high-refresh stutter on some devices.</string>
     <string name="prism_adv_hint_resource_type">Surface memory sharing path; keep auto.</string>
@@ -56,7 +56,7 @@
     <string name="prism_adv_hint_ddraw">For classic 2D/strategy games; pick cnc-ddraw for glitches.</string>
     <string name="prism_adv_hint_csmt">Multithreaded rendering; disable if graphics break.</string>
     <string name="prism_adv_hint_strict_shader">Fixes shader flicker at a modest FPS cost.</string>
-    <string name="prism_adv_hint_offscreen">fbo is fastest; try backbuffer for black-box artifacts.</string>
+    <string name="prism_adv_hint_offscreen">fbo is faster; switch to backbuffer for black-box artifacts.</string>
     <string name="prism_adv_hint_wine_renderer">vulkan is faster; gl helps older OpenGL titles.</string>
     <string name="prism_adv_hint_vram_size">Reported virtual video memory size (MB).</string>
     <string name="prism_adv_hint_emu32">FEXCore is faster; try WOWBox64 if 32-bit mods crash.</string>
@@ -103,7 +103,7 @@
     <string name="prism_comp_search_hint">Search components, versions, or keywords (async, turnip, arm64)</string>
     <string name="prism_comp_import_local">Import Local</string>
     <string name="prism_comp_installed_count">%1$d installed</string>
-    <string name="prism_comp_guide_recommended">Curated defaults ready for most devices.</string>
+    <string name="prism_comp_guide_recommended">Default versions for most devices.</string>
     <string name="prism_comp_guide_runtime">Wine &amp; Proton layers; ARM64EC offers best speed and compatibility.</string>
     <string name="prism_comp_guide_graphics">DXVK handles DX9–11, VKD3D handles DX12; gplasync cuts shader stutter.</string>
     <string name="prism_comp_guide_emulator">ARM64EC defaults to FEXCore; try WOWBox64 for 32-bit compatibility.</string>
@@ -112,7 +112,7 @@
     <string name="prism_comp_empty_installed">No removable components installed yet.</string>
     <string name="prism_comp_empty_search">No components match \"%1$s\".</string>
     <string name="prism_comp_wc_bridge_title">Container Windows Runtimes &amp; BGM Fix Center</string>
-    <string name="prism_comp_wc_bridge_sub">One-tap offline packs for VC++, DX9/11, classic BGM &amp; Visual Novels</string>
+    <string name="prism_comp_wc_bridge_sub">Offline packs for VC++, DX9/11, classic audio, and Visual Novels</string>
     <string name="prism_comp_wc_pick_container">Select container for Windows runtimes</string>
     <string name="prism_comp_tag_recommended">Recommended</string>
     <string name="prism_comp_tag_async">Async</string>
@@ -164,11 +164,11 @@
     <string name="prism_ctrl_element_count">%1$d controls</string>
     <string name="prism_ctrl_no_profile_sub">Create or import a virtual control layout from the top bar</string>
     <string name="prism_ctrl_edit_layout">Edit Button Layout</string>
-    <string name="prism_ctrl_import_local">Import Local Profile (.icp)</string>
+    <string name="prism_ctrl_import_local">Import Local Profile</string>
     <string name="prism_ctrl_import_online">Download Online Profiles</string>
     <string name="prism_ctrl_touch_pill_sub">Quick capsule: Skip · Right-Click · Backlog · Keyboard</string>
     <string name="prism_ctrl_touch_rclick_sub">Hold finger briefly to trigger mouse right-click</string>
-    <string name="prism_ctrl_touch_ripple_sub">Soft glow ring on screen tap</string>
+    <string name="prism_ctrl_touch_ripple_sub">Shows a ripple ring on screen tap</string>
     <string name="prism_ctrl_connected_badge">Connected</string>
     <string name="prism_ctrl_saved_badge">Saved</string>
     <string name="prism_ctrl_blocked_badge">Blocked</string>
@@ -178,13 +178,15 @@
     <string name="prism_ctrl_device_options">Device options</string>
     <string name="prism_ctrl_idle_fade_short">Dims after 3s idle, brightens on touch</string>
     <string name="prism_ctrl_slide_short">Roll thumb smoothly across adjacent buttons</string>
-    <string name="prism_ctrl_haptics_short">Crisp haptic tick on presses and D-Pad shifts</string>
+    <string name="prism_ctrl_haptics_short">Short vibration on presses and D-Pad shifts</string>
 
-    <!-- Batch 1 UI Upgrade: GPU Probing, Onboarding Brand, About, Container Plates, Settings Hardware Plate -->
+    <!-- Onboarding, About, Container Plates & Settings Hardware -->
     <string name="prism_onboarding_gpu_probing_title">Initializing and probing GPU driver…</string>
-    <string name="prism_onboarding_gpu_probing_note">Extracting bundled Turnip driver and verifying device compatibility.</string>
+    <string name="prism_onboarding_gpu_probing_note">Preparing graphics driver and checking device compatibility.</string>
     <string name="prism_onboarding_step_label">STEP %1$d / %2$d</string>
-    <string name="prism_onboarding_brand_tagline">Desktop-class Windows compatibility for mobile</string>
+    <string name="prism_onboarding_brand_tagline">Run Windows games and apps on Android</string>
+    <string name="prism_onboarding_pro_hello">Hello, Prism.</string>
+    <string name="prism_onboarding_pro_subtitle">Run Windows games and apps without manual setup</string>
     <string name="prism_onboarding_theme_more">More palettes</string>
     <string name="prism_onboarding_theme_more_sub">Blue · Red · Purple</string>
     <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
@@ -192,13 +194,15 @@
     <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
     <string name="prism_about_upstream_section">Upstream &amp; Credits</string>
     <string name="prism_about_components_section">Open-Source Components</string>
-    <string name="prism_about_tagline">Built on Winlator Ludashi 5.0 — refined desktop-class compatibility for mobile.</string>
+    <string name="prism_about_tagline">Based on Winlator Ludashi 5.0 — Windows compatibility layer for Android.</string>
     <string name="prism_container_status_running">Running</string>
     <string name="prism_container_status_ready">Ready</string>
     <string name="prism_container_spec_runtime">RUNTIME</string>
     <string name="prism_container_spec_driver">DRIVER</string>
     <string name="prism_container_spec_translator">TRANSLATOR</string>
     <string name="prism_container_spec_display">DISPLAY</string>
+    <string name="prism_container_spec_drive_c">Drive C</string>
+    <string name="prism_container_spec_cache">Shader Cache</string>
     <string name="prism_container_storage_summary">Drive C %1$s · Cache %2$s</string>
     <string name="prism_container_storage_measuring">Measuring storage…</string>
     <string name="prism_container_btn_runtimes">Runtimes</string>
@@ -210,18 +214,18 @@
     <string name="prism_settings_hw_system">System Wrapper</string>
     <string name="prism_settings_hw_components">Components</string>
     <string name="prism_settings_hw_labs">Labs</string>
-    <string name="prism_shortcut_preset_entry_title">One-Tap Game Presets</string>
-    <string name="prism_shortcut_preset_entry_sub">Auto-match this title and adapt settings to your device SoC</string>
-    <string name="prism_lib_console_stage">Console Stage View</string>
+    <string name="prism_shortcut_preset_entry_title">Game Presets</string>
+    <string name="prism_shortcut_preset_entry_sub">Matches this game and adapts settings to your SoC</string>
+    <string name="prism_lib_console_stage">Stage View</string>
 
-    <!-- Batch 2 UI Upgrade: Console-First Library, Bento Detail, Launch Curtain, Cockpit Sidebar & Dual-Theme Report -->
+    <!-- Library, Detail, Launch, Sidebar & Report -->
     <string name="prism_lib_avg_fps_badge">Avg %1$d FPS</string>
     <string name="prism_lib_launch_now">Launch</string>
     <string name="prism_lib_quick_configure">Configure</string>
     <string name="prism_lib_quick_details">Details</string>
     <string name="prism_lib_quick_presets">Presets</string>
-    <string name="prism_lib_empty_title">Your Game Library is Ready</string>
-    <string name="prism_lib_empty_guide">Tap + above to scan a local .exe, or sign in to Steam / GOG / itch.io.\nPlace local games in an English subfolder under Download for best compatibility.</string>
+    <string name="prism_lib_empty_title">No Games Yet</string>
+    <string name="prism_lib_empty_guide">Tap + to add a local .exe, or sign in to Steam / GOG / itch.io.\nUse an ASCII folder path for local games to avoid encoding issues.</string>
     <string name="prism_lib_empty_scan_local">Scan Local .exe</string>
     <string name="prism_lib_empty_open_stores">Open Stores</string>
     <string name="prism_lib_gamepad_connected">Gamepad</string>
@@ -238,7 +242,7 @@
     <string name="prism_detail_stat_mode">Input &amp; Render</string>
     <string name="prism_detail_stat_unrecorded">--</string>
     <string name="prism_detail_stat_times">%1$d runs</string>
-    <string name="prism_detail_action_presets">One-Tap Presets</string>
+    <string name="prism_detail_action_presets">Game Presets</string>
     <string name="prism_detail_action_runtimes">Runtimes / BGM</string>
     <string name="prism_detail_action_artwork">Custom Cover</string>
     <string name="prism_detail_action_export_home">Home Shortcut</string>
@@ -252,6 +256,7 @@
     <string name="prism_launch_eyebrow">LAUNCHING SESSION</string>
 
     <string name="prism_cockpit_live_fps">LIVE TELEMETRY</string>
+    <string name="prism_sidebar_fps_15s">15s FPS</string>
     <string name="prism_cockpit_waiting">Waiting for frames…</string>
     <string name="prism_cockpit_tile_fg">WFG</string>
     <string name="prism_cockpit_tile_touch">Direct Touch</string>
@@ -262,6 +267,10 @@
 
     <string name="prism_direct_touch_onetime_hint">Tap to click · Hold / 2-finger right-click · 2-finger scroll · Edge pill collapses</string>
 
-    <string name="prism_report_theme_white">Pure White</string>
-    <string name="prism_report_theme_charcoal">Charcoal Gold</string>
+    <string name="prism_report_theme_white">White</string>
+    <string name="prism_report_theme_charcoal">Charcoal</string>
+    <string name="prism_report_theme_titanium_light">Titanium Light</string>
+    <string name="prism_report_theme_titanium_dark">Titanium Dark</string>
+    <string name="prism_report_subreaper_clean">0 Background Leaks</string>
+    <string name="prism_report_subreaper_active">Process Isolation On</string>
 </resources>

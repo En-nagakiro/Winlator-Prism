@@ -3,10 +3,11 @@ package com.winlator.cmod.ui.settings
 import com.winlator.cmod.ui.uiStr
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.graphics.Color
-import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,14 +29,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
@@ -48,12 +48,12 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,9 +74,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
@@ -91,13 +91,16 @@ import com.winlator.cmod.ui.AtelierGroupCard
 import com.winlator.cmod.ui.AtelierHairlineDivider
 import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierSectionEyebrow
+import com.winlator.cmod.ui.AtelierSilkSegmentedPills
 import com.winlator.cmod.ui.AtelierSlider
 import com.winlator.cmod.ui.AtelierSwitch
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
 import com.winlator.cmod.ui.onboarding.OnboardingGpuStatus
 import com.winlator.cmod.ui.onboarding.detectOnboardingGpuStatus
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceRow
 import com.winlator.cmod.ui.theme.tabularNumbers
 import com.winlator.cmod.ui.theme.technicalMonospace
@@ -178,8 +181,6 @@ object SettingsComposeHost {
 @Composable
 private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = context as? MainActivity
     val storage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.data?.getStringExtra("storage_action") == "containers") activity?.navigateToMainDestination(R.id.main_menu_containers)
@@ -239,7 +240,13 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
             item("environment-group") {
                 GroupCard {
-                    GroupedNavRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, onClick = callbacks::onOpenComponents)
+                    GroupedNavRow(
+                        icon = Icons.Outlined.Apps,
+                        title = uiStr(R.string.ui_components),
+                        subtitle = null,
+                        emphasizedIcon = true,
+                        onClick = callbacks::onOpenComponents
+                    )
                     InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_file_manager), null) {
                         activity?.navigateToMainDestination(R.id.main_menu_file_manager)
@@ -271,7 +278,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(
                         uiStr(R.string.ui_capture_external_pointer),
                         model.cursorLock,
-                        uiStr(R.string.prism_set_hint_cursor_lock)
+                        null
                     ) {
                         callbacks.onBooleanChanged("cursor_lock", it)
                     }
@@ -284,7 +291,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GroupedNavRow(
                         icon = Icons.Outlined.Memory,
                         title = uiStr(if (advancedExpanded) R.string.prism_settings_advanced_collapse else R.string.prism_settings_advanced_expand),
-                        subtitle = uiStr(R.string.prism_settings_advanced_sub),
+                        subtitle = if (advancedExpanded) null else uiStr(R.string.prism_settings_advanced_sub),
                         trailingIcon = if (advancedExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown
                     ) { advancedExpanded = !advancedExpanded }
                 }
@@ -343,7 +350,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         }
                         GroupDivider()
                         ToggleRow(
-                            uiStr(R.string.ui_disable_xinput_used_for_exclusive_m_kb_support),
+                            uiStr(R.string.ui_disable_xinput),
                             model.xInput,
                             uiStr(R.string.prism_set_hint_xinput_disable)
                         ) { callbacks.onBooleanChanged("xinput_toggle", it) }
@@ -385,13 +392,13 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         ToggleRow(
                             stringResource(R.string.pause_resume_wine),
                             model.pauseWine,
-                            uiStr(R.string.prism_set_hint_pause_wine)
+                            null
                         ) { callbacks.onBooleanChanged("pause_resume_wine", it) }
                         GroupDivider()
                         ToggleRow(
                             stringResource(R.string.high_refresh_rate),
                             model.highRefreshRate,
-                            uiStr(R.string.prism_set_hint_high_refresh)
+                            null
                         ) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
                         GroupDivider()
                         ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
@@ -414,7 +421,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
             item("about-group") {
                 GroupCard {
-                    GroupedNavRow(Icons.Outlined.Refresh, uiStr(R.string.ui_app_updates), uiStr(R.string.ui_check_for_upstream_updates)) {
+                    GroupedNavRow(Icons.Outlined.Refresh, uiStr(R.string.ui_app_updates), null) {
                         activity?.let { com.winlator.cmod.core.UpstreamUpdates.show(it) }
                     }
                     InsetGroupDivider()
@@ -432,9 +439,21 @@ private fun DeviceHardwareStatusPlate(
     onOpenComponents: () -> Unit,
     onOpenLabs: () -> Unit
 ) {
-    val subreaperLabel = uiStr(
-        if (subreaperActive) R.string.prism_subreaper_active
-        else R.string.prism_subreaper_inactive
+    val tokens = LocalPrismVisualTokens.current
+    val socLabel = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL.orEmpty().trim()
+                .takeIf { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
+        } else {
+            null
+        }
+    }
+    val subreaperChipText = uiStr(
+        R.string.prism_about_subreaper_chip,
+        uiStr(
+            if (subreaperActive) R.string.prism_report_subreaper_clean
+            else R.string.prism_subreaper_inactive
+        )
     )
 
     AtelierGroupCard {
@@ -443,7 +462,7 @@ private fun DeviceHardwareStatusPlate(
                 .fillMaxWidth()
                 .clickable(onClick = onOpenComponents)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -451,15 +470,16 @@ private fun DeviceHardwareStatusPlate(
             ) {
                 AtelierIconBadge(
                     icon = Icons.Outlined.Memory,
-                    active = gpuStatus?.turnipSupported ?: true,
-                    size = 38.dp
+                    active = true,
+                    size = 40.dp
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = uiStr(R.string.prism_settings_hw_eyebrow).uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.9.sp),
+                        color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -468,6 +488,7 @@ private fun DeviceHardwareStatusPlate(
                         text = gpuStatus?.renderer ?: uiStr(R.string.prism_settings_hw_probing),
                         style = MaterialTheme.typography.titleSmall.technicalMonospace(),
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -476,8 +497,10 @@ private fun DeviceHardwareStatusPlate(
                 Surface(
                     onClick = onOpenLabs,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                    tonalElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -487,18 +510,22 @@ private fun DeviceHardwareStatusPlate(
                         Icon(
                             Icons.Outlined.Science,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = uiStr(R.string.prism_settings_hw_labs),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
                         )
                     }
                 }
             }
+
+            AtelierHairlineDivider(insetStart = 0.dp, insetEnd = 0.dp)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -512,17 +539,26 @@ private fun DeviceHardwareStatusPlate(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (socLabel != null) {
+                        HardwareStatusPill(
+                            text = socLabel,
+                            accent = false,
+                            positiveDot = false
+                        )
+                    }
                     HardwareStatusPill(
                         text = when {
                             gpuStatus == null -> uiStr(R.string.prism_settings_hw_probing)
                             gpuStatus.turnipSupported -> uiStr(R.string.prism_settings_hw_turnip, gpuStatus.driverVersion)
                             else -> uiStr(R.string.prism_settings_hw_system)
                         },
-                        accent = gpuStatus?.turnipSupported == true
+                        accent = gpuStatus?.turnipSupported == true,
+                        positiveDot = gpuStatus?.turnipSupported == true
                     )
                     HardwareStatusPill(
-                        text = uiStr(R.string.prism_about_subreaper_chip, subreaperLabel),
-                        accent = subreaperActive
+                        text = subreaperChipText,
+                        accent = subreaperActive,
+                        positiveDot = subreaperActive
                     )
                 }
                 Icon(
@@ -537,26 +573,56 @@ private fun DeviceHardwareStatusPlate(
 }
 
 @Composable
-private fun HardwareStatusPill(text: String, accent: Boolean) {
+private fun HardwareStatusPill(
+    text: String,
+    accent: Boolean,
+    positiveDot: Boolean = false
+) {
+    val tokens = LocalPrismVisualTokens.current
+    val bg = when {
+        tokens.isProTitanium -> tokens.segmentedTrackColor
+        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    }
+    val borderColor = when {
+        tokens.isProTitanium -> tokens.cardBorderColor
+        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    val textColor = when {
+        tokens.isProTitanium && accent -> MaterialTheme.colorScheme.onSurface
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurfaceVariant
+        accent -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Surface(
         shape = CircleShape,
-        color = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(
-            0.5.dp,
-            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
-            else MaterialTheme.colorScheme.outlineVariant
-        )
+        color = bg,
+        border = BorderStroke(tokens.cardBorderWidth, borderColor),
+        tonalElevation = 0.dp
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 11.sp),
-            fontWeight = FontWeight.Medium,
-            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (positiveDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(tokens.statusGreen)
+                )
+            }
+            Text(
+                text = text,
+                style = WinlatorTechnicalStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -586,6 +652,7 @@ private fun GroupedNavRow(
     title: String,
     subtitle: String?,
     trailingIcon: ImageVector = Icons.Outlined.ChevronRight,
+    emphasizedIcon: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -595,11 +662,25 @@ private fun GroupedNavRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SmallIcon(icon)
+        SmallIcon(icon, emphasized = emphasizedIcon)
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Icon(trailingIcon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
     }
@@ -613,8 +694,12 @@ private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, o
 }
 
 @Composable
-private fun SmallIcon(icon: ImageVector) {
-    AtelierIconBadge(icon = icon)
+private fun SmallIcon(icon: ImageVector, emphasized: Boolean = false) {
+    val tokens = LocalPrismVisualTokens.current
+    AtelierIconBadge(
+        icon = icon,
+        active = if (tokens.isProTitanium) emphasized else true
+    )
 }
 
 @Composable
@@ -680,11 +765,13 @@ private fun PresetChoiceRow(
     var expanded by remember { mutableStateOf(false) }
     var actionsOpen by remember { mutableStateOf(false) }
     val selected = choices.firstOrNull { it.id == selectedId } ?: choices.firstOrNull()
+    val inlineSegmented = choices.size in 2..3 && choices.all { it.name.length <= 10 }
 
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Surface(
-                onClick = { expanded = !expanded },
+                onClick = { if (!inlineSegmented) expanded = !expanded },
+                enabled = !inlineSegmented,
                 modifier = Modifier.weight(1f),
                 color = androidx.compose.ui.graphics.Color.Transparent
             ) {
@@ -698,7 +785,13 @@ private fun PresetChoiceRow(
                         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                         Text(selected?.name.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!inlineSegmented) {
+                        Icon(
+                            if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             Box {
@@ -748,9 +841,17 @@ private fun PresetChoiceRow(
             }
         }
 
-        if (expanded) {
-            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+        if (inlineSegmented) {
+            AtelierSilkSegmentedPills(
+                options = choices.map { it.id to it.name },
+                selected = selectedId,
+                onSelect = onSelected,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
+        } else if (expanded) {
+            AtelierHairlineDivider(insetStart = 16.dp, insetEnd = 16.dp)
             choices.forEach { choice ->
+                val isSelected = choice.id == selectedId
                 Surface(
                     onClick = {
                         onSelected(choice.id)
@@ -760,16 +861,25 @@ private fun PresetChoiceRow(
                     color = androidx.compose.ui.graphics.Color.Transparent
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 62.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                        Modifier.fillMaxWidth().padding(start = 65.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             choice.name,
                             modifier = Modifier.weight(1f),
-                            color = if (choice.id == selectedId) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (choice.id == selectedId) FontWeight.SemiBold else FontWeight.Normal
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (choice.id == selectedId) Text("✓", fontWeight = FontWeight.Bold)
+                        if (isSelected) {
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -896,16 +1006,20 @@ private fun WineDebugChannelsDialog(
 private fun SoundFontCard(choices: List<SettingChoice>, onInstall: () -> Unit, onRemove: (String) -> Unit) {
     GroupCard {
         choices.forEachIndexed { index, choice ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.MusicNote, null)
-                Spacer(Modifier.width(10.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SmallIcon(Icons.Outlined.MusicNote)
+                Spacer(Modifier.width(12.dp))
                 Text(choice.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { onRemove(choice.name) }) { Icon(Icons.Outlined.DeleteOutline, null) }
             }
-            if (index != choices.lastIndex) GroupDivider()
+            if (index != choices.lastIndex) InsetGroupDivider()
         }
-        Button(onClick = onInstall, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            Icon(Icons.Outlined.Add, null)
+        Button(
+            onClick = onInstall,
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth().padding(14.dp)
+        ) {
+            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(7.dp))
             Text(uiStr(R.string.ui_install_soundfont))
         }
@@ -920,8 +1034,19 @@ private fun EditableValueCard(label: String, initial: String, onSave: (String) -
 @Composable
 private fun EditableInlineValue(label: String, initial: String, onSave: (String) -> Unit) {
     var value by remember(initial) { mutableStateOf(initial) }
-    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Button(onClick = { onSave(value) }, modifier = Modifier.align(Alignment.End)) { Text(uiStr(R.string.save)) }
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            label = { Text(label) },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = { onSave(value) },
+            shape = CircleShape,
+            modifier = Modifier.align(Alignment.End)
+        ) { Text(uiStr(R.string.save)) }
     }
 }

@@ -66,6 +66,7 @@ private fun ThemeChoiceRow(
     onClick: () -> Unit
 ) {
     val preview = winlatorThemePreview(theme)
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -73,10 +74,11 @@ private fun ThemeChoiceRow(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
-            if (selected) 1.dp else 0.5.dp,
+            if (selected) 1.dp else tokens.cardBorderWidth,
             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-            else MaterialTheme.colorScheme.outlineVariant
+            else tokens.cardBorderColor
         ),
+        shadowElevation = if (selected) 0.dp else tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Row(
@@ -87,12 +89,14 @@ private fun ThemeChoiceRow(
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(theme.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    theme.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (theme.description.isNotBlank()) {
+                    Text(
+                        theme.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (selected) {
                 Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(22.dp))
@@ -161,6 +165,7 @@ fun WinlatorThemePreferenceRow(modifier: Modifier = Modifier) {
 fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val current = WinlatorThemeManager.currentTheme()
+    val tokens = LocalPrismVisualTokens.current
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
@@ -168,21 +173,15 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            }
+            com.winlator.cmod.ui.AtelierIconBadge(icon = Icons.Outlined.Palette)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(uiStr(R.string.theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
@@ -207,6 +206,7 @@ private fun ThemePickerBottomSheet(
     onSelected: (WinlatorThemeType) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val tokens = LocalPrismVisualTokens.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -220,14 +220,13 @@ private fun ThemePickerBottomSheet(
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Text(uiStr(R.string.ui_text_41def7a0febe), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                uiStr(R.string.ui_choose_the_winlator_theme_changes_are_applied_immediately),
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                uiStr(R.string.ui_text_41def7a0febe),
+                modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold
             )
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
             Spacer(Modifier.size(12.dp))
             WinlatorThemeChoices(selected = current, onSelected = onSelected)
         }
@@ -243,8 +242,16 @@ internal data class ThemePreviewColors(
 
 internal fun winlatorThemePreview(theme: WinlatorThemeType): ThemePreviewColors = when (theme) {
     WinlatorThemeType.AUTO -> ThemePreviewColors(
-        background = Color(0xFFF6F3EC), surface = Color(0xFF181714),
-        accent = Color(0xFFD4BA8B), outline = Color(0xFFC5BEB0)
+        background = Color(0xFFF5F5F7), surface = Color(0xFF141416),
+        accent = Color(0xFF7DD3FC), outline = Color(0xFFC7C7CC)
+    )
+    WinlatorThemeType.TITANIUM_LIGHT -> ThemePreviewColors(
+        background = Color(0xFFF5F5F7), surface = Color(0xFFFFFFFF),
+        accent = Color(0xFF1D1D1F), outline = Color(0xFFD1D1D6)
+    )
+    WinlatorThemeType.TITANIUM_DARK -> ThemePreviewColors(
+        background = Color(0xFF000000), surface = Color(0xFF141416),
+        accent = Color(0xFFF5F5F7), outline = Color(0xFF3A3A3F)
     )
     WinlatorThemeType.WHITE -> ThemePreviewColors(
         background = Color(0xFFF6F3EC), surface = Color(0xFFFCFBF8),

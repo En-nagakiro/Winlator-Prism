@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.library
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -30,11 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.prismSpectralBrush
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +66,84 @@ internal fun isHighResPosterBitmap(bitmap: Bitmap?): Boolean =
     bitmap != null && !bitmap.isRecycled &&
         maxOf(bitmap.width, bitmap.height) >= 160 &&
         minOf(bitmap.width, bitmap.height) >= 96
+
+internal enum class CartridgeIconTone {
+    NORMAL,
+    DARK_MONOCHROME_SILHOUETTE,
+    LIGHT_MONOCHROME_SILHOUETTE
+}
+
+/**
+ * Lightweight strided pixel classifier for cartridge icon badges so dark monochrome
+ * transparent silhouettes (e.g. default fallback icons) remain crisp on dark titanium badges
+ * and white silhouettes remain crisp on light badges without altering colorful game icons.
+ */
+internal fun classifyCartridgeIconTone(bitmap: Bitmap?): CartridgeIconTone {
+    if (bitmap == null || bitmap.isRecycled) return CartridgeIconTone.NORMAL
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return CartridgeIconTone.NORMAL
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+        return CartridgeIconTone.NORMAL
+    }
+    return runCatching {
+        val stepX = maxOf(1, w / 16)
+        val stepY = maxOf(1, h / 16)
+        var transparentCount = 0
+        var opaqueCount = 0
+        var chromaticCount = 0
+        var brightCount = 0
+        var darkCount = 0
+        var lumSum = 0f
+        var chromaSum = 0f
+
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val argb = bitmap.getPixel(x, y)
+                val a = (argb ushr 24) and 0xFF
+                if (a < 48) {
+                    transparentCount++
+                } else {
+                    opaqueCount++
+                    val r = (argb ushr 16) and 0xFF
+                    val g = (argb ushr 8) and 0xFF
+                    val b = argb and 0xFF
+                    val maxC = maxOf(r, maxOf(g, b))
+                    val minC = minOf(r, minOf(g, b))
+                    val chroma = (maxC - minC) / 255f
+                    val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                    lumSum += lum
+                    chromaSum += chroma
+                    if (chroma >= 0.18f) chromaticCount++
+                    if (lum >= 0.55f) brightCount++
+                    if (lum <= 0.45f) darkCount++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+
+        if (opaqueCount == 0) return@runCatching CartridgeIconTone.NORMAL
+        val total = opaqueCount + transparentCount
+        val hasTransparency = transparentCount * 100 >= total * 5
+        if (!hasTransparency) return@runCatching CartridgeIconTone.NORMAL
+
+        val avgLum = lumSum / opaqueCount
+        val avgChroma = chromaSum / opaqueCount
+        val isLowSaturation = avgChroma < 0.14f && chromaticCount * 10 <= opaqueCount
+        if (!isLowSaturation) return@runCatching CartridgeIconTone.NORMAL
+
+        when {
+            avgLum < 0.34f && brightCount * 100 < opaqueCount * 12 ->
+                CartridgeIconTone.DARK_MONOCHROME_SILHOUETTE
+            avgLum > 0.78f && darkCount * 100 < opaqueCount * 12 ->
+                CartridgeIconTone.LIGHT_MONOCHROME_SILHOUETTE
+            else -> CartridgeIconTone.NORMAL
+        }
+    }.getOrDefault(CartridgeIconTone.NORMAL)
+}
 
 /**
  * Ambient glow alpha strictly clamped to keep Archival Ivory crisp (0.08–0.11)
@@ -203,10 +285,10 @@ internal fun LibraryArtworkOrCartridge(
 
 /**
  * Procedural Prism Cartridge Cover:
- * - Dominant hue extracted from the `.exe` icon (or curated Atelier accent)
- * - Dark Charcoal / Archival Ivory aware layered gradient
- * - Delicate topographic contour arcs + prism geometric hairline facets in Canvas
- * - Centered glass-framed icon badge (`ContentScale.Fit`, never blurry-stretched)
+ * - Neutral brushed titanium plate in Pro Titanium mode with 1px top Prism spectral refraction line
+ * - Theme-derived gradient & dominant icon accent on preserved legacy themes
+ * - Per-game deterministic topographic contour arcs + prism geometric hairline facets in Canvas
+ * - Centered framed icon badge (`ContentScale.Fit`, never blurry-stretched)
  * - Optional crisp title and bottom engine/res micro-tag
  */
 @Composable
@@ -219,16 +301,57 @@ internal fun PrismCartridgeCover(
     showTitleAndTag: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val isLight = !forceDark && MaterialTheme.colorScheme.background.luminance() > 0.55f
-    val baseTop = if (isLight) Color(0xFFF5F1E8) else Color(0xFF171613)
-    val baseBottom = if (isLight) Color(0xFFE9E2D4) else Color(0xFF0E0D0B)
-    val washTopAlpha = if (isLight) 0.14f else 0.28f
-    val washBottomAlpha = if (isLight) 0.05f else 0.10f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = !forceDark && tokens.isLight
+    val titleSeed = remember(title) { title.hashCode() }
+    val cxFraction = 0.68f + ((titleSeed and 0xFF) / 255f) * 0.22f
+    val cyFraction = 0.16f + (((titleSeed ushr 8) and 0xFF) / 255f) * 0.22f
+    val facetShift = (((titleSeed ushr 16) and 0xFF) / 255f - 0.5f) * 0.10f
+
+    val baseTop = when {
+        tokens.isProTitanium && isLight -> Color(0xFFEEEEF2)
+        tokens.isProTitanium -> Color(0xFF1C1C20)
+        isLight -> MaterialTheme.colorScheme.surface
+        !tokens.isLight -> MaterialTheme.colorScheme.surface
+        else -> Color(0xFF18181B)
+    }
+    val baseBottom = when {
+        tokens.isProTitanium && isLight -> Color(0xFFE1E1E8)
+        tokens.isProTitanium -> Color(0xFF0F0F12)
+        isLight -> MaterialTheme.colorScheme.surfaceVariant
+        !tokens.isLight -> MaterialTheme.colorScheme.background
+        else -> Color(0xFF0E0E10)
+    }
+    val washTopAlpha = when {
+        tokens.isProTitanium && isLight -> 0.05f
+        tokens.isProTitanium -> 0.08f
+        isLight -> 0.14f
+        else -> 0.28f
+    }
+    val washBottomAlpha = when {
+        tokens.isProTitanium && isLight -> 0.02f
+        tokens.isProTitanium -> 0.03f
+        isLight -> 0.05f
+        else -> 0.10f
+    }
     val patternAlpha = if (isLight) 0.14f else 0.18f
-    val inkColor = if (isLight) Color(0xFF1C1B18) else Color(0xFFF3EFE7)
-    val mutedInk = if (isLight) Color(0xFF6B665C) else Color(0xFFA7A194)
-    val badgeBg = if (isLight) Color(0xDDFCFBF8) else Color(0xB81E1C18)
-    val badgeBorder = accentColor.copy(alpha = if (isLight) 0.44f else 0.52f)
+    val inkColor = when {
+        tokens.isProTitanium && isLight -> Color(0xFF1D1D1F)
+        tokens.isProTitanium -> Color(0xFFF5F5F7)
+        isLight -> MaterialTheme.colorScheme.onSurface
+        else -> Color(0xFFF5F5F7)
+    }
+    val badgeBg = when {
+        tokens.isProTitanium && isLight -> Color(0xF0FFFFFF)
+        tokens.isProTitanium -> Color(0xCC18181C)
+        isLight -> MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+        else -> baseTop.copy(alpha = 0.82f)
+    }
+    val badgeBorder = when {
+        tokens.isProTitanium && isLight -> Color(0x241D1D1F)
+        tokens.isProTitanium -> Color(0x28FFFFFF)
+        else -> accentColor.copy(alpha = if (isLight) 0.44f else 0.52f)
+    }
 
     BoxWithConstraints(modifier = modifier.background(baseBottom)) {
         val minDim = minOf(maxWidth, maxHeight)
@@ -241,7 +364,7 @@ internal fun PrismCartridgeCover(
         }
         val iconCorner = if (compact) 11.dp else 18.dp
 
-        // 1. Dark/Ivory-aware radial + vertical dominant-hue gradient backdrop
+        // 1. Brushed titanium / theme-aware gradient backdrop
         Box(
             Modifier
                 .fillMaxSize()
@@ -254,6 +377,21 @@ internal fun PrismCartridgeCover(
                     )
                 )
         )
+        if (tokens.isProTitanium) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (isLight) 0.22f else 0.045f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -268,16 +406,20 @@ internal fun PrismCartridgeCover(
                 )
         )
 
-        // 2. Delicate topographic contour arcs + prism geometric hairline facets
+        // 2. Per-game deterministic topographic contour arcs + prism hairline facets + 1px top spectral refraction
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val strokePx = 0.85.dp.toPx()
-            val facetColor = accentColor.copy(alpha = patternAlpha)
-            val contourColor = inkColor.copy(alpha = if (isLight) 0.055f else 0.065f)
+            val facetColor = if (tokens.isProTitanium) {
+                inkColor.copy(alpha = if (isLight) 0.10f else 0.12f)
+            } else {
+                accentColor.copy(alpha = patternAlpha)
+            }
+            val contourColor = inkColor.copy(alpha = if (isLight) 0.06f else 0.075f)
 
-            // Concentric topographic contour rings offset from upper-right corner
-            val center = Offset(w * 0.78f, h * 0.24f)
+            // Concentric topographic contour rings offset deterministically per title
+            val center = Offset(w * cxFraction, h * cyFraction)
             val step = minOf(w, h) * 0.19f
             for (ring in 1..4) {
                 drawCircle(
@@ -290,12 +432,12 @@ internal fun PrismCartridgeCover(
 
             // Signature Prism diagonal facet hairlines
             val prismPath = Path().apply {
-                moveTo(w * 0.14f, h * 0.18f)
-                lineTo(w * 0.50f, h * 0.06f)
-                lineTo(w * 0.86f, h * 0.28f)
-                moveTo(w * 0.08f, h * 0.68f)
-                lineTo(w * 0.50f, h * 0.44f)
-                lineTo(w * 0.92f, h * 0.72f)
+                moveTo(w * 0.14f, h * (0.18f + facetShift))
+                lineTo(w * 0.50f, h * (0.06f - facetShift * 0.5f))
+                lineTo(w * 0.86f, h * (0.28f + facetShift))
+                moveTo(w * 0.08f, h * (0.68f - facetShift))
+                lineTo(w * 0.50f, h * (0.44f + facetShift * 0.5f))
+                lineTo(w * 0.92f, h * (0.72f - facetShift))
             }
             drawPath(prismPath, color = facetColor, style = Stroke(width = strokePx))
 
@@ -306,9 +448,22 @@ internal fun PrismCartridgeCover(
             drawLine(facetColor, Offset(inset, inset), Offset(inset, inset + tick), strokePx)
             drawLine(facetColor, Offset(w - inset, inset), Offset(w - inset - tick, inset), strokePx)
             drawLine(facetColor, Offset(w - inset, inset), Offset(w - inset, inset + tick), strokePx)
+
+            // Ultra-subtle 1px Prism top refraction line in Pro Titanium mode
+            if (tokens.isProTitanium) {
+                val spectralInset = (w * 0.12f).coerceAtMost(18.dp.toPx())
+                if (w > spectralInset * 2f) {
+                    drawLine(
+                        brush = prismSpectralBrush(tokens, alpha = if (isLight) 0.55f else 0.68f),
+                        start = Offset(spectralInset, 0.75f),
+                        end = Offset(w - spectralInset, 0.75f),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+            }
         }
 
-        // 3. Centered glass-framed icon badge + optional title & micro-tag
+        // 3. Centered framed icon badge + optional title & micro-tag
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -328,17 +483,26 @@ internal fun PrismCartridgeCover(
                     contentAlignment = Alignment.Center
                 ) {
                     if (iconBitmap != null && !iconBitmap.isRecycled) {
+                        val iconTone = remember(iconBitmap) { classifyCartridgeIconTone(iconBitmap) }
+                        val iconColorFilter = when {
+                            !isLight && iconTone == CartridgeIconTone.DARK_MONOCHROME_SILHOUETTE ->
+                                ColorFilter.tint(inkColor.copy(alpha = 0.90f), BlendMode.SrcIn)
+                            isLight && iconTone == CartridgeIconTone.LIGHT_MONOCHROME_SILHOUETTE ->
+                                ColorFilter.tint(inkColor.copy(alpha = 0.86f), BlendMode.SrcIn)
+                            else -> null
+                        }
                         Image(
                             bitmap = iconBitmap.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
+                            colorFilter = iconColorFilter,
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(if (compact) 5.dp else 8.dp))
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.SportsEsports,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = if (tokens.isProTitanium) inkColor.copy(alpha = 0.82f) else accentColor,
                             modifier = Modifier.size(iconFrameSize * 0.52f)
                         )
                     }
@@ -361,12 +525,27 @@ internal fun PrismCartridgeCover(
                     Spacer(Modifier.height(5.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = accentColor.copy(alpha = if (isLight) 0.14f else 0.18f),
-                        border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.35f))
+                        color = if (tokens.isProTitanium) {
+                            if (isLight) Color(0x141D1D1F) else Color(0x1CFFFFFF)
+                        } else {
+                            accentColor.copy(alpha = if (isLight) 0.14f else 0.18f)
+                        },
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (tokens.isProTitanium) {
+                                if (isLight) Color(0x1F1D1D1F) else Color(0x24FFFFFF)
+                            } else {
+                                accentColor.copy(alpha = 0.35f)
+                            }
+                        )
                     ) {
                         Text(
                             text = microTag,
-                            color = if (isLight) inkColor.copy(alpha = 0.85f) else accentColor,
+                            color = when {
+                                tokens.isProTitanium -> inkColor.copy(alpha = 0.84f)
+                                isLight -> inkColor.copy(alpha = 0.85f)
+                                else -> accentColor
+                            },
                             style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.sp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

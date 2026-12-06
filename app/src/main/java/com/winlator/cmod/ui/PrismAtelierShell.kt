@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -17,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -25,14 +27,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,11 +81,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -89,6 +95,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -101,6 +108,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.PrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -344,30 +353,75 @@ fun Modifier.atelierPressScale(
 }
 
 /**
- * Subtle 1px top specular hairline simulating warm paper / machined champagne bevel light.
+ * Linear spectral refraction brush for Pro Titanium focal accents
+ * (active nav capsule, launch CTA rim, launch beam, FPS peak curve).
  */
-fun Modifier.atelierTopSpecular(
-    isLight: Boolean,
-    cornerInsetDp: Dp = 18.dp
-): Modifier = drawWithContent {
-    drawContent()
-    val insetPx = cornerInsetDp.toPx().coerceAtMost(size.width * 0.35f)
-    if (size.width > insetPx * 2f) {
-        val specular = if (isLight) {
-            Color.White.copy(alpha = 0.78f)
-        } else {
-            Color(0xFFD4BA8B).copy(alpha = 0.24f)
-        }
-        drawLine(
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, specular, Color.Transparent),
-                startX = insetPx,
-                endX = size.width - insetPx
-            ),
-            start = Offset(insetPx, 0.75f),
-            end = Offset(size.width - insetPx, 0.75f),
-            strokeWidth = 1f
+fun prismSpectralBrush(tokens: PrismVisualTokens, alpha: Float = 1f): Brush {
+    val base = tokens.prismSpectralColors.ifEmpty {
+        listOf(Color(0xBF7DD3FC), Color(0xBFC4B5FD), Color(0xA6FDBA74))
+    }
+    val clamped = alpha.coerceIn(0f, 1f)
+    val colors = if (clamped >= 0.999f) {
+        base
+    } else {
+        base.map { it.copy(alpha = (it.alpha * clamped).coerceIn(0f, 1f)) }
+    }
+    return Brush.linearGradient(colors = colors)
+}
+
+/**
+ * 1px optical spectral border when Pro Titanium theme is active; falls back cleanly to
+ * the theme primary hairline for preserved legacy themes.
+ */
+@Composable
+fun Modifier.prismSpectralBorder(
+    shape: Shape,
+    width: Dp = 1.dp,
+    alpha: Float = 0.9f
+): Modifier {
+    val tokens = LocalPrismVisualTokens.current
+    return if (tokens.isProTitanium) {
+        this.border(width = width, brush = prismSpectralBrush(tokens, alpha), shape = shape)
+    } else {
+        this.border(
+            width = width,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = (0.45f * alpha).coerceIn(0f, 1f)),
+            shape = shape
         )
+    }
+}
+
+/**
+ * Subtle 1px top specular edge driven by LocalPrismVisualTokens.
+ */
+@Composable
+fun Modifier.atelierTopSpecular(
+    isLight: Boolean = LocalPrismVisualTokens.current.isLight,
+    cornerInsetDp: Dp = 18.dp,
+    specularColor: Color? = null
+): Modifier {
+    val tokens = LocalPrismVisualTokens.current
+    val resolvedSpecular = specularColor ?: when {
+        tokens.isLight == isLight -> tokens.topSpecularColor
+        isLight -> Color.White.copy(alpha = 0.86f)
+        tokens.isProTitanium -> Color(0x1AFFFFFF)
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+    }
+    return drawWithContent {
+        drawContent()
+        val insetPx = cornerInsetDp.toPx().coerceAtMost(size.width * 0.35f)
+        if (size.width > insetPx * 2f) {
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, resolvedSpecular, Color.Transparent),
+                    startX = insetPx,
+                    endX = size.width - insetPx
+                ),
+                start = Offset(insetPx, 0.75f),
+                end = Offset(size.width - insetPx, 0.75f),
+                strokeWidth = 1f
+            )
+        }
     }
 }
 
@@ -396,10 +450,33 @@ fun PrismAtelierWordmark(
     onArtwork: Boolean = false,
     showIcon: Boolean = true
 ) {
-    val inkColor = if (onArtwork) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onBackground
-    val accentColor = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
-    val badgeBg = accentColor.copy(alpha = if (onArtwork) 0.18f else 0.11f)
-    val badgeRing = accentColor.copy(alpha = if (onArtwork) 0.45f else 0.34f)
+    val tokens = LocalPrismVisualTokens.current
+    val inkColor = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onBackground
+    val accentColor = when {
+        onArtwork && (tokens.isProTitanium || tokens.isLight) -> Color(0xFFF5F5F7)
+        onArtwork -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val badgeBg = when {
+        tokens.isProTitanium && onArtwork -> Color.White.copy(alpha = 0.12f)
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant
+        else -> accentColor.copy(alpha = if (onArtwork) 0.18f else 0.11f)
+    }
+    val badgeRing = when {
+        tokens.isProTitanium && onArtwork -> Color.White.copy(alpha = 0.22f)
+        tokens.isProTitanium -> tokens.cardBorderColor
+        else -> accentColor.copy(alpha = if (onArtwork) 0.45f else 0.34f)
+    }
+    val badgeText = when {
+        tokens.isProTitanium && onArtwork -> Color(0xFFF5F5F7).copy(alpha = 0.90f)
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> accentColor
+    }
+    val iconBorder = when {
+        onArtwork -> Color.White.copy(alpha = 0.20f)
+        tokens.isProTitanium -> tokens.cardBorderColor
+        else -> badgeRing
+    }
     val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0"
 
     Row(
@@ -415,7 +492,7 @@ fun PrismAtelierWordmark(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .border(0.65.dp, badgeRing, RoundedCornerShape(8.dp))
+                    .border(0.65.dp, iconBorder, RoundedCornerShape(8.dp))
             )
         }
 
@@ -435,7 +512,7 @@ fun PrismAtelierWordmark(
             ) {
                 Text(
                     text = editionLabel,
-                    color = accentColor,
+                    color = badgeText,
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -533,16 +610,31 @@ fun PrismFloatingSilkTabs(
     compact: Boolean = false,
     onArtwork: Boolean = false
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = tokens.isLight
     val activeFill = when {
-        onArtwork -> Color(0xFF141310).copy(alpha = 0.72f)
+        onArtwork && tokens.isProTitanium -> Color(0xE026262A)
+        onArtwork -> Color(0xB8141416)
+        tokens.isProTitanium && isLight -> MaterialTheme.colorScheme.surface
+        tokens.isProTitanium -> tokens.segmentedThumbColor
         isLight -> MaterialTheme.colorScheme.surface
-        else -> Color(0xFF25231E)
+        else -> tokens.segmentedThumbColor
     }
-    val activeAccent = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
+    val activeAccent = when {
+        onArtwork && (tokens.isProTitanium || isLight) -> Color(0xFFF5F5F7)
+        onArtwork -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.primary
+    }
     val activeRing = activeAccent.copy(alpha = if (onArtwork) 0.52f else if (isLight) 0.34f else 0.38f)
-    val activeText = if (onArtwork) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onBackground
-    val idleText = if (onArtwork) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val activeText = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onBackground
+    val idleText = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant
+
+    val trackBg = when {
+        onArtwork -> Color(0x94101012)
+        isLight -> tokens.segmentedTrackColor.copy(alpha = 0.86f)
+        else -> tokens.segmentedTrackColor.copy(alpha = 0.94f)
+    }
+    val trackBorder = if (onArtwork) Color.White.copy(alpha = 0.16f) else tokens.cardBorderColor
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val narrowPortrait = !compact && screenWidthDp < 420
@@ -579,98 +671,123 @@ fun PrismFloatingSilkTabs(
         }
     }
 
-    Box(modifier = modifier) {
-        if (pillAlpha > 0.01f && pillWidthPx.value > 0f && rowHeightPx > 0) {
-            val pillWidthDp = with(density) { pillWidthPx.value.toDp() }
-            val pillHeightDp = with(density) { rowHeightPx.toDp() }
-            Surface(
-                modifier = Modifier
-                    .absoluteOffset { IntOffset(pillLeftPx.value.roundToInt(), 0) }
-                    .width(pillWidthDp)
-                    .height(pillHeightDp)
-                    .alpha(pillAlpha),
-                shape = CircleShape,
-                color = activeFill,
-                border = BorderStroke(0.75.dp, activeRing),
-                shadowElevation = if (isLight && !onArtwork) 2.dp else 0.dp,
-                tonalElevation = 0.dp
-            ) {}
-        }
-
-        Row(
-            modifier = Modifier
-                .then(if (compact) Modifier else Modifier.fillMaxWidth())
-                .onGloballyPositioned { coords ->
-                    if (coords.size.height > 0) rowHeightPx = coords.size.height
-                },
-            horizontalArrangement = when {
-                narrowPortrait -> Arrangement.SpaceBetween
-                compactTight -> Arrangement.spacedBy(3.dp)
-                else -> Arrangement.spacedBy(6.dp)
-            },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PrismDestinations.forEach { dest ->
-                val selected = dest.menuId == selectedDestination
-                val interactionSource = remember(dest.menuId) { MutableInteractionSource() }
-                val iconColor by animateColorAsState(
-                    targetValue = if (selected) activeAccent else idleText,
-                    animationSpec = tween(180),
-                    label = "silkPillIcon"
-                )
-                val labelColor by animateColorAsState(
-                    targetValue = if (selected) activeText else idleText,
-                    animationSpec = tween(180),
-                    label = "silkPillText"
-                )
-
-                Box(
-                    modifier = (if (compact || narrowPortrait) Modifier else Modifier.weight(1f))
-                        .onGloballyPositioned { coords ->
-                            val left = coords.positionInParent().x
-                            val width = coords.size.width.toFloat()
-                            val existing = tabBounds[dest.menuId]
-                            if (existing == null || existing.first != left || existing.second != width) {
-                                tabBounds[dest.menuId] = left to width
+    Box(
+        modifier = modifier.then(
+            if (tokens.isProTitanium) {
+                Modifier
+                    .clip(CircleShape)
+                    .background(trackBg)
+                    .border(0.5.dp, trackBorder, CircleShape)
+                    .padding(3.dp)
+            } else {
+                Modifier
+            }
+        )
+    ) {
+        Box {
+            if (pillAlpha > 0.01f && pillWidthPx.value > 0f && rowHeightPx > 0) {
+                val pillWidthDp = with(density) { pillWidthPx.value.toDp() }
+                val pillHeightDp = with(density) { rowHeightPx.toDp() }
+                Surface(
+                    modifier = Modifier
+                        .absoluteOffset { IntOffset(pillLeftPx.value.roundToInt(), 0) }
+                        .width(pillWidthDp)
+                        .height(pillHeightDp)
+                        .alpha(pillAlpha)
+                        .then(
+                            if (tokens.isProTitanium) {
+                                Modifier.prismSpectralBorder(
+                                    shape = CircleShape,
+                                    width = 1.dp,
+                                    alpha = if (onArtwork) 0.95f else 0.90f
+                                )
+                            } else {
+                                Modifier
                             }
-                        }
-                        .atelierPressScale(interactionSource, pressedScale = 0.965f)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { if (!selected) onSelect(dest.menuId) }
                         ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = when {
-                                compactTight -> 8.dp
-                                compact -> 13.dp
-                                narrowPortrait -> 7.dp
-                                else -> 6.dp
-                            },
-                            vertical = if (compact || narrowPortrait) 7.dp else 8.dp
-                        ),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                    shape = CircleShape,
+                    color = activeFill,
+                    border = if (tokens.isProTitanium) null else BorderStroke(0.75.dp, activeRing),
+                    shadowElevation = if (isLight && !onArtwork) 2.dp else 0.dp,
+                    tonalElevation = 0.dp
+                ) {}
+            }
+
+            Row(
+                modifier = Modifier
+                    .then(if (compact) Modifier else Modifier.fillMaxWidth())
+                    .onGloballyPositioned { coords ->
+                        if (coords.size.height > 0) rowHeightPx = coords.size.height
+                    },
+                horizontalArrangement = when {
+                    narrowPortrait -> Arrangement.SpaceBetween
+                    compactTight -> Arrangement.spacedBy(3.dp)
+                    else -> Arrangement.spacedBy(6.dp)
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrismDestinations.forEach { dest ->
+                    val selected = dest.menuId == selectedDestination
+                    val interactionSource = remember(dest.menuId) { MutableInteractionSource() }
+                    val iconColor by animateColorAsState(
+                        targetValue = if (selected) activeAccent else idleText,
+                        animationSpec = tween(180),
+                        label = "silkPillIcon"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) activeText else idleText,
+                        animationSpec = tween(180),
+                        label = "silkPillText"
+                    )
+
+                    Box(
+                        modifier = (if (compact || narrowPortrait) Modifier else Modifier.weight(1f))
+                            .onGloballyPositioned { coords ->
+                                val left = coords.positionInParent().x
+                                val width = coords.size.width.toFloat()
+                                val existing = tabBounds[dest.menuId]
+                                if (existing == null || existing.first != left || existing.second != width) {
+                                    tabBounds[dest.menuId] = left to width
+                                }
+                            }
+                            .atelierPressScale(interactionSource, pressedScale = 0.965f)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { if (!selected) onSelect(dest.menuId) }
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = dest.icon,
-                            contentDescription = null,
-                            tint = iconColor,
-                            modifier = Modifier.size(if (narrowPortrait || compactTight) 14.dp else 15.dp)
-                        )
-                        Spacer(Modifier.width(if (narrowPortrait || compactTight) 3.dp else 5.dp))
-                        Text(
-                            text = uiStr(dest.labelRes),
-                            color = labelColor,
-                            fontSize = if (narrowPortrait || compactTight) 11.5.sp else 12.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = when {
+                                    compactTight -> 8.dp
+                                    compact -> 13.dp
+                                    narrowPortrait -> 6.dp
+                                    else -> 6.dp
+                                },
+                                vertical = if (compact || narrowPortrait) 7.dp else 8.dp
+                            ),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = null,
+                                tint = iconColor,
+                                modifier = Modifier.size(if (narrowPortrait || compactTight) 14.dp else 15.dp)
+                            )
+                            Spacer(Modifier.width(if (narrowPortrait || compactTight) 3.dp else 5.dp))
+                            Text(
+                                text = uiStr(dest.labelRes),
+                                color = labelColor,
+                                fontSize = if (narrowPortrait || compactTight) 11.5.sp else 12.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -732,7 +849,7 @@ fun PrismAtelierStudioHeader(
                 )
             }
             if (!onArtwork) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+                HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)
             }
             return@Column
         }
@@ -764,7 +881,7 @@ fun PrismAtelierStudioHeader(
                 subHeader()
             }
             if (!onArtwork) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)
             }
         } else {
             // Portrait Tier 1: Real Prism Icon + Architectural Hairline Wordmark + Actions
@@ -796,7 +913,7 @@ fun PrismAtelierStudioHeader(
                     .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
             )
             if (!onArtwork) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)
             }
         }
     }
@@ -811,18 +928,35 @@ fun AtelierActionButton(
     onArtwork: Boolean = false,
     onClick: () -> Unit
 ) {
-    val accent = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
+    val tokens = LocalPrismVisualTokens.current
+    val accent = when {
+        onArtwork && (tokens.isProTitanium || tokens.isLight) -> Color(0xFFF5F5F7)
+        onArtwork -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.primary
+    }
     val bg = when {
-        accented && onArtwork -> Color(0xFF141310).copy(alpha = 0.68f)
+        accented && onArtwork -> Color(0xB8141416)
+        accented && tokens.isProTitanium -> MaterialTheme.colorScheme.primary
         accented -> MaterialTheme.colorScheme.surface
+        onArtwork && tokens.isProTitanium -> Color(0x8F141416)
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surface
         else -> Color.Transparent
     }
-    val border = if (accented) BorderStroke(0.75.dp, accent.copy(alpha = 0.36f)) else null
-    val tint = when {
-        accented -> accent
-        onArtwork -> Color(0xFFF6F3EC).copy(alpha = 0.86f)
-        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f)
+    val border = when {
+        accented && tokens.isProTitanium && !onArtwork -> null
+        accented && onArtwork && tokens.isProTitanium -> BorderStroke(0.5.dp, Color.White.copy(alpha = 0.24f))
+        accented -> BorderStroke(0.75.dp, accent.copy(alpha = 0.36f))
+        onArtwork && tokens.isProTitanium -> BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f))
+        tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        else -> null
     }
+    val tint = when {
+        accented && tokens.isProTitanium && !onArtwork -> MaterialTheme.colorScheme.onPrimary
+        accented -> accent
+        onArtwork -> Color(0xFFF5F5F7).copy(alpha = 0.90f)
+        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f)
+    }
+    val elevation = if (tokens.isProTitanium && tokens.isLight && !onArtwork) tokens.cardShadowElevation else 0.dp
 
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
@@ -834,6 +968,7 @@ fun AtelierActionButton(
         shape = CircleShape,
         color = bg,
         border = border,
+        shadowElevation = elevation,
         tonalElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -853,6 +988,7 @@ fun AtelierOrientationMenuButton(
     onArtwork: Boolean = false,
     onImportShortcut: (() -> Unit)? = null
 ) {
+    val tokens = LocalPrismVisualTokens.current
     var expanded by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     val state = remember(activity, revision) {
@@ -862,15 +998,29 @@ fun AtelierOrientationMenuButton(
             activity?.isHorizontalModeEnabled ?: false
         )
     }
-    val tint = if (onArtwork) Color(0xFFF6F3EC).copy(alpha = 0.86f)
-    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f)
+    val tint = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.90f)
+    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f)
+    val bg = when {
+        onArtwork && tokens.isProTitanium -> Color(0x8F141416)
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surface
+        else -> Color.Transparent
+    }
+    val border = when {
+        onArtwork && tokens.isProTitanium -> BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f))
+        tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        else -> null
+    }
+    val elevation = if (tokens.isProTitanium && tokens.isLight && !onArtwork) tokens.cardShadowElevation else 0.dp
 
     Box {
         Surface(
             onClick = { expanded = true },
             modifier = Modifier.size(36.dp),
             shape = CircleShape,
-            color = Color.Transparent
+            color = bg,
+            border = border,
+            shadowElevation = elevation,
+            tonalElevation = 0.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -902,7 +1052,7 @@ fun AtelierOrientationMenuButton(
                         onImportShortcut()
                     }
                 )
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
             }
             DropdownMenuItem(
                 text = { Text(uiStr(R.string.ui_lock_screen_orientation)) },
@@ -986,15 +1136,16 @@ fun AtelierGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 18.dp),
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Column(content = content)
@@ -1010,7 +1161,7 @@ fun AtelierHairlineDivider(
     HorizontalDivider(
         modifier = modifier.padding(start = insetStart, end = insetEnd),
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+        color = LocalPrismVisualTokens.current.dividerColor
     )
 }
 
@@ -1021,16 +1172,22 @@ fun AtelierIconBadge(
     active: Boolean = true,
     size: Dp = 36.dp
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val bg = if (active) accent.copy(alpha = 0.11f) else MaterialTheme.colorScheme.surfaceVariant
-    val border = if (active) accent.copy(alpha = 0.24f) else MaterialTheme.colorScheme.outlineVariant
-    val tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    val tokens = LocalPrismVisualTokens.current
+    val bg = if (active) tokens.iconBadgeActiveBg else tokens.iconBadgeIdleBg
+    val tint = if (active) tokens.iconBadgeActiveFg else tokens.iconBadgeIdleFg
+    val shape = RoundedCornerShape(if (tokens.isProTitanium) 9.dp else 10.dp)
+    val border = when {
+        tokens.isProTitanium && active -> null
+        tokens.isProTitanium -> BorderStroke(0.5.dp, tokens.cardBorderColor)
+        active -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+        else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
 
     Surface(
         modifier = modifier.size(size),
-        shape = RoundedCornerShape(10.dp),
+        shape = shape,
         color = bg,
-        border = BorderStroke(0.5.dp, border),
+        border = border,
         tonalElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1038,7 +1195,7 @@ fun AtelierIconBadge(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size((size * 0.52f).coerceIn(16.dp, 20.dp))
             )
         }
     }
@@ -1051,20 +1208,75 @@ fun AtelierSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = MaterialTheme.colorScheme.surface,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-            uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant
+    val tokens = LocalPrismVisualTokens.current
+    if (tokens.isProTitanium) {
+        val trackColor by animateColorAsState(
+            targetValue = if (checked) tokens.switchCheckedTrack else tokens.switchUncheckedTrack,
+            animationSpec = tween(180),
+            label = "proSwitchTrack"
         )
-    )
+        val thumbColor by animateColorAsState(
+            targetValue = if (checked) tokens.switchCheckedThumb else tokens.switchUncheckedThumb,
+            animationSpec = tween(180),
+            label = "proSwitchThumb"
+        )
+        val thumbOffset by animateDpAsState(
+            targetValue = if (checked) 19.dp else 0.dp,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "proSwitchOffset"
+        )
+        val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            modifier = modifier
+                .size(width = 46.dp, height = 27.dp)
+                .alpha(if (enabled) 1f else 0.42f)
+                .clip(CircleShape)
+                .background(trackColor)
+                .then(
+                    if (!checked) Modifier.border(0.5.dp, tokens.cardBorderColor, CircleShape)
+                    else Modifier
+                )
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onValueChange = onCheckedChange
+                )
+                .padding(3.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Surface(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(21.dp),
+                shape = CircleShape,
+                color = thumbColor,
+                shadowElevation = if (tokens.isLight) 2.dp else 0.dp,
+                border = if (!tokens.isLight && !checked) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)) else null,
+                tonalElevation = 0.dp
+            ) {}
+        }
+    } else {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = tokens.switchCheckedThumb,
+                checkedTrackColor = tokens.switchCheckedTrack,
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = tokens.switchUncheckedThumb,
+                uncheckedTrackColor = tokens.switchUncheckedTrack,
+                uncheckedBorderColor = tokens.cardBorderColor
+            )
+        )
+    }
 }
 
 @Composable
@@ -1077,26 +1289,77 @@ fun AtelierSlider(
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null
 ) {
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        enabled = enabled,
-        valueRange = valueRange,
-        steps = steps,
-        onValueChangeFinished = onValueChangeFinished,
-        colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.primary,
-            activeTrackColor = MaterialTheme.colorScheme.primary,
-            inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
-            activeTickColor = Color.Transparent,
-            inactiveTickColor = Color.Transparent
+    val tokens = LocalPrismVisualTokens.current
+    if (tokens.isProTitanium) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            thumb = {
+                Surface(
+                    modifier = Modifier.size(20.dp),
+                    shape = CircleShape,
+                    color = if (tokens.isLight) Color.White else Color(0xFFF5F5F7),
+                    border = BorderStroke(
+                        0.5.dp,
+                        if (tokens.isLight) Color(0x261D1D1F) else Color(0x33FFFFFF)
+                    ),
+                    shadowElevation = if (tokens.isLight) 3.dp else 1.dp,
+                    tonalElevation = 0.dp
+                ) {}
+            },
+            track = { sliderState ->
+                val range = (sliderState.valueRange.endInclusive - sliderState.valueRange.start)
+                    .takeIf { it > 0f } ?: 1f
+                val fraction = ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f)
+                val activeColor = if (enabled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(CircleShape)
+                        .background(tokens.segmentedTrackColor)
+                        .border(0.5.dp, tokens.cardBorderColor, CircleShape)
+                ) {
+                    if (fraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .fillMaxHeight()
+                                .background(activeColor, CircleShape)
+                        )
+                    }
+                }
+            }
         )
-    )
+    } else {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
+            )
+        )
+    }
 }
 
 /**
- * Floating Silk Pill Segmented Control — shares the exact luminous capsule feel of the top navigation cluster.
+ * Segmented control primitive: renders a concave recessed track with spring-sliding elevated
+ * thumb in Pro Titanium mode, and preserves separate silk pills for legacy themes.
  */
 @Composable
 fun <T> AtelierSilkSegmentedPills(
@@ -1105,61 +1368,156 @@ fun <T> AtelierSilkSegmentedPills(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
-    val activeFill = if (isLight) MaterialTheme.colorScheme.surface else Color(0xFF25231E)
-    val activeRing = MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.34f else 0.40f)
+    val tokens = LocalPrismVisualTokens.current
     val hasLongLabel = options.any { it.second.length >= 13 }
     val compact = options.size >= 4 || hasLongLabel
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-    ) {
-        options.forEach { (id, label) ->
-            val isSelected = id == selected
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) activeFill else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                animationSpec = tween(200),
-                label = "segBg"
-            )
-            val border by animateColorAsState(
-                targetValue = if (isSelected) activeRing else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                animationSpec = tween(200),
-                label = "segBorder"
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                animationSpec = tween(180),
-                label = "segText"
-            )
-
-            Surface(
-                onClick = { onSelect(id) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp),
-                shape = CircleShape,
-                color = bg,
-                border = BorderStroke(0.75.dp, border),
-                shadowElevation = if (isSelected && isLight) 1.5.dp else 0.dp,
-                tonalElevation = 0.dp
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = if (compact) 3.dp else 6.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = when {
-                            hasLongLabel -> MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, letterSpacing = 0.sp)
-                            compact -> MaterialTheme.typography.labelMedium
-                            else -> MaterialTheme.typography.labelLarge
-                        },
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+    if (tokens.isProTitanium) {
+        val selectedIndex = options.indexOfFirst { it.first == selected }
+        val trackShape = RoundedCornerShape(12.dp)
+        val thumbShape = RoundedCornerShape(9.dp)
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(trackShape)
+                .background(tokens.segmentedTrackColor)
+                .border(0.5.dp, tokens.cardBorderColor, trackShape)
+                .padding(3.dp)
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val count = options.size.coerceAtLeast(1)
+                val segmentWidth = maxWidth / count
+                val veryNarrowSegment = segmentWidth < 58.dp
+                val narrowSegment = segmentWidth < 84.dp
+                if (selectedIndex >= 0) {
+                    val thumbOffset by animateDpAsState(
+                        targetValue = segmentWidth * selectedIndex,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "proSegThumbOffset"
                     )
+                    Surface(
+                        modifier = Modifier
+                            .offset(x = thumbOffset)
+                            .width(segmentWidth)
+                            .fillMaxHeight(),
+                        shape = thumbShape,
+                        color = tokens.segmentedThumbColor,
+                        border = BorderStroke(0.5.dp, tokens.segmentedThumbBorder),
+                        shadowElevation = if (tokens.isLight) 2.dp else 0.dp,
+                        tonalElevation = 0.dp
+                    ) {}
+                }
+                Row(modifier = Modifier.fillMaxSize()) {
+                    options.forEach { (id, label) ->
+                        val isSelected = id == selected
+                        val textColor by animateColorAsState(
+                            targetValue = if (isSelected) tokens.segmentedActiveText else tokens.segmentedIdleText,
+                            animationSpec = tween(180),
+                            label = "proSegText"
+                        )
+                        val interactionSource = remember(id) { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(thumbShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onSelect(id) }
+                                )
+                                .padding(
+                                    horizontal = when {
+                                        veryNarrowSegment -> 1.dp
+                                        narrowSegment -> 2.dp
+                                        compact -> 3.dp
+                                        else -> 6.dp
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = when {
+                                    veryNarrowSegment -> MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, letterSpacing = 0.sp)
+                                    hasLongLabel || narrowSegment -> MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, letterSpacing = 0.sp)
+                                    compact -> MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
+                                    else -> MaterialTheme.typography.labelLarge
+                                },
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val count = options.size.coerceAtLeast(1)
+        val gap = if (compact) 6.dp else 8.dp
+        val segmentWidth = (maxWidth - gap * (count - 1)) / count
+        val narrowSegment = segmentWidth < 84.dp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(if (narrowSegment) 4.dp else gap)
+        ) {
+            options.forEach { (id, label) ->
+                val isSelected = id == selected
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) tokens.segmentedThumbColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    animationSpec = tween(200),
+                    label = "segBg"
+                )
+                val border by animateColorAsState(
+                    targetValue = if (isSelected) tokens.segmentedThumbBorder else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                    animationSpec = tween(200),
+                    label = "segBorder"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) tokens.segmentedActiveText else tokens.segmentedIdleText,
+                    animationSpec = tween(180),
+                    label = "segText"
+                )
+
+                Surface(
+                    onClick = { onSelect(id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp),
+                    shape = CircleShape,
+                    color = bg,
+                    border = BorderStroke(0.75.dp, border),
+                    shadowElevation = if (isSelected && tokens.isLight) 1.5.dp else 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = if (narrowSegment) 2.dp else if (compact) 3.dp else 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = when {
+                                hasLongLabel || narrowSegment -> MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, letterSpacing = 0.sp)
+                                compact -> MaterialTheme.typography.labelMedium
+                                else -> MaterialTheme.typography.labelLarge
+                            },
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

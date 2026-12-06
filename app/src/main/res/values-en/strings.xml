@@ -425,8 +425,8 @@
         If your game utilizes the <i><b>DInput API</b></i> for game controller support, please enable this option.<br/><br/>
         This option will affect both <i><b>virtual</b></i> (provided by Input Controls) and <i><b>physical</b></i> game controllers.
     ]]></string>
-    <string name="help_exclusive_xinput">Certain games like Rayman Origins and Need for Speed: Most Wanted 2005 when using DInput require this to be disabled.</string>
-    <string name="enable_xinput_and_dinput_same_time">Some games may support both APIs. Enabling both XInput and DInput simultaneously in such games may cause control issues, as seen in titles like The Binding of Isaac and the Resident Evil series.</string>
+    <string name="help_exclusive_xinput">Some DInput games require this option to be disabled.</string>
+    <string name="enable_xinput_and_dinput_same_time">Some games support both APIs. Enabling XInput and DInput simultaneously may cause input conflicts.</string>
     <string name="warning_gamepad_mouse_mix">Warning: Mixing gamepad and mouse bindings on the same controller may cause unexpected behavior in games. It is recommended to use only gamepad bindings or only mouse/keyboard bindings.</string>
     <string name="startup_normal">Normal (Load all services)</string>
     <string name="startup_essential">Essential (Load only essential services)</string>
@@ -549,7 +549,7 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="pref_PIP">PIP mode</string>
     <string name="pref_PIP_summary">Show app in picture-in-picture mode when home button or recents button is pressed</string>
     <string name="pref_fullscreen">Fullscreen</string>
-    <string name="pref_fullscreen_summary">Toggle immersive mode in your device display</string>
+    <string name="pref_fullscreen_summary">Toggle borderless fullscreen mode</string>
     <string name="pref_forceOrientation">Screen orientation</string>
     <string name="pref_hideCutout">Hide display cutout (if any)</string>
     <string name="pref_keepScreenOn">Keep Screen On</string>
@@ -785,7 +785,7 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="storage_backup">Backup</string>
     <string name="storage_restore">Restore backup</string>
     <string name="storage_backup_done">Backup saved.</string>
-    <string name="storage_restore_done">Backup restored. Restart Ludashi to reload all settings.</string>
+    <string name="storage_restore_done">Backup restored. Restart Winlator Prism to reload all settings.</string>
     <string name="storage_restore_confirm">Restore components, games, saves and settings? Existing files will be replaced. Containers are not included.</string>
     <string name="storage_remove_container">Games and saves inside this container will also be removed.</string>
     <string name="ui_hide_cursor">Hide mouse cursor</string>

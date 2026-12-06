@@ -21,14 +21,29 @@ import androidx.compose.foundation.verticalScroll
 @Composable fun controlAccentColor(): Color = MaterialTheme.colorScheme.primary
 @Composable fun destructiveColor(): Color = MaterialTheme.colorScheme.error
 @Composable fun hairlineColor(): Color = MaterialTheme.colorScheme.outlineVariant
-@Composable fun dividerColor(): Color = hairlineColor().copy(alpha = 0.55f)
+@Composable fun dividerColor(): Color = LocalPrismVisualTokens.current.dividerColor
 @Composable fun sidebarCardFillColor(): Color = MaterialTheme.colorScheme.surfaceVariant
 @Composable fun sidebarRailHighlightColor(): Color = MaterialTheme.colorScheme.primaryContainer
-@Composable fun accentSwitchColors() = SwitchDefaults.colors()
+@Composable fun accentSwitchColors(): SwitchColors {
+    val tokens = LocalPrismVisualTokens.current
+    return SwitchDefaults.colors(
+        checkedThumbColor = tokens.switchCheckedThumb,
+        checkedTrackColor = tokens.switchCheckedTrack,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = tokens.switchUncheckedThumb,
+        uncheckedTrackColor = tokens.switchUncheckedTrack,
+        uncheckedBorderColor = tokens.cardBorderColor
+    )
+}
 @Composable fun WinZOverlayTheme(content: @Composable () -> Unit) {
     com.winlator.cmod.ui.UiStrings.install(androidx.compose.ui.platform.LocalContext.current)
+    val theme = WinlatorThemeManager.currentTheme()
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    MaterialTheme(colorScheme = winlatorColorScheme(WinlatorThemeManager.currentTheme(), systemDark), typography = WinlatorTypography, shapes = WinlatorShapes, content = content)
+    val colors = winlatorColorScheme(theme, systemDark)
+    val tokens = prismVisualTokens(theme, systemDark)
+    CompositionLocalProvider(LocalPrismVisualTokens provides tokens) {
+        MaterialTheme(colorScheme = colors, typography = WinlatorTypography, shapes = WinlatorShapes, content = content)
+    }
 }
 object WinZShapes {
     val ExtraSmall = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
@@ -37,7 +52,7 @@ object WinZShapes {
     val Large = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
     val ExtraLarge = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
 }
-val DialogScrimColor = Color(0xFF0E0D0B).copy(alpha = 0.45f)
+val DialogScrimColor = Color.Black.copy(alpha = 0.48f)
 @Composable fun isCompactDialogHeight() = LocalConfiguration.current.screenHeightDp < 480
 @Composable fun ThemedDialog(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest) { ThemedDialogSurface(modifier, content) }
@@ -47,9 +62,11 @@ val DialogScrimColor = Color(0xFF0E0D0B).copy(alpha = 0.45f)
     LaunchedEffect(Unit) { entered = true }
     val alpha by animateFloatAsState(if (entered) 1f else 0f, WinZMotion.enter(160), label = "dialogAlpha")
     val scale by animateFloatAsState(if (entered) 1f else .96f, WinZMotion.enter(160), label = "dialogScale")
+    val tokens = LocalPrismVisualTokens.current
     Surface(modifier.widthIn(max = if (isCompactDialogHeight()) 560.dp else 420.dp).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale },
         shape = WinZShapes.Large, color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, hairlineColor())) {
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation) {
         Column(Modifier.padding(20.dp), content = content)
     }
 }

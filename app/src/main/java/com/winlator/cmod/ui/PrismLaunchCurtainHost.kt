@@ -67,6 +67,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.technicalMonospace
 
@@ -210,14 +211,20 @@ private fun PrismLaunchCurtainScreen(
         label = "stageDotAlpha"
     )
 
-    val champagne = Color(0xFFD4BA8B)
-    val obsidian = Color(0xFF0E0D0B)
-    val surfaceGlass = Color(0xCC191714)
+    val tokens = LocalPrismVisualTokens.current
+    val isPro = tokens.isProTitanium
+    val curtainBg = if (isPro) Color(0xFF000000) else if (!tokens.isLight) tokens.heroScrimBase else Color.Black
+    val surfaceGlass = if (isPro) Color(0xD90E0E10) else Color(0xCC141416)
+    val legacyAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val primaryInk = Color(0xFFF5F5F7)
+    val mutedInk = Color(0xFFA1A1A6)
+    val dimInk = Color(0xFF6E6E73)
+    val crestShape = RoundedCornerShape(18.dp)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(obsidian)
+            .background(curtainBg)
     ) {
         if (artwork != null && !artwork.isRecycled) {
             Image(
@@ -230,21 +237,22 @@ private fun PrismLaunchCurtainScreen(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xD60E0D0B),
-                            Color(0xB80E0D0B),
-                            Color(0xF20E0D0B)
+                            curtainBg.copy(alpha = 0.84f),
+                            curtainBg.copy(alpha = 0.72f),
+                            curtainBg.copy(alpha = 0.96f)
                         )
                     )
                 )
             )
         }
 
-        // Subtle centered champagne glow behind the smoked-crystal crest
+        // Subtle centered optical glow behind the Prism crest
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
                     colors = listOf(
-                        champagne.copy(alpha = auraAlpha * 0.45f),
+                        if (isPro) Color.White.copy(alpha = auraAlpha * 0.14f)
+                        else legacyAccent.copy(alpha = auraAlpha * 0.42f),
                         Color.Transparent
                     )
                 )
@@ -261,13 +269,19 @@ private fun PrismLaunchCurtainScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Smoked-crystal Prism crest
+            // Prism crest with optical refraction rim
             Box(contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
                         .size(84.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(champagne.copy(alpha = auraAlpha * 0.35f))
+                        .then(
+                            if (isPro) {
+                                Modifier.background(prismSpectralBrush(tokens, alpha = auraAlpha * 0.48f))
+                            } else {
+                                Modifier.background(legacyAccent.copy(alpha = auraAlpha * 0.35f))
+                            }
+                        )
                 )
                 Image(
                     painter = painterResource(R.drawable.winlator_launcher_full),
@@ -275,8 +289,14 @@ private fun PrismLaunchCurtainScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(66.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, champagne.copy(alpha = 0.56f), RoundedCornerShape(18.dp))
+                        .clip(crestShape)
+                        .then(
+                            if (isPro) {
+                                Modifier.prismSpectralBorder(crestShape, width = 1.dp, alpha = 0.88f)
+                            } else {
+                                Modifier.border(1.dp, legacyAccent.copy(alpha = 0.56f), crestShape)
+                            }
+                        )
                 )
             }
 
@@ -286,15 +306,15 @@ private fun PrismLaunchCurtainScreen(
             ) {
                 Text(
                     text = uiStr(R.string.prism_launch_eyebrow),
-                    color = champagne.copy(alpha = 0.82f),
+                    color = if (isPro) mutedInk else legacyAccent.copy(alpha = 0.82f),
                     style = MaterialTheme.typography.labelSmall.technicalMonospace(),
                     letterSpacing = 1.6.sp
                 )
                 Text(
                     text = title,
-                    color = Color(0xFFF6F3EC),
+                    color = primaryInk,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isPro) FontWeight.Bold else FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -310,10 +330,17 @@ private fun PrismLaunchCurtainScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .atelierTopSpecular(isLight = false, cornerInsetDp = 18.dp),
+                    .atelierTopSpecular(
+                        isLight = false,
+                        cornerInsetDp = 18.dp,
+                        specularColor = if (isPro) Color.White.copy(alpha = 0.14f) else null
+                    ),
                 shape = RoundedCornerShape(18.dp),
                 color = surfaceGlass,
-                border = BorderStroke(0.7.dp, champagne.copy(alpha = 0.28f))
+                border = BorderStroke(
+                    0.65.dp,
+                    if (isPro) Color.White.copy(alpha = 0.12f) else legacyAccent.copy(alpha = 0.28f)
+                )
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
@@ -329,27 +356,32 @@ private fun PrismLaunchCurtainScreen(
                             val active = st == currentStage
                             val pillBg by animateColorAsState(
                                 targetValue = when {
-                                    active -> champagne.copy(alpha = 0.20f)
-                                    completed -> champagne.copy(alpha = 0.11f)
-                                    else -> Color.White.copy(alpha = 0.05f)
+                                    isPro && active -> Color.White.copy(alpha = 0.11f)
+                                    isPro && completed -> Color.White.copy(alpha = 0.05f)
+                                    active -> legacyAccent.copy(alpha = 0.20f)
+                                    completed -> legacyAccent.copy(alpha = 0.11f)
+                                    else -> Color.White.copy(alpha = 0.03f)
                                 },
                                 animationSpec = tween(220),
                                 label = "stagePillBg"
                             )
                             val pillBorder by animateColorAsState(
                                 targetValue = when {
-                                    active -> champagne.copy(alpha = 0.65f)
-                                    completed -> champagne.copy(alpha = 0.34f)
-                                    else -> Color.White.copy(alpha = 0.12f)
+                                    isPro && active -> Color.White.copy(alpha = 0.28f)
+                                    isPro && completed -> Color.White.copy(alpha = 0.14f)
+                                    active -> legacyAccent.copy(alpha = 0.65f)
+                                    completed -> legacyAccent.copy(alpha = 0.34f)
+                                    else -> Color.White.copy(alpha = 0.09f)
                                 },
                                 animationSpec = tween(220),
                                 label = "stagePillBorder"
                             )
                             val textColor by animateColorAsState(
                                 targetValue = when {
-                                    active -> Color(0xFFF6F3EC)
-                                    completed -> champagne
-                                    else -> Color(0xFF9C968A)
+                                    active -> primaryInk
+                                    isPro && completed -> Color(0xFFD1D1D6)
+                                    completed -> legacyAccent
+                                    else -> dimInk
                                 },
                                 animationSpec = tween(220),
                                 label = "stagePillText"
@@ -376,7 +408,7 @@ private fun PrismLaunchCurtainScreen(
                                             Icon(
                                                 imageVector = Icons.Outlined.Check,
                                                 contentDescription = null,
-                                                tint = champagne,
+                                                tint = if (isPro) tokens.statusGreen else legacyAccent,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                         } else {
@@ -385,8 +417,11 @@ private fun PrismLaunchCurtainScreen(
                                                     .size(6.dp)
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (active) champagne.copy(alpha = dotAlpha)
-                                                        else Color(0xFF6B665D)
+                                                        when {
+                                                            active && isPro -> primaryInk.copy(alpha = dotAlpha)
+                                                            active -> legacyAccent.copy(alpha = dotAlpha)
+                                                            else -> Color(0xFF48484E)
+                                                        }
                                                     )
                                             )
                                         }
@@ -405,13 +440,13 @@ private fun PrismLaunchCurtainScreen(
                         }
                     }
 
-                    // Smooth hairline progress bar driven strictly by stage fraction
+                    // Smooth hairline progress beam driven strictly by stage fraction
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
+                            .background(Color.White.copy(alpha = 0.12f))
                     ) {
                         Box(
                             modifier = Modifier
@@ -419,9 +454,13 @@ private fun PrismLaunchCurtainScreen(
                                 .fillMaxWidth(animatedProgress)
                                 .clip(CircleShape)
                                 .background(
-                                    Brush.horizontalGradient(
-                                        listOf(champagne.copy(alpha = 0.72f), champagne)
-                                    )
+                                    if (isPro) {
+                                        prismSpectralBrush(tokens, alpha = 1f)
+                                    } else {
+                                        Brush.horizontalGradient(
+                                            listOf(legacyAccent.copy(alpha = 0.72f), legacyAccent)
+                                        )
+                                    }
                                 )
                         )
                     }
@@ -437,9 +476,9 @@ private fun PrismLaunchCurtainScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 26.dp),
                 shape = CircleShape,
-                color = Color(0x881A1815),
-                contentColor = Color(0xFFD9D3C7),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f))
+                color = Color(0xB8141416),
+                contentColor = Color(0xFFE5E5EA),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),

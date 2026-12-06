@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,6 +38,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,12 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,20 +66,25 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ui.PrismAtelierWordmark
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
+import com.winlator.cmod.ui.prismSpectralBrush
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
-import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.theme.winlatorThemePreview
 import com.winlator.cmod.ui.uiStr
 
-private val FlagshipThemes = listOf(
+internal val FlagshipThemes = listOf(
     WinlatorThemeType.AUTO,
-    WinlatorThemeType.WHITE,
-    WinlatorThemeType.BLACK,
-    WinlatorThemeType.AMOLED
+    WinlatorThemeType.TITANIUM_LIGHT,
+    WinlatorThemeType.TITANIUM_DARK
 )
 
-private val ExtraThemes = listOf(
+internal val ExtraThemes = listOf(
+    WinlatorThemeType.WHITE,
+    WinlatorThemeType.BLACK,
+    WinlatorThemeType.AMOLED,
     WinlatorThemeType.BLUE,
     WinlatorThemeType.RED,
     WinlatorThemeType.PURPLE
@@ -89,11 +92,13 @@ private val ExtraThemes = listOf(
 
 @Composable
 internal fun OnboardingThemeScreen(
+    gpuStatus: OnboardingGpuStatus? = null,
     onBack: (() -> Unit)? = null,
     onContinue: () -> Unit
 ) {
     val context = LocalContext.current
     val current = WinlatorThemeManager.currentTheme()
+    val tokens = LocalPrismVisualTokens.current
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     var moreExpanded by rememberSaveable {
@@ -116,33 +121,27 @@ internal fun OnboardingThemeScreen(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(0.88f)
+                    .weight(0.92f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 OnboardingStepStrip(currentStep = 1, totalSteps = 4)
                 PrismOnboardingBrandCrestCard()
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        text = uiStr(R.string.ui_choose_your_theme),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = uiStr(R.string.ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (gpuStatus != null) {
+                    OnboardingGpuStatusBanner(status = gpuStatus)
+                } else {
+                    OnboardingGpuProbingBanner()
                 }
             }
 
             Column(
                 modifier = Modifier
-                    .weight(1.12f)
+                    .weight(1.08f)
                     .widthIn(max = 580.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                ThemeSectionHeading()
                 FlagshipThemeGrid(
                     selected = current,
                     onSelect = { WinlatorThemeManager.setTheme(context, it) }
@@ -153,6 +152,7 @@ internal fun OnboardingThemeScreen(
                     onToggle = { moreExpanded = !moreExpanded },
                     onSelect = { WinlatorThemeManager.setTheme(context, it) }
                 )
+                Spacer(Modifier.height(2.dp))
                 ThemePrimaryCtaBar(onBack = onBack, onContinue = onContinue)
             }
         }
@@ -169,47 +169,41 @@ internal fun OnboardingThemeScreen(
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             OnboardingStepStrip(currentStep = 1, totalSteps = 4)
             PrismOnboardingBrandCrestCard()
-            Column(
-                modifier = Modifier.padding(top = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = uiStr(R.string.ui_choose_your_theme),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
+            if (gpuStatus != null) {
+                OnboardingGpuStatusBanner(status = gpuStatus)
+            } else {
+                OnboardingGpuProbingBanner()
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ThemeSectionHeading()
+                FlagshipThemeGrid(
+                    selected = current,
+                    onSelect = { WinlatorThemeManager.setTheme(context, it) }
                 )
-                Text(
-                    text = uiStr(R.string.ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                ExtraThemesDisclosure(
+                    expanded = moreExpanded,
+                    selected = current,
+                    onToggle = { moreExpanded = !moreExpanded },
+                    onSelect = { WinlatorThemeManager.setTheme(context, it) }
                 )
             }
-            FlagshipThemeGrid(
-                selected = current,
-                onSelect = { WinlatorThemeManager.setTheme(context, it) }
-            )
-            ExtraThemesDisclosure(
-                expanded = moreExpanded,
-                selected = current,
-                onToggle = { moreExpanded = !moreExpanded },
-                onSelect = { WinlatorThemeManager.setTheme(context, it) }
-            )
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
         ) {
+            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 13.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
@@ -221,11 +215,41 @@ internal fun OnboardingThemeScreen(
 }
 
 @Composable
+private fun ThemeSectionHeading() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = uiStr(R.string.ui_choose_your_theme),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = uiStr(R.string.ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 internal fun OnboardingStepStrip(
     currentStep: Int,
     totalSteps: Int,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,85 +265,68 @@ internal fun OnboardingStepStrip(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(3.5.dp)
+                        .height(3.dp)
                         .clip(CircleShape)
                         .background(
                             if (active) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+                            else tokens.segmentedTrackColor
                         )
                 )
             }
         }
         Text(
             text = uiStr(R.string.prism_onboarding_step_label, currentStep, totalSteps),
-            style = MaterialTheme.typography.labelSmall.technicalMonospace(),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
+            style = WinlatorTechnicalStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.primary,
+            maxLines = 1
         )
     }
 }
 
 @Composable
-private fun PrismOnboardingBrandCrestCard() {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
-    val accent = MaterialTheme.colorScheme.primary
-    val crystalGradient = if (isLight) {
-        Brush.linearGradient(
-            listOf(
-                MaterialTheme.colorScheme.surface,
-                accent.copy(alpha = 0.08f)
-            )
-        )
+internal fun PrismOnboardingBrandCrestCard(modifier: Modifier = Modifier) {
+    val tokens = LocalPrismVisualTokens.current
+    val horizonBrush = if (tokens.isProTitanium) {
+        prismSpectralBrush(tokens, alpha = 0.90f)
     } else {
-        Brush.linearGradient(
+        Brush.horizontalGradient(
             listOf(
-                Color(0xFF1E1C18),
-                Color(0xFF141310)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
             )
         )
     }
 
-    Surface(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .fillMaxWidth()
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 20.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = Color.Transparent,
-        border = BorderStroke(0.75.dp, accent.copy(alpha = if (isLight) 0.28f else 0.34f)),
-        tonalElevation = 0.dp
+            .padding(top = 6.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
+        PrismAtelierWordmark(onArtwork = false, showIcon = true)
+        Text(
+            text = uiStr(R.string.prism_onboarding_pro_hello),
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(crystalGradient)
-                .padding(horizontal = 16.dp, vertical = 16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.winlator_launcher_full),
-                    contentDescription = "Winlator Prism",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(0.75.dp, accent.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    PrismAtelierWordmark(onArtwork = false, showIcon = false)
-                    Text(
-                        text = uiStr(R.string.prism_onboarding_brand_tagline),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+                .height(1.5.dp)
+                .clip(CircleShape)
+                .background(horizonBrush)
+        )
+        Text(
+            text = uiStr(R.string.prism_onboarding_pro_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -328,8 +335,18 @@ private fun FlagshipThemeGrid(
     selected: WinlatorThemeType,
     onSelect: (WinlatorThemeType) -> Unit
 ) {
+    val primaryTheme = FlagshipThemes.firstOrNull()
+    val pairedThemes = FlagshipThemes.drop(1)
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FlagshipThemes.chunked(2).forEach { pair ->
+        if (primaryTheme != null) {
+            FlagshipWideThemeCard(
+                theme = primaryTheme,
+                selected = primaryTheme == selected,
+                onClick = { onSelect(primaryTheme) }
+            )
+        }
+        pairedThemes.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -349,6 +366,71 @@ private fun FlagshipThemeGrid(
 }
 
 @Composable
+private fun FlagshipWideThemeCard(
+    theme: WinlatorThemeType,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val preview = winlatorThemePreview(theme)
+    val tokens = LocalPrismVisualTokens.current
+    val interactionSource = remember(theme) { MutableInteractionSource() }
+    val cardColor = when {
+        selected && tokens.isProTitanium -> MaterialTheme.colorScheme.surface
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isLight) 0.11f else 0.14f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .atelierPressScale(interactionSource, pressedScale = 0.985f)
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = cardColor,
+        border = BorderStroke(
+            if (selected) 1.5.dp else tokens.cardBorderWidth,
+            if (selected) MaterialTheme.colorScheme.primary else tokens.cardBorderColor
+        ),
+        shadowElevation = tokens.cardShadowElevation,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ThemeMiniPreviewChip(preview = preview, widthDp = 46, heightDp = 30)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = theme.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected && !tokens.isProTitanium) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = theme.description,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (selected) {
+                SelectedCheckBadge(sizeDp = 22)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThemeSwatchCard(
     theme: WinlatorThemeType,
     selected: Boolean,
@@ -356,26 +438,27 @@ private fun ThemeSwatchCard(
     modifier: Modifier = Modifier
 ) {
     val preview = winlatorThemePreview(theme)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
     val interactionSource = remember(theme) { MutableInteractionSource() }
+    val cardColor = when {
+        selected && tokens.isProTitanium -> MaterialTheme.colorScheme.surface
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isLight) 0.11f else 0.14f)
+        else -> MaterialTheme.colorScheme.surface
+    }
 
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
             .atelierPressScale(interactionSource, pressedScale = 0.975f)
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 16.dp),
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 16.dp),
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.11f else 0.14f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+        color = cardColor,
         border = BorderStroke(
-            if (selected) 1.25.dp else 0.6.dp,
-            if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant
+            if (selected) 1.5.dp else tokens.cardBorderWidth,
+            if (selected) MaterialTheme.colorScheme.primary else tokens.cardBorderColor
         ),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Column(
@@ -389,50 +472,9 @@ private fun ThemeSwatchCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Live multi-tone swatch preview
-                Surface(
-                    modifier = Modifier.size(width = 48.dp, height = 30.dp),
-                    shape = RoundedCornerShape(9.dp),
-                    color = preview.background,
-                    border = BorderStroke(0.75.dp, preview.outline)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 18.dp, height = 18.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(preview.surface)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(preview.accent)
-                        )
-                    }
-                }
-
+                ThemeMiniPreviewChip(preview = preview, widthDp = 46, heightDp = 28)
                 if (selected) {
-                    Surface(
-                        modifier = Modifier.size(22.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                    SelectedCheckBadge(sizeDp = 22)
                 }
             }
 
@@ -441,7 +483,8 @@ private fun ThemeSwatchCard(
                     text = theme.displayName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (selected && !tokens.isProTitanium) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -458,20 +501,74 @@ private fun ThemeSwatchCard(
 }
 
 @Composable
+private fun ThemeMiniPreviewChip(
+    preview: com.winlator.cmod.ui.theme.ThemePreviewColors,
+    widthDp: Int,
+    heightDp: Int
+) {
+    Surface(
+        modifier = Modifier.size(width = widthDp.dp, height = heightDp.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = preview.background,
+        border = BorderStroke(0.75.dp, preview.outline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 5.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = (heightDp * 0.6f).dp, height = (heightDp * 0.6f).dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(preview.surface)
+            )
+            Box(
+                modifier = Modifier
+                    .size((heightDp * 0.4f).dp)
+                    .clip(CircleShape)
+                    .background(preview.accent)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedCheckBadge(sizeDp: Int) {
+    Surface(
+        modifier = Modifier.size(sizeDp.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Outlined.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size((sizeDp * 0.62f).dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun ExtraThemesDisclosure(
     expanded: Boolean,
     selected: WinlatorThemeType,
     onToggle: () -> Unit,
     onSelect: (WinlatorThemeType) -> Unit
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 16.dp),
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 16.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -490,22 +587,19 @@ private fun ExtraThemesDisclosure(
                     Icon(
                         Icons.Outlined.Palette,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            text = uiStr(R.string.prism_onboarding_theme_more),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = uiStr(R.string.prism_onboarding_theme_more_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    // Tiny 3-dot palette preview
+                    Text(
+                        text = uiStr(R.string.prism_onboarding_theme_more),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         ExtraThemes.forEach { t ->
                             val swatch = winlatorThemePreview(t)
@@ -514,6 +608,7 @@ private fun ExtraThemesDisclosure(
                                     .size(9.dp)
                                     .clip(CircleShape)
                                     .background(swatch.accent)
+                                    .border(0.5.dp, swatch.outline, CircleShape)
                             )
                         }
                     }
@@ -531,19 +626,29 @@ private fun ExtraThemesDisclosure(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ExtraThemes.forEach { theme ->
-                        ExtraThemeSwatchTile(
-                            theme = theme,
-                            selected = theme == selected,
-                            onClick = { onSelect(theme) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    ExtraThemes.chunked(3).forEach { rowThemes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                ExtraThemeSwatchTile(
+                                    theme = theme,
+                                    selected = theme == selected,
+                                    onClick = { onSelect(theme) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - rowThemes.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -559,8 +664,14 @@ private fun ExtraThemeSwatchTile(
     modifier: Modifier = Modifier
 ) {
     val preview = winlatorThemePreview(theme)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val tokens = LocalPrismVisualTokens.current
     val interactionSource = remember(theme) { MutableInteractionSource() }
+    val bgColor = when {
+        selected && tokens.isProTitanium -> MaterialTheme.colorScheme.surface
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isLight) 0.11f else 0.15f)
+        tokens.isProTitanium -> tokens.segmentedTrackColor
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+    }
 
     Surface(
         onClick = onClick,
@@ -568,15 +679,10 @@ private fun ExtraThemeSwatchTile(
         modifier = modifier
             .atelierPressScale(interactionSource, pressedScale = 0.975f),
         shape = RoundedCornerShape(13.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.11f else 0.15f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
-        },
+        color = bgColor,
         border = BorderStroke(
-            if (selected) 1.25.dp else 0.6.dp,
-            if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant
+            if (selected) 1.5.dp else tokens.cardBorderWidth,
+            if (selected) MaterialTheme.colorScheme.primary else tokens.cardBorderColor
         ),
         tonalElevation = 0.dp
     ) {
@@ -591,55 +697,17 @@ private fun ExtraThemeSwatchTile(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    modifier = Modifier.size(width = 34.dp, height = 22.dp),
-                    shape = RoundedCornerShape(7.dp),
-                    color = preview.background,
-                    border = BorderStroke(0.75.dp, preview.outline)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 12.dp, height = 12.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(preview.surface)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(preview.accent)
-                        )
-                    }
-                }
+                ThemeMiniPreviewChip(preview = preview, widthDp = 34, heightDp = 22)
                 if (selected) {
-                    Surface(
-                        modifier = Modifier.size(18.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
+                    SelectedCheckBadge(sizeDp = 18)
                 }
             }
             Text(
                 text = theme.displayName,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (selected && !tokens.isProTitanium) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -652,6 +720,7 @@ private fun ThemePrimaryCtaBar(
     onBack: (() -> Unit)?,
     onContinue: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val ctaInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -664,9 +733,10 @@ private fun ThemePrimaryCtaBar(
                 modifier = Modifier
                     .weight(0.65f)
                     .height(50.dp),
-                shape = RoundedCornerShape(14.dp)
+                shape = CircleShape,
+                border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
             ) {
-                Text(uiStr(R.string.ui_back))
+                Text(uiStr(R.string.ui_back), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Surface(
@@ -674,9 +744,16 @@ private fun ThemePrimaryCtaBar(
             interactionSource = ctaInteraction,
             modifier = Modifier
                 .weight(1f)
-                .height(50.dp)
-                .atelierPressScale(ctaInteraction, pressedScale = 0.975f),
-            shape = RoundedCornerShape(14.dp),
+                .height(52.dp)
+                .atelierPressScale(ctaInteraction, pressedScale = 0.975f)
+                .then(
+                    if (tokens.isProTitanium) {
+                        Modifier.prismSpectralBorder(shape = CircleShape, width = 1.dp, alpha = 0.92f)
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = CircleShape,
             color = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             tonalElevation = 0.dp
@@ -689,7 +766,8 @@ private fun ThemePrimaryCtaBar(
                 Text(
                     text = uiStr(R.string._continue),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
                 Spacer(Modifier.width(7.dp))
                 Icon(

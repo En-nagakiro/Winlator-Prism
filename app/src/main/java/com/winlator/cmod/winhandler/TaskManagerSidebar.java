@@ -12,13 +12,12 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 
-import androidx.core.content.ContextCompat;
-
 import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.contentdialog.ContentDialog;
 import com.winlator.cmod.core.CPUStatus;
 import com.winlator.cmod.core.ProcessHelper;
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import com.winlator.cmod.widget.CPUListView;
 import com.winlator.cmod.xserver.Window;
 import com.winlator.cmod.xserver.XLock;
@@ -58,11 +57,11 @@ public class TaskManagerSidebar implements OnGetProcessInfoListener {
     }
 
     private int sidebarPrimary() {
-        return ContextCompat.getColor(activity, R.color.ingame_sidebar_icon_selected);
+        return WinlatorLegacyTheme.onSurface(activity);
     }
 
     private int sidebarSecondary() {
-        return ContextCompat.getColor(activity, R.color.ingame_sidebar_icon);
+        return WinlatorLegacyTheme.onSurfaceVariant(activity);
     }
 
     private void tintTextChildren(ViewGroup group, int color) {

@@ -1,5 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="IngameSidebarTheme_TitaniumLight">
+        <item name="ingameSidebarBackground">#F5F5F7</item>
+        <item name="ingameSidebarSurface">#FFFFFF</item>
+        <item name="ingameSidebarSurfaceVariant">#E8E8ED</item>
+        <item name="ingameSidebarOnSurface">#1D1D1F</item>
+        <item name="ingameSidebarOnSurfaceVariant">#6E6E73</item>
+        <item name="ingameSidebarPrimary">#1D1D1F</item>
+        <item name="ingameSidebarPrimaryContainer">#E8E8ED</item>
+        <item name="ingameSidebarOutline">#E5E5EA</item>
+        <item name="android:textColorPrimary">#1D1D1F</item>
+        <item name="android:textColorSecondary">#6E6E73</item>
+        <item name="android:colorAccent">#1D1D1F</item>
+        <item name="colorAccent">#1D1D1F</item>
+        <item name="colorControlNormal">#6E6E73</item>
+        <item name="colorControlActivated">#1D1D1F</item>
+    </style>
+
+    <style name="IngameSidebarTheme_TitaniumDark">
+        <item name="ingameSidebarBackground">#0A0A0C</item>
+        <item name="ingameSidebarSurface">#141416</item>
+        <item name="ingameSidebarSurfaceVariant">#1E1E22</item>
+        <item name="ingameSidebarOnSurface">#F5F5F7</item>
+        <item name="ingameSidebarOnSurfaceVariant">#A1A1A6</item>
+        <item name="ingameSidebarPrimary">#F5F5F7</item>
+        <item name="ingameSidebarPrimaryContainer">#242428</item>
+        <item name="ingameSidebarOutline">#26262B</item>
+        <item name="android:textColorPrimary">#F5F5F7</item>
+        <item name="android:textColorSecondary">#A1A1A6</item>
+        <item name="android:colorAccent">#F5F5F7</item>
+        <item name="colorAccent">#F5F5F7</item>
+        <item name="colorControlNormal">#A1A1A6</item>
+        <item name="colorControlActivated">#F5F5F7</item>
+    </style>
+
     <style name="IngameSidebarTheme_White">
         <item name="ingameSidebarBackground">#F6F3EC</item>
         <item name="ingameSidebarSurface">#FCFBF8</item>

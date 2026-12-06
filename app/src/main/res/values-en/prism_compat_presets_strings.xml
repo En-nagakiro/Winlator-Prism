@@ -28,9 +28,9 @@
     <!-- Prism One-Tap Game Preset Catalog -->
     <string name="prism_lib_action_presets">Game Presets</string>
     <string name="prism_preset_dialog_eyebrow">PRISM GAME PRESETS</string>
-    <string name="prism_preset_dialog_title">One-Tap Game Presets</string>
-    <string name="prism_preset_dialog_entry_btn">Browse Curated Game Presets</string>
-    <string name="prism_preset_dialog_entry_sub">65+ curated PC game profiles with automatic SoC driver &amp; DXVK adaptation</string>
+    <string name="prism_preset_dialog_title">Game Presets</string>
+    <string name="prism_preset_dialog_entry_btn">Browse Game Presets</string>
+    <string name="prism_preset_dialog_entry_sub">65+ PC game profiles with automatic SoC driver &amp; DXVK adaptation</string>
     <string name="prism_preset_search_hint">Search Chinese/English title, alias, .exe, or AppID</string>
     <string name="prism_preset_cat_all">All</string>
     <string name="prism_preset_cat_indie">Indie / Light</string>

@@ -364,8 +364,8 @@
     <string name="enable_xinput_for_wine_game">为 Wine 游戏启用 XInput</string>
     <string name="help_xinput">如果您的游戏使用 XInput API 实现手柄支持，请启用此选项。 此设置将同时作用于虚拟手柄（由输入控件提供）与物理硬件手柄。</string>
     <string name="help_dinput">如果您的游戏使用 DInput API 实现手柄支持，请启用此选项。 此设置将同时作用于虚拟手柄（由输入控件提供）与物理硬件手柄。</string>
-    <string name="help_exclusive_xinput">某些游戏（例如《雷曼：起源》与《极品飞车9：最高通缉 (2005)》）在使用 DInput 时需要关闭此选项。</string>
-    <string name="enable_xinput_and_dinput_same_time">部分游戏可能同时支持两种 API。在《以撒的结合》、《生化危机》系列等游戏中同时开启 XInput 和 DInput 可能会引发按键冲突或控制异常。</string>
+    <string name="help_exclusive_xinput">部分使用 DInput 的老游戏需要关闭此选项。</string>
+    <string name="enable_xinput_and_dinput_same_time">部分游戏同时支持两种 API，同时启用 XInput 和 DInput 可能导致按键冲突。</string>
     <string name="warning_gamepad_mouse_mix">警告：在同一手柄上混合映射手柄与鼠标按键可能会导致游戏中出现控制异常。建议仅绑定手柄按键或仅绑定键鼠。</string>
     <string name="startup_normal">正常 (加载所有服务)</string>
     <string name="startup_essential">精简 (仅加载必要服务)</string>
@@ -461,8 +461,8 @@
     <string name="pref_Reseed_summary">当呼出虚拟软键盘时自动调整屏幕渲染尺寸。</string>
     <string name="pref_PIP">画中画模式 (PiP)</string>
     <string name="pref_PIP_summary">按下主屏幕键或多任务键时以画中画窗口展示应用</string>
-    <string name="pref_fullscreen">全屏沉浸模式</string>
-    <string name="pref_fullscreen_summary">在设备显示屏上切换无边框沉浸全屏</string>
+    <string name="pref_fullscreen">全屏模式</string>
+    <string name="pref_fullscreen_summary">切换无边框全屏显示</string>
     <string name="pref_forceOrientation">强制屏幕方向</string>
     <string name="pref_hideCutout">隐藏屏幕挖孔/刘海区域（如有）</string>
     <string name="pref_keepScreenOn">保持屏幕常亮</string>
@@ -691,7 +691,7 @@
     <string name="storage_backup">备份数据</string>
     <string name="storage_restore">恢复备份</string>
     <string name="storage_backup_done">备份已保存。</string>
-    <string name="storage_restore_done">备份已恢复，请重启 Winlator Prism以重新加载全部设置。</string>
+    <string name="storage_restore_done">备份已恢复，请重启 Winlator Prism 以重新加载全部设置。</string>
     <string name="storage_restore_confirm">确定恢复组件、游戏、存档与设置？现有文件将被覆盖（不包含容器本体）。</string>
     <string name="storage_remove_container">该容器内的游戏与存档也将一并删除。</string>
     <string name="ui_hide_cursor">隐藏鼠标指针</string>

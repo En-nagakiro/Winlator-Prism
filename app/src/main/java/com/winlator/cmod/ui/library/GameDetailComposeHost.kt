@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
@@ -81,7 +82,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
@@ -103,7 +103,9 @@ import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
 import com.winlator.cmod.ui.report.PrismGameFpsStore
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZShapes
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.technicalMonospace
@@ -465,14 +467,6 @@ private fun buildBentoActions(
     return buildList {
         add(BentoActionTileModel(Icons.Outlined.Settings, uiStr(R.string.ui_configure), onClick = callbacks::onConfigure))
         if (local != null) {
-            add(
-                BentoActionTileModel(
-                    icon = Icons.Outlined.AutoAwesome,
-                    label = uiStr(R.string.prism_detail_action_presets),
-                    accented = true,
-                    onClick = local::onPresets
-                )
-            )
             add(BentoActionTileModel(Icons.Outlined.Extension, uiStr(R.string.prism_detail_action_runtimes), onClick = local::onRuntimes))
             add(BentoActionTileModel(Icons.Outlined.Backup, savesLabel(), onClick = callbacks::onSaves))
             add(BentoActionTileModel(Icons.Outlined.Photo, uiStr(R.string.prism_detail_action_artwork), onClick = local::onCustomArtwork))
@@ -505,8 +499,10 @@ private fun DetailHeroMedia(
     forceDark: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val darkStageBase = if (!tokens.isLight) tokens.heroScrimBase else Color.Black
     val dominantAccent = rememberDominantAccent("detail:$title", artwork ?: fallbackIcon)
-    Box(modifier.clipToBounds().background(if (forceDark) Color(0xFF0E0D0B) else MaterialTheme.colorScheme.background)) {
+    Box(modifier.clipToBounds().background(if (forceDark) darkStageBase else MaterialTheme.colorScheme.background)) {
         if (isHighResPosterBitmap(artwork)) {
             Image(
                 bitmap = artwork!!.asImageBitmap(),
@@ -525,7 +521,7 @@ private fun DetailHeroMedia(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        val glowAlpha = ambientGlowAlpha(isLightTheme = !forceDark && MaterialTheme.colorScheme.background.luminance() > 0.55f)
+        val glowAlpha = ambientGlowAlpha(isLightTheme = !forceDark && tokens.isLight)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -543,6 +539,8 @@ private fun DetailHeroMedia(
 @Composable
 private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
     val activity = LocalContext.current as? androidx.activity.ComponentActivity
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     Row(
         Modifier
             .fillMaxWidth()
@@ -557,7 +555,7 @@ private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
             Icon(
                 if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                 stringResource(R.string.ui_favorite),
-                tint = if (favorite) Color(0xFFD4BA8B) else Color.White,
+                tint = if (favorite && !tokens.isProTitanium) legacyStageAccent else Color(0xFFF5F5F7),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -566,13 +564,28 @@ private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
 
 @Composable
 private fun ArtButton(onClick: () -> Unit, accented: Boolean = false, content: @Composable () -> Unit) {
+    val tokens = LocalPrismVisualTokens.current
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val useSpectralRim = tokens.isProTitanium && accented
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(42.dp),
+        modifier = Modifier
+            .size(42.dp)
+            .then(
+                if (useSpectralRim) {
+                    Modifier.prismSpectralBorder(CircleShape, width = 1.dp, alpha = 0.90f)
+                } else {
+                    Modifier
+                }
+            ),
         shape = CircleShape,
-        color = Color(0xA6141310),
-        contentColor = Color.White,
-        border = BorderStroke(0.75.dp, if (accented) Color(0x7AD4BA8B) else Color.White.copy(alpha = 0.22f))
+        color = Color(0xA6141416),
+        contentColor = Color(0xFFF5F5F7),
+        border = when {
+            useSpectralRim -> null
+            accented -> BorderStroke(0.75.dp, legacyStageAccent.copy(alpha = 0.55f))
+            else -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
+        }
     ) {
         Box(contentAlignment = Alignment.Center) { content() }
     }
@@ -592,10 +605,13 @@ private fun PortraitBentoDetail(
     callbacks: GameDetailCallbacks,
     toggle: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val scrollState = rememberScrollState()
     val statTiles = buildBentoStatTiles(stats, lastAvgFps, modeBadge)
     val actions = buildBentoActions(callbacks, shortcut)
+    val localCallbacks = callbacks as? LocalGameDetailCallbacks
     val bgColor = MaterialTheme.colorScheme.background
+    val scrimBase = tokens.heroScrimBase
 
     Column(
         Modifier
@@ -615,14 +631,14 @@ private fun PortraitBentoDetail(
                 subtitle = subtitle,
                 artwork = artwork,
                 fallbackIcon = fallbackIcon,
-                forceDark = isHighResPosterBitmap(artwork) || bgColor.luminance() <= 0.55f,
+                forceDark = isHighResPosterBitmap(artwork) || !tokens.isLight,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = scrollState.value * 0.42f
                     }
             )
-            // Seamless gradient melt into page background
+            // Gradient melt into page background
             Box(
                 Modifier
                     .fillMaxSize()
@@ -631,8 +647,8 @@ private fun PortraitBentoDetail(
                             colorStops = arrayOf(
                                 0.0f to Color.Black.copy(alpha = 0.28f),
                                 0.52f to Color.Transparent,
-                                0.88f to bgColor.copy(alpha = 0.88f),
-                                1.0f to bgColor
+                                0.86f to scrimBase.copy(alpha = 0.90f),
+                                1.0f to scrimBase
                             )
                         )
                     )
@@ -649,7 +665,7 @@ private fun PortraitBentoDetail(
                     text = title,
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -674,7 +690,7 @@ private fun PortraitBentoDetail(
 
             LocalSteamInfoId.current?.let { com.winlator.cmod.steam.SteamGameInfoPanel(it) }
 
-            // 2. Prominent Full-Width Launch CTA Bar
+            // 2. Prominent Full-Width Launch CTA Bar + Elevated Presets Bento Tile
             if (LocalStoreInstalled.current) {
                 PlayButton(
                     click = callbacks::onPlay,
@@ -684,6 +700,13 @@ private fun PortraitBentoDetail(
                         else (callbacks as? SteamDetailCallbacks)?.onSteamExecutable()
                     }
                 )
+
+                if (localCallbacks != null) {
+                    BentoPresetFeaturedCard(
+                        onArtwork = false,
+                        onClick = localCallbacks::onPresets
+                    )
+                }
 
                 // 3. Clean Graphical 2-Column Bento Action Grid
                 AtelierSectionEyebrow(title = uiStr(R.string.prism_detail_section_actions))
@@ -726,10 +749,14 @@ private fun LandscapeBentoDetail(
     callbacks: GameDetailCallbacks,
     toggle: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
+    val darkStageBase = if (!tokens.isLight) tokens.heroScrimBase else Color.Black
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val statTiles = buildBentoStatTiles(stats, lastAvgFps, modeBadge)
     val actions = buildBentoActions(callbacks, shortcut)
+    val localCallbacks = callbacks as? LocalGameDetailCallbacks
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0E0D0B))) {
+    Box(Modifier.fillMaxSize().background(darkStageBase)) {
         DetailHeroMedia(
             title = title,
             subtitle = subtitle,
@@ -741,7 +768,11 @@ private fun LandscapeBentoDetail(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xD60C0B09), Color(0x880E0D0B), Color(0xBA0C0B09))
+                    listOf(
+                        darkStageBase.copy(alpha = 0.84f),
+                        darkStageBase.copy(alpha = 0.52f),
+                        darkStageBase.copy(alpha = 0.76f)
+                    )
                 )
             )
         )
@@ -761,7 +792,7 @@ private fun LandscapeBentoDetail(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                // Left Spread: Title + Subtitle + 2x2 Smoked-Acrylic Stat Bento Tiles + Store Info
+                // Left Spread: Title + Subtitle + 2x2 Frosted Titanium Stat Bento Tiles + Store Info
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -771,16 +802,16 @@ private fun LandscapeBentoDetail(
                 ) {
                     Text(
                         text = title,
-                        color = Color(0xFFF6F3EC),
+                        color = Color(0xFFF5F5F7),
                         style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = subtitle,
-                        color = Color(0xFFD4BA8B).copy(alpha = 0.88f),
+                        color = if (tokens.isProTitanium) Color(0xFFA1A1A6) else legacyStageAccent.copy(alpha = 0.88f),
                         style = MaterialTheme.typography.bodySmall.technicalMonospace(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -794,16 +825,23 @@ private fun LandscapeBentoDetail(
                     }
                 }
 
-                // Right Spread: Smoked-Obsidian Atelier Bento Action Card
+                // Right Spread: Frosted Titanium Bento Action Card
                 Surface(
                     modifier = Modifier
                         .weight(1.06f)
                         .heightIn(max = (spreadMaxHeight - 82.dp).coerceAtLeast(180.dp))
-                        .atelierTopSpecular(isLight = false, cornerInsetDp = 22.dp),
+                        .atelierTopSpecular(
+                            isLight = false,
+                            cornerInsetDp = 22.dp,
+                            specularColor = if (tokens.isProTitanium) Color.White.copy(alpha = 0.14f) else null
+                        ),
                     shape = RoundedCornerShape(22.dp),
-                    color = Color(0xDC141310),
-                    contentColor = Color(0xFFF3EFE7),
-                    border = BorderStroke(0.75.dp, Color(0x4AD4BA8B))
+                    color = if (tokens.isProTitanium) Color(0xE0141416) else darkStageBase.copy(alpha = 0.88f),
+                    contentColor = Color(0xFFF5F5F7),
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (tokens.isProTitanium) Color.White.copy(alpha = 0.12f) else legacyStageAccent.copy(alpha = 0.30f)
+                    )
                 ) {
                     Column(
                         modifier = Modifier
@@ -822,6 +860,12 @@ private fun LandscapeBentoDetail(
                                 },
                                 forceDarkAccent = true
                             )
+                            if (localCallbacks != null) {
+                                BentoPresetFeaturedCard(
+                                    onArtwork = true,
+                                    onClick = localCallbacks::onPresets
+                                )
+                            }
                             BentoActionGrid(actions = actions, onArtwork = true)
                             BentoDestructiveStrip(
                                 label = if (LocalSteamDetail.current || LocalStoreDetail.current) {
@@ -843,16 +887,120 @@ private fun LandscapeBentoDetail(
 }
 
 @Composable
+private fun BentoPresetFeaturedCard(
+    onArtwork: Boolean,
+    onClick: () -> Unit
+) {
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = !onArtwork && tokens.isLight
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val accentCol = if (onArtwork) legacyStageAccent else MaterialTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
+    val cardBg = when {
+        onArtwork && tokens.isProTitanium -> Color(0xFF1E1E22)
+        onArtwork -> accentCol.copy(alpha = 0.16f)
+        tokens.isProTitanium -> MaterialTheme.colorScheme.surface
+        else -> accentCol.copy(alpha = 0.10f)
+    }
+    val borderColor = when {
+        onArtwork && tokens.isProTitanium -> Color.White.copy(alpha = 0.18f)
+        onArtwork -> accentCol.copy(alpha = 0.45f)
+        tokens.isProTitanium -> tokens.cardBorderColor
+        else -> accentCol.copy(alpha = 0.42f)
+    }
+    val titleColor = when {
+        onArtwork && tokens.isProTitanium -> Color(0xFFF5F5F7)
+        onArtwork -> accentCol
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurface
+        else -> accentCol
+    }
+    val chevronTint = if (onArtwork) Color(0xFFA1A1A6) else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = Modifier
+            .fillMaxWidth()
+            .atelierPressScale(interaction, 0.98f)
+            .atelierTopSpecular(
+                isLight = isLight,
+                cornerInsetDp = 16.dp,
+                specularColor = if (onArtwork && tokens.isProTitanium) Color.White.copy(alpha = 0.14f) else null
+            ),
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(if (tokens.isProTitanium && !onArtwork) tokens.cardBorderWidth else 0.75.dp, borderColor),
+        shadowElevation = if (!onArtwork) tokens.cardShadowElevation else 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            if (onArtwork) {
+                Surface(
+                    modifier = Modifier.size(34.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (tokens.isProTitanium) Color(0xFFF5F5F7) else accentCol.copy(alpha = 0.22f),
+                    border = if (tokens.isProTitanium) null else BorderStroke(0.5.dp, accentCol.copy(alpha = 0.32f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (tokens.isProTitanium) Color(0xFF000000) else accentCol,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else {
+                AtelierIconBadge(icon = Icons.Outlined.AutoAwesome, active = true, size = 34.dp)
+            }
+
+            Text(
+                text = uiStr(R.string.prism_detail_action_presets),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = chevronTint,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun BentoStatsGrid(
     tiles: List<BentoStatTileModel>,
     onArtwork: Boolean
 ) {
-    val isLight = !onArtwork && MaterialTheme.colorScheme.background.luminance() > 0.55f
-    val cardBg = if (onArtwork) Color(0xC2171613) else MaterialTheme.colorScheme.surface
-    val borderCol = if (onArtwork) Color(0x3AD4BA8B) else MaterialTheme.colorScheme.outlineVariant
-    val labelCol = if (onArtwork) Color(0xFFA8A296) else MaterialTheme.colorScheme.onSurfaceVariant
-    val valueCol = if (onArtwork) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onSurface
-    val accentCol = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = !onArtwork && tokens.isLight
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val cardBg = if (onArtwork) Color(0xCC141416) else MaterialTheme.colorScheme.surface
+    val borderCol = when {
+        onArtwork && tokens.isProTitanium -> Color.White.copy(alpha = 0.12f)
+        onArtwork -> legacyStageAccent.copy(alpha = 0.24f)
+        else -> tokens.cardBorderColor
+    }
+    val labelCol = if (onArtwork) Color(0xFFA1A1A6) else MaterialTheme.colorScheme.onSurfaceVariant
+    val valueCol = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
+    val accentCol = when {
+        onArtwork && tokens.isProTitanium -> Color(0xFFF5F5F7)
+        onArtwork -> legacyStageAccent
+        else -> MaterialTheme.colorScheme.primary
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(2).forEach { row ->
@@ -861,16 +1009,38 @@ private fun BentoStatsGrid(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 row.forEach { tile ->
+                    val badgeBg = when {
+                        tokens.isProTitanium && onArtwork && tile.accented -> Color(0xFFF5F5F7)
+                        tokens.isProTitanium && onArtwork -> Color.White.copy(alpha = 0.08f)
+                        tokens.isProTitanium && tile.accented -> tokens.iconBadgeActiveBg
+                        tokens.isProTitanium -> tokens.iconBadgeIdleBg
+                        tile.accented -> accentCol.copy(alpha = 0.16f)
+                        onArtwork -> Color.White.copy(alpha = 0.08f)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    }
+                    val badgeFg = when {
+                        tokens.isProTitanium && onArtwork && tile.accented -> Color(0xFF000000)
+                        tokens.isProTitanium && onArtwork -> Color(0xFFF5F5F7)
+                        tokens.isProTitanium && tile.accented -> tokens.iconBadgeActiveFg
+                        tokens.isProTitanium -> tokens.iconBadgeIdleFg
+                        tile.accented -> accentCol
+                        else -> labelCol
+                    }
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 14.dp),
+                            .atelierTopSpecular(
+                                isLight = isLight,
+                                cornerInsetDp = 14.dp,
+                                specularColor = if (onArtwork && tokens.isProTitanium) Color.White.copy(alpha = 0.12f) else null
+                            ),
                         shape = RoundedCornerShape(15.dp),
                         color = cardBg,
                         border = BorderStroke(
-                            width = if (tile.accented) 0.75.dp else 0.5.dp,
-                            color = if (tile.accented) accentCol.copy(alpha = 0.45f) else borderCol
+                            width = if (tile.accented && !tokens.isProTitanium) 0.75.dp else tokens.cardBorderWidth,
+                            color = if (tile.accented && !tokens.isProTitanium) accentCol.copy(alpha = 0.45f) else borderCol
                         ),
+                        shadowElevation = if (!onArtwork) tokens.cardShadowElevation else 0.dp,
                         tonalElevation = 0.dp
                     ) {
                         Row(
@@ -881,15 +1051,13 @@ private fun BentoStatsGrid(
                             Surface(
                                 modifier = Modifier.size(30.dp),
                                 shape = RoundedCornerShape(9.dp),
-                                color = if (tile.accented) accentCol.copy(alpha = 0.16f)
-                                else if (onArtwork) Color.White.copy(alpha = 0.08f)
-                                else MaterialTheme.colorScheme.surfaceVariant
+                                color = badgeBg
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = tile.icon,
                                         contentDescription = null,
-                                        tint = if (tile.accented) accentCol else labelCol,
+                                        tint = badgeFg,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -925,11 +1093,17 @@ private fun BentoActionGrid(
     actions: List<BentoActionTileModel>,
     onArtwork: Boolean
 ) {
-    val isLight = !onArtwork && MaterialTheme.colorScheme.background.luminance() > 0.55f
-    val cardBg = if (onArtwork) Color(0xFF1F1D19) else MaterialTheme.colorScheme.surface
-    val borderCol = if (onArtwork) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant
-    val accentCol = if (onArtwork) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary
-    val textCol = if (onArtwork) Color(0xFFF3EFE7) else MaterialTheme.colorScheme.onSurface
+    val tokens = LocalPrismVisualTokens.current
+    val isLight = !onArtwork && tokens.isLight
+    val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val cardBg = if (onArtwork) Color(0xFF1C1C20) else MaterialTheme.colorScheme.surface
+    val borderCol = if (onArtwork) Color.White.copy(alpha = 0.12f) else tokens.cardBorderColor
+    val accentCol = when {
+        onArtwork && tokens.isProTitanium -> Color(0xFFF5F5F7)
+        onArtwork -> legacyStageAccent
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val textCol = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.chunked(2).forEach { row ->
@@ -946,13 +1120,18 @@ private fun BentoActionGrid(
                             .weight(1f)
                             .heightIn(min = 52.dp)
                             .atelierPressScale(interaction, 0.965f)
-                            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 14.dp),
+                            .atelierTopSpecular(
+                                isLight = isLight,
+                                cornerInsetDp = 14.dp,
+                                specularColor = if (onArtwork && tokens.isProTitanium) Color.White.copy(alpha = 0.10f) else null
+                            ),
                         shape = RoundedCornerShape(15.dp),
-                        color = if (action.accented) accentCol.copy(alpha = if (onArtwork) 0.16f else 0.10f) else cardBg,
+                        color = if (action.accented && !tokens.isProTitanium) accentCol.copy(alpha = if (onArtwork) 0.16f else 0.10f) else cardBg,
                         border = BorderStroke(
-                            width = if (action.accented) 0.8.dp else 0.5.dp,
-                            color = if (action.accented) accentCol.copy(alpha = 0.45f) else borderCol
+                            width = if (action.accented && !tokens.isProTitanium) 0.8.dp else tokens.cardBorderWidth,
+                            color = if (action.accented && !tokens.isProTitanium) accentCol.copy(alpha = 0.45f) else borderCol
                         ),
+                        shadowElevation = if (!onArtwork) tokens.cardShadowElevation else 0.dp,
                         tonalElevation = 0.dp
                     ) {
                         Row(
@@ -966,15 +1145,36 @@ private fun BentoActionGrid(
                                 Surface(
                                     modifier = Modifier.size(32.dp),
                                     shape = RoundedCornerShape(9.dp),
-                                    color = accentCol.copy(alpha = if (action.accented) 0.22f else 0.12f),
-                                    border = BorderStroke(0.5.dp, accentCol.copy(alpha = 0.30f))
+                                    color = when {
+                                        tokens.isProTitanium && action.accented -> Color(0xFFF5F5F7)
+                                        tokens.isProTitanium -> Color(0xFF28282D)
+                                        else -> accentCol.copy(alpha = if (action.accented) 0.22f else 0.12f)
+                                    },
+                                    border = if (tokens.isProTitanium) {
+                                        if (action.accented) null else BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f))
+                                    } else {
+                                        BorderStroke(0.5.dp, accentCol.copy(alpha = 0.30f))
+                                    }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(action.icon, null, tint = accentCol, modifier = Modifier.size(17.dp))
+                                        Icon(
+                                            action.icon,
+                                            null,
+                                            tint = when {
+                                                tokens.isProTitanium && action.accented -> Color(0xFF000000)
+                                                tokens.isProTitanium -> Color(0xFFF5F5F7)
+                                                else -> accentCol
+                                            },
+                                            modifier = Modifier.size(17.dp)
+                                        )
                                     }
                                 }
                             } else {
-                                AtelierIconBadge(icon = action.icon, active = true, size = 32.dp)
+                                AtelierIconBadge(
+                                    icon = action.icon,
+                                    active = action.accented || !tokens.isProTitanium,
+                                    size = 32.dp
+                                )
                             }
                             Text(
                                 text = action.label,
@@ -1000,7 +1200,8 @@ private fun BentoDestructiveStrip(
     onArtwork: Boolean,
     onClick: () -> Unit
 ) {
-    val errColor = if (onArtwork) Color(0xFFE58C86) else MaterialTheme.colorScheme.error
+    val tokens = LocalPrismVisualTokens.current
+    val errColor = if (onArtwork && tokens.isLight) Color(0xFFFF453A) else MaterialTheme.colorScheme.error
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -1016,7 +1217,13 @@ private fun BentoDestructiveStrip(
         ) {
             Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp))
             Spacer(Modifier.width(7.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1032,23 +1239,29 @@ private fun PlayButton(
     chooseExecutable: () -> Unit,
     forceDarkAccent: Boolean = false
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val steam = LocalSteamDetail.current
     val mode = LocalSteamMode.current
     val modeProgress = LocalSteamInfoId.current?.let { com.winlator.cmod.steam.SteamLaunch.modeStatus(it) }
     val modeBusy = modeProgress?.busy == true
     var expanded by remember { mutableStateOf(false) }
 
-    val btnColors = if (forceDarkAccent) {
-        ButtonDefaults.buttonColors(
-            containerColor = Color(0xFFD4BA8B),
-            contentColor = Color(0xFF1A1610)
-        )
-    } else {
-        ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        )
+    val containerCol = when {
+        forceDarkAccent && tokens.isProTitanium -> Color(0xFFF5F5F7)
+        forceDarkAccent && !tokens.isLight -> MaterialTheme.colorScheme.primary
+        forceDarkAccent -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.primary
     }
+    val contentCol = when {
+        forceDarkAccent && tokens.isProTitanium -> Color(0xFF000000)
+        forceDarkAccent && !tokens.isLight -> MaterialTheme.colorScheme.onPrimary
+        forceDarkAccent -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onPrimary
+    }
+    val btnColors = ButtonDefaults.buttonColors(
+        containerColor = containerCol,
+        contentColor = contentCol
+    )
 
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -1059,8 +1272,21 @@ private fun PlayButton(
             Button(
                 onClick = click,
                 enabled = LocalSteamReady.current && !modeBusy,
-                modifier = Modifier.weight(1f).heightIn(min = if (steam) 46.dp else 50.dp),
-                shape = RoundedCornerShape(15.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = if (steam) 48.dp else 50.dp)
+                    .then(
+                        if (tokens.isProTitanium) {
+                            Modifier.prismSpectralBorder(
+                                shape = CircleShape,
+                                width = 1.dp,
+                                alpha = if (forceDarkAccent) 0.95f else 0.90f
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                shape = CircleShape,
                 colors = btnColors
             ) {
                 Icon(Icons.Outlined.PlayArrow, null, Modifier.size(21.dp))
@@ -1080,7 +1306,7 @@ private fun PlayButton(
                     Icon(
                         Icons.Outlined.FolderOpen,
                         stringResource(R.string.steam_ui_choose_exe),
-                        tint = if (forceDarkAccent) Color(0xFFF3EFE7) else MaterialTheme.colorScheme.onSurface,
+                        tint = if (forceDarkAccent) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
                 }

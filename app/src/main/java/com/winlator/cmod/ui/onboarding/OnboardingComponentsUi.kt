@@ -89,9 +89,11 @@ import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.core.ProtonPackageManager
 import com.winlator.cmod.ui.AtelierIconBadge
+import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.prismSpectralBorder
+import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.controlAccentColor
 import com.winlator.cmod.ui.theme.destructiveColor
-import com.winlator.cmod.ui.theme.hairlineColor
 import com.winlator.cmod.ui.theme.tabularNumbers
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
@@ -603,6 +605,7 @@ internal fun OnboardingComponentsScreen(
                 item(key = "loading") { LoadingCard() }
             } else if (visible.isEmpty() && !showBundled) {
                 item(key = "empty") {
+                    val tokens = LocalPrismVisualTokens.current
                     val emptyText = when {
                         queryTrimmed.isNotEmpty() -> uiStr(R.string.prism_comp_empty_search, queryTrimmed)
                         group == ComponentGroup.INSTALLED -> uiStr(R.string.prism_comp_empty_installed)
@@ -612,7 +615,9 @@ internal fun OnboardingComponentsScreen(
                         Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                        shadowElevation = tokens.cardShadowElevation,
+                        tonalElevation = 0.dp
                     ) {
                         Text(
                             emptyText,
@@ -649,9 +654,11 @@ internal fun OnboardingComponentsScreen(
     }
 
     if (containerPickerOpen) {
+        val tokens = LocalPrismVisualTokens.current
         AlertDialog(
             onDismissRequest = { containerPickerOpen = false },
             containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp),
             title = { Text(uiStr(R.string.prism_comp_wc_pick_container)) },
             text = {
                 LazyColumn(
@@ -666,8 +673,10 @@ internal fun OnboardingComponentsScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                            tonalElevation = 0.dp
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -750,13 +759,30 @@ private fun ComponentsHeaderBar(
                 )
             }
             Spacer(Modifier.width(10.dp))
+            val tokens = LocalPrismVisualTokens.current
             val importAlpha = if (locked) 0.45f else 1f
+            val importBg = if (tokens.isProTitanium) {
+                tokens.segmentedTrackColor.copy(alpha = importAlpha)
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.11f * importAlpha)
+            }
+            val importBorder = if (tokens.isProTitanium) {
+                BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+            } else {
+                BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f * importAlpha))
+            }
+            val importFg = if (tokens.isProTitanium) {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = importAlpha)
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = importAlpha)
+            }
             Surface(
                 onClick = onImportLocal,
                 enabled = !locked,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f * importAlpha),
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f * importAlpha))
+                color = importBg,
+                border = importBorder,
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -766,21 +792,21 @@ private fun ComponentsHeaderBar(
                     Icon(
                         Icons.Outlined.FolderOpen,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = importAlpha),
+                        tint = importFg,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         uiStr(R.string.prism_comp_import_local),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = importAlpha),
+                        color = importFg,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)
     }
 }
 
@@ -791,6 +817,7 @@ private fun GroupSelectorRow(
     contentPadding: PaddingValues,
     onSelect: (ComponentGroup) -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = contentPadding,
@@ -803,22 +830,37 @@ private fun GroupSelectorRow(
             } else {
                 uiStr(item.labelRes)
             }
+            val pillBg = when {
+                tokens.isProTitanium && active -> MaterialTheme.colorScheme.primary
+                tokens.isProTitanium -> tokens.segmentedTrackColor
+                active -> MaterialTheme.colorScheme.surface
+                else -> Color.Transparent
+            }
+            val pillBorder = when {
+                tokens.isProTitanium && active -> null
+                tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+                active -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            }
+            val pillFg = when {
+                tokens.isProTitanium && active -> MaterialTheme.colorScheme.onPrimary
+                tokens.isProTitanium -> MaterialTheme.colorScheme.onSurfaceVariant
+                active -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Surface(
                 onClick = { onSelect(item) },
                 shape = CircleShape,
-                color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
-                border = BorderStroke(
-                    0.75.dp,
-                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                )
+                color = pillBg,
+                border = pillBorder,
+                tonalElevation = 0.dp
             ) {
                 Text(
                     text = label,
                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = pillFg,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -834,6 +876,7 @@ private fun SubFilterRow(
     contentPadding: PaddingValues,
     onSelect: (String) -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = contentPadding,
@@ -842,23 +885,37 @@ private fun SubFilterRow(
         items(filters, key = { it.id }) { filter ->
             val active = filter.id == selectedId
             val label = filter.labelRes?.let { uiStr(it) } ?: filter.literalLabel.orEmpty()
+            val chipBg = when {
+                tokens.isProTitanium && active -> tokens.segmentedThumbColor
+                tokens.isProTitanium -> tokens.segmentedTrackColor
+                active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            }
+            val chipBorder = when {
+                tokens.isProTitanium && active -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f))
+                tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+                active -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+            val chipFg = when {
+                tokens.isProTitanium && active -> tokens.segmentedActiveText
+                tokens.isProTitanium -> tokens.segmentedIdleText
+                active -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Surface(
                 onClick = { onSelect(filter.id) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(
-                    0.5.dp,
-                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+                color = chipBg,
+                border = chipBorder,
+                tonalElevation = 0.dp
             ) {
                 Text(
                     text = label,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = chipFg,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -879,11 +936,19 @@ private fun GroupGuideStrip(text: String) {
 
 @Composable
 private fun WindowsComponentsBridgeCard(onClick: () -> Unit) {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)),
+        border = if (tokens.isProTitanium) {
+            BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+        } else {
+            BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
+        },
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Row(
@@ -915,7 +980,8 @@ private fun WindowsComponentsBridgeCard(onClick: () -> Unit) {
             Icon(
                 Icons.Outlined.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -933,15 +999,19 @@ private fun CoreComponentCard(
     onInstall: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            0.75.dp,
-            if (installed) MaterialTheme.colorScheme.outlineVariant
-            else MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-        ),
+        border = when {
+            tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+            installed -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+            else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f))
+        },
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -992,16 +1062,35 @@ private fun CoreComponentCard(
 
 @Composable
 private fun CapabilityTagPill(label: String, accent: Boolean) {
+    val tokens = LocalPrismVisualTokens.current
+    val bg = when {
+        tokens.isProTitanium -> tokens.segmentedTrackColor
+        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    }
+    val border = when {
+        tokens.isProTitanium && accent -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+        tokens.isProTitanium -> BorderStroke(0.5.dp, tokens.cardBorderColor)
+        accent -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        else -> null
+    }
+    val fg = when {
+        tokens.isProTitanium && accent -> MaterialTheme.colorScheme.onSurface
+        tokens.isProTitanium -> MaterialTheme.colorScheme.onSurfaceVariant
+        accent -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         shape = CircleShape,
-        color = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = if (accent) BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)) else null
+        color = bg,
+        border = border,
+        tonalElevation = 0.dp
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             maxLines = 1,
             softWrap = false
@@ -1057,6 +1146,7 @@ private fun ComponentCard(
     installingProgress: Int,
     cb: OnboardingCallbacks
 ) {
+    val tokens = LocalPrismVisualTokens.current
     val tags = remember(item.type, item.name, isRecommended) {
         componentTagResIds(item.type, item.name, isRecommended)
     }
@@ -1065,21 +1155,24 @@ private fun ComponentCard(
     }
 
     Surface(
-        Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 16.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            0.5.dp,
-            if (busy) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.outlineVariant
+            if (busy) 1.dp else tokens.cardBorderWidth,
+            if (busy) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+            else tokens.cardBorderColor
         ),
+        shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AtelierIconBadge(
                     icon = componentGroupIcon(item.type),
-                    active = item.installed || isRecommended,
+                    active = if (tokens.isProTitanium) item.installed else (item.installed || isRecommended),
                     size = 34.dp
                 )
                 Spacer(Modifier.width(12.dp))
@@ -1120,7 +1213,9 @@ private fun ComponentCard(
                         if (item.inUse) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                border = if (tokens.isProTitanium) BorderStroke(0.5.dp, tokens.cardBorderColor) else null
                             ) {
                                 Text(
                                     uiStr(R.string.ui_in_use),
@@ -1150,8 +1245,10 @@ private fun ComponentCard(
                             modifier = Modifier.size(38.dp),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                                contentColor = MaterialTheme.colorScheme.primary
+                                containerColor = if (tokens.isProTitanium) tokens.iconBadgeIdleBg
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                contentColor = if (tokens.isProTitanium) tokens.iconBadgeIdleFg
+                                else MaterialTheme.colorScheme.primary
                             )
                         ) {
                             Icon(Icons.Outlined.Download, uiStr(R.string.ui_download_2), Modifier.size(19.dp))
@@ -1160,7 +1257,9 @@ private fun ComponentCard(
                     else -> {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            border = if (tokens.isProTitanium) BorderStroke(0.5.dp, tokens.cardBorderColor) else null
                         ) {
                             Text(
                                 uiStr(R.string.ui_built_in),
@@ -1189,11 +1288,14 @@ private fun ComponentCard(
 
 @Composable
 private fun InstallProgressCard(label: String?, progress: Int) {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = .5f))
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = .5f)),
+        shadowElevation = tokens.cardShadowElevation,
+        tonalElevation = 0.dp
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1227,11 +1329,14 @@ private fun InstallProgressCard(label: String?, progress: Int) {
 
 @Composable
 private fun LoadingCard() {
+    val tokens = LocalPrismVisualTokens.current
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = tokens.cardShadowElevation,
+        tonalElevation = 0.dp
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp)
@@ -1249,10 +1354,13 @@ private fun ComponentsFooter(
     nextEnabled: Boolean,
     nextLabel: String
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        border = BorderStroke(0.5.dp, hairlineColor())
+    val tokens = LocalPrismVisualTokens.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
     ) {
+        HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
         Row(
             Modifier.fillMaxWidth().padding(
                 horizontal = if (landscape) 20.dp else 16.dp,
@@ -1262,18 +1370,27 @@ private fun ComponentsFooter(
         ) {
             OutlinedButton(
                 onClick = back,
-                modifier = Modifier.weight(1f).height(46.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
-                border = BorderStroke(0.75.dp, hairlineColor())
-            ) { Text(uiStr(R.string.ui_back)) }
+                border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+            ) { Text(uiStr(R.string.ui_back), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Button(
                 onClick = next,
                 enabled = nextEnabled,
-                modifier = Modifier.weight(1f).height(46.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .then(
+                        if (tokens.isProTitanium && nextEnabled) {
+                            Modifier.prismSpectralBorder(shape = CircleShape, width = 1.dp, alpha = 0.90f)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
-            ) { Text(nextLabel) }
+            ) { Text(nextLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

@@ -60,8 +60,8 @@
   <string name="ui_choose_environment">"Choose environment"</string>
   <string name="ui_choose_folder">"Choose folder"</string>
   <string name="ui_choose_image">"Choose image"</string>
-  <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">"Choose the Winlator theme. Changes are applied immediately."</string>
-  <string name="ui_choose_your_theme">"Choose your theme"</string>
+  <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">"Changes apply immediately."</string>
+  <string name="ui_choose_your_theme">"Theme"</string>
   <string name="ui_clear_cache">"Clear cache"</string>
   <string name="ui_clearing">"Clearing…"</string>
   <string name="ui_clone">"Clone"</string>
@@ -171,7 +171,7 @@
   <string name="ui_move_mouse_cursor_while_dragging">"Move mouse cursor while dragging"</string>
   <string name="ui_move_toolbar">"Move toolbar"</string>
   <string name="ui_multiplier">"Multiplier"</string>
-  <string name="ui_native_x11_protocol_with_the_ludashi_vulkan_renderer">"Native X11 protocol with the Ludashi Vulkan renderer."</string>
+  <string name="ui_native_x11_protocol_with_the_ludashi_vulkan_renderer">"Native X11 protocol with Vulkan renderer."</string>
   <string name="ui_new_container">"New container"</string>
   <string name="ui_no_backup_yet">"No backup yet"</string>
   <string name="ui_no_containers">"No containers"</string>
@@ -192,7 +192,7 @@
   <string name="ui_presets">"PRESETS"</string>
   <string name="ui_path">"Path"</string>
   <string name="ui_performance_mode">"Boost CPU when presenting"</string>
-  <string name="ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings">"Pick the look you prefer. You can change it later in Settings."</string>
+  <string name="ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings">"You can change this anytime in Settings."</string>
   <string name="ui_precise_presentation">"Precise presentation"</string>
   <string name="ui_preparing_winlator_core_in_the_background">"Preparing Winlator core in the background"</string>
   <string name="ui_preparing_environment">"Preparing environment"</string>
@@ -215,7 +215,7 @@
   <string name="ui_renderer_options">"Renderer options"</string>
   <string name="ui_rendering_mode">"Rendering Mode"</string>
   <string name="ui_text_f388457ec89b">"Rendering…"</string>
-  <string name="ui_replace_auto_latest_zip_when_the_game_exits">"Replace auto-latest.zip when the game exits"</string>
+  <string name="ui_replace_auto_latest_zip_when_the_game_exits">"Overwrite latest auto-backup on game exit"</string>
   <string name="ui_rescan_save_locations">"Rescan save locations"</string>
   <string name="ui_resource_type">"Resource Type"</string>
   <string name="ui_restore">"Restore"</string>
@@ -279,7 +279,7 @@
   <string name="ui_winlator_saves_1_s">"Winlator/Saves/%1$s/"</string>
   <string name="ui_with_exclusive_input_disabled_xinput_and_dinput_stay_enabled_toge">"With Exclusive Input disabled, XInput and DInput stay enabled together, matching the classic editor."</string>
   <string name="ui_wrapper_options">"Wrapper options"</string>
-  <string name="ui_your_lightweight_pc_emulator_for_android">"Your lightweight PC emulator for Android."</string>
+  <string name="ui_your_lightweight_pc_emulator_for_android">"Run Windows games and apps on Android."</string>
   <string name="ui_storage">"storage"</string>
   <string name="ui_preset_presets">"Presets"</string>
   <string name="ui_preset_copy_from_game">"Copy from Game"</string>

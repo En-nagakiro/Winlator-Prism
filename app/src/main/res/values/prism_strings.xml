@@ -46,10 +46,10 @@
     <string name="prism_mirror_summary_off">Disabled · Direct GitHub connection</string>
     <string name="prism_mirror_dialog_title">GitHub Mirror Acceleration</string>
     <string name="prism_mirror_enable">Enable GitHub Mirror Acceleration</string>
-    <string name="prism_mirror_enable_help">Accelerates GitHub downloads for Proton, Turnip drivers, Box64, FEXCore and components. Automatically falls back to direct GitHub on failure. Steam uses its own CDN and is unaffected.</string>
+    <string name="prism_mirror_enable_help">Accelerates GitHub downloads for Proton, Turnip, Box64, FEXCore, and components. Falls back to direct GitHub on failure. Does not affect Steam.</string>
     <string name="prism_mirror_node_section">Mirror Node</string>
-    <string name="prism_mirror_mode_auto">Smart Auto (Recommended)</string>
-    <string name="prism_mirror_mode_auto_desc">Tries verified mirrors in order and falls back to direct GitHub</string>
+    <string name="prism_mirror_mode_auto">Auto (Recommended)</string>
+    <string name="prism_mirror_mode_auto_desc">Tries available mirrors first, falls back to direct GitHub</string>
     <string name="prism_mirror_mode_custom">Custom Proxy Prefix</string>
     <string name="prism_mirror_custom_hint">e.g. https://gh-proxy.org/</string>
     <string name="prism_mirror_custom_label">Custom mirror prefix URL</string>
@@ -103,47 +103,51 @@
     <string name="prism_lite_mode_compat">High Compatibility</string>
     <string name="prism_lite_mode_compat_desc">Safest fallback for older games or crashes</string>
     <string name="prism_lite_framegen_title">2x Frame Generation</string>
-    <string name="prism_lite_framegen_desc">Smooth 2x frame generation via built-in WFG (no external files)</string>
+    <string name="prism_lite_framegen_desc">Built-in WFG 2x frame generation, no external files needed</string>
     <string name="prism_lite_section_library_input">Library &amp; Controls</string>
-    <string name="prism_lite_hint_container">Lite edition hides low-level expert knobs and uses curated defaults.</string>
-    <string name="prism_lite_hint_shortcut">Lite edition keeps only essential per-game controls.</string>
+    <string name="prism_lite_hint_container">Uses default compatibility settings and hides low-level options.</string>
+    <string name="prism_lite_hint_shortcut">Keeps only common per-game options.</string>
 
     <!-- Prism Virtual Controls Engine -->
     <string name="prism_dynamic_stick_zone">Floating Stick Zone</string>
-    <string name="prism_controls_experience_title">Prism Virtual Controls</string>
-    <string name="prism_controls_style_title">Control Skin</string>
-    <string name="prism_controls_style_glass">Prism Glass</string>
+    <string name="prism_controls_experience_title">Virtual Controls</string>
+    <string name="prism_controls_style_title">Control Style</string>
+    <string name="prism_controls_style_glass">Glass</string>
     <string name="prism_controls_style_glass_short">Glass</string>
-    <string name="prism_controls_style_minimal">Minimal Outline</string>
+    <string name="prism_controls_style_minimal">Outline</string>
     <string name="prism_controls_style_minimal_short">Outline</string>
     <string name="prism_controls_style_classic">Classic</string>
     <string name="prism_controls_style_classic_short">Classic</string>
-    <string name="prism_controls_idle_fade">Smart Idle Dimming</string>
-    <string name="prism_controls_idle_fade_desc">Smoothly dims controls after 3s idle, wakes instantly on touch</string>
-    <string name="prism_controls_slide_across">Thumb Slide-Across</string>
-    <string name="prism_controls_slide_across_desc">Roll thumb seamlessly across adjacent buttons like ABXY</string>
-    <string name="prism_controls_haptics_title">Crisp Haptic Feedback</string>
-    <string name="prism_controls_haptics_desc">Short linear-motor tick on presses and D-Pad shifts</string>
+    <string name="prism_controls_idle_fade">Idle Dimming</string>
+    <string name="prism_controls_idle_fade_desc">Dims controls after 3s idle; restores on touch</string>
+    <string name="prism_controls_slide_across">Slide-Across</string>
+    <string name="prism_controls_slide_across_desc">Slide across adjacent buttons such as ABXY</string>
+    <string name="prism_controls_haptics_title">Haptic Feedback</string>
+    <string name="prism_controls_haptics_desc">Short vibration on button presses and D-Pad shifts</string>
     <string name="prism_live_edit_button">Edit Layout In-Game</string>
     <string name="prism_live_edit_hint">Drag controls · Pinch to resize</string>
     <string name="prism_live_edit_done">Done</string>
     <string name="prism_live_edit_select_profile_first">Select a control profile first</string>
     <string name="prism_notif_running">Running in background</string>
 
-    <!-- Atelier Editorial Theme System -->
-    <string name="prism_theme_auto_name">Follow System (Ivory / Charcoal)</string>
-    <string name="prism_theme_auto_desc">Warm Ivory paper by day, Leica Charcoal by night with Champagne Bronze accents</string>
-    <string name="prism_theme_ivory_name">Editorial Ivory</string>
-    <string name="prism_theme_ivory_desc">Warm archival ivory paper with charcoal ink and brushed champagne bronze</string>
-    <string name="prism_theme_charcoal_name">Leica Charcoal</string>
-    <string name="prism_theme_charcoal_desc">Matte obsidian charcoal with soft ivory text and brushed champagne gold</string>
+    <!-- Theme System -->
+    <string name="prism_theme_titanium_light_name">Titanium Light</string>
+    <string name="prism_theme_titanium_light_desc">Light gray canvas with white cards</string>
+    <string name="prism_theme_titanium_dark_name">Titanium Dark</string>
+    <string name="prism_theme_titanium_dark_desc">Black canvas with dark gray cards</string>
+    <string name="prism_theme_auto_name">System</string>
+    <string name="prism_theme_auto_desc">Switches between Titanium Light and Dark</string>
+    <string name="prism_theme_ivory_name">Ivory</string>
+    <string name="prism_theme_ivory_desc">Warm ivory canvas with bronze accent</string>
+    <string name="prism_theme_charcoal_name">Charcoal</string>
+    <string name="prism_theme_charcoal_desc">Warm charcoal canvas with gold accent</string>
     <string name="prism_more_actions">More actions</string>
 
     <!-- Frame Generation Engine Guidance -->
     <string name="prism_fg_wfg_note">Built-in open-source engine, ready out of the box.</string>
     <string name="prism_fg_lsfg_note">Requires importing your licensed Steam Lossless.dll.</string>
 
-    <!-- Atelier Scheme B Shell & Unified Panels -->
+    <!-- Shell & Unified Panels -->
     <string name="prism_nav_library_short">Library</string>
     <string name="prism_nav_containers_short">Containers</string>
     <string name="prism_nav_controls_short">Controls</string>
@@ -222,7 +226,7 @@
     <string name="prism_touch_direct_toggle">Direct Touchscreen Mode</string>
     <string name="prism_touch_assist_pill">Floating Touch Capsule</string>
     <string name="prism_touch_long_press_rclick">Hold finger for Right-Click</string>
-    <string name="prism_touch_visual_ripple">Touch tap ripple</string>
+    <string name="prism_touch_visual_ripple">Tap Ripple</string>
     <string name="prism_touch_gesture_hint">Tap/drag · 2-finger tap = Right-Click · 2-finger swipe = Scroll</string>
     <string name="prism_touch_pill_skip">Skip</string>
     <string name="prism_touch_pill_rclick">R-Clk</string>
@@ -232,8 +236,8 @@
     <string name="prism_touch_pill_collapse">Collapse touch capsule</string>
 
     <!-- Prism Scene Templates & Auto Compatibility -->
-    <string name="prism_scene_title">One-Tap Scene Preset</string>
-    <string name="prism_scene_hint">Auto-configures touch mode, rendering, video decoding, and power profile</string>
+    <string name="prism_scene_title">Scene Preset</string>
+    <string name="prism_scene_hint">Sets touch mode, rendering, video decoding, and power profile</string>
     <string name="prism_scene_galgame">Visual Novel</string>
     <string name="prism_scene_galgame_sub">Direct touch · Low power</string>
     <string name="prism_scene_strategy">Strategy / 2D</string>
@@ -250,8 +254,8 @@
     <string name="prism_compat_detected_strategy">Added · Detected %1$s: Direct Touch &amp; Classic BGM compat enabled</string>
 
     <!-- Prism Crash Recovery & Runtime Center -->
-    <string name="prism_crash_title">Quick Compatibility Rescue</string>
-    <string name="prism_crash_summary">%1$s exited after %2$ss (code %3$d). Try a one-tap compatibility fix:</string>
+    <string name="prism_crash_title">Compatibility Recovery</string>
+    <string name="prism_crash_summary">%1$s exited after %2$ss (code %3$d). Try a compatibility fix:</string>
     <string name="prism_crash_fix_wined3d">Switch to WineD3D + CNC-DDraw &amp; Retry</string>
     <string name="prism_crash_fix_wined3d_sub">Fixes black screen or instant crash on 2D / Visual Novel / classic games</string>
     <string name="prism_crash_fix_dxvk">Switch to DXVK 1.10.3 &amp; Retry</string>
@@ -269,9 +273,9 @@
     <string name="prism_crash_retrying_video">Enabled FFmpeg software video decoding, relaunching…</string>
     <string name="prism_crash_dismiss">Not now</string>
     <string name="prism_wc_search_symptom">Search component or symptom (e.g. WMP, BGM, VC++, DX9, OpenAL)</string>
-    <string name="prism_wc_bundles_section">One-Tap Scenario Fix Packs</string>
+    <string name="prism_wc_bundles_section">Common Fix Packs</string>
     <string name="prism_wc_all_section">Individual Components</string>
-    <string name="prism_wc_bundle_install">One-Tap Fix</string>
+    <string name="prism_wc_bundle_install">Install Pack</string>
     <string name="prism_wc_bundle_ready">All installed</string>
     <string name="prism_wc_bundle_missing">%1$d of %2$d pending</string>
     <string name="prism_wc_bundle_done">Completed: %1$s</string>
@@ -280,8 +284,8 @@
     <string name="prism_lib_action_runtimes">Runtimes / BGM Fix</string>
     <string name="prism_lib_touch_enabled">Direct Touchscreen enabled for this game</string>
     <string name="prism_lib_touch_disabled">Switched to Trackpad mode for this game</string>
-    <string name="prism_sidebar_rescue_btn">Black Screen / Compatibility Rescue</string>
-    <string name="prism_crash_summary_blackscreen">%1$s did not show a game window. Try a one-tap compatibility fix:</string>
+    <string name="prism_sidebar_rescue_btn">Black Screen / Recovery</string>
+    <string name="prism_crash_summary_blackscreen">%1$s did not show a game window. Try a compatibility fix:</string>
     <string name="prism_wc_launch_first">Please launch this container once to initialize its Wine environment before installing components.</string>
 
     <!-- Prism Streamlined 4-Layer Settings & Hints -->
@@ -289,18 +293,18 @@
     <string name="prism_advanced_section_title">Advanced &amp; Maintenance</string>
     <string name="prism_settings_advanced_expand">Expand Advanced &amp; Maintenance</string>
     <string name="prism_settings_advanced_collapse">Collapse Advanced &amp; Maintenance</string>
-    <string name="prism_settings_advanced_sub">Box64 / FEX presets · Custom paths · XServer · Debug logs · Experimental · Reinstall ImageFS · Labs</string>
+    <string name="prism_settings_advanced_sub">Translators · Paths · XServer · Logs · Experimental · ImageFS</string>
     <string name="prism_expert_settings_title">Advanced Settings (Expert)</string>
     <string name="prism_expert_container_sub">Display server · Vulkan &amp; driver tuning · DX translation · FEX/Box64 · Audio · CPU · Env vars · Drives</string>
     <string name="prism_expert_game_sub">Container · GPU driver &amp; Vulkan · DXVK version/async · FEX/Box64 · Audio · CPU · Env vars · DLL overrides</string>
-    <string name="prism_hint_container_runtime">Base compatibility layer; default works for most titles.</string>
+    <string name="prism_hint_container_runtime">Default works for most titles.</string>
     <string name="prism_hint_container_driver">Turnip for Snapdragon; switch to system driver if glitches appear.</string>
     <string name="prism_hint_container_touch">Tap where you point; switchable anytime in the in-game sidebar.</string>
-    <string name="prism_hint_runtimes_entry">One-tap packs for missing DLLs, silent BGM, or broken video.</string>
+    <string name="prism_hint_runtimes_entry">Install packs for missing DLLs, silent audio, or broken video.</string>
     <string name="prism_hint_game_pointer">Direct Touch to tap · Trackpad for cursor · Relative for 3D cameras.</string>
     <string name="prism_hint_game_controls">Overlay on-screen controls when playing without a gamepad.</string>
     <string name="prism_hint_game_stretch">Fill black bars; disable if artwork or UI looks stretched.</string>
-    <string name="prism_hint_game_framegen">Smoother 3D via built-in WFG; keep off for 2D to save battery.</string>
+    <string name="prism_hint_game_framegen">Recommended for 3D games; keep off for 2D to save battery.</string>
     <string name="prism_locale_follow">Container</string>
     <string name="prism_hint_game_locale">Switch when text is garbled or Japanese paths fail to open.</string>
     <string name="prism_compat_dx_mode_title">Graphics Translation</string>
