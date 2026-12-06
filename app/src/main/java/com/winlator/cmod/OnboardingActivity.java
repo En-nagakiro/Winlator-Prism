@@ -92,6 +92,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private final OkHttpClient http = new OkHttpClient();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService finishIo = Executors.newSingleThreadExecutor();
     private final ArrayList<ComponentItem> catalog = new ArrayList<>();
     private final ArrayList<RemoteDriverCatalog.Entry> remoteDrivers = new ArrayList<>();
 
@@ -104,7 +105,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private int coreProgress;
     private boolean installBusy;
     private boolean finishing;
-    private String selectedInitialWine;
+    private volatile String selectedInitialWine;
     private String pendingInstallType;
     private String pendingInstallVersion;
     private int pendingInstallVersionCode;
@@ -223,6 +224,7 @@ public class OnboardingActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         io.shutdownNow();
+        finishIo.shutdownNow();
         super.onDestroy();
     }
 
@@ -1064,90 +1066,124 @@ public class OnboardingActivity extends AppCompatActivity {
             return;
         }
         finishing = true;
-        contentsManager.syncContents();
-        ContainerManager manager = new ContainerManager(this);
-        if (!manager.getContainers().isEmpty()) {
-            enterMainApp();
-            return;
-        }
-
-        String runtime = resolveSelectedRuntime();
-        if (runtime == null) {
-            finishing = false;
-            Toast.makeText(this, "Install and select a Wine or Proton layer first.", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        WineInfo wineInfo = WineInfo.fromIdentifier(this, contentsManager, runtime);
-        if (wineInfo.path == null || wineInfo.path.isEmpty()) {
-            finishing = false;
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_the_selected_wine_proton_layer_is_no_longer_installed), Toast.LENGTH_LONG).show();
-            return;
-        }
-
+        // Run driver extraction/probe and container metadata preparation on a dedicated background
+        // executor so onboarding completion never blocks the UI thread AND never stalls behind
+        // slow/offline remote catalog HTTP requests running on `io`.
         try {
-            boolean turnipSupported = false;
+        finishIo.execute(() -> {
             try {
-                adrenotoolsManager.ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO);
-                turnipSupported = GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, this);
-            } catch (Throwable ignored) {}
-            String driverVersion = turnipSupported ? DefaultVersion.WRAPPER_ADRENO : DefaultVersion.WRAPPER;
-            String graphicsDriverConfig = OnboardingComposeHost.buildGraphicsDriverConfig(
-                    driverVersion, Container.DEFAULT_GRAPHICSDRIVERCONFIG);
-            KeyValueSet dxwrapperConfig = new KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG);
-            dxwrapperConfig.put("framerate", String.valueOf(Container.DEFAULT_FRAME_RATE));
-            dxwrapperConfig.put("version", turnipSupported ? "2.3.1" : "1.10.3");
-
-            JSONObject data = new JSONObject();
-            data.put("name", "Container-" + manager.getNextContainerId());
-            data.put("screenSize", Container.DEFAULT_SCREEN_SIZE);
-            data.put("envVars", Container.DEFAULT_ENV_VARS);
-            data.put("cpuListWoW64", Container.getFallbackCPUListWoW64());
-            data.put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER);
-            data.put("graphicsDriverConfig", graphicsDriverConfig);
-            data.put("rendererNative", false);
-            data.put("rendererPresentMode", "fifo");
-            data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
-            data.put("dxwrapperConfig", dxwrapperConfig.toString());
-            data.put("audioDriver", Container.DEFAULT_AUDIO_DRIVER);
-            data.put("emulator", wineInfo.isArm64EC() ? "FEXCore" : "Box64");
-            data.put("wincomponents", Container.DEFAULT_WINCOMPONENTS);
-            data.put("drives", Container.DEFAULT_DRIVES);
-            data.put("box64Version", wineInfo.isArm64EC() ? DefaultVersion.WOWBOX64 : DefaultVersion.BOX64);
-            data.put("box64Preset", Box64Preset.COMPATIBILITY);
-            data.put("fexcoreVersion", DefaultVersion.FEXCORE);
-            data.put("fexcorePreset", FEXCorePreset.INTERMEDIATE);
-            data.put("wineVersion", runtime);
-            java.util.Locale sysLocale = java.util.Locale.getDefault();
-            if (sysLocale != null && "zh".equalsIgnoreCase(sysLocale.getLanguage())) {
-                String country = sysLocale.getCountry();
-                data.put("lc_all", ("TW".equalsIgnoreCase(country) || "HK".equalsIgnoreCase(country)) ? "zh_TW.UTF-8" : "zh_CN.UTF-8");
-            }
-            OpenGLDriverDefaults.initialize(this, data);
-
-            manager.createContainerAsync(data, contentsManager, created -> {
-                if (created == null) {
-                    finishing = false;
-                    Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_unable_to_create_the_first_container), Toast.LENGTH_LONG).show();
-                } else {
-                    enterMainApp();
+                ContentsManager localContents = new ContentsManager(OnboardingActivity.this);
+                localContents.syncContents();
+                ContainerManager manager = new ContainerManager(OnboardingActivity.this);
+                if (!manager.getContainers().isEmpty()) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        enterMainApp();
+                    });
+                    return;
                 }
-            });
-        } catch (Exception error) {
+
+                String runtime = resolveSelectedRuntime(localContents);
+                if (runtime == null) {
+                    runOnUiThread(() -> {
+                        finishing = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        Toast.makeText(OnboardingActivity.this,
+                                "Install and select a Wine or Proton layer first.", Toast.LENGTH_LONG).show();
+                    });
+                    return;
+                }
+
+                WineInfo wineInfo = WineInfo.fromIdentifier(OnboardingActivity.this, localContents, runtime);
+                if (wineInfo.path == null || wineInfo.path.isEmpty()) {
+                    runOnUiThread(() -> {
+                        finishing = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        Toast.makeText(OnboardingActivity.this,
+                                com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_the_selected_wine_proton_layer_is_no_longer_installed),
+                                Toast.LENGTH_LONG).show();
+                    });
+                    return;
+                }
+
+                boolean turnipSupported = false;
+                try {
+                    adrenotoolsManager.ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO);
+                    turnipSupported = GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, OnboardingActivity.this);
+                } catch (Throwable ignored) {}
+                String driverVersion = turnipSupported ? DefaultVersion.WRAPPER_ADRENO : DefaultVersion.WRAPPER;
+                String graphicsDriverConfig = OnboardingComposeHost.buildGraphicsDriverConfig(
+                        driverVersion, Container.DEFAULT_GRAPHICSDRIVERCONFIG);
+                KeyValueSet dxwrapperConfig = new KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG);
+                dxwrapperConfig.put("framerate", String.valueOf(Container.DEFAULT_FRAME_RATE));
+                dxwrapperConfig.put("version", turnipSupported ? "2.3.1" : "1.10.3");
+
+                JSONObject data = new JSONObject();
+                data.put("name", "Container-" + manager.getNextContainerId());
+                data.put("screenSize", Container.DEFAULT_SCREEN_SIZE);
+                data.put("envVars", Container.DEFAULT_ENV_VARS);
+                data.put("cpuListWoW64", Container.getFallbackCPUListWoW64());
+                data.put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER);
+                data.put("graphicsDriverConfig", graphicsDriverConfig);
+                data.put("rendererNative", false);
+                data.put("rendererPresentMode", "fifo");
+                data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
+                data.put("dxwrapperConfig", dxwrapperConfig.toString());
+                data.put("audioDriver", Container.DEFAULT_AUDIO_DRIVER);
+                data.put("emulator", wineInfo.isArm64EC() ? "FEXCore" : "Box64");
+                data.put("wincomponents", Container.DEFAULT_WINCOMPONENTS);
+                data.put("drives", Container.DEFAULT_DRIVES);
+                data.put("box64Version", wineInfo.isArm64EC() ? DefaultVersion.WOWBOX64 : DefaultVersion.BOX64);
+                data.put("box64Preset", Box64Preset.COMPATIBILITY);
+                data.put("fexcoreVersion", DefaultVersion.FEXCORE);
+                data.put("fexcorePreset", FEXCorePreset.INTERMEDIATE);
+                data.put("wineVersion", runtime);
+                java.util.Locale sysLocale = java.util.Locale.getDefault();
+                if (sysLocale != null && "zh".equalsIgnoreCase(sysLocale.getLanguage())) {
+                    String country = sysLocale.getCountry();
+                    data.put("lc_all", ("TW".equalsIgnoreCase(country) || "HK".equalsIgnoreCase(country)) ? "zh_TW.UTF-8" : "zh_CN.UTF-8");
+                }
+                OpenGLDriverDefaults.initialize(OnboardingActivity.this, data);
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    manager.createContainerAsync(data, localContents, created -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (created == null) {
+                            finishing = false;
+                            Toast.makeText(OnboardingActivity.this,
+                                    com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_unable_to_create_the_first_container),
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            enterMainApp();
+                        }
+                    });
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    finishing = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(OnboardingActivity.this,
+                            com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_unable_to_prepare_the_first_container),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
             finishing = false;
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_unable_to_prepare_the_first_container), Toast.LENGTH_LONG).show();
         }
     }
 
-    private String resolveSelectedRuntime() {
-        if (selectedInitialWine != null && !selectedInitialWine.isEmpty() && runtimeInstalled(selectedInitialWine)) {
-            return selectedInitialWine;
+    private String resolveSelectedRuntime(ContentsManager cm) {
+        String selected = selectedInitialWine;
+        if (selected != null && !selected.isEmpty() && runtimeInstalled(cm, selected)) {
+            return selected;
         }
         if (WineRuntimeGuard.isBundledMainInstalled(this)) return WineInfo.MAIN_WINE_VERSION.identifier();
         for (ContentProfile.ContentType type : ContentProfile.ContentType.values()) {
             String typeName = displayType(type);
             if (!typeName.equals("Wine") && !typeName.equals("Proton")) continue;
-            for (ContentProfile profile : contentsManager.getInstalledProfiles(type)) {
+            for (ContentProfile profile : cm.getInstalledProfiles(type)) {
                 return ContentsManager.getEntryName(profile);
             }
         }
@@ -1157,14 +1193,14 @@ public class OnboardingActivity extends AppCompatActivity {
         return null;
     }
 
-    private boolean runtimeInstalled(String identifier) {
+    private boolean runtimeInstalled(ContentsManager cm, String identifier) {
         if (WineInfo.MAIN_WINE_VERSION.identifier().equals(identifier)) {
             return WineRuntimeGuard.isBundledMainInstalled(this);
         }
         if (ProtonPackageManager.isKnownPackage(identifier)) {
             return ProtonPackageManager.isInstalled(this, identifier);
         }
-        ContentProfile profile = contentsManager.getProfileByEntryName(identifier);
+        ContentProfile profile = cm.getProfileByEntryName(identifier);
         return profile != null && (profile.type == ContentProfile.ContentType.CONTENT_TYPE_WINE
                 || profile.type == ContentProfile.ContentType.CONTENT_TYPE_PROTON);
     }

@@ -255,6 +255,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private boolean isCursorHidden = false;
     private boolean simulateTouchScreen = false;
     private com.winlator.cmod.widget.PrismTouchAssistPill touchAssistPill;
+    private View directTouchHintPill;
+    private Runnable dismissDirectTouchHintRunnable;
     private boolean virtualControlsAutoHiddenByGamepad = false;
     private boolean userManuallyShowedControlsWithGamepad = false;
     private boolean syncingShowControlsSwitch = false;
@@ -682,6 +684,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 if (!winStarted[0] && window.isApplicationWindow()) {
                     applyCursorVisibility();
                     preloaderDialog.closeOnUiThread();
+                    runOnUiThread(XServerDisplayActivity.this::maybeShowDirectTouchGestureHint);
                     winStarted[0] = true;
                 }
 
@@ -782,7 +785,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
             Executors.newSingleThreadExecutor().execute(() -> {
                 synchronized (startupLock) {
                     if (exiting.get()) return;
+                    if (preloaderDialog != null) preloaderDialog.setStage(PreloaderDialog.STAGE_PREPARE_ENV);
                     setupWineSystemFiles();
+                    if (preloaderDialog != null) preloaderDialog.setStage(PreloaderDialog.STAGE_LOAD_DRIVER);
                     try {
                         extractGraphicsDriverFiles();
                     } catch (IllegalStateException error) {
@@ -795,6 +800,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     }
                     changeWineAudioDriver();
                     applyGameRefreshRateUnlock();
+                    if (preloaderDialog != null) preloaderDialog.setStage(PreloaderDialog.STAGE_START_WINDOW);
                     try {
                         setupXEnvironment();
                     } catch (PackageManager.NameNotFoundException e) {
@@ -959,7 +965,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onPause() {
         activityResumed = false;
-        if (handler != null) handler.removeCallbacks(resumeDisplayRefreshRunnable);
+        if (handler != null) {
+            handler.removeCallbacks(resumeDisplayRefreshRunnable);
+            if (dismissDirectTouchHintRunnable != null) {
+                handler.removeCallbacks(dismissDirectTouchHintRunnable);
+                dismissDirectTouchHintRunnable = null;
+            }
+        }
+        dismissDirectTouchHintImmediate();
         if (isImeOpen()) closeSoftKeyboard();
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
         if (touchAssistPill != null) touchAssistPill.releaseHeldKeys();
@@ -1147,7 +1160,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         activityResumed = false;
-        if (handler != null) handler.removeCallbacks(resumeDisplayRefreshRunnable);
+        if (handler != null) {
+            handler.removeCallbacks(resumeDisplayRefreshRunnable);
+            if (dismissDirectTouchHintRunnable != null) {
+                handler.removeCallbacks(dismissDirectTouchHintRunnable);
+                dismissDirectTouchHintRunnable = null;
+            }
+        }
+        dismissDirectTouchHintImmediate();
         if (imeBridgeView != null) imeBridgeView.release();
         com.winlator.cmod.services.NotificationService.releaseKeepAliveWakeLock();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
@@ -1659,6 +1679,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             nativeView.setReadyCallback(() -> {
                 preloaderDialog.closeOnUiThread();
                 applyCursorVisibility();
+                runOnUiThread(this::maybeShowDirectTouchGestureHint);
             });
             xServerView = nativeView;
         } else if (useDisplayX || useEGL) {
@@ -1794,6 +1815,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 this, xServer, this::toggleSoftKeyboard);
         rootView.addView(touchAssistPill);
         updateTouchAssistPillVisibility();
+        if (simulateTouchScreen && PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean("remove_loading_bar_when_booting_games", false)) {
+            maybeShowDirectTouchGestureHint();
+        }
 
         boolean isTimeoutEnabled = preferences.getBoolean("touchscreen_timeout_enabled", false);
         if (isTimeoutEnabled) {
@@ -4167,6 +4192,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         applyCursorVisibility();
         updateTouchAssistPillVisibility();
+        if (directTouch) {
+            maybeShowDirectTouchGestureHint();
+        } else {
+            dismissDirectTouchHintImmediate();
+        }
 
         if (shortcut != null) {
             shortcut.putExtra("simTouchScreen", directTouch ? "1" : "0");
@@ -4462,6 +4492,89 @@ public class XServerDisplayActivity extends AppCompatActivity {
             return shortcut.icon;
         } catch (Throwable ignored) {
             return null;
+        }
+    }
+
+    public com.winlator.cmod.ui.report.PrismLiveTelemetrySnapshot getSidebarLiveTelemetrySnapshot() {
+        if (prismSessionRecorder == null) {
+            return new com.winlator.cmod.ui.report.PrismLiveTelemetrySnapshot();
+        }
+        return prismSessionRecorder.snapshotRecentTelemetry(18);
+    }
+
+    private void maybeShowDirectTouchGestureHint() {
+        if (!simulateTouchScreen || exiting.get() || isFinishing() || isDestroyed()) return;
+        if (preferences == null) preferences = PreferenceManager.getDefaultSharedPreferences(this);
+        if (preferences.getBoolean("prism_direct_touch_hint_shown", false)) return;
+        FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
+        if (rootView == null) return;
+
+        preferences.edit().putBoolean("prism_direct_touch_hint_shown", true).apply();
+        dismissDirectTouchHintImmediate();
+
+        float density = getResources().getDisplayMetrics().density;
+        boolean light = com.winlator.cmod.ui.theme.WinlatorThemeManager.INSTANCE.isLightTheme(this);
+        TextView pill = new TextView(this);
+        pill.setText(com.winlator.cmod.ui.UiStrings.get(R.string.prism_direct_touch_onetime_hint));
+        pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+        pill.setTextColor(light ? Color.rgb(28, 27, 24) : Color.rgb(246, 243, 236));
+        pill.setGravity(android.view.Gravity.CENTER);
+        pill.setPadding(Math.round(16 * density), Math.round(9 * density), Math.round(16 * density), Math.round(9 * density));
+        pill.setElevation(8f * density);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(20f * density);
+        bg.setColor(light ? Color.argb(236, 252, 251, 248) : Color.argb(226, 20, 19, 16));
+        bg.setStroke(Math.max(1, Math.round(1f * density)),
+                light ? Color.argb(120, 140, 109, 70) : Color.argb(118, 212, 186, 139));
+        pill.setBackground(bg);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL
+        );
+        lp.bottomMargin = Math.round(22 * density);
+        lp.leftMargin = Math.round(20 * density);
+        lp.rightMargin = Math.round(20 * density);
+        pill.setAlpha(0f);
+        pill.setOnClickListener(v -> dismissDirectTouchHintAnimated());
+
+        directTouchHintPill = pill;
+        rootView.addView(pill, lp);
+        pill.animate().alpha(1f).setDuration(240L).start();
+
+        dismissDirectTouchHintRunnable = this::dismissDirectTouchHintAnimated;
+        if (handler != null) {
+            handler.postDelayed(dismissDirectTouchHintRunnable, 4000L);
+        }
+    }
+
+    private void dismissDirectTouchHintAnimated() {
+        if (handler != null && dismissDirectTouchHintRunnable != null) {
+            handler.removeCallbacks(dismissDirectTouchHintRunnable);
+            dismissDirectTouchHintRunnable = null;
+        }
+        final View pill = directTouchHintPill;
+        if (pill == null) return;
+        directTouchHintPill = null;
+        pill.animate().alpha(0f).setDuration(220L).withEndAction(() -> {
+            ViewGroup parent = (ViewGroup) pill.getParent();
+            if (parent != null) parent.removeView(pill);
+        }).start();
+    }
+
+    private void dismissDirectTouchHintImmediate() {
+        if (handler != null && dismissDirectTouchHintRunnable != null) {
+            handler.removeCallbacks(dismissDirectTouchHintRunnable);
+            dismissDirectTouchHintRunnable = null;
+        }
+        View pill = directTouchHintPill;
+        directTouchHintPill = null;
+        if (pill != null) {
+            pill.animate().cancel();
+            ViewGroup parent = (ViewGroup) pill.getParent();
+            if (parent != null) parent.removeView(pill);
         }
     }
 

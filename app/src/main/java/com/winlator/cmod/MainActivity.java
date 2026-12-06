@@ -640,6 +640,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if (!detailMode && (keyCode == android.view.KeyEvent.KEYCODE_BUTTON_L1
+                || keyCode == android.view.KeyEvent.KEYCODE_BUTTON_R1)) {
+            int[] tabs = new int[] {
+                    R.id.main_menu_shortcuts,
+                    R.id.main_menu_containers,
+                    R.id.main_menu_input_controls,
+                    R.id.main_menu_settings
+            };
+            int cur = Math.max(0, Math.min(tabs.length - 1, currentMainTabIndex));
+            int delta = (keyCode == android.view.KeyEvent.KEYCODE_BUTTON_R1) ? 1 : -1;
+            int next = (cur + delta + tabs.length) % tabs.length;
+            navigateToMainDestination(tabs[next]);
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == OPEN_IMAGE_REQUEST_CODE && resultCode == RESULT_OK) {

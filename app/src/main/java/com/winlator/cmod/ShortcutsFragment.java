@@ -565,10 +565,15 @@ public class ShortcutsFragment extends Fragment {
 
     private void publishLibraryItems() {
         if (libraryController == null) return;
+        Context ctx = getContext();
+        final Context appContext = ctx != null ? ctx.getApplicationContext() : null;
         final ArrayList<Shortcut> snapshot = new ArrayList<>(allShortcuts);
         int generation = libraryModelGeneration.incrementAndGet();
         LIBRARY_LOADER.execute(() -> {
             if (generation != libraryModelGeneration.get()) return;
+            java.util.Map<String, Integer> fpsByGame = appContext != null
+                    ? com.winlator.cmod.ui.report.PrismGameFpsStore.getAll(appContext)
+                    : Collections.emptyMap();
             ArrayList<LibraryItem> items = new ArrayList<>();
             File icons = getImagesDir(false), covers = getImagesDir(true), banners = getBannerDir();
             for (Shortcut shortcut : snapshot) {
@@ -578,13 +583,37 @@ public class ShortcutsFragment extends Fragment {
                 File cover = new File(covers, baseName + ".png");
                 File banner = new File(banners, baseName + ".png");
                 String iconPath = userIcon.exists() ? userIcon.getPath() : (autoIcon.exists() ? autoIcon.getPath() : null);
+
+                String screenSize = shortcut.getExtra("screenSize",
+                        shortcut.container != null ? shortcut.container.getScreenSize() : "");
+                String fgEnabled = shortcut.getExtra("frameGen",
+                        shortcut.container != null ? shortcut.container.getExtra("frameGen", "0") : "0");
+                String frameGenBadge = "";
+                if ("1".equals(fgEnabled)) {
+                    String fgEngine = shortcut.getExtra("frameGenEngine",
+                            shortcut.container != null ? shortcut.container.getExtra("frameGenEngine", "wfg") : "wfg");
+                    String fgMult = shortcut.getExtra("frameGenMultiplier",
+                            shortcut.container != null ? shortcut.container.getExtra("frameGenMultiplier", "2") : "2");
+                    frameGenBadge = ("lsfg".equalsIgnoreCase(fgEngine) ? "LSFG " : "WFG ") + fgMult + "×";
+                }
+                boolean directTouch = "1".equals(shortcut.getExtra("simTouchScreen",
+                        shortcut.container != null ? shortcut.container.getExtra("simTouchScreen", "0") : "0"));
+                boolean relativeMouse = !directTouch && "1".equals(shortcut.getExtra("enableRelativeMouse", "0"));
+                String controlBadge = directTouch ? "direct_touch" : (relativeMouse ? "relative_mouse" : "touchpad");
+                int lastAvgFps = 0;
+                if (shortcut.name != null) {
+                    Integer cachedFps = fpsByGame.get(shortcut.name.trim());
+                    if (cachedFps != null && cachedFps > 0) lastAvgFps = cachedFps;
+                }
+
                 items.add(new LibraryItem(shortcut.file.getPath(), shortcut.file.getPath(), shortcut.name,
                         shortcut.container != null ? shortcut.container.getName() : "",
                         cover.exists() ? cover.getPath() : null, banner.exists() ? banner.getPath() : null,
                         iconPath, shortcut.icon, "1".equals(shortcut.getExtra("favorite", "0")), parseLastRunAt(shortcut),
                         shortcut.container != null ? shortcut.container.getWineVersion() : null,
                         shortcut.getUseDisplayX() ? "DisplayX" : shortcut.getRendererNative() ? "EGL" : "Vulkan",
-                        com.winlator.cmod.steam.SteamLibrary.shortcutAppId(shortcut)));
+                        com.winlator.cmod.steam.SteamLibrary.shortcutAppId(shortcut),
+                        screenSize, frameGenBadge, controlBadge, lastAvgFps));
             }
             libraryHandler.post(() -> {
                 if (isAdded() && libraryController != null && generation == libraryModelGeneration.get()) libraryController.setItems(items);

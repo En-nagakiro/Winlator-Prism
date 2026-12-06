@@ -2,36 +2,55 @@ package com.winlator.cmod;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.documentfile.provider.DocumentFile;
 import androidx.fragment.app.Fragment;
+import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
-import com.winlator.cmod.contentdialog.ContentDialog;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.WineInfo;
-import com.winlator.cmod.ui.library.GameDetailCallbacks;
 import com.winlator.cmod.ui.library.GameDetailComposeHost;
 import com.winlator.cmod.ui.library.GameSavesComposeDialog;
+import com.winlator.cmod.ui.library.LibraryImageCache;
+import com.winlator.cmod.ui.library.LocalGameDetailCallbacks;
 import com.winlator.cmod.ui.shortcut.ShortcutSettingsComposeDialog;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 public class GameDetailFragment extends Fragment {
+    private static final java.util.concurrent.ExecutorService ARTWORK_IO =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private final String shortcutPath;
     private Shortcut shortcut;
+    private ActivityResultLauncher<String> artworkPickerLauncher;
 
     public GameDetailFragment() {
         this("");
@@ -39,6 +58,16 @@ public class GameDetailFragment extends Fragment {
 
     public GameDetailFragment(String shortcutPath) {
         this.shortcutPath = shortcutPath;
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        artworkPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+            if (uri != null && shortcut != null) {
+                saveCustomArtwork(uri);
+            }
+        });
     }
 
     @Nullable
@@ -61,7 +90,9 @@ public class GameDetailFragment extends Fragment {
             return new FrameLayout(requireContext());
         }
 
-        ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(shortcut.name);
+        if (((AppCompatActivity) requireActivity()).getSupportActionBar() != null) {
+            ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(shortcut.name);
+        }
         String baseName = FileUtils.getBasename(shortcut.file.getPath());
         File userArtwork = new File(Environment.getExternalStorageDirectory(),
                 "Winlator/icons/" + baseName + ".user.png");
@@ -82,7 +113,7 @@ public class GameDetailFragment extends Fragment {
                 fallback,
                 "1".equals(shortcut.getExtra("favorite", "0")),
                 shortcut,
-                new GameDetailCallbacks() {
+                new LocalGameDetailCallbacks() {
                     @Override
                     public void onPlay() {
                         runShortcut();
@@ -91,6 +122,29 @@ public class GameDetailFragment extends Fragment {
                     @Override
                     public void onConfigure() {
                         ShortcutSettingsComposeDialog.show(GameDetailFragment.this, shortcut);
+                    }
+
+                    @Override
+                    public void onPresets() {
+                        Activity host = getActivity();
+                        if (host != null && shortcut != null) {
+                            com.winlator.cmod.ui.report.PrismPresetCatalogHost.showForShortcut(
+                                    host, shortcut, GameDetailComposeHost::notifyShortcutMetadataChanged);
+                        }
+                    }
+
+                    @Override
+                    public void onRuntimes() {
+                        if (shortcut != null && shortcut.container != null && isAdded()) {
+                            com.winlator.cmod.components.WindowsComponents.show(requireContext(), shortcut.container);
+                        }
+                    }
+
+                    @Override
+                    public void onCustomArtwork() {
+                        if (artworkPickerLauncher != null) {
+                            artworkPickerLauncher.launch("image/*");
+                        }
                     }
 
                     @Override
@@ -115,6 +169,11 @@ public class GameDetailFragment extends Fragment {
                     }
 
                     @Override
+                    public void onExport() {
+                        exportShortcutFile();
+                    }
+
+                    @Override
                     public void onRemove() {
                         com.winlator.cmod.ui.ThemedAlertHost.confirm((androidx.appcompat.app.AppCompatActivity) requireActivity(), getString(R.string.ui_remove_shortcut_title), getString(R.string.do_you_want_to_remove_this_shortcut), getString(R.string.remove), () -> {
                             if (shortcut.file.delete()) getParentFragmentManager().popBackStack();
@@ -124,6 +183,94 @@ public class GameDetailFragment extends Fragment {
         );
         content.post(this::applyDetailChrome);
         return content;
+    }
+
+    private void saveCustomArtwork(@NonNull Uri sourceUri) {
+        if (!isAdded() || shortcut == null || shortcut.file == null) return;
+        final android.content.Context appContext = requireContext().getApplicationContext();
+        final Shortcut targetShortcut = shortcut;
+        final String shortcutFilePath = targetShortcut.file.getPath();
+        ARTWORK_IO.execute(() -> {
+            boolean saved = false;
+            Bitmap thumb = null;
+            try {
+                File targetDir = new File(Environment.getExternalStorageDirectory(), "Winlator/icons");
+                if (!targetDir.exists()) targetDir.mkdirs();
+                File nomedia = new File(targetDir, ".nomedia");
+                if (!nomedia.exists()) {
+                    try { nomedia.createNewFile(); } catch (IOException ignored) {}
+                }
+                String baseName = FileUtils.getBasename(shortcutFilePath);
+                File destFile = new File(targetDir, baseName + ".user.png");
+                try (InputStream is = appContext.getContentResolver().openInputStream(sourceUri);
+                     OutputStream os = new FileOutputStream(destFile)) {
+                    if (is == null) throw new IOException("Unable to open image");
+                    byte[] buffer = new byte[16 * 1024];
+                    int len;
+                    while ((len = is.read(buffer)) > 0) os.write(buffer, 0, len);
+                }
+                thumb = LibraryImageCache.INSTANCE.loadThumbnail(destFile.getPath());
+                saved = destFile.isFile() && destFile.length() > 0;
+            } catch (Exception ignored) {
+                saved = false;
+            }
+            final boolean ok = saved;
+            final Bitmap decodedThumb = thumb;
+            Activity host = getActivity();
+            if (host != null && !host.isFinishing() && !host.isDestroyed()) {
+                host.runOnUiThread(() -> {
+                    if (ok) {
+                        if (decodedThumb != null) targetShortcut.icon = decodedThumb;
+                        LibraryImageCache.notifyArtworkChanged();
+                    }
+                    if (isAdded()) {
+                        Toast.makeText(
+                                requireContext(),
+                                com.winlator.cmod.ui.UiStrings.get(ok ? R.string.ui_icon_updated : R.string.ui_error_saving_icon),
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void exportShortcutFile() {
+        if (!isAdded() || shortcut == null || shortcut.file == null || shortcut.container == null) return;
+        SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        String uriString = sharedPreferences.getString("shortcuts_export_path_uri", null);
+        File shortcutsDir;
+        if (uriString != null) {
+            Uri folderUri = Uri.parse(uriString);
+            DocumentFile pickedDir = DocumentFile.fromTreeUri(requireContext(), folderUri);
+            if (pickedDir == null || !pickedDir.canWrite()) return;
+            shortcutsDir = new File(FileUtils.getFilePathFromUri(requireContext(), folderUri));
+        } else {
+            shortcutsDir = new File(SettingsFragment.DEFAULT_SHORTCUT_EXPORT_PATH);
+        }
+        if (!shortcutsDir.exists() && !shortcutsDir.mkdirs()) return;
+        File exportFile = new File(shortcutsDir, shortcut.file.getName());
+        boolean containerIdFound = false;
+        try {
+            List<String> lines = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(new FileReader(shortcut.file))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.startsWith("container_id:")) {
+                        lines.add("container_id:" + shortcut.container.id);
+                        containerIdFound = true;
+                    } else {
+                        lines.add(line);
+                    }
+                }
+            }
+            if (!containerIdFound) lines.add("container_id:" + shortcut.container.id);
+            try (FileWriter writer = new FileWriter(exportFile, false)) {
+                for (String line : lines) writer.write(line + "\n");
+                writer.flush();
+            }
+            Toast.makeText(requireContext(), exportFile.getAbsolutePath(), Toast.LENGTH_LONG).show();
+        } catch (IOException ignored) {}
     }
 
     private String buildEnvironmentSubtitle() {
@@ -194,4 +341,3 @@ public class GameDetailFragment extends Fragment {
         super.onPause();
     }
 }
-

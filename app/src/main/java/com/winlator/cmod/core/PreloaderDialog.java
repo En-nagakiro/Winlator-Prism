@@ -11,8 +11,10 @@ import android.os.Environment;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -39,6 +41,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class PreloaderDialog {
+    public static final int STAGE_PREPARE_ENV = com.winlator.cmod.ui.PrismLaunchStages.STAGE_PREPARE_ENV;
+    public static final int STAGE_LOAD_DRIVER = com.winlator.cmod.ui.PrismLaunchStages.STAGE_LOAD_DRIVER;
+    public static final int STAGE_START_WINDOW = com.winlator.cmod.ui.PrismLaunchStages.STAGE_START_WINDOW;
+
     private static final String TAG = "PreloaderDialog";
     private static final String THEGAMESDB_SEARCH = "https://thegamesdb.net/search.php?name=%s&platform_id%%5B%%5D=1";
     private static final String THEGAMESDB_CDN = "https://cdn.thegamesdb.net/images/original/";
@@ -48,10 +54,24 @@ public class PreloaderDialog {
     private final Activity activity;
     private Dialog dialog;
     private Runnable launchCancel;
+    private com.winlator.cmod.ui.PrismLaunchCurtainController launchCurtainController;
+    private View launchCurtainView;
+    private volatile int currentLaunchStage = STAGE_PREPARE_ENV;
 
     public void setLaunchCancel(Runnable action) { launchCancel = action; }
     private Bitmap artworkBitmap;
     private volatile String theGamesDbRequestKey;
+
+    public void setStage(int stage) {
+        final int clamped = com.winlator.cmod.ui.PrismLaunchStages.clamp(stage);
+        currentLaunchStage = Math.max(currentLaunchStage, clamped);
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        activity.runOnUiThread(() -> {
+            if (launchCurtainController != null) {
+                launchCurtainController.setStage(clamped);
+            }
+        });
+    }
 
     public PreloaderDialog(Activity activity) {
         this.activity = activity;
@@ -76,7 +96,11 @@ public class PreloaderDialog {
     public synchronized void show(int textResId) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (isShowing()) return;
+        int preservedStage = currentLaunchStage;
         close();
+        if (textResId == R.string.starting_up) {
+            currentLaunchStage = preservedStage;
+        }
         if (dialog == null) create();
 
         if (textResId == R.string.starting_up) {
@@ -137,18 +161,9 @@ public class PreloaderDialog {
         TextView launchStatus = dialog.findViewById(R.id.LaunchStatus);
         LinearProgressIndicator launchProgress = dialog.findViewById(R.id.LaunchProgress);
 
-        root.setBackgroundColor(WinlatorLegacyTheme.background(activity));
-        loadingPanel.setVisibility(View.GONE);
-        launchInfo.setVisibility(View.VISIBLE);
-        launchProgress.setVisibility(View.VISIBLE);
-        launchProgress.setIndicatorColor(WinlatorLegacyTheme.primary(activity));
-        launchProgress.setTrackColor(withAlpha(WinlatorLegacyTheme.primary(activity), 0x35));
-
-        String launchTitleText = resolveLaunchTitle();
-        launchTitle.setText(launchTitleText);
-        launchStatus.setText(textResId);
-
+        detachLaunchCurtain();
         releaseArtwork();
+        String launchTitleText = resolveLaunchTitle();
         File userArtwork = getLaunchUserArtworkFile();
         boolean hasUserArtwork = isUsableImageFile(userArtwork);
         File banner = getLaunchBannerFile();
@@ -156,6 +171,55 @@ public class PreloaderDialog {
         File artwork = hasUserArtwork ? userArtwork
                 : hasBanner ? banner : getLaunchCoverFile();
         if (isUsableImageFile(artwork)) artworkBitmap = decodeArtwork(artwork);
+
+        // Prefer Lifecycle-bound Compose Launch Curtain with real 3-stage progress pills.
+        com.winlator.cmod.ui.PrismLaunchCurtainController controller =
+                new com.winlator.cmod.ui.PrismLaunchCurtainController(
+                        launchTitleText,
+                        currentLaunchStage,
+                        artworkBitmap,
+                        launchCancel != null
+                );
+        View curtain = com.winlator.cmod.ui.PrismLaunchCurtainHost.createView(
+                activity,
+                controller,
+                launchCancel,
+                dialog,
+                root
+        );
+        if (curtain != null && root instanceof FrameLayout) {
+            root.setBackgroundColor(Color.TRANSPARENT);
+            loadingPanel.setVisibility(View.GONE);
+            launchInfo.setVisibility(View.GONE);
+            launchProgress.setVisibility(View.GONE);
+            artworkView.setImageDrawable(null);
+            artworkView.setVisibility(View.GONE);
+            launchScrim.setVisibility(View.GONE);
+
+            launchCurtainController = controller;
+            launchCurtainView = curtain;
+            ((FrameLayout) root).addView(
+                    curtain,
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+            );
+            if (!hasUserArtwork && !hasBanner && banner != null) {
+                requestTheGamesDbBanner(launchTitleText, banner);
+            }
+            return;
+        }
+
+        // Defensive fallback if host Activity is not a LifecycleOwner/SavedStateRegistryOwner.
+        root.setBackgroundColor(WinlatorLegacyTheme.background(activity));
+        loadingPanel.setVisibility(View.GONE);
+        launchInfo.setVisibility(View.VISIBLE);
+        launchProgress.setVisibility(View.VISIBLE);
+        launchProgress.setIndicatorColor(WinlatorLegacyTheme.primary(activity));
+        launchProgress.setTrackColor(withAlpha(WinlatorLegacyTheme.primary(activity), 0x35));
+        launchTitle.setText(launchTitleText);
+        launchStatus.setText(textResId);
 
         boolean hasArtwork = artworkBitmap != null;
         if (hasArtwork) {
@@ -170,6 +234,18 @@ public class PreloaderDialog {
 
         if (!hasUserArtwork && !hasBanner && banner != null) {
             requestTheGamesDbBanner(launchTitleText, banner);
+        }
+    }
+
+    private void detachLaunchCurtain() {
+        if (launchCurtainController != null) {
+            launchCurtainController.setArtwork(null);
+            launchCurtainController = null;
+        }
+        if (launchCurtainView != null) {
+            ViewGroup parent = (ViewGroup) launchCurtainView.getParent();
+            if (parent != null) parent.removeView(launchCurtainView);
+            launchCurtainView = null;
         }
     }
 
@@ -199,6 +275,7 @@ public class PreloaderDialog {
         ImageView artworkView = dialog.findViewById(R.id.LaunchArtwork);
         TextView textView = dialog.findViewById(R.id.TextView);
 
+        detachLaunchCurtain();
         releaseArtwork();
         artworkView.setImageDrawable(null);
         artworkView.setVisibility(View.GONE);
@@ -381,8 +458,13 @@ public class PreloaderDialog {
         Bitmap replacement = decodeArtwork(artworkFile);
         if (replacement == null) return;
 
-        releaseArtwork();
         artworkBitmap = replacement;
+        if (launchCurtainController != null) {
+            // Do not force-recycle `previous` synchronously while Compose's RenderThread may
+            // still have a DisplayList frame in flight (API 28+ NativeAllocationRegistry frees it).
+            launchCurtainController.setArtwork(artworkBitmap);
+            return;
+        }
         ImageView artworkView = dialog.findViewById(R.id.LaunchArtwork);
         View launchScrim = dialog.findViewById(R.id.LaunchScrim);
         artworkView.setImageBitmap(artworkBitmap);
@@ -422,6 +504,7 @@ public class PreloaderDialog {
 
     public synchronized void close() {
         try {
+            detachLaunchCurtain();
             if (dialog != null) {
                 ImageView artworkView = dialog.findViewById(R.id.LaunchArtwork);
                 if (artworkView != null) artworkView.setImageDrawable(null);
@@ -429,16 +512,14 @@ public class PreloaderDialog {
             }
         } catch (Exception ignored) {}
         theGamesDbRequestKey = null;
+        currentLaunchStage = STAGE_PREPARE_ENV;
         releaseArtwork();
     }
 
     private void releaseArtwork() {
-        if (artworkBitmap != null) {
-            try {
-                if (!artworkBitmap.isRecycled()) artworkBitmap.recycle();
-            } catch (Exception ignored) {}
-            artworkBitmap = null;
-        }
+        // Drop reference rather than force-recycling out from under Compose's RenderThread
+        // during dialog fade-out; minSdk 28+ reclaims native pixel memory via NativeAllocationRegistry.
+        artworkBitmap = null;
     }
 
     public void closeOnUiThread() {

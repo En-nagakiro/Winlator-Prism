@@ -1,0 +1,459 @@
+package com.winlator.cmod.ui
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.winlator.cmod.R
+import com.winlator.cmod.ui.theme.WinZOverlayTheme
+import com.winlator.cmod.ui.theme.technicalMonospace
+
+object PrismLaunchStages {
+    const val STAGE_PREPARE_ENV = 0
+    const val STAGE_LOAD_DRIVER = 1
+    const val STAGE_START_WINDOW = 2
+
+    @JvmStatic
+    fun clamp(stage: Int): Int = stage.coerceIn(STAGE_PREPARE_ENV, STAGE_START_WINDOW)
+
+    @JvmStatic
+    fun progressFraction(stage: Int): Float = when (clamp(stage)) {
+        STAGE_PREPARE_ENV -> 0.33f
+        STAGE_LOAD_DRIVER -> 0.67f
+        else -> 0.94f
+    }
+
+    @JvmStatic
+    fun labelRes(stage: Int): Int = when (clamp(stage)) {
+        STAGE_PREPARE_ENV -> R.string.prism_launch_stage_env
+        STAGE_LOAD_DRIVER -> R.string.prism_launch_stage_driver
+        else -> R.string.prism_launch_stage_window
+    }
+}
+
+@Stable
+class PrismLaunchCurtainController(
+    initialTitle: String,
+    initialStage: Int = PrismLaunchStages.STAGE_PREPARE_ENV,
+    initialArtwork: Bitmap? = null,
+    val canCancel: Boolean = true
+) {
+    internal val title = mutableStateOf(initialTitle)
+    internal val stage = mutableIntStateOf(PrismLaunchStages.clamp(initialStage))
+    internal val artwork = mutableStateOf(initialArtwork)
+
+    fun setStage(nextStage: Int) {
+        val clamped = PrismLaunchStages.clamp(nextStage)
+        if (clamped > stage.intValue) {
+            stage.intValue = clamped
+        }
+    }
+
+    fun setArtwork(bitmap: Bitmap?) {
+        artwork.value = bitmap
+    }
+}
+
+object PrismLaunchCurtainHost {
+    /**
+     * Binds host Activity Lifecycle/ViewModel/SavedState owners onto the Dialog's DecorView
+     * and root container so Compose's WindowRecomposer always resolves ViewTreeLifecycleOwner
+     * even when hosted inside a plain android.app.Dialog whose contentChild is a FrameLayout.
+     */
+    @JvmStatic
+    fun bindDialogOwners(activity: Activity, dialog: android.app.Dialog?, rootView: android.view.View?): Boolean {
+        val lifecycleOwner = activity as? LifecycleOwner ?: return false
+        val savedStateOwner = activity as? SavedStateRegistryOwner ?: return false
+        val viewModelOwner = activity as? ViewModelStoreOwner
+        val targets = listOfNotNull(dialog?.window?.decorView, rootView)
+        for (target in targets) {
+            target.setViewTreeLifecycleOwner(lifecycleOwner)
+            if (viewModelOwner != null) target.setViewTreeViewModelStoreOwner(viewModelOwner)
+            target.setViewTreeSavedStateRegistryOwner(savedStateOwner)
+        }
+        return true
+    }
+
+    /**
+     * Builds a Lifecycle-bound Compose Launch Curtain View for [PreloaderDialog].
+     * Returns null safely if [activity] does not implement LifecycleOwner + SavedStateRegistryOwner,
+     * allowing [PreloaderDialog] to fall back cleanly to its XML view without crashing.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun createView(
+        activity: Activity,
+        controller: PrismLaunchCurtainController,
+        onCancel: Runnable?,
+        dialog: android.app.Dialog? = null,
+        rootView: android.view.View? = null
+    ): ComposeView? {
+        val lifecycleOwner = activity as? LifecycleOwner ?: return null
+        val savedStateOwner = activity as? SavedStateRegistryOwner ?: return null
+        val viewModelOwner = activity as? ViewModelStoreOwner
+        bindDialogOwners(activity, dialog, rootView)
+
+        return ComposeView(activity).apply {
+            setBackgroundColor(AndroidColor.TRANSPARENT)
+            setViewTreeLifecycleOwner(lifecycleOwner)
+            if (viewModelOwner != null) setViewTreeViewModelStoreOwner(viewModelOwner)
+            setViewTreeSavedStateRegistryOwner(savedStateOwner)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                WinZOverlayTheme {
+                    key(LocalConfiguration.current.locales.toLanguageTags()) {
+                        PrismLaunchCurtainScreen(
+                            controller = controller,
+                            onCancel = onCancel
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismLaunchCurtainScreen(
+    controller: PrismLaunchCurtainController,
+    onCancel: Runnable?
+) {
+    val currentStage = controller.stage.intValue
+    val title = controller.title.value
+    val artwork = controller.artwork.value
+    val targetProgress = PrismLaunchStages.progressFraction(currentStage)
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "launchStageProgress"
+    )
+
+    val pulseTransition = rememberInfiniteTransition(label = "launchPulse")
+    val auraAlpha by pulseTransition.animateFloat(
+        initialValue = 0.16f,
+        targetValue = 0.34f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "crestAuraAlpha"
+    )
+    val dotAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(720, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "stageDotAlpha"
+    )
+
+    val champagne = Color(0xFFD4BA8B)
+    val obsidian = Color(0xFF0E0D0B)
+    val surfaceGlass = Color(0xCC191714)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(obsidian)
+    ) {
+        if (artwork != null && !artwork.isRecycled) {
+            Image(
+                bitmap = artwork.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().alpha(0.24f)
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xD60E0D0B),
+                            Color(0xB80E0D0B),
+                            Color(0xF20E0D0B)
+                        )
+                    )
+                )
+            )
+        }
+
+        // Subtle centered champagne glow behind the smoked-crystal crest
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        champagne.copy(alpha = auraAlpha * 0.45f),
+                        Color.Transparent
+                    )
+                )
+            )
+        )
+
+        val narrowWidth = LocalConfiguration.current.screenWidthDp < 420
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 500.dp)
+                .fillMaxWidth()
+                .padding(horizontal = if (narrowWidth) 16.dp else 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Smoked-crystal Prism crest
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(champagne.copy(alpha = auraAlpha * 0.35f))
+                )
+                Image(
+                    painter = painterResource(R.drawable.winlator_launcher_full),
+                    contentDescription = "Winlator Prism",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(66.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, champagne.copy(alpha = 0.56f), RoundedCornerShape(18.dp))
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = uiStr(R.string.prism_launch_eyebrow),
+                    color = champagne.copy(alpha = 0.82f),
+                    style = MaterialTheme.typography.labelSmall.technicalMonospace(),
+                    letterSpacing = 1.6.sp
+                )
+                Text(
+                    text = title,
+                    color = Color(0xFFF6F3EC),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Real 3-stage progress pill indicator (driven strictly by real checkpoints)
+            val stages = listOf(
+                PrismLaunchStages.STAGE_PREPARE_ENV,
+                PrismLaunchStages.STAGE_LOAD_DRIVER,
+                PrismLaunchStages.STAGE_START_WINDOW
+            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .atelierTopSpecular(isLight = false, cornerInsetDp = 18.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = surfaceGlass,
+                border = BorderStroke(0.7.dp, champagne.copy(alpha = 0.28f))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        stages.forEach { st ->
+                            val completed = st < currentStage
+                            val active = st == currentStage
+                            val pillBg by animateColorAsState(
+                                targetValue = when {
+                                    active -> champagne.copy(alpha = 0.20f)
+                                    completed -> champagne.copy(alpha = 0.11f)
+                                    else -> Color.White.copy(alpha = 0.05f)
+                                },
+                                animationSpec = tween(220),
+                                label = "stagePillBg"
+                            )
+                            val pillBorder by animateColorAsState(
+                                targetValue = when {
+                                    active -> champagne.copy(alpha = 0.65f)
+                                    completed -> champagne.copy(alpha = 0.34f)
+                                    else -> Color.White.copy(alpha = 0.12f)
+                                },
+                                animationSpec = tween(220),
+                                label = "stagePillBorder"
+                            )
+                            val textColor by animateColorAsState(
+                                targetValue = when {
+                                    active -> Color(0xFFF6F3EC)
+                                    completed -> champagne
+                                    else -> Color(0xFF9C968A)
+                                },
+                                animationSpec = tween(220),
+                                label = "stagePillText"
+                            )
+
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = pillBg,
+                                border = BorderStroke(0.75.dp, pillBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = if (narrowWidth) 5.dp else 8.dp, vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.height(12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (completed) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = null,
+                                                tint = champagne,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (active) champagne.copy(alpha = dotAlpha)
+                                                        else Color(0xFF6B665D)
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = uiStr(PrismLaunchStages.labelRes(st)),
+                                        color = textColor,
+                                        fontSize = if (narrowWidth) 10.sp else 10.5.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Smooth hairline progress bar driven strictly by stage fraction
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(animatedProgress)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(champagne.copy(alpha = 0.72f), champagne)
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom clean Cancel button
+        if (controller.canCancel && onCancel != null) {
+            Surface(
+                onClick = { onCancel.run() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 26.dp),
+                shape = CircleShape,
+                color = Color(0x881A1815),
+                contentColor = Color(0xFFD9D3C7),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Outlined.Close, null, Modifier.size(15.dp))
+                    Text(
+                        text = uiStr(R.string.prism_launch_cancel),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}

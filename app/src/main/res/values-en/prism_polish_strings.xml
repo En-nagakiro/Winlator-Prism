@@ -213,4 +213,55 @@
     <string name="prism_shortcut_preset_entry_title">One-Tap Game Presets</string>
     <string name="prism_shortcut_preset_entry_sub">Auto-match this title and adapt settings to your device SoC</string>
     <string name="prism_lib_console_stage">Console Stage View</string>
+
+    <!-- Batch 2 UI Upgrade: Console-First Library, Bento Detail, Launch Curtain, Cockpit Sidebar & Dual-Theme Report -->
+    <string name="prism_lib_avg_fps_badge">Avg %1$d FPS</string>
+    <string name="prism_lib_launch_now">Launch</string>
+    <string name="prism_lib_quick_configure">Configure</string>
+    <string name="prism_lib_quick_details">Details</string>
+    <string name="prism_lib_quick_presets">Presets</string>
+    <string name="prism_lib_empty_title">Your Game Library is Ready</string>
+    <string name="prism_lib_empty_guide">Tap + above to scan a local .exe, or sign in to Steam / GOG / itch.io.\nPlace local games in an English subfolder under Download for best compatibility.</string>
+    <string name="prism_lib_empty_scan_local">Scan Local .exe</string>
+    <string name="prism_lib_empty_open_stores">Open Stores</string>
+    <string name="prism_lib_gamepad_connected">Gamepad</string>
+    <string name="prism_lib_gamepad_hint">D-Pad Browse · A Launch · X Details · L1/R1 Tabs</string>
+    <string name="prism_lib_control_direct">Direct Touch</string>
+    <string name="prism_lib_control_relative">Relative Mouse</string>
+    <string name="prism_lib_control_touchpad">Touchpad</string>
+    <string name="prism_lib_cartridge_local_tag">LOCAL EXE</string>
+
+    <string name="prism_detail_stat_playtime">Playtime</string>
+    <string name="prism_detail_stat_avg_fps">Recent Avg FPS</string>
+    <string name="prism_detail_stat_storage">Storage</string>
+    <string name="prism_detail_stat_launches">Launches</string>
+    <string name="prism_detail_stat_mode">Input &amp; Render</string>
+    <string name="prism_detail_stat_unrecorded">--</string>
+    <string name="prism_detail_stat_times">%1$d runs</string>
+    <string name="prism_detail_action_presets">One-Tap Presets</string>
+    <string name="prism_detail_action_runtimes">Runtimes / BGM</string>
+    <string name="prism_detail_action_artwork">Custom Cover</string>
+    <string name="prism_detail_action_export_home">Home Shortcut</string>
+    <string name="prism_detail_action_export_file">Export Shortcut</string>
+    <string name="prism_detail_section_actions">GAME ACTIONS</string>
+
+    <string name="prism_launch_stage_env">Prepare Env</string>
+    <string name="prism_launch_stage_driver">Driver &amp; Render</string>
+    <string name="prism_launch_stage_window">Start Window</string>
+    <string name="prism_launch_cancel">Cancel Launch</string>
+    <string name="prism_launch_eyebrow">LAUNCHING SESSION</string>
+
+    <string name="prism_cockpit_live_fps">LIVE TELEMETRY</string>
+    <string name="prism_cockpit_waiting">Waiting for frames…</string>
+    <string name="prism_cockpit_tile_fg">WFG</string>
+    <string name="prism_cockpit_tile_touch">Direct Touch</string>
+    <string name="prism_cockpit_tile_hud">Perf HUD</string>
+    <string name="prism_cockpit_tile_kbd">Keyboard</string>
+    <string name="prism_cockpit_tile_pause">Pause</string>
+    <string name="prism_cockpit_tile_resume">Resume</string>
+
+    <string name="prism_direct_touch_onetime_hint">Tap to click · Hold / 2-finger right-click · 2-finger scroll · Edge pill collapses</string>
+
+    <string name="prism_report_theme_white">Pure White</string>
+    <string name="prism_report_theme_charcoal">Charcoal Gold</string>
 </resources>

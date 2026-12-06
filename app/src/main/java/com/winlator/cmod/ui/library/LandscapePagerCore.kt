@@ -1,13 +1,27 @@
 package com.winlator.cmod.ui.library
 
-import com.winlator.cmod.ui.uiStr
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.input.InputManager
+import android.os.BatteryManager
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,19 +29,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,32 +57,96 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.drawerlayout.widget.DrawerLayout
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.inputcontrols.ExternalController
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.math.absoluteValue
+import com.winlator.cmod.ui.atelierPressScale
+import com.winlator.cmod.ui.theme.technicalMonospace
+import com.winlator.cmod.ui.uiStr
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+internal sealed interface ConsoleGamepadAction {
+    data class SelectIndex(val index: Int) : ConsoleGamepadAction
+    data object LaunchSelected : ConsoleGamepadAction
+    data object OpenDetails : ConsoleGamepadAction
+    data class SwitchMainTab(val menuId: Int) : ConsoleGamepadAction
+}
+
+private val ConsoleMainTabs = intArrayOf(
+    R.id.main_menu_shortcuts,
+    R.id.main_menu_containers,
+    R.id.main_menu_input_controls,
+    R.id.main_menu_settings
+)
+
+internal fun resolveConsoleGamepadAction(
+    keyCode: Int,
+    currentIndex: Int,
+    itemCount: Int,
+    currentDestination: Int = R.id.main_menu_shortcuts
+): ConsoleGamepadAction? {
+    if (itemCount <= 0) return null
+    val clamped = currentIndex.coerceIn(0, itemCount - 1)
+    return when (keyCode) {
+        AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+            if (clamped > 0) ConsoleGamepadAction.SelectIndex(clamped - 1) else null
+        }
+        AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+            if (clamped < itemCount - 1) ConsoleGamepadAction.SelectIndex(clamped + 1) else null
+        }
+        AndroidKeyEvent.KEYCODE_BUTTON_A,
+        AndroidKeyEvent.KEYCODE_ENTER,
+        AndroidKeyEvent.KEYCODE_DPAD_CENTER -> ConsoleGamepadAction.LaunchSelected
+        AndroidKeyEvent.KEYCODE_BUTTON_X -> ConsoleGamepadAction.OpenDetails
+        AndroidKeyEvent.KEYCODE_BUTTON_L1 -> {
+            val idx = ConsoleMainTabs.indexOf(currentDestination).takeIf { it >= 0 } ?: 0
+            val next = ConsoleMainTabs[(idx - 1 + ConsoleMainTabs.size) % ConsoleMainTabs.size]
+            ConsoleGamepadAction.SwitchMainTab(next)
+        }
+        AndroidKeyEvent.KEYCODE_BUTTON_R1 -> {
+            val idx = ConsoleMainTabs.indexOf(currentDestination).takeIf { it >= 0 } ?: 0
+            val next = ConsoleMainTabs[(idx + 1) % ConsoleMainTabs.size]
+            ConsoleGamepadAction.SwitchMainTab(next)
+        }
+        else -> null
+    }
+}
+
+/**
+ * PS5 / SteamOS Wide Console Stage for Landscape Library:
+ * - Full-bleed background with smooth Crossfade(tween(360)) + dominant-color ambient glow + vignette
+ * - Top transparent status strip (live clock, battery %, connected physical gamepad pill)
+ * - Center-stage title, monospace environment/FPS pills, champagne Launch CTA + Details & Presets pills
+ * - Wide Bottom Horizontal Cover Ribbon supporting both touch flicking & full physical gamepad navigation
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LandscapePagerCore(
@@ -72,14 +156,24 @@ internal fun LandscapePagerCore(
     header: @Composable () -> Unit,
     footerActions: @Composable (LibraryItem) -> Unit
 ) {
-    val initialPage = remember(items, selectedShortcutPath.value) {
-        items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
-            .takeIf { it >= 0 } ?: 0
+    if (items.isEmpty()) return
+
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val activity = context as? MainActivity
+    val prefs = remember(appContext) {
+        appContext.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
     }
-    val pager = rememberPagerState(initialPage = initialPage, pageCount = { items.size })
-    val item = items[pager.currentPage.coerceIn(items.indices)]
-    val environmentLabel = libraryEnvironmentLabel(item)
-    val activity = LocalContext.current as? MainActivity
+
+    var activeIndex by remember(items.map { it.id }) {
+        val found = items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
+        mutableIntStateOf(if (found >= 0) found else 0)
+    }
+    val safeIndex = activeIndex.coerceIn(items.indices)
+    val item = items[safeIndex]
+    val ribbonState = rememberLazyListState(initialFirstVisibleItemIndex = safeIndex)
+    val cardFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    var pendingFocusIndex by remember { mutableIntStateOf(-1) }
 
     KeepLandscapeChromeHidden(activity)
 
@@ -87,34 +181,51 @@ internal fun LandscapePagerCore(
         val drawer = activity?.findViewById<DrawerLayout>(R.id.DrawerLayout)
         drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         onDispose {
-            // Deprecated DrawerLayout stays permanently locked closed in Scheme B.
             drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         }
     }
 
-    LaunchedEffect(items.map { it.id }, selectedShortcutPath.value) {
-        val selectedPage = items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
-        if (selectedPage >= 0 && !pager.isScrollInProgress && pager.currentPage != selectedPage)
-            pager.scrollToPage(selectedPage)
+    fun selectIndex(nextIndex: Int, moveFocus: Boolean = false) {
+        val clamped = nextIndex.coerceIn(items.indices)
+        activeIndex = clamped
+        if (moveFocus) pendingFocusIndex = clamped
+        val chosen = items[clamped]
+        selectedShortcutPath.value = chosen.shortcutPath
+        prefs.edit().putString("selected_shortcut_path", chosen.shortcutPath).apply()
     }
 
-    val currentItems by rememberUpdatedState(items)
-    val context = LocalContext.current.applicationContext
-    LaunchedEffect(pager) {
-        var scrolled = false
-        snapshotFlow { pager.isScrollInProgress }
-            .distinctUntilChanged()
-            .collect { scrolling ->
-                if (scrolling) scrolled = true
-                else if (scrolled) {
-                    scrolled = false
-                    currentItems.getOrNull(pager.settledPage)?.let { selected ->
-                        selectedShortcutPath.value = selected.shortcutPath
-                        context.getSharedPreferences("library_compose_state", android.content.Context.MODE_PRIVATE)
-                            .edit().putString("selected_shortcut_path", selected.shortcutPath).apply()
-                    }
+    LaunchedEffect(selectedShortcutPath.value, items.size) {
+        val target = items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
+        if (target >= 0 && target != activeIndex) {
+            activeIndex = target
+        }
+    }
+
+    // Live clock + battery % + physical gamepad status strip
+    val statusState = rememberConsoleSystemStatus(appContext)
+
+    LaunchedEffect(safeIndex, pendingFocusIndex) {
+        if (safeIndex in items.indices) {
+            ribbonState.animateScrollToItem(safeIndex)
+            if (pendingFocusIndex == safeIndex) {
+                val requester = cardFocusRequesters[items[safeIndex].id]
+                if (requester != null) {
+                    runCatching { requester.requestFocus() }
                 }
+                pendingFocusIndex = -1
             }
+        }
+    }
+
+    // Acquire initial focus on the active ribbon card when a physical gamepad is connected
+    // so cold-start D-pad/A/X/L1/R1 navigation works immediately without hijacking touch mode.
+    LaunchedEffect(statusState.gamepadConnected, items.isNotEmpty()) {
+        if (statusState.gamepadConnected && items.isNotEmpty()) {
+            val targetId = items[safeIndex].id
+            cardFocusRequesters[targetId]?.let { requester ->
+                runCatching { requester.requestFocus() }
+            }
+        }
     }
 
     LaunchedEffect(item.id) {
@@ -122,80 +233,553 @@ internal fun LandscapePagerCore(
         if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {
-        PagerImage(userArtworkPath(item) ?: item.bannerPath ?: item.coverPath, item.fallbackIcon, Modifier.fillMaxSize().kenBurns(amplitude = 0.04f, pan = 0.5f))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.84f), Color.Black.copy(.48f), Color.Black.copy(.20f)))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.18f), Color.Transparent, Color.Black.copy(.72f)))))
-        Column(Modifier.fillMaxSize()) {
-            header()
-            Spacer(Modifier.size(6.dp))
-            Row(Modifier.fillMaxWidth().weight(1f).padding(start = 26.dp, end = 26.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1.16f)
-                        .fillMaxHeight()
-                ) {
-                    val pageWidth = 214.dp
-                    val edgePadding = 8.dp
-                    val trailingPadding = (maxWidth - pageWidth - edgePadding).coerceAtLeast(edgePadding)
+    val posterPath = libraryPosterPath(item, preferBanner = true)
+    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = true)
+    val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
+    val dominantAccent = rememberDominantAccent(
+        cacheKeySeed = "console:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
+        bitmap = posterBmp ?: iconBmp
+    )
+    val isLocal = !item.shortcutPath.startsWith("steam://") &&
+        !item.shortcutPath.startsWith("gog://") &&
+        com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
 
-                    HorizontalPager(
-                        state = pager,
-                        modifier = Modifier.fillMaxSize(),
-                        pageSize = PageSize.Fixed(pageWidth),
-                        pageSpacing = 6.dp,
-                        contentPadding = PaddingValues(
-                            start = edgePadding,
-                            end = trailingPadding
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        userScrollEnabled = items.size > 1,
-                        beyondViewportPageCount = 2,
-                        snapPosition = SnapPosition.Start,
-                        key = { page -> items.getOrNull(page)?.id ?: "stale-library-page-$page" }
-                    ) { page ->
-                        val candidate = items.getOrNull(page) ?: return@HorizontalPager
-                        val pageOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction)
-                            .absoluteValue
-                            .coerceIn(0f, 1f)
-                        val cardScale = 1f - (0.30f * pageOffset)
-                        val selected = pageOffset < 0.5f
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Surface(
-                                onClick = { callbacks.onOpen(candidate.shortcutPath) },
-                                modifier = Modifier
-                                    .size(206.dp, 322.dp)
-                                    .scale(cardScale),
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color.Black.copy(.30f),
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, Color.White.copy(if (selected) .88f else .20f))
-                            ) {
-                                PagerImage(userArtworkPath(candidate) ?: candidate.coverPath ?: candidate.bannerPath ?: candidate.iconPath, candidate.fallbackIcon, Modifier.fillMaxSize().kenBurns(amplitude = 0.05f, periodMs = 18_000, strength = if (selected) 1f else 0f))
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .background(Color(0xFF0E0D0B))
+    ) {
+        // 1. Full-bleed smooth Crossfade background (eliminates hard page cuts!)
+        Crossfade(
+            targetState = item,
+            animationSpec = tween(360),
+            label = "landscapeConsoleBackdrop"
+        ) { target ->
+            LibraryArtworkOrCartridge(
+                item = target,
+                preferBanner = true,
+                fullResolution = true,
+                forceDarkCartridge = true,
+                showCartridgeText = false,
+                applyKenBurns = true,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // 2. Dominant color ambient glow + editorial dark vignette
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xE00C0B09),
+                        0.45f to Color(0x9A0E0D0B),
+                        1.0f to dominantAccent.copy(alpha = 0.22f)
+                    )
+                )
+            )
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0x9E0B0A08),
+                        0.28f to Color.Transparent,
+                        0.68f to Color(0xB80E0D0B),
+                        1.0f to Color(0xF20B0A08)
+                    )
+                )
+            )
+        )
+
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compactHeight = maxHeight < 410.dp
+            val ribbonCardWidth = if (compactHeight) 82.dp else 98.dp
+            val ribbonCardHeight = if (compactHeight) 114.dp else 138.dp
+
+            Column(Modifier.fillMaxSize()) {
+                // Header + Filter row coordinated with PrismPersistentHeader (onArtwork = true)
+                header()
+
+                // Center-Stage Hero Information & Actions + Top-Right Status Strip
+                // Gamepad key routing sits below header() so inline search TextField keeps Enter/arrows.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val action = resolveConsoleGamepadAction(
+                                keyCode = keyEvent.nativeKeyEvent.keyCode,
+                                currentIndex = safeIndex,
+                                itemCount = items.size,
+                                currentDestination = R.id.main_menu_shortcuts
+                            ) ?: return@onPreviewKeyEvent false
+                            when (action) {
+                                is ConsoleGamepadAction.SelectIndex -> {
+                                    selectIndex(action.index, moveFocus = true)
+                                    true
+                                }
+                                ConsoleGamepadAction.LaunchSelected -> {
+                                    callbacks.onRun(item.shortcutPath)
+                                    true
+                                }
+                                ConsoleGamepadAction.OpenDetails -> {
+                                    callbacks.onOpen(item.shortcutPath)
+                                    true
+                                }
+                                is ConsoleGamepadAction.SwitchMainTab -> {
+                                    activity?.navigateToMainDestination(action.menuId)
+                                    true
+                                }
                             }
+                        }
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp)
+                ) {
+                    ConsoleStatusStrip(
+                        status = statusState,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = item.name,
+                            color = Color(0xFFF6F3EC),
+                            style = if (compactHeight) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = if (compactHeight) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = if (statusState.gamepadConnected) 208.dp else 124.dp)
+                        )
+
+                        Spacer(Modifier.height(7.dp))
+
+                        // Environment / hardware / FPS monospace pills
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (item.lastAvgFps > 0) {
+                                ConsoleSpecPill(
+                                    text = uiStr(R.string.prism_lib_avg_fps_badge, item.lastAvgFps),
+                                    accented = true,
+                                    icon = Icons.Outlined.Speed
+                                )
+                            }
+                            if (item.containerName.isNotBlank()) {
+                                ConsoleSpecPill(text = item.containerName)
+                            }
+                            val compactRes = formatCompactScreenSize(item.screenSize)
+                            if (compactRes.isNotBlank()) {
+                                ConsoleSpecPill(text = compactRes)
+                            }
+                            if (item.frameGenBadge.isNotBlank()) {
+                                ConsoleSpecPill(text = item.frameGenBadge, accented = true)
+                            }
+                            if (item.controlBadge.isNotBlank()) {
+                                ConsoleSpecPill(text = resolveControlBadgeLabel(item.controlBadge))
+                            }
+                        }
+
+                        Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
+
+                        // Prominent Champagne Launch CTA + Frosted Details/Configure & Presets pills
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val launchInteraction = remember { MutableInteractionSource() }
+                            Surface(
+                                onClick = { callbacks.onRun(item.shortcutPath) },
+                                interactionSource = launchInteraction,
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .atelierPressScale(launchInteraction, 0.96f),
+                                shape = RoundedCornerShape(13.dp),
+                                color = Color(0xFFD4BA8B),
+                                contentColor = Color(0xFF1A1610)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
+                                    Text(
+                                        text = uiStr(R.string.prism_lib_launch_now),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            ConsoleFrostedButton(
+                                icon = Icons.Outlined.Tune,
+                                label = uiStr(if (isLocal) R.string.prism_lib_quick_details else R.string.ui_view_details),
+                                onClick = { callbacks.onOpen(item.shortcutPath) }
+                            )
+
+                            if (isLocal) {
+                                ConsoleFrostedButton(
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    label = uiStr(R.string.prism_lib_quick_presets),
+                                    accented = true,
+                                    onClick = {
+                                        callbacks.onAction(
+                                            item.shortcutPath,
+                                            com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS
+                                        )
+                                    }
+                                )
+                            }
+
+                            footerActions(item)
                         }
                     }
                 }
-                Spacer(Modifier.width(26.dp))
-                Column(Modifier.weight(.9f)) {
-                    Text(item.name, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(environmentLabel, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.size(13.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            onClick = { callbacks.onOpen(item.shortcutPath) },
-                            shape = RoundedCornerShape(11.dp),
-                            color = Color.White.copy(.20f),
-                            contentColor = Color.White,
-                            border = BorderStroke(1.dp, Color.White.copy(.22f))
-                        ) { Text(uiStr(R.string.ui_view_details), Modifier.padding(horizontal = 21.dp, vertical = 11.dp)) }
-                        Surface(
-                            onClick = { callbacks.onRun(item.shortcutPath) },
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape,
-                            color = Color.Black.copy(.62f),
-                            contentColor = Color.White
-                        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.play)) } }
-                        footerActions(item)
+
+                // Wide Bottom Horizontal Cover Ribbon (Touch Flicking + Full Gamepad Navigation)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = if (compactHeight) 8.dp else 14.dp)
+                ) {
+                    LazyRow(
+                        state = ribbonState,
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        itemsIndexed(items, key = { _, candidate -> "ribbon:${candidate.id}" }) { idx, candidate ->
+                            val cardRequester = remember(candidate.id) {
+                                cardFocusRequesters.getOrPut(candidate.id) { FocusRequester() }
+                            }
+                            ConsoleCoverRibbonCard(
+                                item = candidate,
+                                selected = idx == safeIndex,
+                                cardWidth = ribbonCardWidth,
+                                cardHeight = ribbonCardHeight,
+                                focusRequester = cardRequester,
+                                onFocusSelected = { if (idx != safeIndex) selectIndex(idx) },
+                                onTap = {
+                                    if (idx == safeIndex) callbacks.onOpen(candidate.shortcutPath)
+                                    else selectIndex(idx)
+                                }
+                            )
+                        }
+                    }
+
+                    if (statusState.gamepadConnected) {
+                        Text(
+                            text = uiStr(R.string.prism_lib_gamepad_hint),
+                            color = Color(0xFFD4BA8B).copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.sp),
+                            modifier = Modifier.padding(start = 24.dp, top = 5.dp)
+                        )
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleCoverRibbonCard(
+    item: LibraryItem,
+    selected: Boolean,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    cardHeight: androidx.compose.ui.unit.Dp,
+    focusRequester: FocusRequester,
+    onFocusSelected: () -> Unit,
+    onTap: () -> Unit
+) {
+    // Single focus node per card via clickable(interactionSource) + collectIsFocusedAsState()
+    val interactionSource = remember(item.id) { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
+    val breathingAlpha = if (isFocused) {
+        val transition = rememberInfiniteTransition(label = "gamepadFocusPulse")
+        transition.animateFloat(
+            initialValue = 0.62f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "focusRingAlpha"
+        ).value
+    } else {
+        if (selected) 0.92f else 0.22f
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (selected || isFocused) 1.0f else 0.91f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "ribbonScale"
+    )
+    val borderColor = if (selected || isFocused) {
+        Color(0xFFD4BA8B).copy(alpha = breathingAlpha)
+    } else {
+        Color.White.copy(alpha = 0.20f)
+    }
+
+    Surface(
+        modifier = Modifier
+            .size(width = cardWidth, height = cardHeight)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .focusRequester(focusRequester)
+            .onFocusChanged { state ->
+                if (state.isFocused) onFocusSelected()
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onTap
+            ),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF1A1916),
+        border = BorderStroke(if (isFocused) 2.2.dp else if (selected) 1.8.dp else 0.8.dp, borderColor),
+        shadowElevation = if (selected || isFocused) 8.dp else 0.dp
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            LibraryArtworkOrCartridge(
+                item = item,
+                preferBanner = false,
+                fullResolution = false,
+                forceDarkCartridge = true,
+                showCartridgeText = false,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!selected && !isFocused) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0D0C0A)))
+                    )
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = item.name,
+                    color = Color(0xFFF6F3EC),
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleSpecPill(
+    text: String,
+    accented: Boolean = false,
+    icon: ImageVector? = null
+) {
+    val bg = if (accented) Color(0x38D4BA8B) else Color(0x88141310)
+    val border = if (accented) Color(0x78D4BA8B) else Color.White.copy(alpha = 0.18f)
+    val fg = if (accented) Color(0xFFF2DFB9) else Color(0xFFEBE6DC)
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        border = BorderStroke(0.65.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = Color(0xFFD4BA8B), modifier = Modifier.size(12.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.5.sp),
+                fontWeight = if (accented) FontWeight.SemiBold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConsoleFrostedButton(
+    icon: ImageVector,
+    label: String,
+    accented: Boolean = false,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = Modifier
+            .height(42.dp)
+            .atelierPressScale(interaction, 0.96f),
+        shape = RoundedCornerShape(13.dp),
+        color = Color(0x94141310),
+        contentColor = Color(0xFFF6F3EC),
+        border = BorderStroke(
+            0.75.dp,
+            if (accented) Color(0x70D4BA8B) else Color.White.copy(alpha = 0.22f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                icon,
+                null,
+                tint = if (accented) Color(0xFFD4BA8B) else Color(0xFFF6F3EC),
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private data class ConsoleSystemStatus(
+    val clockText: String,
+    val batteryPct: Int,
+    val gamepadConnected: Boolean
+)
+
+@Composable
+private fun rememberConsoleSystemStatus(context: Context): ConsoleSystemStatus {
+    var clock by remember { mutableStateOf(formatConsoleClock()) }
+    var battery by remember { mutableIntStateOf(readBatteryPercent(context)) }
+    var gamepadConnected by remember { mutableStateOf(detectConnectedGamepad()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            clock = formatConsoleClock()
+            battery = readBatteryPercent(context)
+            delay(30_000L)
+        }
+    }
+
+    DisposableEffect(context) {
+        val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) {
+                gamepadConnected = detectConnectedGamepad()
+            }
+            override fun onInputDeviceRemoved(deviceId: Int) {
+                gamepadConnected = detectConnectedGamepad()
+            }
+            override fun onInputDeviceChanged(deviceId: Int) {
+                gamepadConnected = detectConnectedGamepad()
+            }
+        }
+        runCatching { inputManager?.registerInputDeviceListener(listener, null) }
+        onDispose {
+            runCatching { inputManager?.unregisterInputDeviceListener(listener) }
+        }
+    }
+
+    return ConsoleSystemStatus(clock, battery, gamepadConnected)
+}
+
+@Composable
+private fun ConsoleStatusStrip(
+    status: ConsoleSystemStatus,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (status.gamepadConnected) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0x38D4BA8B),
+                border = BorderStroke(0.65.dp, Color(0x70D4BA8B))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.SportsEsports,
+                        contentDescription = null,
+                        tint = Color(0xFFD4BA8B),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = uiStr(R.string.prism_lib_gamepad_connected),
+                        color = Color(0xFFF6F3EC),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = Color(0x78141310),
+            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = status.clockText,
+                    color = Color(0xFFF6F3EC),
+                    style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.5.sp)
+                )
+                if (status.batteryPct in 0..100) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Icon(
+                            Icons.Outlined.BatteryStd,
+                            contentDescription = null,
+                            tint = Color(0xFFD4BA8B),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "${status.batteryPct}%",
+                            color = Color(0xFFEAE4D8),
+                            style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.5.sp)
+                        )
                     }
                 }
             }
@@ -203,18 +787,16 @@ internal fun LandscapePagerCore(
     }
 }
 
-private fun userArtworkPath(item: LibraryItem): String? =
-    item.iconPath?.takeIf { it.endsWith(".user.png", ignoreCase = true) }
+private fun formatConsoleClock(): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
-@Composable
-private fun PagerImage(path: String?, fallback: Bitmap?, modifier: Modifier) {
-    val artworkRevision = LibraryImageCache.revision
-    val cacheKey = remember(path, artworkRevision) { LibraryImageCache.keyFor(path) }
-    val image by produceState<Bitmap?>(LibraryImageCache.peek(cacheKey) ?: fallback, cacheKey, fallback) {
-        value = withContext(Dispatchers.IO) {
-            path?.takeIf { File(it).isFile }?.let { LibraryImageCache.load(it) } ?: fallback
-        }
-    }
-    if (image != null) Image(image!!.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
-    else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
-}
+private fun readBatteryPercent(context: Context): Int = runCatching {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else -1
+}.getOrDefault(-1)
+
+private fun detectConnectedGamepad(): Boolean = runCatching {
+    ExternalController.getControllers().isNotEmpty()
+}.getOrDefault(false)

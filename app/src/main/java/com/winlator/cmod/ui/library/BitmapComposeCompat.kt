@@ -1,8 +1,14 @@
 package com.winlator.cmod.ui.library
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,6 +19,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +34,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,8 +64,10 @@ import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.Checkbox
@@ -78,7 +89,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -91,6 +101,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -98,6 +110,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,9 +121,10 @@ import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierOrientationMenuButton
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.atelierPressScale
+import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal val LocalShowUninstalled = compositionLocalOf<MutableState<Boolean>> { error("Library filter state missing") }
 
@@ -356,9 +370,9 @@ internal fun LibraryRoot(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         headerBlock(false)
         downloadBanner?.invoke()
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = false)
-            if (visible.isEmpty()) {
+        if (visible.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = false)
                 if (query.isNotBlank() || (filter != LibraryFilter.All && items.isNotEmpty())) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
@@ -368,60 +382,569 @@ internal fun LibraryRoot(
                         )
                     }
                 } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Surface(
-                            onClick = { showAddGames.value = true },
-                            modifier = Modifier.widthIn(max = 310.dp).fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                            tonalElevation = 0.dp
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Surface(
-                                    modifier = Modifier.size(64.dp),
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
-                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Outlined.Add,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(30.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(16.dp))
-                                Text(
-                                    uiStr(R.string.ui_add_games),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    uiStr(R.string.prism_lib_stores_sub),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                    PrismEmptyLibraryQuickStart(
+                        onScanLocal = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
+                        onOpenStores = {
+                            activity?.startActivity(Intent(activity, com.winlator.cmod.steam.StoresActivity::class.java))
+                        }
+                    )
+                }
+            }
+        } else {
+            val showPortraitCinemaStage = !landscape && query.isBlank()
+            val focusedIndex = remember(visible, selectedShortcutPath.value) {
+                visible.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
+                    .takeIf { it >= 0 } ?: 0
+            }
+            val focusedItem = visible[focusedIndex.coerceIn(visible.indices)]
+            val selectHero: (LibraryItem) -> Unit = { chosen ->
+                selectedShortcutPath.value = chosen.shortcutPath
+                storePrefs.edit().putString("selected_shortcut_path", chosen.shortcutPath).apply()
+            }
+            val gridColumns = remember(configuration.screenWidthDp, effectiveGrid) {
+                if (!effectiveGrid) 1
+                else maxOf(2, (configuration.screenWidthDp - 24) / 168)
+            }
+            val rows = remember(visible, gridColumns) {
+                if (gridColumns <= 1) emptyList() else visible.chunked(gridColumns)
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 28.dp)
+            ) {
+                if (showPortraitCinemaStage) {
+                    item(key = "portrait-hero-stage") {
+                        PortraitHeroCinemaStage(
+                            item = focusedItem,
+                            cb = cb,
+                            screenHeightDp = configuration.screenHeightDp
+                        )
+                    }
+                    if (visible.size > 1) {
+                        item(key = "portrait-cover-dock") {
+                            PortraitOneHandCoverDock(
+                                items = visible,
+                                focusedIndex = focusedIndex,
+                                onSelect = selectHero,
+                                onOpenFocused = { cb.onOpen(it.shortcutPath) }
+                            )
                         }
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (effectiveGrid) 164.dp else 360.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
-                    horizontalArrangement = Arrangement.spacedBy(11.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp)
+
+                item(key = "library-filters") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = false)
+                    }
+                }
+
+                if (effectiveGrid) {
+                    itemsIndexed(
+                        items = rows,
+                        key = { _, row -> "grid-row:" + row.joinToString("|") { it.id } }
+                    ) { idx, rowItems ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = if (idx == 0) 2.dp else 11.dp
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            rowItems.forEach { item ->
+                                Box(Modifier.weight(1f)) {
+                                    CoverArtworkCard(item, cb)
+                                }
+                            }
+                            repeat(gridColumns - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    items(
+                        items = visible,
+                        key = { "compact:${it.id}" }
+                    ) { item ->
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 5.5.dp)) {
+                            CompactArtworkCard(item, cb)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Collapsible Edge-to-Edge Hero Cinema Stage (~38%–40% height) at the top of the Portrait Library.
+ * Features Crossfade artwork/cartridge transitions, low-saturation dominant ambient glow
+ * (clamped to 0.08–0.11 on Light Ivory and 0.20–0.25 on Dark Charcoal/AMOLED), monospace
+ * environment/FPS badges, prominent Launch CTA, and Configure/Presets quick pills.
+ */
+@Composable
+private fun PortraitHeroCinemaStage(
+    item: LibraryItem,
+    cb: LibraryCallbacks,
+    screenHeightDp: Int
+) {
+    RequestArtworkCompat(item, cb)
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val bgColor = MaterialTheme.colorScheme.background
+    val stageHeight = (screenHeightDp * 0.39f).dp.coerceIn(268.dp, 360.dp)
+    val posterPath = libraryPosterPath(item, preferBanner = false)
+    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
+    val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
+    val dominantAccent = rememberDominantAccent(
+        cacheKeySeed = "hero:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
+        bitmap = posterBmp ?: iconBmp
+    )
+    val glowAlpha = ambientGlowAlpha(isLightTheme = isLight)
+    val isLocal = !item.shortcutPath.startsWith("steam://") &&
+        !item.shortcutPath.startsWith("gog://") &&
+        com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(stageHeight)
+            .background(bgColor)
+    ) {
+        Crossfade(
+            targetState = item,
+            animationSpec = tween(320),
+            label = "portraitHeroStageArtwork"
+        ) { target ->
+            Box(Modifier.fillMaxSize()) {
+                LibraryArtworkOrCartridge(
+                    item = target,
+                    preferBanner = false,
+                    fullResolution = false,
+                    forceDarkCartridge = !isLight,
+                    showCartridgeText = false,
+                    applyKenBurns = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        // Dominant color ambient glow — strictly clamped to keep Light Ivory crisp and clean
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to dominantAccent.copy(alpha = glowAlpha),
+                            0.48f to Color.Transparent,
+                            0.74f to bgColor.copy(alpha = if (isLight) 0.72f else 0.76f),
+                            1.0f to bgColor
+                        )
+                    )
+                )
+        )
+
+        // Additional soft dark reading scrim over bright posters in dark mode / bottom edge
+        if (!isLight) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black.copy(alpha = 0.22f),
+                                0.45f to Color.Transparent,
+                                0.85f to bgColor.copy(alpha = 0.90f),
+                                1.0f to bgColor
+                            )
+                        )
+                    )
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.50f to bgColor.copy(alpha = 0.30f),
+                                0.82f to bgColor.copy(alpha = 0.92f),
+                                1.0f to bgColor
+                            )
+                        )
+                    )
+            )
+        }
+
+        // Top-right favorite/menu pill
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 12.dp)
+        ) {
+            MenuButtonCompat(item, cb, light = true)
+        }
+
+        // Bottom cinema foreground: title, monospace spec/FPS badges, Launch CTA & Configure/Presets
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = item.name,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Monospace environment + hardware + FPS pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (item.lastAvgFps > 0) {
+                    HeroSpecPill(
+                        text = uiStr(R.string.prism_lib_avg_fps_badge, item.lastAvgFps),
+                        accented = true,
+                        icon = Icons.Outlined.Speed
+                    )
+                }
+                if (item.containerName.isNotBlank()) {
+                    HeroSpecPill(text = item.containerName)
+                }
+                val compactRes = formatCompactScreenSize(item.screenSize)
+                if (compactRes.isNotBlank()) {
+                    HeroSpecPill(text = compactRes)
+                }
+                if (item.frameGenBadge.isNotBlank()) {
+                    HeroSpecPill(text = item.frameGenBadge, accented = true)
+                }
+                if (item.controlBadge.isNotBlank()) {
+                    HeroSpecPill(text = resolveControlBadgeLabel(item.controlBadge))
+                }
+            }
+
+            // Primary Launch CTA + Configure & Presets quick pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val launchInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { cb.onRun(item.shortcutPath) },
+                    interactionSource = launchInteraction,
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(42.dp)
+                        .atelierPressScale(launchInteraction, 0.97f),
+                    shape = RoundedCornerShape(13.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    items(visible, key = { it.id }) { item ->
-                        if (effectiveGrid) CoverArtworkCard(item, cb) else CompactArtworkCard(item, cb)
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(19.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = uiStr(R.string.prism_lib_launch_now),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                HeroSecondaryPill(
+                    icon = Icons.Outlined.Tune,
+                    label = uiStr(if (isLocal) R.string.prism_lib_quick_configure else R.string.prism_lib_quick_details),
+                    onClick = { cb.onOpen(item.shortcutPath) }
+                )
+
+                if (isLocal) {
+                    HeroSecondaryPill(
+                        icon = Icons.Outlined.AutoAwesome,
+                        label = uiStr(R.string.prism_lib_quick_presets),
+                        accented = true,
+                        onClick = {
+                            cb.onAction(item.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSpecPill(
+    text: String,
+    accented: Boolean = false,
+    icon: ImageVector? = null
+) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val bg = when {
+        accented -> MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.14f else 0.18f)
+        else -> MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) 0.88f else 0.78f)
+    }
+    val border = if (accented) MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
+    else MaterialTheme.colorScheme.outlineVariant
+    val fg = if (accented) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        border = BorderStroke(0.6.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.5.dp, vertical = 3.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = fg, modifier = Modifier.size(12.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 10.5.sp),
+                fontWeight = if (accented) FontWeight.SemiBold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroSecondaryPill(
+    icon: ImageVector,
+    label: String,
+    accented: Boolean = false,
+    onClick: () -> Unit
+) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val interaction = remember { MutableInteractionSource() }
+    val bg = if (isLight) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f)
+    val border = if (accented) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outlineVariant
+    val iconTint = if (accented) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = Modifier
+            .height(42.dp)
+            .atelierPressScale(interaction, 0.96f),
+        shape = RoundedCornerShape(13.dp),
+        color = bg,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(0.7.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(16.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * One-Hand Horizontal Cover Dock directly beneath the Portrait Hero Cinema Stage.
+ * Tapping or swiping selects which game headlines the stage.
+ */
+@Composable
+private fun PortraitOneHandCoverDock(
+    items: List<LibraryItem>,
+    focusedIndex: Int,
+    onSelect: (LibraryItem) -> Unit,
+    onOpenFocused: (LibraryItem) -> Unit
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(focusedIndex) {
+        if (focusedIndex in items.indices) {
+            listState.animateScrollToItem(focusedIndex)
+        }
+    }
+
+    LazyRow(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        itemsIndexed(items, key = { _, it -> "dock:${it.id}" }) { index, candidate ->
+            val selected = index == focusedIndex
+            val scale by animateFloatAsState(
+                targetValue = if (selected) 1.0f else 0.92f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                label = "dockScale"
+            )
+            Surface(
+                onClick = {
+                    if (selected) onOpenFocused(candidate) else onSelect(candidate)
+                },
+                modifier = Modifier
+                    .size(width = 66.dp, height = 94.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (selected) 1.8.dp else 0.6.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ),
+                shadowElevation = if (selected) 4.dp else 0.dp
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    LibraryArtworkOrCartridge(
+                        item = candidate,
+                        preferBanner = false,
+                        fullResolution = false,
+                        forceDarkCartridge = false,
+                        showCartridgeText = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (!selected) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.16f)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismEmptyLibraryQuickStart(
+    onScanLocal: () -> Unit,
+    onOpenStores: () -> Unit
+) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+                .atelierTopSpecular(isLight = isLight, cornerInsetDp = 20.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 0.dp
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    modifier = Modifier.size(62.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            painter = painterResource(R.drawable.winlator_launcher_full),
+                            contentDescription = "Winlator Prism",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = uiStr(R.string.prism_lib_empty_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = uiStr(R.string.prism_lib_empty_guide),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onScanLocal,
+                        modifier = Modifier.weight(1f).height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = uiStr(R.string.prism_lib_empty_scan_local),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenStores,
+                        modifier = Modifier.weight(1f).height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.Storefront, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = uiStr(R.string.prism_lib_empty_open_stores),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -516,10 +1039,17 @@ private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
     val gog = item.shortcutPath.startsWith("gog://")
     val steam = item.shortcutPath.startsWith("steam://")
     val extra = com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath)
-    val color = if (onArtwork) Color.White.copy(alpha = 0.76f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (onArtwork) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
     if (!gog && !steam && extra == null) {
+        val text = buildString {
+            append(item.containerName)
+            val res = formatCompactScreenSize(item.screenSize)
+            if (res.isNotBlank() && !item.containerName.contains(res, ignoreCase = true)) {
+                append(" · ").append(res)
+            }
+        }
         Text(
-            item.containerName,
+            text = text,
             color = color,
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
@@ -704,49 +1234,94 @@ private fun LibraryFilterChip(
 @Composable
 internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     RequestArtworkCompat(item, cb)
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val posterPath = libraryPosterPath(item, preferBanner = true)
+    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
+    val hasPoster = isHighResPosterBitmap(posterBmp)
+    val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
+    val dominantAccent = rememberDominantAccent("compact:${item.id}", posterBmp ?: iconBmp)
+
     Surface(
-        modifier = Modifier.fillMaxWidth().height(88.dp).combinedClickable(
-            onClick = { cb.onOpen(item.shortcutPath) },
-            onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
-        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(88.dp)
+            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 18.dp)
+            .combinedClickable(
+                onClick = { cb.onOpen(item.shortcutPath) },
+                onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
+            ),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp
     ) {
         Box {
-            ArtworkCompat(
-                userArtworkPath(item) ?: item.bannerPath ?: item.coverPath ?: item.iconPath,
-                item.fallbackIcon,
-                Modifier.fillMaxSize().alpha(0.32f)
-            )
+            if (hasPoster) {
+                Image(
+                    bitmap = posterBmp!!.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().alpha(0.28f)
+                )
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                dominantAccent.copy(alpha = if (isLight) 0.08f else 0.14f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                )
+            }
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.horizontalGradient(
                         listOf(
                             MaterialTheme.colorScheme.surface.copy(0.42f),
-                            MaterialTheme.colorScheme.surface.copy(0.86f),
-                            MaterialTheme.colorScheme.surface.copy(0.97f)
+                            MaterialTheme.colorScheme.surface.copy(0.88f),
+                            MaterialTheme.colorScheme.surface.copy(0.98f)
                         )
                     )
                 )
             )
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArtworkCompat(
-                    userArtworkPath(item) ?: item.coverPath ?: item.bannerPath ?: item.iconPath,
-                    item.fallbackIcon,
-                    Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))
+                LibraryArtworkOrCartridge(
+                    item = item,
+                    preferBanner = false,
+                    fullResolution = false,
+                    forceDarkCartridge = !isLight,
+                    showCartridgeText = false,
+                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))
                 )
                 Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        item.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(3.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            item.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.lastAvgFps > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = "${item.lastAvgFps} FPS",
+                                    style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 9.5.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                )
+                            }
+                        }
+                    }
                     LibraryStoreLabel(item, false)
                 }
                 MenuButtonCompat(item, cb, false)
@@ -761,43 +1336,86 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
 @Composable
 internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     RequestArtworkCompat(item, cb)
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val posterPath = libraryPosterPath(item, preferBanner = false)
+    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
+    val hasPoster = isHighResPosterBitmap(posterBmp)
+
     Surface(
-        modifier = Modifier.fillMaxWidth().combinedClickable(
-            onClick = { cb.onOpen(item.shortcutPath) },
-            onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
-        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 17.dp)
+            .combinedClickable(
+                onClick = { cb.onOpen(item.shortcutPath) },
+                onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
+            ),
         shape = RoundedCornerShape(17.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp
     ) {
-        Box(Modifier.aspectRatio(0.73f)) {
-            ArtworkCompat(
-                userArtworkPath(item) ?: item.coverPath ?: item.bannerPath ?: item.iconPath,
-                item.fallbackIcon,
-                Modifier.fillMaxSize()
+        Box(Modifier.aspectRatio(2f / 3f)) {
+            LibraryArtworkOrCartridge(
+                item = item,
+                preferBanner = false,
+                fullResolution = false,
+                forceDarkCartridge = false,
+                showCartridgeText = false,
+                modifier = Modifier.fillMaxSize()
             )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(0.16f), Color.Transparent, Color.Black.copy(0.88f))
+            if (hasPoster) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(0.18f), Color.Transparent, Color.Black.copy(0.88f))
+                        )
                     )
                 )
-            )
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 52.dp, bottom = 12.dp)) {
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Transparent,
+                                if (isLight) Color(0xE8F6F3EC) else Color(0xEB11100E)
+                            )
+                        )
+                    )
+                )
+            }
+            val onDarkOverlay = hasPoster || !isLight
+            val titleColor = if (onDarkOverlay) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.onSurface
+            if (item.lastAvgFps > 0) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    shape = CircleShape,
+                    color = if (onDarkOverlay) Color(0xBF141310) else MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f))
+                ) {
+                    Text(
+                        text = "${item.lastAvgFps} FPS",
+                        style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 9.5.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (onDarkOverlay) Color(0xFFD4BA8B) else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                    )
+                }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 50.dp, bottom = 11.dp)) {
                 Text(
                     item.name,
-                    color = Color(0xFFF6F3EC),
+                    color = titleColor,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
-                LibraryStoreLabel(item, true)
+                LibraryStoreLabel(item, onArtwork = onDarkOverlay)
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { MenuButtonCompat(item, cb, true) }
-            Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) { PlayCompat(item, cb, true) }
+            Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { MenuButtonCompat(item, cb, light = onDarkOverlay) }
+            Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
         }
     }
 }
@@ -808,22 +1426,6 @@ private fun RequestArtworkCompat(item: LibraryItem, cb: LibraryCallbacks) {
         if (item.coverPath == null) cb.onArtworkNeeded(item.shortcutPath, "cover")
         if (item.bannerPath == null) cb.onArtworkNeeded(item.shortcutPath, "banner")
     }
-}
-
-private fun userArtworkPath(item: LibraryItem): String? =
-    item.iconPath?.takeIf { it.endsWith(".user.png", ignoreCase = true) }
-
-@Composable
-private fun ArtworkCompat(path: String?, fallback: Bitmap?, modifier: Modifier) {
-    val artworkRevision = LibraryImageCache.revision
-    val cacheKey = remember(path, artworkRevision) { LibraryImageCache.thumbnailKeyFor(path) }
-    val bitmap by produceState<Bitmap?>(LibraryImageCache.peek(cacheKey) ?: fallback, cacheKey, fallback) {
-        value = withContext(Dispatchers.IO) {
-            path?.let(LibraryImageCache::loadThumbnail) ?: fallback
-        }
-    }
-    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
-    else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
 }
 
 @Composable
@@ -850,7 +1452,7 @@ private fun MenuButtonCompat(item: LibraryItem, cb: LibraryCallbacks, light: Boo
             onClick = { open = true },
             modifier = Modifier.size(30.dp),
             shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.42f)
+            color = Color.Black.copy(alpha = 0.44f)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.MoreHoriz, uiStr(R.string.ui_more_options), tint = Color.White, modifier = Modifier.size(18.dp))

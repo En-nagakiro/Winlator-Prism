@@ -35,6 +35,13 @@ public class IngameSidebarThemeLayout extends FrameLayout {
     private int onSurfaceVariant;
     private int primary;
     private int primaryContainer;
+    private boolean floatingTransparent;
+
+    public void enableFloatingTransparentSurface() {
+        floatingTransparent = true;
+        setBackground(null);
+        setBackgroundColor(Color.TRANSPARENT);
+    }
 
     public IngameSidebarThemeLayout(Context context) {
         super(context);
@@ -75,7 +82,7 @@ public class IngameSidebarThemeLayout extends FrameLayout {
     protected void onFinishInflate() {
         super.onFinishInflate();
         readPalette();
-        setBackgroundColor(background);
+        if (!floatingTransparent) setBackgroundColor(background);
 
         if (getChildCount() > 1 && getChildAt(1) instanceof ViewGroup) {
             ViewGroup legacyRoot = (ViewGroup) getChildAt(1);
@@ -274,6 +281,10 @@ public class IngameSidebarThemeLayout extends FrameLayout {
     }
 
     private void normalizeLegacyTree(View view) {
+        if (view == this && floatingTransparent) {
+            setBackground(null);
+            return;
+        }
         Drawable drawable = view.getBackground();
         if (drawable instanceof ColorDrawable) {
             int color = ((ColorDrawable) drawable).getColor();

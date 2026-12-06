@@ -213,4 +213,55 @@
     <string name="prism_shortcut_preset_entry_title">一键抄作业（游戏预设库）</string>
     <string name="prism_shortcut_preset_entry_sub">自动匹配当前游戏并适配本机芯片，免手动调参</string>
     <string name="prism_lib_console_stage">掌机画廊视图</string>
+
+    <!-- Batch 2 UI Upgrade: Console-First Library, Bento Detail, Launch Curtain, Cockpit Sidebar & Dual-Theme Report -->
+    <string name="prism_lib_avg_fps_badge">均帧 %1$d FPS</string>
+    <string name="prism_lib_launch_now">启动游戏</string>
+    <string name="prism_lib_quick_configure">配置</string>
+    <string name="prism_lib_quick_details">详情</string>
+    <string name="prism_lib_quick_presets">抄作业</string>
+    <string name="prism_lib_empty_title">开启你的掌上 PC 游戏库</string>
+    <string name="prism_lib_empty_guide">点击右上角 + 扫描本地 .exe，或登录 Steam / GOG / itch.io 商店。\n建议将本地游戏放入 Download 下的英文子目录，避免中文路径兼容问题。</string>
+    <string name="prism_lib_empty_scan_local">扫描本地 .exe</string>
+    <string name="prism_lib_empty_open_stores">打开商店库</string>
+    <string name="prism_lib_gamepad_connected">手柄已连</string>
+    <string name="prism_lib_gamepad_hint">方向键选游戏 · A 启动 · X 详情 · L1/R1 切页</string>
+    <string name="prism_lib_control_direct">直触</string>
+    <string name="prism_lib_control_relative">相对鼠标</string>
+    <string name="prism_lib_control_touchpad">触控板</string>
+    <string name="prism_lib_cartridge_local_tag">本地游戏</string>
+
+    <string name="prism_detail_stat_playtime">游玩时长</string>
+    <string name="prism_detail_stat_avg_fps">近期均帧</string>
+    <string name="prism_detail_stat_storage">占用空间</string>
+    <string name="prism_detail_stat_launches">启动次数</string>
+    <string name="prism_detail_stat_mode">操控与渲染</string>
+    <string name="prism_detail_stat_unrecorded">--</string>
+    <string name="prism_detail_stat_times">%1$d 次</string>
+    <string name="prism_detail_action_presets">一键抄作业</string>
+    <string name="prism_detail_action_runtimes">运行库 / BGM</string>
+    <string name="prism_detail_action_artwork">自定义封面</string>
+    <string name="prism_detail_action_export_home">桌面快捷方式</string>
+    <string name="prism_detail_action_export_file">导出快捷方式</string>
+    <string name="prism_detail_section_actions">快捷操作</string>
+
+    <string name="prism_launch_stage_env">准备环境</string>
+    <string name="prism_launch_stage_driver">加载驱动与渲染</string>
+    <string name="prism_launch_stage_window">启动游戏窗口</string>
+    <string name="prism_launch_cancel">取消启动</string>
+    <string name="prism_launch_eyebrow">正在启动容器</string>
+
+    <string name="prism_cockpit_live_fps">实时性能曲线</string>
+    <string name="prism_cockpit_waiting">等待游戏渲染帧…</string>
+    <string name="prism_cockpit_tile_fg">WFG 补帧</string>
+    <string name="prism_cockpit_tile_touch">直触屏</string>
+    <string name="prism_cockpit_tile_hud">性能 HUD</string>
+    <string name="prism_cockpit_tile_kbd">输入键盘</string>
+    <string name="prism_cockpit_tile_pause">暂停</string>
+    <string name="prism_cockpit_tile_resume">继续</string>
+
+    <string name="prism_direct_touch_onetime_hint">单指直点 · 长按/双指右键 · 双指滑滚轮 · 边缘浮丸可折叠</string>
+
+    <string name="prism_report_theme_white">纯净白</string>
+    <string name="prism_report_theme_charcoal">炭墨金</string>
 </resources>

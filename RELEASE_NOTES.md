@@ -3,8 +3,8 @@
 > **构建基准**：基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支（GPL-3.0 开源）。  
 > **版本变更**：自 v2.0 起停止维护 Lite 精简版，统一发布单一完整版本；通过“外简内深”四层设置重构，在默认首屏提供低门槛直触体验的同时完整保留全部专家参数。  
 > **统一安装包**：
-> - `Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `versionCode 69` | `5.0-prism-2.0` | `562,478,912` 字节）
-> - SHA-256：`7f8e6a45e545f53aab08d8f9f43a767aee429f301066fc46aa0a1e6583100977`
+> - `Winlator_Prism_5.0_v2.0.apk`（`com.winlator.prism` | `versionCode 69` | `5.0-prism-2.0` | `562,996,316` 字节 / `536.92 MiB`）
+> - SHA-256：`1c1584035c0b1eac13a8d87b1b1440c609864194c6e739d97bdef49581e6ce30`
 
 ---
 
@@ -83,20 +83,22 @@
   - 在传统 Java X11（`Keyboard` / `KeyboardRequests` / `XServer`）与默认 X++（`NativeX11View` / `ludashix11` `KeyState` + `DisplayRuntime::BroadcastMappingNotify`）双后端实现空闲键码动态重映射与 `MappingNotify` 广播，升级 `PrismImeBridgeView.dispatchUnicodeKeySymFallback()` 支持多字 CJK/西里尔/Emoji 注入；
   - 同步 Pipetto `423646c` 补全 `displayx.cpp` 窗口与光标控制空指针检查。
 
+- **冷启动修复、持久化导航壳层与界面重制（Batch 1 + Batch 2）**：
+  - **Batch 1 修复与基础界面升级**：修复冷安装时先探测后解压导致 Turnip 误判回退 `System`、主界面横竖屏切换重建、以及部分复制文案错误；将顶部四页微光胶囊提升为 Activity 级持久化壳层（`PrismShellController` 拥有者令牌防切页动画错乱）；升级首次引导品牌屏与驱动探测状态（`OnboardingActivity.finishOnboarding()` 驱动探测移出主线程）、容器硬件铭牌卡片、设置页硬件驱动铭牌、以及透明浮层化的关于弹窗与 68 款游戏预设库弹窗（`WinZOverlayTheme`）；
+  - **Batch 2 掌机优先游戏库与程序化卡带封面**：`LibraryImageCache` 新增零依赖 32×32 封面主色提取与内存缓存；本地无封面 `.exe` 游戏改用带主色微渐变、等高线/棱镜几何细线与居中玻璃图标框的程序化 Prism 卡带封面；竖屏顶部新增可随滚动收起的 Hero 视觉舞台（浅色象牙主题主色光晕透明度限制 `0.095`、深色 `0.22`）+ 单手横向封面 Dock，向下滚动过渡至 2:3 海报网格或紧凑列表，并升级空库引导卡；横屏升级为 PS5 / SteamOS 风格宽屏舞台（`Crossfade` 渐变背景、时间/电量/实体手柄状态条、底部横向封面带与完整实体手柄方向键/`A`/`X`/`L1`/`R1` 导航）；新增轻量单游戏均帧持久化 `prism_game_fps.json`（上限 200 条，短会话即可记录并在库与详情展示）；
+  - **Batch 2 Bento 游戏详情页与三段式启动幕布**：`GameDetailComposeHost` / `GameDetailFragment` 重构为视差头图 + 2×2 等宽统计 Bento 磁贴（游玩时长 / 近期均帧 / 占用或启动次数 / 操控与渲染）+ 突出启动条 + 双列图形操作网格（配置、一键抄作业、运行库/BGM、存档、自定义封面、进入容器、桌面快捷方式、导出与移除）；`PreloaderDialog` / `PrismLaunchCurtainHost` 升级为绑定宿主 Lifecycle 的 Compose 启动幕布，由 `XServerDisplayActivity` 真实检查点驱动三阶段进度胶囊（`准备环境` → `加载驱动与渲染` → `启动游戏窗口`）与取消操作；
+  - **Batch 2 悬浮烟晶亚克力侧边栏、磁性微图标浮丸与双主题 `v2.0` 性能报告**：清除 `SidebarScrollView` 与 `IngameSidebarThemeLayout` 外层不透明背景，使 24dp 圆角烟晶亚克力侧边栏真正悬浮于游戏画面之上；顶部集成仅在展开时按 1Hz 轮询 `PrismSessionRecorder.snapshotRecentTelemetry()` 的近 15–18 秒实时 FPS 曲线卡与 4 格快捷开关（`WFG 补帧`、`直触屏`、`性能 HUD`、`输入键盘`），统一内部控件为 `AtelierSwitch` / `AtelierSlider`；`PrismTouchAssistPill` 升级为 Canvas 几何微图标、浅/深双色感知与松手自动磁吸靠边，并在首次直触会话显示 4 秒可点击关闭的手势提示条；性能报告将版本标修正为 `v2.0`，以香槟铜/金取代冰川蓝，支持预览与保存一键切换「纯净白 / 炭墨金」双主题。
+
 ### 8. 验证范围与已知边界
-- **已验证（自动化测试、APK 校验与真机实测）**：
-  - **Rust 单元测试**：Windows 宿主 `cargo test --locked`（**269/269 通过**）与交叉编译 `aarch64-linux-android` 测试二进制在真机 `c2fb5b5a` 实跑（**272/272 通过，0 失败**，覆盖全部 3 项 `#[cfg(unix)]` `EPERM`/符号链接替换/`O_NOFOLLOW` 用例）；
-  - **原生 C++ `ludashix11` 测试（真机 ARM64 实跑）**：交叉编译并在 `c2fb5b5a` 执行 `test_displayx_renderer`、`test_renderer`（4 组子测试）与自定义 X11 协议线缆测试（`MappingNotify` + `KeyPress/KeyRelease` + `GetKeyboardMapping` + 重复按键抑制），全部通过；
-  - **Android 单元测试**：全量基线运行 92 个测试类，本次新增与修改套件（`UnicodeKeysymInjectionTest` 含死键/非 Latin-1 回归用例、`PrismInputImeFixesTest`、`SteamCatalogTest`、`SteamDownloadMeterTest`、`PrismCoreFixesTest`、`PrismV2CoreTests`、`PrismCompatPresetsTest`、`XInputWireTest`、`WindowManagerDestroyOrderTest`）全部通过；全量套件中 10 项失败均为 Windows NTFS 宿主既有差异（6 项 POSIX 符号链接/权限/硬链接用例、1 项 `GogTransfersTest`、3 项 Prism 刻意保留 `winebus:2`/`winehid:2` 的 `StartupSelectionTest`）；
-  - **Release 构建与 ELF/ZIP 校验**：`:app:lintVitalRelease` 与 `:app:assembleRelease` 通过，APK（1,394 项，562,478,912 字节）包含 `libsubreaper.so`（静态 PIE、0 `PT_INTERP`、0 `NEEDED`、0 重定位、64KB 对齐）、`libludashisteam.so`、`wqy-microhei.ttc`；`libwinlator.so` 未链接 `libludashisteam.so`；`wrapper.tzst` 内 `libadrenotools.so` / `libhook_impl.so` 均无 `libandroid.so`、无 `INIT_ARRAY`，且与 `imagefs.tar.zst` 的 `libc++_shared.so` 零缺失符号；APK 不含任何密钥文件；`values` 与 `values-zh-rCN` 2,091 条词条完全对齐；
-  - **真机实测（Xiaomi Pad 5 Pro / 骁龙 870 Adreno 650 / Android 14 / `c2fb5b5a`）**：
-    - 容器内实跑原生 Vulkan 探针通过 `wrapper.tzst` 成功枚举 `Wrapper(Turnip Adreno (TM) 650)`（Vulkan `1.3.367`）且 `vkCreateDevice = VK_SUCCESS (0)`；
-    - 覆盖安装后 APK 进程与容器内 Wine 进程均经 `hook_impl` 惰性初始化成功加载 `turnip27.0.0/vulkan.ad07xx.so`，`X++` 桌面与 `wfm.exe` 正常渲染（90.07% 非黑屏），Home 切出再返回保持 90.07% 非黑屏；
-    - 在关闭「与 Wine 共享 Android 剪贴板」状态下于默认 X++ 内启动 Wine 记事本，通过 Gboard 中文拼音连续提交多字词组，记事本完整按序输出 `你好世界则是政工`（无漏字、无末字重复）；
-    - 在 `libsubreaper.so` 下直启 `cmd.exe` 写入标记后自然退出，容器与 `wineserver`/`winedevice.exe` 于约 2 秒内回收完成，残留 Wine/Subreaper 进程为 0；全程 `logcat` 无 `FATAL EXCEPTION`、`SIGILL` 或 `SIGSEGV`。
+- **已验证（自动化测试、资源对齐与 APK 校验）**：
+  - **Rust 单元测试**：Windows 宿主 `cargo test --locked`（**269/269 通过**）与交叉编译 `aarch64-linux-android` 测试二进制在历史真机基线 `c2fb5b5a` 实跑（**272/272 通过，0 失败**）；
+  - **原生 C++ `ludashix11` 测试**：在历史真机基线 `c2fb5b5a` 执行 `test_displayx_renderer`、`test_renderer` 与 X11 协议线缆测试全部通过；
+  - **Android 单元测试（本次 Batch 2 复核实跑）**：26 个定向与回归测试类共 **125/125** 条用例全部通过（含 `PrismBatch2UiTest` 11 条用例覆盖封面主色提取与更新失效、Steam 宽幅横幅缩略图判定、`PrismGameFpsStore` 持久化与 200 条上限、`PrismSessionRecorder` 15s 滑动遥测切片、`PrismReportPosterRenderer` 双主题与 `v2.0` 渲染元数据、`ModernSidebarHost` 遥测格式化、`PreloaderDialog` 启动幕布 Dialog `ViewTreeLifecycleOwner`/`SavedStateRegistryOwner` 绑定与阶段单调推进、手柄导航及异形屏磁吸浮丸绘制，以及 `PrismCoreFixesTest`、`PrismV2CoreTests`、`PrismCompatPresetsTest`、`PrismComponentMetadataTest`、`PrismInputImeFixesTest`、`PrismSteamOfflineSnapshotTest`、`PrismStorageNetTest`、`SidebarMeasurementTest`、`SidebarLocaleResourcesTest`、`SteamLibraryTest`、`SteamOrderingTest`、`UnicodeKeysymInjectionTest`、`ContainerStorageTest`、`ControlsPanelLogicTest`、`ComponentCenterCatalogTest`、`RecommendedComponentsTest`、`FrameRateSelectorLogicTest`、`HudPreferencesTest`、`TaskManagerViewportTest`、`XInputWireTest`、`WindowManagerDestroyOrderTest`、`ShortcutGameSettingsIsolationTest`、`ShortcutsArtworkLifecycleTest`、`SidebarControllerKeyTest`、`SidebarSessionStateTest`）；
+  - **Release 构建、资源对齐与 APK ZIP 校验**：`:app:lintVitalRelease` 与 `:app:assembleRelease` 通过；`values/`、`values-en/`、`values-zh-rCN/` 共 **2,167** 条可翻译词条 100% 键名与占位符对齐；Release APK（`1,397` 项，`562,996,316` 字节）包含 `libsubreaper.so`、`libludashisteam.so`、`wqy-microhei.ttc`，`libwinlator.so` 未链接 `libludashisteam.so`，且不含任何密钥文件。
 - **未覆盖盲区**：
-  - 尚无 Android 17 / One UI 9 BTI 硬件实机，BTI 保护路径仅通过 ELF `INIT_ARRAY` 消除、ARM64 指令审校与 Android 14 Turnip `vkCreateDevice` 回归验证，未在启用强制 BTI 的 Android 17 实机复现；
-  - exFAT 外置 USB/SD 卡（`/mnt/media_rw`）Steam 实机下载与 `be68866` 在线 CDN 下载回调仅覆盖真机 ARM64 Rust 单元测试与 Robolectric 单元测试，未连接真实外置 exFAT 盘与线上 Steam CDN 实测；
+  - **Batch 1 + Batch 2 真机验收待测**：本次打包期间 ADB 设备处于离线状态，Batch 1 与 Batch 2 涉及的全部视觉渲染（持久化顶栏动画、掌机画廊与程序化卡带封面、Bento 详情页、三段式启动幕布、悬浮亚克力侧边栏与实时 FPS 曲线、磁性微图标浮丸、单次直触提示条、双主题性能报告导出）及触控/实体手柄交互尚未在用户真机上端到端实测，需在真机安装验收；
+  - 尚无 Android 17 / One UI 9 BTI 硬件实机，BTI 保护路径仅完成 ELF `INIT_ARRAY` 消除、ARM64 指令审校与 Android 14 Turnip 回归验证；
+  - exFAT 外置 USB/SD 卡（`/mnt/media_rw`）Steam 实机下载与线上 CDN 回调仅覆盖单元测试，未接真实外置盘与线上 CDN 实测；
   - `ludashix11` EGL 渲染器测试（`test_egl_renderer.cpp`）依赖 Linux Mesa 宿主头文件未在 Windows 宿主直接执行；
   - 本地发布包在未配置 `PRISM_KEYSTORE_PATH` 时回退使用 debug 证书签名，正式分发请通过 CI 或正式 Keystore 签名。
 - **已知边界**：

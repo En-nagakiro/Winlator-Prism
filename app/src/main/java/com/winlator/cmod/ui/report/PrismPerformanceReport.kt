@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.R
@@ -46,6 +47,42 @@ data class PrismTelemetryPoint(
     val powerW: Float,
     val tempC: Float,
     val fgActive: Boolean
+)
+
+@Immutable
+data class PrismLiveTelemetrySnapshot(
+    val recentOutputFps: List<Float> = emptyList(),
+    val recentNativeFps: List<Float> = emptyList(),
+    val currentOutputFps: Float = 0f,
+    val currentNativeFps: Float = 0f,
+    val powerW: Float = 0f,
+    val tempC: Float = 0f,
+    val fgActive: Boolean = false,
+    val fgEngine: String = "WFG",
+    val fgMultiplier: Int = 2
+) {
+    val hasSamples: Boolean get() = recentOutputFps.isNotEmpty() || currentOutputFps > 0.5f
+}
+
+enum class PrismReportTheme {
+    PURE_WHITE,
+    CHARCOAL_GOLD
+}
+
+data class PrismReportPalette(
+    val bg: Int,
+    val surface: Int,
+    val hairline: Int,
+    val ink: Int,
+    val muted: Int,
+    val faint: Int,
+    val accent: Int,
+    val accentSoft: Int,
+    val accentRing: Int,
+    val accentArea: Int,
+    val baseline: Int,
+    val onAccent: Int,
+    val isDark: Boolean
 )
 
 data class PrismReportSnapshot(
@@ -263,6 +300,56 @@ class PrismSessionRecorder(
 
     fun elapsedSeconds(): Int = max(1, ((SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L).toInt())
 
+    /**
+     * Thread-safe read-only telemetry slice covering the latest [windowSize] 1Hz samples
+     * for the in-game floating Cockpit Sidebar sparkline (zero background cost when closed).
+     */
+    fun snapshotRecentTelemetry(windowSize: Int = 18): PrismLiveTelemetrySnapshot {
+        val safeWindow = windowSize.coerceIn(2, 60)
+        val all = points.toList()
+        if (all.isEmpty()) {
+            return PrismLiveTelemetrySnapshot(
+                fgEngine = activeFgTag.ifBlank { "WFG" },
+                fgMultiplier = configuredFgMultiplier.coerceIn(2, 4)
+            )
+        }
+        val tail = if (all.size > safeWindow) all.subList(all.size - safeWindow, all.size) else all
+        val last = tail.last()
+        val estMult = if (last.fgActive && last.nativeFps > 1f) {
+            (last.outputFps / last.nativeFps).roundToInt().coerceIn(2, 4)
+        } else {
+            configuredFgMultiplier.coerceIn(2, 4)
+        }
+        return PrismLiveTelemetrySnapshot(
+            recentOutputFps = tail.map { it.outputFps },
+            recentNativeFps = tail.map { it.nativeFps },
+            currentOutputFps = last.outputFps,
+            currentNativeFps = last.nativeFps,
+            powerW = last.powerW,
+            tempC = last.tempC,
+            fgActive = last.fgActive,
+            fgEngine = activeFgTag.ifBlank { "WFG" },
+            fgMultiplier = estMult
+        )
+    }
+
+    /**
+     * Lightweight per-game avg FPS recorder: runs on session finish even for short sessions
+     * (<120s) so Library cards and Bento Detail display recent FPS without waiting for a full report.
+     */
+    fun saveGameAvgFpsIfValid(): Int {
+        val raw = points.toList()
+        if (raw.isEmpty()) return 0
+        val validNative = raw.map { it.nativeFps }.filter { it > 1.5f }
+        val validOutput = raw.map { it.outputFps }.filter { it > 1.5f }
+        if (validNative.isEmpty() && validOutput.isEmpty()) return 0
+        val avgNative = if (validNative.isNotEmpty()) validNative.average().toFloat() else 0f
+        val avgOutput = if (validOutput.isNotEmpty()) validOutput.average().toFloat() else avgNative
+        val effective = if (activeFgSeen && avgOutput > avgNative * 1.12f) avgOutput else max(avgNative, avgOutput)
+        if (effective < 1.5f) return 0
+        return PrismGameFpsStore.record(context, gameTitle, effective)
+    }
+
     fun buildSnapshot(screenshotPath: String? = null): PrismReportSnapshot {
         val raw = points.toList()
         val durationSec = elapsedSeconds()
@@ -325,6 +412,7 @@ class PrismSessionRecorder(
     }
 
     fun saveIfQualified(screenshot: Bitmap? = null) {
+        saveGameAvgFpsIfValid()
         val duration = elapsedSeconds()
         if (duration < 120 || points.size < 10) return
         val savedShot = screenshot?.let { PrismReportStore.saveCachedScreenshot(context, it) }
@@ -415,44 +503,238 @@ object PrismReportStore {
 }
 
 /**
- * Pixel-perfect Style B Performance Report Renderer:
- * Pure Gallery White (#FFFFFF) + Glacier Blue (#2563EB) + Architectural Hairline "prism" Wordmark.
- * Zero QR clutter, zero warm/gold tint, razor-sharp 1080px print output.
+ * Lightweight capped per-game average FPS persistence (`filesDir/prism_game_fps.json`).
+ * Stores up to [MAX_ENTRIES] most recently updated titles so the Console Library and
+ * Bento Detail can render e.g. `60 FPS` without requiring a >=120s full report.
+ */
+object PrismGameFpsStore {
+    const val FILE_NAME = "prism_game_fps.json"
+    const val MAX_ENTRIES = 200
+
+    private data class FpsEntry(val fps: Int, val updatedAt: Long)
+
+    private val lock = Any()
+    private var cachedPath: String? = null
+    private var cachedLastModified: Long = -1L
+    private var cachedLength: Long = -1L
+    private var cachedEntries: LinkedHashMap<String, FpsEntry>? = null
+
+    private fun storeFile(context: Context): File = File(context.filesDir, FILE_NAME)
+
+    internal fun normalizeKey(gameTitle: String?): String = gameTitle?.trim().orEmpty()
+
+    @JvmStatic
+    fun record(context: Context, gameTitle: String?, avgFps: Float): Int {
+        val key = normalizeKey(gameTitle)
+        if (key.isEmpty() || !avgFps.isFinite() || avgFps < 1.5f) return 0
+        val file = storeFile(context.applicationContext)
+        return synchronized(lock) {
+            val map = loadEntriesLocked(file)
+            val rounded = avgFps.roundToInt().coerceIn(1, 999)
+            map[key] = FpsEntry(rounded, System.currentTimeMillis())
+            trimToCap(map, MAX_ENTRIES)
+            writeEntriesAtomic(file, map)
+            cachedPath = file.absolutePath
+            cachedLastModified = file.lastModified()
+            cachedLength = file.length()
+            cachedEntries = map
+            rounded
+        }
+    }
+
+    @JvmStatic
+    fun getAvgFps(context: Context, gameTitle: String?): Int {
+        val key = normalizeKey(gameTitle)
+        if (key.isEmpty()) return 0
+        val file = storeFile(context.applicationContext)
+        return synchronized(lock) {
+            loadEntriesLocked(file)[key]?.fps ?: 0
+        }
+    }
+
+    @JvmStatic
+    fun getAll(context: Context): Map<String, Int> {
+        val file = storeFile(context.applicationContext)
+        return synchronized(lock) {
+            loadEntriesLocked(file).mapValues { it.value.fps }
+        }
+    }
+
+    internal fun clearCacheForTest() {
+        synchronized(lock) {
+            cachedPath = null
+            cachedLastModified = -1L
+            cachedLength = -1L
+            cachedEntries = null
+        }
+    }
+
+    internal fun recordToFile(
+        file: File,
+        gameTitle: String?,
+        avgFps: Float,
+        nowMs: Long = System.currentTimeMillis(),
+        maxEntries: Int = MAX_ENTRIES
+    ): Int {
+        val key = normalizeKey(gameTitle)
+        if (key.isEmpty() || !avgFps.isFinite() || avgFps < 1.5f) return 0
+        val map = readEntriesFromFile(file)
+        val rounded = avgFps.roundToInt().coerceIn(1, 999)
+        map[key] = FpsEntry(rounded, nowMs)
+        trimToCap(map, maxEntries.coerceAtLeast(1))
+        writeEntriesAtomic(file, map)
+        return rounded
+    }
+
+    internal fun loadFromFile(file: File): Map<String, Int> =
+        readEntriesFromFile(file).mapValues { it.value.fps }
+
+    private fun loadEntriesLocked(file: File): LinkedHashMap<String, FpsEntry> {
+        val mtime = if (file.isFile) file.lastModified() else -1L
+        val len = if (file.isFile) file.length() else -1L
+        if (cachedPath == file.absolutePath &&
+            cachedEntries != null &&
+            cachedLastModified == mtime &&
+            cachedLength == len
+        ) {
+            return cachedEntries!!
+        }
+        val loaded = readEntriesFromFile(file)
+        cachedPath = file.absolutePath
+        cachedLastModified = mtime
+        cachedLength = len
+        cachedEntries = loaded
+        return loaded
+    }
+
+    private fun readEntriesFromFile(file: File): LinkedHashMap<String, FpsEntry> {
+        val out = LinkedHashMap<String, FpsEntry>()
+        if (!file.isFile) return out
+        runCatching {
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            val entriesObj = root.optJSONObject("entries") ?: root
+            val keys = entriesObj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val clean = normalizeKey(key)
+                if (clean.isEmpty()) continue
+                val child = entriesObj.optJSONObject(key)
+                val fps = child?.optInt("fps", 0) ?: entriesObj.optInt(key, 0)
+                val ts = child?.optLong("ts", 0L) ?: 0L
+                if (fps in 1..999) {
+                    out[clean] = FpsEntry(fps, ts)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun trimToCap(map: LinkedHashMap<String, FpsEntry>, cap: Int) {
+        if (map.size <= cap) return
+        val toRemove = map.entries
+            .sortedBy { it.value.updatedAt }
+            .take(map.size - cap)
+            .map { it.key }
+        for (k in toRemove) map.remove(k)
+    }
+
+    private fun writeEntriesAtomic(file: File, map: Map<String, FpsEntry>) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val entriesObj = JSONObject()
+            for ((k, v) in map) {
+                entriesObj.put(k, JSONObject().apply {
+                    put("fps", v.fps)
+                    put("ts", v.updatedAt)
+                })
+            }
+            val root = JSONObject().put("entries", entriesObj)
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(root.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(root.toString(), Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
+    }
+}
+
+/**
+ * Dual-Theme Atelier Performance Report Renderer (`v2.0`):
+ * - Pure Gallery White (#FFFFFF) × Brushed Champagne Bronze (#8C6D46)
+ * - Leica Charcoal (#141310) × Champagne Gold (#D4BA8B)
+ * Zero QR clutter, razor-sharp 1080×1380 print output.
  */
 object PrismReportPosterRenderer {
-    private const val C_BG = 0xFFFFFFFF.toInt()
-    private const val C_SURFACE = 0xFFF7F7F9.toInt()
-    private const val C_HAIRLINE = 0xFFE6E7EC.toInt()
-    private const val C_INK = 0xFF141518.toInt()
-    private const val C_MUTED = 0xFF6C707A.toInt()
-    private const val C_FAINT = 0xFFA4A8B2.toInt()
-    private const val C_BLUE = 0xFF2563EB.toInt()
-    private const val C_BLUE_SOFT = 0x162563EB
-    private const val C_BLUE_RING = 0x3D2563EB
-    private const val C_BLUE_AREA = 0x1C2563EB
-    private const val C_BASE_LINE = 0xFF9AA0AC.toInt()
+    private val PURE_WHITE_PALETTE = PrismReportPalette(
+        bg = 0xFFFFFFFF.toInt(),
+        surface = 0xFFF7F5F0.toInt(),
+        hairline = 0xFFE6E1D8.toInt(),
+        ink = 0xFF1C1B18.toInt(),
+        muted = 0xFF6E6A60.toInt(),
+        faint = 0xFFA29D92.toInt(),
+        accent = 0xFF8C6D46.toInt(),
+        accentSoft = 0x188C6D46,
+        accentRing = 0x458C6D46,
+        accentArea = 0x1C8C6D46,
+        baseline = 0xFF9C968A.toInt(),
+        onAccent = 0xFFFCFBF8.toInt(),
+        isDark = false
+    )
 
+    private val CHARCOAL_GOLD_PALETTE = PrismReportPalette(
+        bg = 0xFF141310.toInt(),
+        surface = 0xFF1E1C18.toInt(),
+        hairline = 0xFF332F28.toInt(),
+        ink = 0xFFF4F0E8.toInt(),
+        muted = 0xFFA39D91.toInt(),
+        faint = 0xFF706B60.toInt(),
+        accent = 0xFFD4BA8B.toInt(),
+        accentSoft = 0x22D4BA8B,
+        accentRing = 0x55D4BA8B,
+        accentArea = 0x24D4BA8B,
+        baseline = 0xFF8C867B.toInt(),
+        onAccent = 0xFF1A1610.toInt(),
+        isDark = true
+    )
+
+    @JvmStatic
+    fun paletteFor(theme: PrismReportTheme): PrismReportPalette = when (theme) {
+        PrismReportTheme.PURE_WHITE -> PURE_WHITE_PALETTE
+        PrismReportTheme.CHARCOAL_GOLD -> CHARCOAL_GOLD_PALETTE
+    }
+
+    @JvmStatic
+    fun editionBadgeText(): String = if (BuildConfig.IS_LITE) "LITE" else "v2.0"
+
+    @JvmStatic
+    fun editionTitleText(): String = if (BuildConfig.IS_LITE) "Winlator Prism 5.0 Lite" else "Winlator Prism 5.0"
+
+    @JvmOverloads
     fun renderStyleB(
         context: Context,
         report: PrismReportSnapshot,
         screenshot: Bitmap?,
-        showFrameGen: Boolean
+        showFrameGen: Boolean,
+        theme: PrismReportTheme = PrismReportTheme.PURE_WHITE
     ): Bitmap {
+        val pal = paletteFor(theme)
         val w = 1080
         val h = 1380
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(pal.bg)
         val canvas = Canvas(bmp)
-        canvas.drawColor(C_BG)
+        canvas.drawColor(pal.bg)
 
         val pad = 56f
         val contentW = w - pad * 2f
         var y = 54f
 
         // 1. Top Masthead: Architectural Hairline "prism" + PERFORMANCE REPORT + date/duration
-        drawHairlinePrismWordmark(canvas, pad, y + 4f, 174f, 48f)
+        drawHairlinePrismWordmark(canvas, pad, y + 4f, 174f, 48f, pal.ink, pal.accent)
 
         val pMetaRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_MUTED
+            color = pal.muted
             textSize = 24f
             letterSpacing = 0.16f
             textAlign = Paint.Align.RIGHT
@@ -463,7 +745,7 @@ object PrismReportPosterRenderer {
         val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date(report.timestampMs))
         val durStr = formatDuration(context, report.durationSec)
         val pDate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_FAINT
+            color = pal.faint
             textSize = 25f
             textAlign = Paint.Align.RIGHT
             fontFeatureSettings = "tnum"
@@ -484,7 +766,7 @@ object PrismReportPosterRenderer {
             val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f, stillRect.bottom - 140f, 0f, stillRect.bottom,
-                    Color.TRANSPARENT, 0x7A0D1117, Shader.TileMode.CLAMP
+                    Color.TRANSPARENT, 0x8A0D0C0A.toInt(), Shader.TileMode.CLAMP
                 )
             }
             canvas.drawRect(stillRect, scrim)
@@ -492,7 +774,7 @@ object PrismReportPosterRenderer {
             val fallbackGrad = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     stillRect.left, stillRect.top, stillRect.right, stillRect.bottom,
-                    intArrayOf(0xFF161B24.toInt(), 0xFF242F3F.toInt(), 0xFF10141B.toInt()),
+                    intArrayOf(0xFF191714.toInt(), 0xFF2A251D.toInt(), 0xFF12110E.toInt()),
                     null, Shader.TileMode.CLAMP
                 )
             }
@@ -510,13 +792,13 @@ object PrismReportPosterRenderer {
         val pBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
-            color = C_HAIRLINE
+            color = pal.hairline
         }
         canvas.drawRoundRect(stillRect, stillRadius, stillRadius, pBorder)
 
         y += stillH + 46f
 
-        // 3. Game Title + Glacier Blue Engine Badge + Hardware Line
+        // 3. Game Title + Champagne Accent Engine Badge + Hardware Line
         val fgEffective = showFrameGen && report.hasFrameGen
         val badgeText = when {
             fgEffective -> "${report.frameGenEngine} ${report.frameGenMultiplier}x"
@@ -524,7 +806,7 @@ object PrismReportPosterRenderer {
             else -> "Vulkan"
         }
         val pBadgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_BLUE
+            color = pal.accent
             textSize = 26f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
@@ -532,15 +814,15 @@ object PrismReportPosterRenderer {
         val badgeW = pBadgeText.measureText(badgeText) + badgePadH * 2f
         val badgeH = 48f
         val badgeRect = RectF(w - pad - badgeW, y - 34f, w - pad, y - 34f + badgeH)
-        canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BLUE_SOFT })
+        canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.accentSoft })
         canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 2f; color = C_BLUE_RING
+            style = Paint.Style.STROKE; strokeWidth = 2f; color = pal.accentRing
         })
         val badgeTextY = badgeRect.centerY() - (pBadgeText.descent() + pBadgeText.ascent()) / 2f
         canvas.drawText(badgeText, badgeRect.left + badgePadH, badgeTextY, pBadgeText)
 
         val pTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_INK
+            color = pal.ink
             textSize = 46f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
@@ -553,7 +835,7 @@ object PrismReportPosterRenderer {
             if (report.gpuName.isNotBlank()) append(" · ").append(report.gpuName)
         }
         val pSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_MUTED
+            color = pal.muted
             textSize = 27f
         }
         canvas.drawText(ellipsize(hwSubtitle, pSub, contentW), pad, y + 48f, pSub)
@@ -563,11 +845,11 @@ object PrismReportPosterRenderer {
         // 4. Smooth FPS Curve Card
         val chartCardH = 310f
         val chartCard = RectF(pad, y, w - pad, y + chartCardH)
-        canvas.drawRoundRect(chartCard, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_SURFACE })
+        canvas.drawRoundRect(chartCard, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface })
         canvas.drawRoundRect(chartCard, 28f, 28f, pBorder)
 
         val pChartLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_MUTED
+            color = pal.muted
             textSize = 25f
         }
         canvas.drawText(uiStr(R.string.prism_report_curve_label), chartCard.left + 32f, chartCard.top + 46f, pChartLabel)
@@ -578,7 +860,7 @@ object PrismReportPosterRenderer {
             uiStr(R.string.prism_report_native_mode)
         }
         val pChartSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_BLUE
+            color = pal.accent
             textSize = 25f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -590,7 +872,8 @@ object PrismReportPosterRenderer {
             canvas = canvas,
             bounds = RectF(chartCard.left + 32f, chartCard.top + 74f, chartCard.right - 32f, chartCard.bottom - 26f),
             report = report,
-            showFrameGen = fgEffective
+            showFrameGen = fgEffective,
+            pal = pal
         )
 
         y += chartCardH + 28f
@@ -598,20 +881,20 @@ object PrismReportPosterRenderer {
         // 5. 4-Column Tabular Metric Strip
         val metricH = 148f
         val metricRect = RectF(pad, y, w - pad, y + metricH)
-        canvas.drawRoundRect(metricRect, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_SURFACE })
+        canvas.drawRoundRect(metricRect, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface })
         canvas.drawRoundRect(metricRect, 28f, 28f, pBorder)
 
         val displayAvgFps = if (fgEffective) report.avgOutputFps else report.avgNativeFps
         val displayLow1 = if (fgEffective) report.onePctLowOutput else report.onePctLowNative
         val metrics = listOf(
-            Triple(uiStr(R.string.prism_report_avg_fps), if (displayAvgFps > 0.5f) String.format(Locale.US, "%.1f", displayAvgFps) else "--", C_BLUE),
-            Triple(uiStr(R.string.prism_report_one_pct_low), if (displayLow1 > 0.5f) String.format(Locale.US, "%.0f", displayLow1) else "--", C_INK),
-            Triple(uiStr(R.string.prism_report_avg_power), if (report.avgPowerW > 0.2f) String.format(Locale.US, "%.1f W", report.avgPowerW) else "--", C_INK),
-            Triple(uiStr(R.string.prism_report_peak_temp), if (report.peakTempC > 15f) String.format(Locale.US, "%.1f°C", report.peakTempC) else "--", C_INK)
+            Triple(uiStr(R.string.prism_report_avg_fps), if (displayAvgFps > 0.5f) String.format(Locale.US, "%.1f", displayAvgFps) else "--", pal.accent),
+            Triple(uiStr(R.string.prism_report_one_pct_low), if (displayLow1 > 0.5f) String.format(Locale.US, "%.0f", displayLow1) else "--", pal.ink),
+            Triple(uiStr(R.string.prism_report_avg_power), if (report.avgPowerW > 0.2f) String.format(Locale.US, "%.1f W", report.avgPowerW) else "--", pal.ink),
+            Triple(uiStr(R.string.prism_report_peak_temp), if (report.peakTempC > 15f) String.format(Locale.US, "%.1f°C", report.peakTempC) else "--", pal.ink)
         )
         val colW = contentW / 4f
         val pMetLbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_MUTED
+            color = pal.muted
             textSize = 24f
             textAlign = Paint.Align.CENTER
         }
@@ -638,31 +921,37 @@ object PrismReportPosterRenderer {
         canvas.drawLine(pad, y, w - pad, y, pBorder)
         y += 38f
         val pFooterTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_INK
+            color = pal.ink
             textSize = 26f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val pFooterSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_MUTED
+            color = pal.muted
             textSize = 23f
         }
-        val editionName = if (BuildConfig.IS_LITE) "Winlator Prism 5.0 Lite" else "Winlator Prism 5.0"
-        canvas.drawText(editionName, pad, y + 6f, pFooterTitle)
+        canvas.drawText(editionTitleText(), pad, y + 6f, pFooterTitle)
         canvas.drawText(ellipsize(report.backendLine, pFooterSub, contentW - 150f), pad, y + 40f, pFooterSub)
 
         val pTagRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_FAINT
+            color = pal.accent
             textSize = 24f
             letterSpacing = 0.14f
             textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             fontFeatureSettings = "tnum"
         }
-        canvas.drawText(if (BuildConfig.IS_LITE) "LITE" else "v5.0", w - pad, y + 26f, pTagRight)
+        canvas.drawText(editionBadgeText(), w - pad, y + 26f, pTagRight)
 
         return bmp
     }
 
-    private fun drawFpsCurve(canvas: Canvas, bounds: RectF, report: PrismReportSnapshot, showFrameGen: Boolean) {
+    private fun drawFpsCurve(
+        canvas: Canvas,
+        bounds: RectF,
+        report: PrismReportSnapshot,
+        showFrameGen: Boolean,
+        pal: PrismReportPalette
+    ) {
         val labelPadL = 78f
         val labelPadB = 34f
         val plot = RectF(bounds.left + labelPadL, bounds.top + 8f, bounds.right, bounds.bottom - labelPadB)
@@ -675,11 +964,11 @@ object PrismReportPosterRenderer {
         val pGrid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1.8f
-            color = C_HAIRLINE
+            color = pal.hairline
             pathEffect = DashPathEffect(floatArrayOf(7f, 7f), 0f)
         }
         val pAxis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = C_FAINT
+            color = pal.faint
             textSize = 21f
             fontFeatureSettings = "tnum"
         }
@@ -703,7 +992,7 @@ object PrismReportPosterRenderer {
         if (samples.size < 2) {
             val flatY = plot.bottom - (min(maxY, if (showFrameGen) report.avgOutputFps else report.avgNativeFps) / maxY) * plot.height()
             val pLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; strokeWidth = 4.5f; color = C_BLUE; strokeCap = Paint.Cap.ROUND
+                style = Paint.Style.STROKE; strokeWidth = 4.5f; color = pal.accent; strokeCap = Paint.Cap.ROUND
             }
             canvas.drawLine(plot.left, flatY, plot.right, flatY, pLine)
             return
@@ -726,7 +1015,7 @@ object PrismReportPosterRenderer {
         areaPath.lineTo(plot.right, plot.bottom)
         areaPath.close()
 
-        canvas.drawPath(areaPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BLUE_AREA })
+        canvas.drawPath(areaPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.accentArea })
 
         // Dashed native baseline curve when WFG/LSFG output curve is active
         if (showFrameGen) {
@@ -739,7 +1028,7 @@ object PrismReportPosterRenderer {
             canvas.drawPath(basePath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2.8f
-                color = C_BASE_LINE
+                color = pal.baseline
                 pathEffect = DashPathEffect(floatArrayOf(9f, 7f), 0f)
             })
         }
@@ -747,13 +1036,21 @@ object PrismReportPosterRenderer {
         canvas.drawPath(linePath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 4.6f
-            color = C_BLUE
+            color = pal.accent
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         })
     }
 
-    private fun drawHairlinePrismWordmark(canvas: Canvas, x: Float, y: Float, w: Float, h: Float) {
+    private fun drawHairlinePrismWordmark(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        inkColor: Int,
+        accentColor: Int
+    ) {
         val sx = w / 132f
         val sy = h / 36f
         val letters = Path().apply {
@@ -791,7 +1088,7 @@ object PrismReportPosterRenderer {
         canvas.drawPath(letters, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2.1f * ((sx + sy) * 0.5f)
-            color = C_INK
+            color = inkColor
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         })
@@ -802,7 +1099,7 @@ object PrismReportPosterRenderer {
             lineTo(x + 57.2f * sx, y + 6.7f * sy)
             close()
         }
-        canvas.drawPath(diamond, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BLUE })
+        canvas.drawPath(diamond, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor })
     }
 
     private fun drawCenterCrop(canvas: Canvas, src: Bitmap, dst: RectF) {
@@ -881,12 +1178,15 @@ object PrismReportExporter {
         }.getOrNull()
     }
 
-    fun sharePoster(context: Context, bitmap: Bitmap, gameTitle: String) {
+    fun prepareShareUri(context: Context, bitmap: Bitmap): Uri? = runCatching {
+        val dir = File(context.cacheDir, "prism-reports").apply { mkdirs() }
+        val file = File(dir, "share_prism_report.png")
+        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        FileProvider.getUriForFile(context, "${context.packageName}.tileprovider", file)
+    }.getOrNull()
+
+    fun launchShareIntent(context: Context, uri: Uri, gameTitle: String) {
         runCatching {
-            val dir = File(context.cacheDir, "prism-reports").apply { mkdirs() }
-            val file = File(dir, "share_prism_report.png")
-            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.tileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -895,5 +1195,10 @@ object PrismReportExporter {
             }
             context.startActivity(Intent.createChooser(intent, uiStr(R.string.prism_report_share)))
         }
+    }
+
+    fun sharePoster(context: Context, bitmap: Bitmap, gameTitle: String) {
+        val uri = prepareShareUri(context, bitmap) ?: return
+        launchShareIntent(context, uri, gameTitle)
     }
 }

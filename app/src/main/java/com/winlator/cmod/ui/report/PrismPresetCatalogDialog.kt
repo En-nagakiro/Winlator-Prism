@@ -9,7 +9,9 @@ import androidx.activity.ComponentDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,9 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,7 +73,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.atelierTopSpecular
+import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,30 +99,34 @@ object PrismPresetCatalogHost {
         val dialog = ComponentDialog(activity)
         dialog.setCanceledOnTouchOutside(true)
         dialog.setContentView(ComposeView(activity).apply {
+            setBackgroundColor(AndroidColor.TRANSPARENT)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                WinZTheme {
-                    PrismPresetCatalogCard(
-                        targetSubtitle = shortcut.name,
-                        targets = emptyList(),
-                        initialTargetId = shortcut.container?.id ?: 0,
-                        matchedPresets = matches,
-                        onDismiss = { dialog.dismiss() },
-                        onApplyPreset = { _, preset, socTier, _ ->
-                            val resolved = PrismGamePresets.applyPresetToShortcut(activity, shortcut, preset, socTier)
-                            dialog.dismiss()
-                            Toast.makeText(
-                                activity,
-                                uiStr(
-                                    R.string.prism_preset_applied_toast,
-                                    shortcut.name,
-                                    preset.titleCn,
-                                    socTierShortLabel(resolved.effectiveSocTier)
-                                ),
-                                Toast.LENGTH_LONG
-                            ).show()
-                            onApplied?.run()
-                        }
-                    )
+                WinZOverlayTheme {
+                    key(LocalConfiguration.current.locales.toLanguageTags()) {
+                        PrismPresetCatalogCard(
+                            targetSubtitle = shortcut.name,
+                            targets = emptyList(),
+                            initialTargetId = shortcut.container?.id ?: 0,
+                            matchedPresets = matches,
+                            onDismiss = { dialog.dismiss() },
+                            onApplyPreset = { _, preset, socTier, _ ->
+                                val resolved = PrismGamePresets.applyPresetToShortcut(activity, shortcut, preset, socTier)
+                                dialog.dismiss()
+                                Toast.makeText(
+                                    activity,
+                                    uiStr(
+                                        R.string.prism_preset_applied_toast,
+                                        shortcut.name,
+                                        preset.titleCn,
+                                        socTierShortLabel(resolved.effectiveSocTier)
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                onApplied?.run()
+                            }
+                        )
+                    }
                 }
             }
         })
@@ -193,9 +203,18 @@ internal fun PrismPresetCatalogCard(
     }
 
     val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp.coerceAtLeast(360.dp)
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
+    val backdropInteraction = remember { MutableInteractionSource() }
+    val cardInteraction = remember { MutableInteractionSource() }
 
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = backdropInteraction,
+                indication = null,
+                onClick = onDismiss
+            ),
         contentAlignment = Alignment.Center
     ) {
     Surface(
@@ -203,9 +222,16 @@ internal fun PrismPresetCatalogCard(
             .padding(horizontal = 14.dp, vertical = 14.dp)
             .widthIn(max = 480.dp)
             .fillMaxWidth()
-            .heightIn(max = maxCardHeight),
+            .heightIn(max = maxCardHeight)
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = null,
+                onClick = {}
+            )
+            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 22.dp),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp
     ) {

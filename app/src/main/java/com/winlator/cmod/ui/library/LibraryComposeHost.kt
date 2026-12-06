@@ -58,7 +58,11 @@ data class LibraryItem @JvmOverloads constructor(
     val lastRunAt: Long,
     val wineVersion: String? = null,
     val renderer: String? = null,
-    val steamAppId: Int? = null
+    val steamAppId: Int? = null,
+    val screenSize: String = "",
+    val frameGenBadge: String = "",
+    val controlBadge: String = "",
+    val lastAvgFps: Int = 0
 )
 
 @Stable
@@ -172,12 +176,19 @@ object LibraryComposeHost {
                         val itch by StoreSessions.state(LudashiStore.ITCH).collectAsStateWithLifecycle()
                         val itchEnabled = LudashiStore.ITCH.enabled(context)
                         val libraryOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                        val fpsRefreshTick = remember { androidx.compose.runtime.mutableIntStateOf(0) }
                         LaunchedEffect(libraryOwner, gogEnabled, itchEnabled) {
                             libraryOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                                fpsRefreshTick.intValue++
                                 StoreSessions.resumeForLibrary()
                                 if (gogEnabled) GogLibrary.open(context)
                                 if (itchEnabled) StoreSessions.open(context, LudashiStore.ITCH)
                                 awaitCancellation()
+                            }
+                        }
+                        val recordedFpsMap by produceState<Map<String, Int>>(emptyMap(), fpsRefreshTick.intValue) {
+                            value = withContext(Dispatchers.IO) {
+                                com.winlator.cmod.ui.report.PrismGameFpsStore.getAll(context)
                             }
                         }
                         val itchItems by produceState<List<LibraryItem>>(emptyList(), itch.games, itch.installed, itch.revision, itchEnabled, showUninstalled.value) {
@@ -190,7 +201,7 @@ object LibraryComposeHost {
                             if (saved) context.startForegroundService(Intent(context, SteamService::class.java))
                         }
                         val steamItems = rememberSteamLibrary(context, steam.library, enabled, mainLibraryOnly = !showUninstalled.value)
-                        val merged = remember(items.value, steamItems, gogItems, gog.installed, gogEnabled, itchItems, itch.installed, itchEnabled) {
+                        val merged = remember(items.value, steamItems, gogItems, gog.installed, gogEnabled, itchItems, itch.installed, itchEnabled, recordedFpsMap) {
                             val knownSteam = steamItems.mapNotNull { SteamLibrary.appId(it.shortcutPath) }.toSet()
                             val gogShortcuts = if (gogEnabled) gog.installed.values.map { it.optString("shortcut") }.toSet() else emptySet()
                             val storeShortcuts = if (itchEnabled) itch.installed.values else emptyList()
@@ -201,7 +212,10 @@ object LibraryComposeHost {
                                         item.copy(id = "steam-$id", shortcutPath = "steam://$id", containerName = "Steam · Installed")
                                     } ?: item
                                 }.distinctBy { it.id }
-                            local + steamItems + gogItems + itchItems
+                            (local + steamItems + gogItems + itchItems).map { item ->
+                                val recorded = recordedFpsMap[item.name.trim()] ?: 0
+                                if (recorded > 0 && item.lastAvgFps != recorded) item.copy(lastAvgFps = recorded) else item
+                            }
                         }
                         val combined = remember(context, callbacks) { object : LibraryCallbacks {
                             override fun onOpen(path: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.open(context, path) else if (GogLibrary.id(path) != null) GogLibrary.openGame(context, path) else if (LudashiStore.fromPath(path) != null) StoreSessions.openGame(context, path) else callbacks.onOpen(path) }
