@@ -195,10 +195,6 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
 
     var name by mutableStateOf(com.winlator.cmod.steam.SteamGames.displayName(shortcut))
     var screen by mutableStateOf(normalizeResolution(shortcut.getExtra("screenSize", container.getScreenSize())))
-    var displayServer by mutableStateOf(
-        if (shortcut.getExtra("displayServer", container.getExtra("displayServer", "native")) == "native")
-            "X++" else "X11"
-    )
     var renderer by mutableStateOf(if (shortcut.getUseDisplayX()) "DisplayX" else if (shortcut.getRendererNative()) "EGL" else "Vulkan")
     var presentMode by mutableStateOf(shortcut.getRendererPresentMode())
     var rendererDriver by mutableStateOf(shortcut.getRendererDriverId())
@@ -1457,16 +1453,6 @@ private fun ShortcutCategoryV2(
                         s.screen = value
                         if (Regex("\\d{2,5}x\\d{2,5}").matches(value.trim())) s.extra("screenSize", normalizeResolution(value))
                     }
-                }
-                SettingsDivider()
-                SettingChoice(
-                    uiStr(R.string.ui_display_server),
-                    s.displayServer,
-                    listOf("X11", "X++"),
-                    hint = uiStr(R.string.prism_adv_hint_display_server)
-                ) {
-                    s.displayServer = it
-                    s.extra("displayServer", if (it == "X++") "native" else "java")
                 }
                 SettingsDivider()
                 SettingChoice(

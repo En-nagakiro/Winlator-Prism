@@ -76,7 +76,6 @@ object PrismCrashRecovery {
         UNITY_FIX,
         EMULATOR_SWITCH,
         DXVK_231,
-        DISPLAY_SERVER_SWITCH,
         WINED3D,
         DXVK_1103,
         LOCALE,
@@ -312,21 +311,6 @@ object PrismCrashRecovery {
         shortcut.putExtra("dxwrapperConfig", cfg.toString())
     }
 
-    /**
-     * Toggles the display server between X++ (`native`) and X11 (`java`).
-     * Fixes top-bar cursor offsets (Ludashi #793) and CatSystem2 hover lag.
-     */
-    @JvmStatic
-    fun applyToggleDisplayServerFix(shortcut: Shortcut): String {
-        val current = shortcut.getExtra(
-            "displayServer",
-            shortcut.container.getExtra("displayServer", "native") ?: "native"
-        ).orEmpty().ifBlank { "native" }
-        val next = if (current.equals("java", ignoreCase = true)) "native" else "java"
-        shortcut.putExtra("displayServer", next)
-        return next
-    }
-
     internal fun loadSafeDxConfig(shortcut: Shortcut): KeyValueSet {
         val raw = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig ?: "").orEmpty()
         return KeyValueSet(if (raw.contains(",")) raw else SAFE_DXWRAPPER_CONFIG_SEED)
@@ -434,18 +418,6 @@ object PrismCrashRecovery {
                     severity = DiagnosticSeverity.WARN,
                     message = "日志提示文件句柄耗尽（eventfd: Too many open files），多见于 Wine ESYNC 句柄泄漏，建议尝试在容器环境变量关闭 WINEESYNC=0 或更换 Proton 版本",
                     recommendedAction = null
-                )
-            )
-        }
-
-        // 6. CatSystem2 hover lag / X11 recommendation
-        val profile = PrismGameCompatEngine.detectGameProfile(exeDir)
-        if (profile.engineLabel.equals("CatSystem2", ignoreCase = true)) {
-            hints.add(
-                DiagnosticHint(
-                    severity = DiagnosticSeverity.INFO,
-                    message = "检测到 CatSystem2 引擎，若悬停卡顿可优先切换 X11 显示服务",
-                    recommendedAction = RescueActionKind.DISPLAY_SERVER_SWITCH
                 )
             )
         }
@@ -582,8 +554,6 @@ private fun CrashRecoveryDialogContent(
     val isJpLocale = currentLocale.equals("ja_JP.UTF-8", ignoreCase = true)
     val currentEmulator = shortcut.getExtra("emulator", shortcut.container.emulator ?: "FEXCore").orEmpty().ifBlank { "FEXCore" }
     val isBox64 = currentEmulator.equals("Box64", ignoreCase = true)
-    val currentDisplay = shortcut.getExtra("displayServer", shortcut.container.getExtra("displayServer", "native") ?: "native").orEmpty()
-    val isX11 = currentDisplay.equals("java", ignoreCase = true)
     val secs = (crash.runtimeMs / 1000.0).coerceAtLeast(0.1)
 
     val topRecommended = remember(isUnityGame, diagnostics) {
@@ -607,10 +577,6 @@ private fun CrashRecoveryDialogContent(
     val dxvk231Title = uiStr(R.string.prism_crash_fix_dxvk231)
     val dxvk231Sub = uiStr(R.string.prism_crash_fix_dxvk231_sub)
     val dxvk231Toast = uiStr(R.string.prism_crash_retrying_dxvk231)
-    val displayTitle = if (isX11) uiStr(R.string.prism_crash_fix_to_xpp) else uiStr(R.string.prism_crash_fix_to_x11)
-    val displaySub = uiStr(R.string.prism_crash_fix_display_sub)
-    val displayNextLabel = if (isX11) "X++" else "X11"
-    val displayToast = uiStr(R.string.prism_crash_retrying_display, displayNextLabel)
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -740,18 +706,7 @@ private fun CrashRecoveryDialogContent(
                 )
             }
 
-            // 6. X++ <-> X11 display server switch
-            RecoveryActionCard(
-                title = displayTitle,
-                subtitle = displaySub,
-                recommended = topRecommended == PrismCrashRecovery.RescueActionKind.DISPLAY_SERVER_SWITCH,
-                onClick = {
-                    PrismCrashRecovery.applyToggleDisplayServerFix(shortcut)
-                    onApplyAndRelaunch(displayToast)
-                }
-            )
-
-            // 7. Locale switch (Shift-JIS <-> GBK)
+            // 6. Locale switch (Shift-JIS <-> GBK)
             RecoveryActionCard(
                 title = if (isJpLocale) uiStr(R.string.prism_crash_fix_locale_cn) else uiStr(R.string.prism_crash_fix_locale_jp),
                 subtitle = uiStr(R.string.prism_crash_fix_locale_sub),

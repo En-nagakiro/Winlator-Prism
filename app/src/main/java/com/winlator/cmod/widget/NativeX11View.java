@@ -13,10 +13,7 @@ import android.widget.FrameLayout;
 import com.winlator.cmod.display.AndroidDisplayInputSink;
 import com.winlator.cmod.display.NativeDisplayInputSink;
 import com.winlator.cmod.display.PointerButton;
-import com.winlator.cmod.renderer.GPUImage;
-import com.winlator.cmod.xserver.Drawable;
 import com.winlator.cmod.xserver.ScreenInfo;
-import com.winlator.cmod.xserver.Window;
 import java.io.File;
 import androidx.preference.PreferenceManager;
 import com.winlator.cmod.lsfg.LosslessScaling;
@@ -497,12 +494,6 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public synchronized void setUnviewableWMClasses(String... values) {
         if (handle != 0) nativeUnviewableWMClasses(handle, values);
     }
-    @Override public void addDirectContent(int w, Drawable d, GPUImage i) {}
-    @Override public void nativeRemoveDirectContent(int w, int p) {}
-    @Override public void nativeSetCompositeRedirected(int w, boolean r) {}
-    @Override public void nativeCompositeRedirect(int s, int d, short x, short y) {}
-    @Override public void onUpdateWindowContentDirect(Window w, Drawable d) {}
-    @Override public void onUpdateWindowContentDirect(Window w, Drawable d, short x, short y) {}
     @Override public synchronized void requestRender() {
         if (destroyed || paused || handle == 0) return;
         nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, lastRefreshRate);
@@ -514,7 +505,6 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         surfaceHeight = h;
         viewTransformation.update(w, h, inputSink.getScreenInfo().width, inputSink.getScreenInfo().height);
     }
-    @Override public void setFpsWindowId(int id) {}
     @Override public void setPipMode(boolean pip) { inPipMode = pip; }
     @Override public void setFrameRating(Object rating) {
         if (rating instanceof FrameRating) {

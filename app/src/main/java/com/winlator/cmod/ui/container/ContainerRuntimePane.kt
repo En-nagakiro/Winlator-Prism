@@ -61,10 +61,6 @@ internal fun ContainerRuntimePane(
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
 
-    var displayServer by remember(containerId) {
-        mutableStateOf(if (container.getExtra("displayServer", "native") == "native")
-            "X++" else "X11")
-    }
     var renderer by remember { mutableStateOf(if (container.getUseDisplayX()) "DisplayX" else if (container.isRendererNative()) "EGL" else "Vulkan") }
     var screen by remember { mutableStateOf(normalizeResolution(container.getScreenSize())) }
     var screenChoice by remember {
@@ -182,15 +178,9 @@ internal fun ContainerRuntimePane(
 
         ContainerOverviewComposeHost.SECTION_VIDEO -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                SettingChoice(uiStr(R.string.ui_display_server), displayServer,
-                    listOf("X11", "X++")) {
-                    displayServer = it
-                    container.putExtra("displayServer", if (it == "X++") "native" else "java")
-                    container.saveData()
-                }
-                SettingsDivider()
                 SettingChoice(uiStr(R.string.ui_renderer), renderer, listOf("Vulkan", "EGL", "DisplayX")) {
                     renderer = it
+                    container.putExtra("displayServer", "native")
                     container.setRendererNative(it == "EGL")
                     container.setUseDisplayX(it == "DisplayX")
                     if (it == "EGL" && filterMode > 1) { filterMode = 0; container.setRendererFilterMode(0) }

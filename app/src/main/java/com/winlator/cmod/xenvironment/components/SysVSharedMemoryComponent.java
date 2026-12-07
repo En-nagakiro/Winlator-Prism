@@ -6,17 +6,13 @@ import com.winlator.cmod.sysvshm.SysVSharedMemory;
 import com.winlator.cmod.xconnector.UnixSocketConfig;
 import com.winlator.cmod.xconnector.XConnectorEpoll;
 import com.winlator.cmod.xenvironment.EnvironmentComponent;
-import com.winlator.cmod.xserver.SHMSegmentManager;
-import com.winlator.cmod.xserver.XServer;
 
 public class SysVSharedMemoryComponent extends EnvironmentComponent {
     private XConnectorEpoll connector;
     public final UnixSocketConfig socketConfig;
     private SysVSharedMemory sysVSharedMemory;
-    private final XServer xServer;
 
-    public SysVSharedMemoryComponent(XServer xServer, UnixSocketConfig socketConfig) {
-        this.xServer = xServer;
+    public SysVSharedMemoryComponent(UnixSocketConfig socketConfig) {
         this.socketConfig = socketConfig;
     }
 
@@ -26,10 +22,6 @@ public class SysVSharedMemoryComponent extends EnvironmentComponent {
         sysVSharedMemory = new SysVSharedMemory();
         connector = new XConnectorEpoll(socketConfig, new SysVSHMConnectionHandler(sysVSharedMemory), new SysVSHMRequestHandler());
         connector.start();
-
-        if (xServer != null) {
-            xServer.setSHMSegmentManager(new SHMSegmentManager(sysVSharedMemory));
-        }
     }
 
     @Override
@@ -39,6 +31,8 @@ public class SysVSharedMemoryComponent extends EnvironmentComponent {
             connector = null;
         }
 
-        sysVSharedMemory.deleteAll();
+        if (sysVSharedMemory != null) {
+            sysVSharedMemory.deleteAll();
+        }
     }
 }

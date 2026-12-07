@@ -14,8 +14,8 @@ root=pathlib.Path(__file__).resolve().parents[6]
 renderer=root/'app/src/main/cpp/winlator/renderer/vulkan'
 tests=pathlib.Path(__file__).resolve().parent
 cmake=(root/'app/src/main/cpp/CMakeLists.txt').read_text()
-target=re.search(r'add_library\(vulkan_renderer SHARED(.*?)\n\)',cmake,re.S)
-assert target, 'Cannot find the renderer target'
+target=re.search(r'set\(LUDASHI_VULKAN_RENDERER_SOURCES(.*?)\n\)',cmake,re.S)
+assert target, 'Cannot find LUDASHI_VULKAN_RENDERER_SOURCES'
 recorders=[]
 for entry in target.group(1).split():
     candidate=root/'app/src/main/cpp'/entry

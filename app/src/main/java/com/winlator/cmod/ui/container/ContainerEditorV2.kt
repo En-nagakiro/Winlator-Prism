@@ -196,10 +196,6 @@ private class ContainerEditorStateV2(
     var mouseWarp by mutableStateOf(editing?.getExtra("mouseWarpOverride", "disable") ?: "disable")
     var drives by mutableStateOf(editing?.drives ?: Container.DEFAULT_DRIVES)
 
-    var displayServer by mutableStateOf(
-        if ((editing?.getExtra("displayServer", "native") ?: "native") == "native") "X++"
-        else "X11"
-    )
     var renderer by mutableStateOf(
         when {
             editing?.getUseDisplayX() == true -> "DisplayX"
@@ -363,7 +359,7 @@ private class ContainerEditorStateV2(
     fun fingerprint(): String = listOf(
         name, screen, audio, audioOptions.toSortedMap(), builtinDecoder, softwareDecoding, hudMode, locale, soundFont,
         fullscreen, simulatedTouch, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, drives,
-        displayServer, renderer, rendererPresentMode, rendererDriver, filterMode, surfaceFormat, trueDisplayX,
+        renderer, rendererPresentMode, rendererDriver, filterMode, surfaceFormat, trueDisplayX,
         displayXPerformanceMode, displayXPresentAtRefreshRate, displayXPresentMode, displayXDynamicRange,
         displayXPrecisePresentation, frameGenEngine, frameGenEnabled, frameGenMultiplier,
         frameGenTargetRate, frameGenFlowScale, graphicsDriver, freedrenoVersion, graphicsConfig,
@@ -528,7 +524,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         container.putExtra("freedrenoVersion", state.freedrenoVersion)
         container.setGraphicsDriver(state.graphicsDriver)
         container.setGraphicsDriverConfig(state.graphicsConfig)
-        container.putExtra("displayServer", if (state.displayServer == "X++") "native" else "java")
+        container.putExtra("displayServer", "native")
         container.setRendererNative(state.renderer == "EGL")
         container.setRendererPresentMode(state.rendererPresentMode)
         container.setRendererDriverId(state.rendererDriver)
@@ -637,7 +633,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     .put("hudMode", state.hudMode.toString())
                     .put("simTouchScreen", if (state.simulatedTouch) "1" else "0")
                     .put("mouseWarpOverride", state.mouseWarp)
-                    .put("displayServer", if (state.displayServer == "X++") "native" else "java")
+                    .put("displayServer", "native")
                     .put("useDisplayX", if (state.renderer == "DisplayX") "1" else "0")
                     .put("surfaceFormat", state.surfaceFormat)
                     .put("trueDisplayX", if (state.trueDisplayX) "1" else "0")
@@ -1140,13 +1136,6 @@ private fun ContainerCategoryV2(
                     SettingsDivider()
                     SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { s.screen = it }
                 }
-                SettingsDivider()
-                SettingChoice(
-                    uiStr(R.string.ui_display_server),
-                    s.displayServer,
-                    listOf("X11", "X++"),
-                    hint = uiStr(R.string.prism_adv_hint_display_server)
-                ) { s.displayServer = it }
                 SettingsDivider()
                 SettingChoice(
                     uiStr(R.string.ui_renderer),

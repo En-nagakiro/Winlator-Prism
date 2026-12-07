@@ -39,7 +39,7 @@ data class PrismConfigPayload(
     val safeEnvVars: String = ""
 ) {
     fun summaryRows(): List<Pair<String, String>> {
-        val displayLabel = if (displayServer == "native") "X++" else "X11"
+        val displayLabel = "X++"
         val fgLabel = if (frameGenEnabled) {
             val eng = if (frameGenEngine.equals("lsfg", true)) "LSFG" else "WFG"
             if (frameGenTargetRate > 0) "$eng · ${frameGenTargetRate} FPS"
@@ -94,7 +94,7 @@ object PrismConfigCode {
             version = 1,
             label = (label ?: container.name).orEmpty().take(48),
             screenSize = container.screenSize.ifBlank { "1280x720" },
-            displayServer = container.getExtra("displayServer", "native"),
+            displayServer = "native",
             renderer = renderer,
             presentMode = container.rendererPresentMode.ifBlank { "fifo" },
             filterMode = container.rendererFilterMode,
@@ -128,7 +128,7 @@ object PrismConfigCode {
             version = 1,
             label = shortcut.name.orEmpty().take(48),
             screenSize = shortcut.getExtra("screenSize", c.screenSize).ifBlank { "1280x720" },
-            displayServer = shortcut.getExtra("displayServer", c.getExtra("displayServer", "native")),
+            displayServer = "native",
             renderer = renderer,
             presentMode = shortcut.getRendererPresentMode().ifBlank { "fifo" },
             filterMode = shortcut.getRendererFilterMode(),
@@ -195,7 +195,7 @@ object PrismConfigCode {
             val version = json.optInt("v", 0)
             if (version != 1) return null
             val screen = json.optString("s", "1280x720").takeIf { it.matches(Regex("""\d{3,4}x\d{3,4}""")) } ?: "1280x720"
-            val displayServer = if (json.optString("ds", "native") == "java") "java" else "native"
+            val displayServer = "native"
             val renderer = when (json.optString("r", "Vulkan")) {
                 "DisplayX" -> "DisplayX"
                 "EGL" -> "EGL"
@@ -230,7 +230,7 @@ object PrismConfigCode {
     @JvmStatic
     fun applyToContainer(container: Container, p: PrismConfigPayload) {
         container.setScreenSize(p.screenSize)
-        container.putExtra("displayServer", p.displayServer)
+        container.putExtra("displayServer", "native")
         container.setUseDisplayX(p.renderer == "DisplayX")
         container.setRendererNative(p.renderer == "EGL")
         container.setRendererPresentMode(p.presentMode)
@@ -262,7 +262,7 @@ object PrismConfigCode {
     @JvmStatic
     fun applyToShortcut(shortcut: Shortcut, p: PrismConfigPayload) {
         shortcut.putExtra("screenSize", p.screenSize)
-        shortcut.putExtra("displayServer", p.displayServer)
+        shortcut.putExtra("displayServer", "native")
         shortcut.setUseDisplayX(p.renderer == "DisplayX")
         shortcut.setRendererNative(p.renderer == "EGL")
         shortcut.setRendererPresentMode(p.presentMode)

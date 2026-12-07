@@ -110,7 +110,7 @@ class PrismCompatPresetsTest {
             )
             assertTrue(
                 "Invalid displayServer ${preset.displayServer} for ${preset.id}",
-                preset.displayServer == "native" || preset.displayServer == "java"
+                preset.displayServer == "native"
             )
             assertTrue(
                 "Invalid renderer ${preset.renderer} for ${preset.id}",
@@ -344,10 +344,10 @@ class PrismCompatPresetsTest {
         assertEquals("-all", env.get("WINEDEBUG"))
         assertEquals("60", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("framerate"))
 
-        // Applying CatSystem2 (Grisaia) sets X11 displayServer, direct touch, FFmpeg, and Box64
+        // Applying CatSystem2 (Grisaia) uses native X++ displayServer, direct touch, FFmpeg, and Box64
         val (_, vnShortcut) = newTestShortcut("Grisaia", "C:\\Games\\Grisaia\\Grisaia.exe")
         PrismGamePresets.applyPresetToShortcut(null, vnShortcut, grisaia, SocTier.MALI_DIMENSITY)
-        assertEquals("java", vnShortcut.getExtra("displayServer"))
+        assertEquals("native", vnShortcut.getExtra("displayServer"))
         assertEquals("wined3d", vnShortcut.getExtra("dxwrapper"))
         assertEquals("1", vnShortcut.getExtra("simTouchScreen"))
         assertEquals("Box64", vnShortcut.getExtra("emulator"))
@@ -507,12 +507,40 @@ class PrismCompatPresetsTest {
         PrismCrashRecovery.applyDxvk231RollbackFix(shortcut)
         assertEquals("dxvk", shortcut.getExtra("dxwrapper"))
         assertEquals("2.3.1", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
+    }
 
-        // 4. X++ (native) <-> X11 (java) display server switch
-        assertEquals("java", PrismCrashRecovery.applyToggleDisplayServerFix(shortcut))
-        assertEquals("java", shortcut.getExtra("displayServer"))
-        assertEquals("native", PrismCrashRecovery.applyToggleDisplayServerFix(shortcut))
-        assertEquals("native", shortcut.getExtra("displayServer"))
+    @Test
+    fun crashRecoveryDetectsEventfdTooManyOpenFiles() {
+        val hints = PrismCrashRecovery.analyzeCrashDiagnostics(
+            exePath = "C:\\Games\\Sekiro\\sekiro.exe",
+            exeDir = null,
+            recentLogText = "0128:err:esync:create_eventfd eventfd: Too many open files\n"
+        )
+        assertTrue(
+            "expected ESYNC FD exhaustion hint, got: $hints",
+            hints.any { it.message.contains("eventfd: Too many open files") && it.message.contains("WINEESYNC=0") }
+        )
+    }
+
+    @Test
+    fun legacyJavaDisplayServerConfigNormalizesToNative() {
+        val legacyJson = """
+            {
+              "presets": [
+                {
+                  "id": "legacy_java_display_test",
+                  "titleCn": "旧版配置归一化",
+                  "titleEn": "Legacy Display Normalization",
+                  "category": "galgame_vn",
+                  "displayServer": "java",
+                  "tipCn": "旧配置自动归一化为原生 X++"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = PrismGamePresets.parseRemoteCatalogJson(legacyJson)
+        assertEquals(1, parsed.size)
+        assertEquals("native", parsed.first().displayServer)
     }
 
     @Test

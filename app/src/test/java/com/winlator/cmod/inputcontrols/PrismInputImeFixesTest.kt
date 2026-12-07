@@ -2,8 +2,10 @@ package com.winlator.cmod.inputcontrols
 
 import android.content.ClipData
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
@@ -12,7 +14,6 @@ import com.winlator.cmod.display.AndroidKeyMapper
 import com.winlator.cmod.display.NativeDisplayInputSink
 import com.winlator.cmod.widget.NativeX11View
 import com.winlator.cmod.widget.PrismImeBridgeView
-import com.winlator.cmod.xserver.Drawable
 import com.winlator.cmod.xserver.ScreenInfo
 import com.winlator.cmod.xserver.XKeycode
 import org.junit.Assert.assertEquals
@@ -639,18 +640,11 @@ class PrismInputImeFixesTest {
             override fun setMagnifierZoom(zoom: Float) {}
             override fun getMagnifierZoom(): Float = 1f
             override fun setUnviewableWMClasses(vararg classes: String) {}
-            override fun addDirectContent(windowId: Int, drawable: Drawable, gpuImage: com.winlator.cmod.renderer.GPUImage) {}
-            override fun nativeRemoveDirectContent(windowId: Int, pixmapId: Int) {}
-            override fun nativeSetCompositeRedirected(windowId: Int, redirected: Boolean) {}
-            override fun nativeCompositeRedirect(srcDrawableId: Int, dstDrawableId: Int, dstX: Short, dstY: Short) {}
-            override fun onUpdateWindowContentDirect(window: com.winlator.cmod.xserver.Window, drawable: Drawable) {}
-            override fun onUpdateWindowContentDirect(window: com.winlator.cmod.xserver.Window, drawable: Drawable, xOff: Short, yOff: Short) {}
             override fun onPointerMove(x: Short, y: Short) {}
             override fun requestRender() {}
             override fun queueEvent(action: Runnable) {}
             override fun onSurfaceChanged(width: Int, height: Int) {}
             override fun forceCleanup() {}
-            override fun setFpsWindowId(windowId: Int) {}
             override fun setPipMode(pipMode: Boolean) {}
             override fun setFrameRating(frameRating: Any) {}
             override fun setFpsLimit(fps: Int) {}
@@ -670,6 +664,103 @@ class PrismInputImeFixesTest {
         downAtRendererTop.recycle()
         assertEquals(640.toShort(), inputSink.pointerX)
         assertEquals(0.toShort(), inputSink.pointerY)
+    }
+
+    @Test
+    fun androidKeyMapperHandlesUnicodeLendingLruEvictionActionMultipleAndDeadKeys() {
+        val sink = NativeDisplayInputSink(ScreenInfo(640, 480))
+        val events = ArrayList<Triple<String, Int, Int>>()
+        sink.keyMapper.addOnKeyListener(object : AndroidKeyMapper.OnKeyListener {
+            override fun onKeyPress(keycode: Byte, keysym: Int) {
+                events.add(Triple("press", keycode.toInt() and 0xff, keysym))
+            }
+
+            override fun onKeyRelease(keycode: Byte) {
+                events.add(Triple("release", keycode.toInt() and 0xff, 0))
+            }
+        })
+
+        // ASCII, shifted ASCII, Enter, and control/surrogate rejection
+        assertTrue(sink.injectCharacter('a'.code))
+        assertEquals(
+            listOf(
+                Triple("press", XKeycode.KEY_A.id.toInt() and 0xff, 0),
+                Triple("release", XKeycode.KEY_A.id.toInt() and 0xff, 0)
+            ),
+            events
+        )
+        events.clear()
+
+        assertTrue(sink.injectCharacter('A'.code))
+        assertEquals(
+            listOf(
+                Triple("press", XKeycode.KEY_SHIFT_L.id.toInt() and 0xff, 0),
+                Triple("press", XKeycode.KEY_A.id.toInt() and 0xff, 0),
+                Triple("release", XKeycode.KEY_A.id.toInt() and 0xff, 0),
+                Triple("release", XKeycode.KEY_SHIFT_L.id.toInt() and 0xff, 0)
+            ),
+            events
+        )
+        events.clear()
+
+        assertFalse(sink.injectCharacter(0x07))
+        assertFalse(sink.injectCharacter(0xD800))
+        assertTrue(events.isEmpty())
+
+        // Unicode spare keycode lending, Mod4 reservation (133/134), reuse, and LRU eviction
+        val keymapCodes = XKeycode.values().map { it.id.toInt() and 0xff }.toSet() + setOf(133, 134)
+        val spareCount = (AndroidKeyMapper.MIN_KEYCODE..AndroidKeyMapper.MAX_KEYCODE).count { it !in keymapCodes }
+        val lentCodes = (0 until spareCount).map { idx ->
+            events.clear()
+            val cp = 0x4e00 + idx
+            assertTrue(sink.injectCharacter(cp))
+            val kc = events.first().second
+            assertEquals(0x01000000 or cp, events.first().third)
+            assertFalse("Mod4/keymap code must not be lent", kc in keymapCodes)
+            kc
+        }
+        assertEquals(spareCount, lentCodes.toSet().size)
+        assertTrue("spare keycodes > 135 must be used", lentCodes.any { it > 135 })
+
+        // Re-touch first lent codePoint -> next new character evicts the second (LRU)
+        events.clear()
+        assertTrue(sink.injectCharacter(0x4e00))
+        assertEquals(lentCodes[0], events.first().second)
+        events.clear()
+        assertTrue(sink.injectCharacter('п'.code))
+        assertEquals(lentCodes[1], events.first().second)
+        assertEquals(0x0100043f, events.first().third)
+
+        // ACTION_MULTIPLE soft keyboard burst
+        events.clear()
+        @Suppress("DEPRECATION")
+        val burst = KeyEvent(SystemClock.uptimeMillis(), "hi 中", KeyCharacterMap.VIRTUAL_KEYBOARD, 0)
+        assertTrue(sink.dispatchAndroidKeyEvent(burst))
+        assertTrue(events.any { it.first == "press" && it.third == 0x01004e2d })
+
+        // Dead keys / ISO control keysyms must not overwrite physical keymap
+        val keyA = XKeycode.KEY_A.id.toInt() and 0xff
+        val idxA = (keyA - AndroidKeyMapper.MIN_KEYCODE) * AndroidKeyMapper.KEYSYMS_PER_KEYCODE
+        val origA = listOf(sink.keyMapper.keysyms[idxA], sink.keyMapper.keysyms[idxA + 1])
+        sink.injectKeyPress(XKeycode.KEY_A, KeyCharacterMap.COMBINING_ACCENT or 0xB4)
+        sink.injectKeyRelease(XKeycode.KEY_A)
+        sink.injectKeyPress(XKeycode.KEY_A, 0x03)
+        sink.injectKeyRelease(XKeycode.KEY_A)
+        assertEquals(origA, listOf(sink.keyMapper.keysyms[idxA], sink.keyMapper.keysyms[idxA + 1]))
+
+        // Non-Latin1 physical KeyEvent routes through spare keycode without clobbering physical KEY_E
+        val keyE = XKeycode.KEY_E.id.toInt() and 0xff
+        val idxE = (keyE - AndroidKeyMapper.MIN_KEYCODE) * AndroidKeyMapper.KEYSYMS_PER_KEYCODE
+        val origE = listOf(sink.keyMapper.keysyms[idxE], sink.keyMapper.keysyms[idxE + 1])
+        events.clear()
+        val euroDown = object : KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_E) {
+            override fun getUnicodeChar(): Int = 0x20AC
+        }
+        assertTrue(sink.dispatchAndroidKeyEvent(euroDown))
+        assertEquals(2, events.size)
+        assertNotEquals(keyE, events[0].second)
+        assertEquals(0x010020AC, events[0].third)
+        assertEquals(origE, listOf(sink.keyMapper.keysyms[idxE], sink.keyMapper.keysyms[idxE + 1]))
     }
 
     // --- B3: ContainerSessionGate abnormal-exit re-entry recovery ---

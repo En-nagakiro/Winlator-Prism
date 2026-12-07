@@ -257,7 +257,7 @@ private fun ContainerSectionScreen(
     var displayXMode by remember { mutableStateOf(settingsContainer.getDisplayXPresentMode()) }
     var displayXRange by remember { mutableStateOf(settingsContainer.getDisplayXDynamicRange()) }
     var displayXPrecise by remember { mutableStateOf(settingsContainer.getDisplayXPrecisePresentation()) }
-    var displayServer by remember(initialDisplayServer) { mutableStateOf(initialDisplayServer) }
+    val displayServer = "X++"
     var screen by remember(initialScreen) { mutableStateOf(initialScreen) }
     var graphics by remember(initialGraphics) { mutableStateOf(initialGraphics) }
     val initialGraphicsValues = remember(initialGraphicsDriverConfig) { parseSemicolonConfig(initialGraphicsDriverConfig) }
@@ -418,13 +418,6 @@ private fun ContainerSectionScreen(
                 SettingsGroup {
                     when (section) {
                         1 -> {
-                            ChoiceSetting(
-                                Icons.Outlined.DesktopWindows,
-                                uiStr(R.string.ui_display_server),
-                                displayServer,
-                                arrayOf("X11", "X++")
-                            ) { displayServer = it }
-                            GroupDivider()
                             ChoiceSetting(
                                 Icons.Outlined.DesktopWindows,
                                 uiStr(R.string.ui_renderer),

@@ -4,10 +4,7 @@ import android.content.Context;
 import android.view.SurfaceView;
 
 import com.winlator.cmod.display.DisplayInputSink;
-import com.winlator.cmod.renderer.GPUImage;
 import com.winlator.cmod.renderer.ViewTransformation;
-import com.winlator.cmod.xserver.Drawable;
-import com.winlator.cmod.xserver.Window;
 
 public abstract class XServerRendererView extends SurfaceView {
 
@@ -32,19 +29,11 @@ public abstract class XServerRendererView extends SurfaceView {
     public abstract float getMagnifierZoom();
     public abstract void setUnviewableWMClasses(String... classes);
 
-    public abstract void addDirectContent(int windowId, Drawable drawable, GPUImage gpuImage);
-    public abstract void nativeRemoveDirectContent(int windowId, int pixmapId);
-    public abstract void nativeSetCompositeRedirected(int windowId, boolean redirected);
-    public abstract void nativeCompositeRedirect(int srcDrawableId, int dstDrawableId, short dstX, short dstY);
-
-    public abstract void onUpdateWindowContentDirect(Window window, Drawable drawable);
-    public abstract void onUpdateWindowContentDirect(Window window, Drawable drawable, short xOff, short yOff);
     public abstract void onPointerMove(short x, short y);
     public abstract void requestRender();
     public abstract void queueEvent(Runnable action);
     public abstract void onSurfaceChanged(int width, int height);
     public abstract void forceCleanup();
-    public abstract void setFpsWindowId(int windowId);
     public abstract void setPipMode(boolean pipMode);
     public abstract void setFrameRating(Object frameRating);
 

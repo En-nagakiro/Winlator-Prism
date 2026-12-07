@@ -9,19 +9,15 @@ JAVA = ROOT / "app/src/main/java/com/winlator/cmod/renderer/MagnifierPan.java"
 CPP = ROOT / "app/src/main/cpp/ludashix11/include/native_magnifier.h"
 NATIVE_VIEW = ROOT / "app/src/main/java/com/winlator/cmod/widget/NativeX11View.java"
 NATIVE_SCREEN = ROOT / "app/src/main/cpp/ludashix11/src/native_screen.cpp"
-VULKAN_VIEW = ROOT / "app/src/main/java/com/winlator/cmod/widget/VulkanXServerView.java"
 
 # Zoom must transform presentation rather than resize the SurfaceView or X11.
 native = NATIVE_VIEW.read_text()
 screen = NATIVE_SCREEN.read_text()
-vulkan = VULKAN_VIEW.read_text()
 assert "nativeMagnifierZoom(handle, zoom)" in native
 assert "nativeImeOffsetY(handle, value)" in native
 assert "setScaleX(" not in native and "setScaleY(" not in native
 assert "void NativeScreen::SetMagnifierZoom(" in screen
 assert "void NativeScreen::SetImeOffsetY(" in screen
-assert "nativeSetTransformAndScissor" in vulkan
-assert "magnifierPan.update(" in vulkan
 
 java_harness = r"""
 import com.winlator.cmod.renderer.MagnifierPan;

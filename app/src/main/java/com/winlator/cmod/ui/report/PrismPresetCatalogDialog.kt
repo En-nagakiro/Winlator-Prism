@@ -794,8 +794,7 @@ private fun PresetItemCard(
                     // Key-Value preview table
                     val rows = buildList {
                         add(uiStr(R.string.prism_config_row_res) to resolved.payload.screenSize.replace("x", "×"))
-                        val displayLabel = if (resolved.payload.displayServer == "java") "X11" else "X++"
-                        add(uiStr(R.string.prism_config_row_render) to "$displayLabel · ${resolved.payload.renderer}")
+                        add(uiStr(R.string.prism_config_row_render) to "X++ · ${resolved.payload.renderer}")
                         add(uiStr(R.string.prism_config_row_driver) to "Wrapper (${resolved.driverVersion})")
                         add(uiStr(R.string.prism_config_row_dx) to resolved.dxSummaryLabel())
                         add(uiStr(R.string.prism_config_row_emu) to resolved.payload.emulator)

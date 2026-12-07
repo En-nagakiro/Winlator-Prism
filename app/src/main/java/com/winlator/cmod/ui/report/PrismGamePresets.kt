@@ -136,7 +136,6 @@ data class ResolvedPreset(
         val parts = ArrayList<String>()
         if (execArgs.contains("-force-gfx-direct", ignoreCase = true)) parts.add("Unity -force-gfx-direct")
         if (preset.hideVm) parts.add("隐藏虚拟化标识")
-        if (payload.displayServer == "java") parts.add("X11 显示服务")
         if (preset.ffmpegSoftVideo) parts.add("FFmpeg 视频软解")
         if (ddrawWrapper.equals("cnc-ddraw", ignoreCase = true)) parts.add("CNC-DDraw")
         return parts.joinToString(" · ")
@@ -1097,7 +1096,7 @@ object PrismGamePresets {
             exeNames = listOf("Grisaia.exe", "cs2.exe"),
             steamAppIds = listOf(345610, 345620, 345630),
             screenSize = "1280x720",
-            displayServer = "java",
+            displayServer = "native",
             dxwrapper = "wined3d",
             dxvkVersion = "",
             ddrawWrapper = "cnc-ddraw",
@@ -1108,7 +1107,7 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
-            tipCn = "CatSystem2 引擎已专门预设 X11 显示服务，彻底规避 X++ 下鼠标悬停按钮卡顿问题。"
+            tipCn = "CatSystem2 引擎已适配原生 X++ 悬停渲染路径，配合直接触控与 FFmpeg 软解开箱即用。"
         ),
         PrismGamePreset(
             id = "nekopara_vol1",
@@ -3118,7 +3117,7 @@ object PrismGamePresets {
                     steamAppIds = readIntList(obj.optJSONArray("steamAppIds")),
                     screenSize = obj.optString("screenSize", "1280x720")
                         .takeIf { it.matches(Regex("""\d{3,4}x\d{3,4}""")) } ?: "1280x720",
-                    displayServer = if (obj.optString("displayServer", "native") == "java") "java" else "native",
+                    displayServer = "native",
                     renderer = when (obj.optString("renderer", "Vulkan")) {
                         "DisplayX" -> "DisplayX"
                         "EGL" -> "EGL"

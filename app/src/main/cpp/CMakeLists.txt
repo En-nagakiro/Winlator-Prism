@@ -32,39 +32,22 @@ add_custom_target(labs_cube_shaders DEPENDS
 
 # Add Winlator shared library
 add_library(winlator SHARED
-        winlator/drawable.c
-        winlator/gpu_image.c
         winlator/process_helper.c
         winlator/sysvshared_memory.c
         winlator/xinput_stream.c
         winlator/xoutput_stream.c
         winlator/xconnector_epoll.c
         winlator/vulkan.c
-        winlator/renderer/egl.cpp
-        winlator/renderer/renderer_jni.cpp
-        winlator/renderer/shader.cpp
-        winlator/renderer/window.cpp
-        winlator/renderer/cursor.cpp
-        winlator/renderer/xform.cpp
-        winlator/renderer/view_transformation.cpp
-        winlator/renderer/displayx.cpp
-        winlator/renderer/effectcomposer/effect_composer.cpp
 )
 
 add_dependencies(winlator labs_cube_shaders)
-target_include_directories(winlator PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(winlator PRIVATE ${CMAKE_CURRENT_BINARY_DIR} winlator/include)
 target_compile_options(winlator PRIVATE -Wall -Wextra)
-target_compile_features(winlator PRIVATE cxx_std_17)
-target_include_directories(winlator PRIVATE winlator/renderer winlator/renderer/effectcomposer winlator/include)
 
 target_link_libraries(winlator
         log
         m
         android
-        jnigraphics
-        EGL
-        GLESv2
-        GLESv3
         adrenotools
         vulkan
 )
@@ -94,9 +77,7 @@ target_link_libraries(fusedircache
         dl
 )
 
-# Keep the Pypetto DisplayX/EGL target above untouched.  The optional Vulkan
-# renderer is a separate JNI library so selecting it cannot change the native
-# presentation path used by DisplayX or EGL.
+# Shared Vulkan renderer and frame generation sources compiled directly into libludashix11.so.
 set(VULKAN_RENDERER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/winlator/renderer/vulkan)
 
 add_custom_command(
@@ -170,8 +151,17 @@ include_directories(
 add_subdirectory(wfg)
 add_subdirectory(lsfg-import)
 
-add_library(vulkan_renderer SHARED
-        winlator/renderer/vulkan/vulkan_jni.cpp
+add_custom_target(vulkan_renderer_shaders DEPENDS
+        ${CMAKE_CURRENT_BINARY_DIR}/window_vert.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_frag.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_sgsr_frag.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_fsr1_frag.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_lanczos_frag.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_stretch_frag.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_postfx_frag.h
+)
+
+set(LUDASHI_VULKAN_RENDERER_SOURCES
         winlator/renderer/vulkan/VulkanRendererContext.cpp
         winlator/renderer/vulkan/VulkanDeviceSwapchain.cpp
         winlator/renderer/vulkan/VulkanPipelines.cpp
@@ -198,37 +188,6 @@ add_library(vulkan_renderer SHARED
 
         winlator/renderer/vulkan/view_transformation.cpp
         winlator/renderer/vulkan/xform.cpp
-
-        ${CMAKE_CURRENT_BINARY_DIR}/window_vert.h
-        ${CMAKE_CURRENT_BINARY_DIR}/window_frag.h
-        ${CMAKE_CURRENT_BINARY_DIR}/window_sgsr_frag.h
-        ${CMAKE_CURRENT_BINARY_DIR}/window_fsr1_frag.h
-        ${CMAKE_CURRENT_BINARY_DIR}/window_lanczos_frag.h
-        ${CMAKE_CURRENT_BINARY_DIR}/window_stretch_frag.h
-        ${CMAKE_CURRENT_BINARY_DIR}/window_postfx_frag.h
-)
-
-set_target_properties(vulkan_renderer PROPERTIES
-        CXX_STANDARD 17
-        CXX_STANDARD_REQUIRED ON
-        CXX_EXTENSIONS OFF
-)
-
-target_compile_options(vulkan_renderer PRIVATE
-        -Wall -Wextra -fvisibility=hidden
-)
-
-target_compile_definitions(vulkan_renderer PRIVATE LSFG_DXBC_TRANSLATION=1)
-
-target_link_libraries(vulkan_renderer
-        lsfg_dxbc
-        wfg
-        log
-        android
-        vulkan
-        adrenotools
-        dl
-        atomic
 )
 
 
