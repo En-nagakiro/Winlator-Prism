@@ -21,7 +21,7 @@ def method(source, signature):
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    context = (root / 'VulkanRendererContext.cpp').read_text()
+    context = (root / 'VulkanFrameGen.cpp').read_text()
     filters = (root / 'VulkanRendererFilters.cpp').read_text()
     methods = '\n'.join(method(context, signature) for signature in [
         'uint32_t VulkanRendererContext::desiredFrameGenGenerations(',
