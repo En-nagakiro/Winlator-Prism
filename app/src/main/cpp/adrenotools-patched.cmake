@@ -12,6 +12,7 @@ endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_FILE}"
     "${_adrenotools_src}/lib/linkernsbypass/android_linker_ns.cpp"
+    "${_adrenotools_src}/lib/linkernsbypass/elf_soname_patcher.cpp"
     "${_adrenotools_src}/src/hook/hook_impl.cpp"
 )
 
@@ -48,8 +49,20 @@ string(REPLACE "\r\n" "\n" _linker_ns_text "${_linker_ns_text}")
 
 _adrenotools_replace_exact(_linker_ns_text
     "#include <sys/mman.h>\n#include \"elf_soname_patcher.h\""
-    "#include <sys/mman.h>\n#include <sys/auxv.h>\n#include \"elf_soname_patcher.h\""
+    "#include <mutex>\n#include <sys/mman.h>\n#include <sys/auxv.h>\n#include \"elf_soname_patcher.h\""
     "android_linker_ns.cpp:auxv-include"
+)
+
+_adrenotools_replace_exact(_linker_ns_text
+    "void *linkernsbypass_namespace_dlopen_unique(const char *libPath, const char *libTargetDir, int flags, android_namespace_t *ns) {\n    static std::array<char, PATH_MAX> PathBuf{};\n\n    // Used as a unique ID for overwriting soname and creating target lib files\n    static uint16_t TargetId{};\n\n    int libTargetFd{[&] () {\n        if (libTargetDir) {\n            snprintf(PathBuf.data(), PathBuf.size(), \"%s/%d_patched.so\", libTargetDir, TargetId);\n            return open(PathBuf.data(), O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);\n        } else {\n            // If memfd isn't supported errno will contain ENOSYS after calling\n            errno = 0;\n            int fd{static_cast<int>(syscall(__NR_memfd_create, libPath, 0))};\n            if (errno == ENOSYS || fd < 0)\n                return -1;\n            else\n                return fd;\n        }\n    }()};\n    if (libTargetFd == -1)\n        return nullptr;\n\n    // Partially overwrite soname with 3 digits (replacing lib...) with to make sure a cached so isn't loaded\n    std::array<char, 3> sonameOverwrite{};\n    snprintf(sonameOverwrite.data(), sonameOverwrite.size(), \"%03u\", TargetId++);\n\n    if (!elf_soname_patch(libPath, libTargetFd, sonameOverwrite.data()))\n        return nullptr;\n\n    // Load our patched library into the hook namespace\n    android_dlextinfo hookExtInfo{\n        .flags = ANDROID_DLEXT_USE_NAMESPACE | ANDROID_DLEXT_USE_LIBRARY_FD,\n        .library_fd = libTargetFd,\n        .library_namespace = ns\n    };\n\n    // Make a path that looks about right\n    snprintf(PathBuf.data(), PathBuf.size(), \"/proc/self/fd/%d\", libTargetFd);\n\n    return android_dlopen_ext(PathBuf.data(), flags, &hookExtInfo);\n}"
+    "void *linkernsbypass_namespace_dlopen_unique(const char *libPath, const char *libTargetDir, int flags, android_namespace_t *ns) {\n    static std::mutex targetMutex;\n    static uint16_t TargetId{};\n    uint16_t currentId{};\n    {\n        std::lock_guard<std::mutex> lock(targetMutex);\n        currentId = TargetId++;\n    }\n\n    std::array<char, PATH_MAX> pathBuf{};\n\n    int libTargetFd{[&] () {\n        if (libTargetDir) {\n            snprintf(pathBuf.data(), pathBuf.size(), \"%s/%u_patched.so\", libTargetDir, static_cast<unsigned>(currentId));\n            return open(pathBuf.data(), O_CREAT | O_RDWR | O_TRUNC, S_IRUSR | S_IWUSR);\n        } else {\n            // If memfd isn't supported errno will contain ENOSYS after calling\n            errno = 0;\n            int fd{static_cast<int>(syscall(__NR_memfd_create, libPath, 0))};\n            if (errno == ENOSYS || fd < 0)\n                return -1;\n            else\n                return fd;\n        }\n    }()};\n    if (libTargetFd == -1)\n        return nullptr;\n\n    // Partially overwrite soname with 3 digits (replacing lib...) to make sure a cached so isn't loaded\n    std::array<char, 4> sonameOverwrite{};\n    snprintf(sonameOverwrite.data(), sonameOverwrite.size(), \"%03u\", static_cast<unsigned>(currentId % 1000u));\n\n    if (!elf_soname_patch(libPath, libTargetFd, sonameOverwrite.data())) {\n        close(libTargetFd);\n        return nullptr;\n    }\n\n    // Load our patched library into the hook namespace\n    android_dlextinfo hookExtInfo{\n        .flags = ANDROID_DLEXT_USE_NAMESPACE | ANDROID_DLEXT_USE_LIBRARY_FD,\n        .library_fd = libTargetFd,\n        .library_namespace = ns\n    };\n\n    // Make a path that looks about right\n    snprintf(pathBuf.data(), pathBuf.size(), \"/proc/self/fd/%d\", libTargetFd);\n\n    void *handle = android_dlopen_ext(pathBuf.data(), flags, &hookExtInfo);\n    close(libTargetFd);\n    return handle;\n}"
+    "android_linker_ns.cpp:unique-dlopen-fixes"
+)
+
+_adrenotools_replace_exact(_linker_ns_text
+    "        // Some devices ship with --X mapping for exexecutables so work around that\n        mprotect(align_ptr(reinterpret_cast<void *>(&dlopen)), getpagesize(), PROT_WRITE | PROT_READ | PROT_EXEC);"
+    "        // Some devices ship with --X mapping for executables so work around that; prefer W^X-safe PROT_READ|PROT_EXEC first\n        auto dlopenPage{align_ptr(reinterpret_cast<void *>(&dlopen))};\n        if (mprotect(dlopenPage, getpagesize(), PROT_READ | PROT_EXEC) != 0)\n            mprotect(dlopenPage, getpagesize(), PROT_WRITE | PROT_READ | PROT_EXEC);"
+    "android_linker_ns.cpp:dlopen-mprotect-wx"
 )
 
 _adrenotools_replace_exact(_linker_ns_text
@@ -72,7 +85,27 @@ _adrenotools_replace_exact(_linker_ns_text
 
 _adrenotools_write_if_changed("${_adrenotools_dst}/lib/linkernsbypass/android_linker_ns.cpp" "${_linker_ns_text}")
 
-# Patch 2: src/hook/hook_impl.cpp
+# Patch 2: lib/linkernsbypass/elf_soname_patcher.cpp
+# - Check mmap against MAP_FAILED (not nullptr) and open against < 0 (not == false).
+# - Always close(libFd) and munmap(mappedLib, libStat.st_size) on all exit paths.
+file(READ "${_adrenotools_src}/lib/linkernsbypass/elf_soname_patcher.cpp" _elf_patcher_text)
+string(REPLACE "\r\n" "\n" _elf_patcher_text "${_elf_patcher_text}")
+
+_adrenotools_replace_exact(_elf_patcher_text
+    "    struct stat libStat{};\n    if (stat(libPath, &libStat))\n        return false;\n\n    if (ftruncate(targetFd, libStat.st_size) == -1)\n        return false;\n\n    // Map the memory so we can read our elf into it\n    auto mappedLib{reinterpret_cast<uint8_t *>(mmap(nullptr, libStat.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, targetFd, 0))};\n    if (!mappedLib)\n        return false;\n\n    int libFd{open(libPath, O_RDONLY)};\n    if (libFd == false)\n        return false;\n\n    // Read lib elf into target file\n    if (read(libFd, mappedLib, libStat.st_size) != libStat.st_size)\n        return false;\n\n    // No longer needed\n    close(libFd);"
+    "    struct stat libStat{};\n    if (stat(libPath, &libStat) || libStat.st_size <= 0)\n        return false;\n\n    if (ftruncate(targetFd, libStat.st_size) == -1)\n        return false;\n\n    // Map the memory so we can read our elf into it\n    void *mappedRaw{mmap(nullptr, libStat.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, targetFd, 0)};\n    if (mappedRaw == MAP_FAILED)\n        return false;\n    auto mappedLib{reinterpret_cast<uint8_t *>(mappedRaw)};\n\n    int libFd{open(libPath, O_RDONLY)};\n    if (libFd < 0) {\n        munmap(mappedLib, libStat.st_size);\n        return false;\n    }\n\n    // Read lib elf into target file\n    if (read(libFd, mappedLib, libStat.st_size) != libStat.st_size) {\n        close(libFd);\n        munmap(mappedLib, libStat.st_size);\n        return false;\n    }\n\n    // No longer needed\n    close(libFd);"
+    "elf_soname_patcher.cpp:mmap-fd-checks"
+)
+
+_adrenotools_replace_exact(_elf_patcher_text
+    "            // Iterate over .dynamic entries to find DT_SONAME\n            for (ElfW(Xword) k{}; k < (sHdr.sh_size / sHdr.sh_entsize); k++) {\n                auto &dynHdrEntry{dynHdrEntries[k]};\n                if (dynHdrEntry.d_tag == DT_SONAME) {\n                    char *soname{strTab + dynHdrEntry.d_un.d_val};\n\n                    // Partially replace the old soname with the soname patch\n                    size_t charIdx{};\n                    for (; soname[charIdx] != 0 && sonamePatch[charIdx] != 0; charIdx++)\n                        soname[charIdx] = sonamePatch[charIdx];\n\n                    return true;\n                }\n            }\n        }\n    }\n\n    return false;"
+    "            if (sHdr.sh_entsize == 0)\n                continue;\n\n            // Iterate over .dynamic entries to find DT_SONAME\n            for (ElfW(Xword) k{}; k < (sHdr.sh_size / sHdr.sh_entsize); k++) {\n                auto &dynHdrEntry{dynHdrEntries[k]};\n                if (dynHdrEntry.d_tag == DT_SONAME) {\n                    char *soname{strTab + dynHdrEntry.d_un.d_val};\n\n                    // Partially replace the old soname with the soname patch\n                    size_t charIdx{};\n                    for (; soname[charIdx] != 0 && sonamePatch[charIdx] != 0; charIdx++)\n                        soname[charIdx] = sonamePatch[charIdx];\n\n                    munmap(mappedLib, libStat.st_size);\n                    return true;\n                }\n            }\n        }\n    }\n\n    munmap(mappedLib, libStat.st_size);\n    return false;"
+    "elf_soname_patcher.cpp:munmap-all-exits"
+)
+
+_adrenotools_write_if_changed("${_adrenotools_dst}/lib/linkernsbypass/elf_soname_patcher.cpp" "${_elf_patcher_text}")
+
+# Patch 3: src/hook/hook_impl.cpp
 # - Trigger lazy linkernsbypass resolution before using linker namespace functions.
 file(READ "${_adrenotools_src}/src/hook/hook_impl.cpp" _hook_impl_text)
 string(REPLACE "\r\n" "\n" _hook_impl_text "${_hook_impl_text}")

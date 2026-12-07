@@ -4,63 +4,103 @@
 #define printf(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
 
 void EGLRenderer::start() {
+    if (renderingThread.joinable()) {
+        stop();
+    }
+    {
+        auto lock = renderLock.lock();
+        stopped = false;
+        requestUpdate = false;
+        state = State::NONE;
+    }
     renderingThread = std::thread(&EGLRenderer::renderingThreadLoop, this);
 }
 
 void EGLRenderer::queueEvent(std::function<void()> func) {
     auto lock = renderLock.lock();
-    eventQueue.push(func);
+    if (stopped) return;
+    eventQueue.push(std::move(func));
     renderLock.notify();
 }
 
 void EGLRenderer::requestRenderer() {
     auto lock = renderLock.lock();
+    if (stopped) return;
     requestUpdate = true;
     renderLock.notify();
 }
 
 void EGLRenderer::createSurface(ANativeWindow *window) {
     auto lock = renderLock.lock();
+    if (stopped) {
+        if (window) ANativeWindow_release(window);
+        return;
+    }
+    if (this->window && this->window != window) {
+        ANativeWindow_release(this->window);
+    }
     this->window = window;
     state = State::CREATE_SURFACE;
     renderLock.notify();
-    renderLock.wait(lock, [&]{ return state == State::NONE; });
+    renderLock.wait(lock, [&]{ return state == State::NONE || stopped; });
 }
 
 void EGLRenderer::destroySurface() {
     auto lock = renderLock.lock();
-    this->window = nullptr;
+    if (stopped) {
+        if (this->window) {
+            ANativeWindow_release(this->window);
+            this->window = nullptr;
+        }
+        return;
+    }
     state = State::DESTROY_SURFACE;
     renderLock.notify();
-    renderLock.wait(lock, [&]{ return state == State::NONE; });
+    renderLock.wait(lock, [&]{ return state == State::NONE || stopped; });
 }
 
 void EGLRenderer::changeSurface(int width, int height) {
     auto lock = renderLock.lock();
+    if (stopped) return;
     this->surfaceWidth = width;
     this->surfaceHeight = height;
     state = State::CHANGE_SURFACE;
     renderLock.notify();
-    renderLock.wait(lock, [&]{ return state == State::NONE; });
+    renderLock.wait(lock, [&]{ return state == State::NONE || stopped; });
 }
 
 void EGLRenderer::stop() {
-    stopped = true;
+    {
+        auto lock = renderLock.lock();
+        stopped = true;
+    }
     renderLock.notify();
+    if (renderingThread.joinable()) {
+        renderingThread.join();
+    }
+    auto lock = renderLock.lock();
+    while (!eventQueue.empty()) eventQueue.pop();
+    renderableWindows.clear();
+    if (this->window) {
+        ANativeWindow_release(this->window);
+        this->window = nullptr;
+    }
 }
 
 void EGLRenderer::pause() {
     auto lock = renderLock.lock();
+    if (stopped) return;
     state = State::PAUSE;
     renderLock.notify();
-    renderLock.wait(lock, [&]{ return state == State::NONE; });
+    renderLock.wait(lock, [&]{ return state == State::NONE || stopped; });
 }
 
 void EGLRenderer::resume() {
     auto lock = renderLock.lock();
+    if (stopped) return;
     state = State::RESUME;
     renderLock.notify();
-    renderLock.wait(lock, [&]{ return state == State::NONE; });
+    renderLock.wait(lock, [&]{ return state == State::NONE || stopped; });
 }
 
 void EGLRenderer::renderingThreadLoop() {
@@ -89,22 +129,34 @@ void EGLRenderer::renderingThreadLoop() {
             } 
         });
         
-        State currState = state;
-        state = State::NONE;
-        
         if (stopped) {
             printf("Stopping renderingThread");
+            lock.unlock();
+            if (drawableShader) {
+                delete drawableShader;
+                drawableShader = nullptr;
+            }
+            if (display != EGL_NO_DISPLAY) {
+                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                if (surface != EGL_NO_SURFACE) destroyEGLSurface();
+                if (context != EGL_NO_CONTEXT) destroyEGLContext();
+                eglTerminate(display);
+                display = EGL_NO_DISPLAY;
+            }
             cache->detachEnv(env);
             return;
         }
         
-        if (!eventQueue.empty()) {
-            func = eventQueue.front();
+        if (state == State::NONE && !eventQueue.empty()) {
+            func = std::move(eventQueue.front());
             eventQueue.pop();
             lock.unlock();
             func();
             continue;
         }    
+
+        State currState = state;
+        state = State::NONE;
         
         if (currState == State::PAUSE) {
             printf("Received state PAUSE");
@@ -120,11 +172,16 @@ void EGLRenderer::renderingThreadLoop() {
         
         if (badSurface || badContext) {
             printf("Invalidating current context and surface");
-            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+            if (display != EGL_NO_DISPLAY)
+                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         }
         
         if (badContext) {
             printf("Destroying invalid context");
+            if (drawableShader) {
+                delete drawableShader;
+                drawableShader = nullptr;
+            }
             destroyEGLContext();
             badContext = false;
         }
@@ -137,13 +194,16 @@ void EGLRenderer::renderingThreadLoop() {
         
         if (currState == State::CREATE_SURFACE) {
             printf("Received state CREATE_SURFACE");
-            hasSurface = true;
+            hasSurface = (this->window != nullptr);
             renderLock.notify();
         }
             
         if (currState == State::CHANGE_SURFACE) {
             printf("Received state CHANGE_SURFACE");
-            viewTransformation.update(surfaceWidth, surfaceHeight, windowManager->getRootWindow()->width, windowManager->getRootWindow()->height);    
+            auto rootWindow = windowManager ? windowManager->getRootWindow() : nullptr;
+            if (rootWindow) {
+                viewTransformation.update(surfaceWidth, surfaceHeight, rootWindow->width, rootWindow->height);    
+            }
             viewportNeedsUpdate = true;
             surfaceChanged = true;
             sizeChanged = true;
@@ -155,13 +215,26 @@ void EGLRenderer::renderingThreadLoop() {
             printf("Received state DESTROY_SURFACE");
             hasSurface = false;
             surfaceChanged = false;
-            badSurface = true;
+            if (display != EGL_NO_DISPLAY) {
+                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                if (surface != EGL_NO_SURFACE) destroyEGLSurface();
+            }
+            if (this->window) {
+                ANativeWindow_release(this->window);
+                this->window = nullptr;
+            }
+            badSurface = false;
             renderLock.notify();
         }
             
-        if (requestUpdate && hasSurface && surfaceChanged && !badSurface && !badContext && !paused) {
+        ANativeWindow *localWindow = nullptr;
+        if (requestUpdate && hasSurface && surfaceChanged && !badSurface && !badContext && !paused && this->window != nullptr) {
             if (context == EGL_NO_CONTEXT) init();
-            if (surface == EGL_NO_SURFACE) createEGLSurface = true;
+            if (context != EGL_NO_CONTEXT && surface == EGL_NO_SURFACE) {
+                createEGLSurface = true;
+                localWindow = this->window;
+                ANativeWindow_acquire(localWindow);
+            }
             requestRender = requestUpdate;
             requestUpdate = false;
         }
@@ -169,11 +242,14 @@ void EGLRenderer::renderingThreadLoop() {
         lock.unlock();
         
         if (createEGLSurface) {
-            this->createEGLSurface(this->window);
+            this->createEGLSurface(localWindow);
+            if (localWindow) ANativeWindow_release(localWindow);
             createEGLSurface = false;
         }
         
-        if (sizeChanged) {
+        const bool canDraw = (display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE &&
+                              context != EGL_NO_CONTEXT && drawableShader != nullptr);
+        if (sizeChanged && canDraw) {
             printf("Redrawing screen after surface changed");
             EGLBoolean ret = drawFrame();
             if (ret == EGL_FALSE) {
@@ -185,7 +261,7 @@ void EGLRenderer::renderingThreadLoop() {
             }
         }
         
-        if (requestRender) {
+        if (requestRender && canDraw) {
             EGLBoolean ret = drawFrame();
             if (ret == EGL_FALSE) {
                 printf("Failed to draw frame");
@@ -283,19 +359,31 @@ void EGLRenderer::renderWindows() {
 }
 
 void EGLRenderer::renderCursor() {
-    jobject pointWindowObj = env->CallObjectMethod(xServer->inputDeviceManager, cache->getPointWindow);
-    jint id = env->GetIntField(pointWindowObj, cache->windowID);
-    auto pointWindow = windowManager->getWindow(id);
+    Window *pointWindow = nullptr;
+    if (xServer && xServer->inputDeviceManager) {
+        jobject pointWindowObj = env->CallObjectMethod(xServer->inputDeviceManager, cache->getPointWindow);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        } else if (pointWindowObj != nullptr) {
+            jint id = env->GetIntField(pointWindowObj, cache->windowID);
+            env->DeleteLocalRef(pointWindowObj);
+            pointWindow = windowManager->getWindow(id);
+        }
+    }
+    auto rootWindow = windowManager->getRootWindow();
+    if (!rootWindow || rootWindow->width <= 0 || rootWindow->height <= 0) return;
     auto cursor = (pointWindow != nullptr) ? pointWindow->cursor : nullptr;
-    int x = std::clamp(cursorManager->pointer.posX, 0, windowManager->getRootWindow()->width - 1);
-    int y = std::clamp(cursorManager->pointer.posY, 0, windowManager->getRootWindow()->height - 1);
+    int x = std::clamp(cursorManager->pointer.posX, 0, rootWindow->width - 1);
+    int y = std::clamp(cursorManager->pointer.posY, 0, rootWindow->height - 1);
 
     if (cursor != nullptr) {
         if (cursor->visible)
             renderDrawable(cursor->image.get(), x - cursor->hotspotX, y - cursor->hotspotY, false);
     }    
     else {
-        renderDrawable(cursorManager->getRootCursor()->image.get(), x, y, false);
+        auto rootCursor = cursorManager->getRootCursor();
+        if (rootCursor && rootCursor->image)
+            renderDrawable(rootCursor->image.get(), x, y, false);
     }        
 }
 
@@ -317,7 +405,7 @@ void EGLRenderer::renderDrawable(Drawable *drawable, int x, int y, bool isWindow
         drawable->glTexture->sizeChanged = false;
     }
         
-    if (drawable->glTexture->isDirty) {
+    if (drawable->glTexture && drawable->glTexture->isDirty) {
         updateTextureDrawable(drawable->glTexture.get(), drawable->width, drawable->height, drawable->data);
         drawable->glTexture->isDirty = false;
     }    
@@ -397,7 +485,7 @@ void EGLRenderer::init() {
     };
     
     result = eglChooseConfig(display, attrib_list, &config, 1, &num_configs);
-    if (result != EGL_TRUE || num_configs < 0) {
+    if (result != EGL_TRUE || num_configs <= 0) {
         printf("Failed to find suitable egl config");
         return;
     }
@@ -560,8 +648,14 @@ void EGLRenderer::reallocateTextureDirect(GLTexture *texture, AHardwareBuffer* h
 void EGLRenderer::destroyTexture(GLTexture* texture) {
     if (!texture) return;
     
-    glDeleteTextures(1, (GLuint *)&texture->id);
-    eglDestroyImageKHR(display, texture->eglImage);
+    if (texture->id) {
+        glDeleteTextures(1, (GLuint *)&texture->id);
+        texture->id = 0;
+    }
+    if (display != EGL_NO_DISPLAY && texture->eglImage) {
+        eglDestroyImageKHR(display, texture->eglImage);
+        texture->eglImage = EGL_NO_IMAGE_KHR;
+    }
 }
 
 void EGLRenderer::updateTextureDrawable(GLTexture *texture, int width, int height, void *data) {
@@ -571,12 +665,14 @@ void EGLRenderer::updateTextureDrawable(GLTexture *texture, int width, int heigh
 }
 
 void EGLRenderer::destroyEGLSurface() {
-    eglDestroySurface(display, surface);
+    if (display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE)
+        eglDestroySurface(display, surface);
     surface = EGL_NO_SURFACE;
 }
 
 void EGLRenderer::destroyEGLContext() {
-    eglDestroyContext(display, context);
+    if (display != EGL_NO_DISPLAY && context != EGL_NO_CONTEXT)
+        eglDestroyContext(display, context);
     context = EGL_NO_CONTEXT;
 }
 

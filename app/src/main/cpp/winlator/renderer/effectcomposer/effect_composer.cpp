@@ -58,7 +58,7 @@ bool EffectComposer::isColorSwapEnabled() {
 }
 
 bool EffectComposer::isSuitableForColorSwap(Drawable *drawable) {
-    return isColorSwapEnabled() && !drawable->isDirectContent && !drawable->isDisplayX;
+    return drawable != nullptr && isColorSwapEnabled() && !drawable->isDirectContent && !drawable->isDisplayX;
 }
 
 bool EffectComposer::isPending() {
@@ -608,9 +608,9 @@ VkResult EffectComposer::createComposerTexture(Drawable *drawable) {
 }
 
 void EffectComposer::destroyComposerTexture(Drawable *drawable) {
-    vkDeviceWaitIdle(device);
-    
-    if (!drawable->composerTexture) return;
+    if (!drawable || !drawable->composerTexture) return;
+    if (initialized && device != VK_NULL_HANDLE)
+        vkDeviceWaitIdle(device);
     
     auto descriptorPool = poolsBuffer.getPoolForSet(drawable->composerTexture->vkDescriptorSet);
     if (descriptorPool) {

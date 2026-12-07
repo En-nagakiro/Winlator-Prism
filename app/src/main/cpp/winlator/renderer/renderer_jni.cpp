@@ -54,6 +54,7 @@ Java_com_winlator_cmod_widget_XServerView_nativeInit(JNIEnv *env, jobject thiz, 
     drawable->width = env->GetShortField(drawableObj, cache.drawableWidth);
     drawable->height = env->GetShortField(drawableObj, cache.drawableHeight);
     drawable->ahb = (AHardwareBuffer *)env->GetLongField(drawableObj, cache.drawableAHB);
+    if (drawable->ahb) AHardwareBuffer_acquire(drawable->ahb);
     drawable->stride = env->GetShortField(drawableObj, cache.drawableStride);
     drawable->format = env->GetIntField(drawableObj, cache.drawableFormat);
     drawable->data = nullptr;
@@ -89,13 +90,19 @@ Java_com_winlator_cmod_widget_XServerView_nativeInit(JNIEnv *env, jobject thiz, 
     AAssetManager *assetManager = AAssetManager_fromJava(env, assetManagerObject);
     
     AAsset *cursorAsset = AAssetManager_open(assetManager, "cursor.png", AASSET_MODE_BUFFER);
+    if (!cursorAsset)
+        return;
     off_t len = AAsset_getLength(cursorAsset);
     const unsigned char *data = static_cast<const unsigned char *>(AAsset_getBuffer(cursorAsset));
     
-    int w, h, c, ret;
-    unsigned char *cursorData = stbi_load_from_memory(data, len, &w, &h, &c, 4);
+    int w = 0, h = 0, c = 0, ret = 0;
+    unsigned char *cursorData = data ? stbi_load_from_memory(data, len, &w, &h, &c, 4) : nullptr;
     
     AAsset_close(cursorAsset);
+    if (!cursorData || w <= 0 || h <= 0) {
+        if (cursorData) stbi_image_free(cursorData);
+        return;
+    }
     
     auto cursorDrawable = std::make_unique<struct Drawable>();
     cursorDrawable->id = -1;
@@ -119,18 +126,23 @@ Java_com_winlator_cmod_widget_XServerView_nativeInit(JNIEnv *env, jobject thiz, 
                  AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
                  
     ret = AHardwareBuffer_allocate(&desc, &cursorDrawable->ahb);
-    if (ret != 0)
-        return; 
+    if (ret != 0) {
+        stbi_image_free(cursorData);
+        return;
+    }
         
     AHardwareBuffer_Desc outDesc{};
     AHardwareBuffer_describe(cursorDrawable->ahb, &outDesc);
     cursorDrawable->stride = outDesc.stride;
         
-    uint8_t *dst, *src;
+    uint8_t *dst = nullptr, *src = nullptr;
         
     ret = AHardwareBuffer_lock(cursorDrawable->ahb, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, reinterpret_cast<void **>(&dst));
-    if (ret != 0)    
+    if (ret != 0 || !dst) {
+        if (ret == 0) AHardwareBuffer_unlock(cursorDrawable->ahb, nullptr);
+        stbi_image_free(cursorData);
         return;
+    }
         
     src = reinterpret_cast<uint8_t *>(cursorData);
     
@@ -139,6 +151,7 @@ Java_com_winlator_cmod_widget_XServerView_nativeInit(JNIEnv *env, jobject thiz, 
     }
     
     AHardwareBuffer_unlock(cursorDrawable->ahb, nullptr);
+    stbi_image_free(cursorData);
     
     auto rootCursor = std::make_unique<struct Cursor>();
     rootCursor->id = cursorDrawable->id;
@@ -215,6 +228,7 @@ Java_com_winlator_cmod_widget_XServerView_nativeCreateWindow(JNIEnv *env, jobjec
         drawable->height = env->GetShortField(drawableObj, cache.drawableHeight);
         drawable->data = nullptr;
         drawable->ahb = (AHardwareBuffer *)env->GetLongField(drawableObj, cache.drawableAHB);
+        if (drawable->ahb) AHardwareBuffer_acquire(drawable->ahb);
         drawable->stride = env->GetShortField(drawableObj, cache.drawableStride);
         drawable->format = env->GetIntField(drawableObj, cache.drawableFormat);
         drawable->isDirectContent = false;
@@ -241,8 +255,10 @@ Java_com_winlator_cmod_widget_XServerView_nativeCreateWindow(JNIEnv *env, jobjec
     
     if (parentId > -1) {
         auto parent = windowManager.getWindow(parentId);
-        window->parent = parent;
-        parent->children.push_back(window.get());
+        if (parent) {
+            window->parent = parent;
+            parent->children.push_back(window.get());
+        }
     }
     
     if (xserver.isDisplayX())
@@ -293,7 +309,7 @@ Java_com_winlator_cmod_widget_XServerView_nativeDestroyWindow(JNIEnv *env, jobje
     }    
     else {
         renderer.queueEvent([window] { 
-            if (window->inputOutput && window->drawable->glTexture != nullptr) 
+            if (window->inputOutput && window->drawable && window->drawable->glTexture != nullptr) 
                 renderer.destroyTexture(window->drawable->glTexture.get());
                 
             windowManager.deleteWindow(window);
@@ -311,6 +327,7 @@ Java_com_winlator_cmod_widget_XServerView_nativeCreateCursor(JNIEnv *env, jobjec
     drawable->height = env->GetShortField(drawableObj, cache.drawableHeight);
     drawable->data = nullptr;
     drawable->ahb = (AHardwareBuffer *)env->GetLongField(drawableObj, cache.drawableAHB);
+    if (drawable->ahb) AHardwareBuffer_acquire(drawable->ahb);
     drawable->stride = env->GetShortField(drawableObj, cache.drawableStride);
     drawable->format = env->GetIntField(drawableObj, cache.drawableFormat);
     drawable->isDirectContent = false;
@@ -339,15 +356,21 @@ Java_com_winlator_cmod_widget_XServerView_nativeFreeCursor(JNIEnv *env, jobject 
     if (!xserver.isDisplayX()) {
         renderer.queueEvent([cursor] { 
             JNIEnv *env = cache.getEnv();
-            if (cursor->image->glTexture != nullptr)
+            if (cursor->image && cursor->image->glTexture != nullptr)
                 renderer.destroyTexture(cursor->image->glTexture.get()); 
                 
-            jobject pointWindowObj = env->CallObjectMethod(xserver.inputDeviceManager, cache.getPointWindow);
-            jint id = env->GetIntField(pointWindowObj, cache.windowID);
-
-            auto pointWindow = windowManager.getWindow(id);
-            if (pointWindow && pointWindow->cursor == cursor)
-                pointWindow->cursor = nullptr;
+            if (xserver.inputDeviceManager) {
+                jobject pointWindowObj = env->CallObjectMethod(xserver.inputDeviceManager, cache.getPointWindow);
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                } else if (pointWindowObj != nullptr) {
+                    jint id = env->GetIntField(pointWindowObj, cache.windowID);
+                    env->DeleteLocalRef(pointWindowObj);
+                    auto pointWindow = windowManager.getWindow(id);
+                    if (pointWindow && pointWindow->cursor == cursor)
+                        pointWindow->cursor = nullptr;
+                }
+            }
                 
             cursorManager.removeCursor(env, cursor);
         });
@@ -356,12 +379,18 @@ Java_com_winlator_cmod_widget_XServerView_nativeFreeCursor(JNIEnv *env, jobject 
         displayX.queueCursorEvent([cursor] {
             JNIEnv *env = cache.getEnv();
 
-            jobject pointWindowObj = env->CallObjectMethod(xserver.inputDeviceManager, cache.getPointWindow);
-            jint id = env->GetIntField(pointWindowObj, cache.windowID);
-
-            auto pointWindow = windowManager.getWindow(id);
-            if (pointWindow && pointWindow->cursor == cursor)
-                pointWindow->cursor = nullptr;
+            if (xserver.inputDeviceManager) {
+                jobject pointWindowObj = env->CallObjectMethod(xserver.inputDeviceManager, cache.getPointWindow);
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                } else if (pointWindowObj != nullptr) {
+                    jint id = env->GetIntField(pointWindowObj, cache.windowID);
+                    env->DeleteLocalRef(pointWindowObj);
+                    auto pointWindow = windowManager.getWindow(id);
+                    if (pointWindow && pointWindow->cursor == cursor)
+                        pointWindow->cursor = nullptr;
+                }
+            }
 
             displayX.updateCursor(nullptr);
             cursorManager.removeCursor(env, cursor);
@@ -428,18 +457,33 @@ Java_com_winlator_cmod_widget_XServerView_nativeUpdateWindowGeometry(JNIEnv *env
     window->x = x;
     window->y = y;
     
-    if (resized && window->inputOutput) {
-        env->DeleteGlobalRef(window->drawable->drawableObj);
+    if (resized && window->inputOutput && window->drawable) {
+        if (window->drawable->drawableObj) {
+            env->DeleteGlobalRef(window->drawable->drawableObj);
+            window->drawable->drawableObj = nullptr;
+        }
         jobject drawableObj = env->CallObjectMethod(window->windowObj, cache.windowGetContent);
-        window->drawable->drawableObj = env->NewGlobalRef(drawableObj);
-        env->DeleteLocalRef(drawableObj);
-        window->drawable->data = nullptr;
-        window->drawable->width = width;
-        window->drawable->height = height;
-        window->drawable->ahb = (AHardwareBuffer *)env->GetLongField(window->drawable->drawableObj, cache.drawableAHB);
-        window->drawable->stride = env->GetShortField(window->drawable->drawableObj, cache.drawableStride);
-        if (window->drawable->glTexture != nullptr) window->drawable->glTexture->sizeChanged = true;
-        if (window->drawable->composerTexture != nullptr) window->drawable->composerTexture->sizeChanged = true;
+        if (drawableObj) {
+            window->drawable->drawableObj = env->NewGlobalRef(drawableObj);
+            env->DeleteLocalRef(drawableObj);
+            window->drawable->data = nullptr;
+            window->drawable->width = width;
+            window->drawable->height = height;
+            AHardwareBuffer *newAhb = (AHardwareBuffer *)env->GetLongField(window->drawable->drawableObj, cache.drawableAHB);
+            if (newAhb) AHardwareBuffer_acquire(newAhb);
+            AHardwareBuffer *oldAhb = window->drawable->ahb;
+            window->drawable->ahb = newAhb;
+            if (oldAhb) {
+                std::shared_ptr<AHardwareBuffer> keepOld(oldAhb, AHardwareBuffer_release);
+                if (xserver.isDisplayX())
+                    displayX.queueWindowEvent([keepOld] {});
+                else
+                    renderer.queueEvent([keepOld] {});
+            }
+            window->drawable->stride = env->GetShortField(window->drawable->drawableObj, cache.drawableStride);
+            if (window->drawable->glTexture != nullptr) window->drawable->glTexture->sizeChanged = true;
+            if (window->drawable->composerTexture != nullptr) window->drawable->composerTexture->sizeChanged = true;
+        }
     }
     
     if (xserver.isDisplayX()) {
@@ -456,7 +500,8 @@ Java_com_winlator_cmod_widget_XServerView_nativeUpdateWindowGeometry(JNIEnv *env
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_winlator_cmod_widget_XServerView_nativeUpdateWindowContent(jint id) {
+Java_com_winlator_cmod_widget_XServerView_nativeUpdateWindowContent(JNIEnv *env, jclass clazz, jint id) {
+    (void)env; (void)clazz;
     auto window = windowManager.getWindow(id);
     if (!window) return;
     
@@ -535,7 +580,12 @@ Java_com_winlator_cmod_widget_XServerView_nativeSetMagnifierZoom(JNIEnv *env, jo
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_XServerView_nativeSetUnviewableWMClass(JNIEnv *env, jobject thiz, jstring unviewableWMName) {
+    if (!unviewableWMName) {
+        windowManager.setUnviewableWMClass("");
+        return;
+    }
     const char *chars = env->GetStringUTFChars(unviewableWMName, nullptr);
+    if (!chars) return;
     std::string str(chars);
     env->ReleaseStringUTFChars(unviewableWMName, chars);
     windowManager.setUnviewableWMClass(str);
@@ -544,9 +594,10 @@ Java_com_winlator_cmod_widget_XServerView_nativeSetUnviewableWMClass(JNIEnv *env
 extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_XServerView_nativeSetWindowClassName(JNIEnv *env, jobject thiz, jint id, jstring className) {
     auto window = windowManager.getWindow(id);
-    if (!window) return;
+    if (!window || !className) return;
     
     const char *chars = env->GetStringUTFChars(className, nullptr);
+    if (!chars) return;
     std::string str(chars);
     env->ReleaseStringUTFChars(className, chars);
     window->className = str;
@@ -617,6 +668,7 @@ Java_com_winlator_cmod_widget_XServerView_nativeAddDirectContent(JNIEnv *env, jo
     drawable->data = nullptr;
     drawable->format = env->GetIntField(drawableObj, cache.drawableFormat);
     drawable->ahb = (AHardwareBuffer *)env->GetLongField(drawableObj, cache.drawableAHB);
+    if (drawable->ahb) AHardwareBuffer_acquire(drawable->ahb);
     drawable->stride = env->GetShortField(drawableObj, cache.drawableStride);
     drawable->isDirectContent = true;
     drawable->isDisplayX = false;
@@ -624,16 +676,23 @@ Java_com_winlator_cmod_widget_XServerView_nativeAddDirectContent(JNIEnv *env, jo
     
     if (window->parent) window->parent->surface = window;
     window->externalContent = nullptr;
+    auto prevIt = window->directContents.find(drawable->id);
+    if (prevIt != window->directContents.end() && prevIt->second && prevIt->second->drawableObj) {
+        env->DeleteGlobalRef(prevIt->second->drawableObj);
+        prevIt->second->drawableObj = nullptr;
+    }
     window->directContents[drawable->id] = std::move(drawable);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_winlator_cmod_widget_XServerView_nativeUpdateDirectContent(jint windowId, jint drawableId) {
+Java_com_winlator_cmod_widget_XServerView_nativeUpdateDirectContent(JNIEnv *env, jclass clazz, jint windowId, jint drawableId) {
+    (void)env; (void)clazz;
     auto window = windowManager.getWindow(windowId);
     if (!window) return;
     
-    auto directContent = window->directContents[drawableId].get();
-    if (!directContent) return;
+    auto it = window->directContents.find(drawableId);
+    if (it == window->directContents.end() || !it->second) return;
+    auto directContent = it->second.get();
     
     window->externalContent = directContent;
     
@@ -644,15 +703,40 @@ Java_com_winlator_cmod_widget_XServerView_nativeUpdateDirectContent(jint windowI
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_winlator_cmod_widget_XServerView_nativeRemoveDirectContent(JNIEnv *env, jclass obj, jint windowId, jint drawableId) {
+Java_com_winlator_cmod_widget_XServerView_nativeRemoveDirectContent(JNIEnv *env, jobject thiz, jint windowId, jint drawableId) {
+    (void)thiz;
     auto window = windowManager.getWindow(windowId);
     if (!window) return;
     
-    window->directContents.erase(drawableId);
+    auto it = window->directContents.find(drawableId);
+    if (it == window->directContents.end()) return;
+
+    std::unique_ptr<struct Drawable> removed = std::move(it->second);
+    window->directContents.erase(it);
+    if (!removed) return;
+
+    if (removed->drawableObj) {
+        env->DeleteGlobalRef(removed->drawableObj);
+        removed->drawableObj = nullptr;
+    }
+    if (xserver.isDisplayX()) {
+        displayX.detachDrawable(window, removed.get());
+    } else {
+        if (window->externalContent == removed.get())
+            window->externalContent = nullptr;
+        if (!renderer.isStopped()) {
+            std::shared_ptr<struct Drawable> keepAlive(std::move(removed));
+            renderer.queueEvent([keepAlive] {
+                if (keepAlive->glTexture != nullptr)
+                    renderer.destroyTexture(keepAlive->glTexture.get());
+            });
+        }
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_winlator_cmod_widget_XServerView_nativeSetCompositeRedirected(JNIEnv *env, jclass obj, jint windowId, jboolean redirected) {
+Java_com_winlator_cmod_widget_XServerView_nativeSetCompositeRedirected(JNIEnv *env, jobject thiz, jint windowId, jboolean redirected) {
+    (void)env; (void)thiz;
     auto window = windowManager.getWindow(windowId);
     if (!window) return;
     
@@ -660,7 +744,8 @@ Java_com_winlator_cmod_widget_XServerView_nativeSetCompositeRedirected(JNIEnv *e
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_winlator_cmod_widget_XServerView_criticalCompositeRedirect(jint srcDrawableId, jint dstDrawableId, jshort dstX, jshort dstY) {
+Java_com_winlator_cmod_widget_XServerView_criticalCompositeRedirect(JNIEnv *env, jclass clazz, jint srcDrawableId, jint dstDrawableId, jshort dstX, jshort dstY) {
+    (void)env; (void)clazz;
     auto srcWindow = windowManager.getWindow(srcDrawableId);
     if (!srcWindow) return;
     
@@ -705,9 +790,6 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_XServerView_registerNatives(JNIEnv* env, jclass type) {
     const JNINativeMethod methods[] = {
         {"nativePointerMove", "(II)V", reinterpret_cast<void*>(Java_com_winlator_cmod_widget_XServerView_nativePointerMove)},
-        {"nativeUpdateWindowContent", "(I)V", reinterpret_cast<void*>(Java_com_winlator_cmod_widget_XServerView_nativeUpdateWindowContent)},
-        {"nativeUpdateDirectContent", "(II)V", reinterpret_cast<void*>(Java_com_winlator_cmod_widget_XServerView_nativeUpdateDirectContent)},
-        {"criticalCompositeRedirect", "(IISS)V", reinterpret_cast<void*>(Java_com_winlator_cmod_widget_XServerView_criticalCompositeRedirect)},
     };
     env->RegisterNatives(type, methods, sizeof(methods) / sizeof(methods[0]));
 }

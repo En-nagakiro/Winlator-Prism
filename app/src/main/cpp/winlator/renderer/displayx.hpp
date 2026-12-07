@@ -85,9 +85,8 @@ class DisplayX {
             uint32_t height;
             int fd;
             std::vector<std::unique_ptr<Drawable>> images;
-            ~DisplayXSwapchain() {
-                for (auto& image : images) if (image && image->ahb) AHardwareBuffer_release(image->ahb);
-            }
+            // ~Drawable() releases each image's AHardwareBuffer symmetrically.
+            ~DisplayXSwapchain() = default;
         };
         
         using PresentRequest = DisplayXPresentRequest;
@@ -100,11 +99,11 @@ class DisplayX {
         int surfaceHeight;
         AChoreographer *choreographer;
         ViewTransformation viewTransformation;
-        ANativeWindow *native_window;
+        ANativeWindow *native_window = nullptr;
         APerformanceHintManager *performanceHintManager = nullptr;
         APerformanceHintSession *performanceHintSession = nullptr;
-        ASurfaceTransaction *windowTransaction;
-        ASurfaceTransaction *cursorTransaction;
+        ASurfaceTransaction *windowTransaction = nullptr;
+        ASurfaceTransaction *cursorTransaction = nullptr;
 
         DisplayXLock windowLock;
         std::queue<std::function<void()>> windowQueue;
@@ -180,6 +179,7 @@ class DisplayX {
         void requestCursorUpdate();
         
         void createWindowControl(Window *window);
+        void detachDrawable(Window *window, Drawable *drawable);
         void releaseWindowControls(Window *window);
         void destroyWindow(int id);
         void mapWindow(Window *window);

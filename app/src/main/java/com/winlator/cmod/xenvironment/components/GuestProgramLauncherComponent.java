@@ -46,8 +46,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
@@ -75,6 +77,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public void setContainer(Container container) { this.container = container; }
 
     private ContentProfile resolveInstalledRuntimeProfile(ContentProfile.ContentType type, String version) {
+        if (version == null || version.isEmpty()) return null;
         ContentProfile exact = contentsManager.getProfileByEntryName(type + "-" + version);
         if (exact != null && exact.remoteUrl == null) return exact;
 
@@ -111,10 +114,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         ImageFs imageFs = environment.getImageFs();
         Context context = environment.getContext();
 
-        String box64Version = container.getBox64Version();
+        String box64Version = container != null ? container.getBox64Version() : null;
 
         if (shortcut != null)
-            box64Version = shortcut.getExtra("box64Version", shortcut.container.getBox64Version());
+            box64Version = shortcut.getExtra("box64Version", box64Version);
+        if (box64Version == null || box64Version.isEmpty())
+            box64Version = com.winlator.cmod.core.DefaultVersion.BOX64;
 
         // The retired bundled Box64 archive is no longer shipped. Migrate the
         // standard Box64 path only; ARM64EC/WOWBox64 has its own installer.
@@ -125,7 +130,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         File rootDir = imageFs.getRootDir();
 
-        if (!box64Version.equals(container.getExtra("box64Version"))) {
+        if (!Objects.equals(box64Version, container.getExtra("box64Version"))) {
             boolean applied = applyRuntimeContent(
                     ContentProfile.ContentType.CONTENT_TYPE_BOX64,
                     box64Version,
@@ -140,7 +145,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             }
         }
 
-        if (retiredBundledBox64 && box64Version.equals(container.getExtra("box64Version"))) {
+        if (retiredBundledBox64 && Objects.equals(box64Version, container.getExtra("box64Version"))) {
             if ("0.4.2".equals(container.getBox64Version())) container.setBox64Version(box64Version);
             if (shortcut != null && "0.4.2".equals(shortcut.getExtra("box64Version", null))) {
                 shortcut.putExtra("box64Version", box64Version);
@@ -161,18 +166,22 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         File system32dir = new File(rootDir + "/home/xuser/.wine/drive_c/windows/system32");
         boolean containerDataChanged = false;
 
-        String wowbox64Version = container.getBox64Version();
-        String fexcoreVersion = container.getFEXCoreVersion();
+        String wowbox64Version = container != null ? container.getBox64Version() : null;
+        String fexcoreVersion = container != null ? container.getFEXCoreVersion() : null;
 
         if (shortcut != null) {
-            wowbox64Version = shortcut.getExtra("box64Version", shortcut.container.getBox64Version());
-            fexcoreVersion = shortcut.getExtra("fexcoreVersion", shortcut.container.getFEXCoreVersion());
+            wowbox64Version = shortcut.getExtra("box64Version", wowbox64Version);
+            fexcoreVersion = shortcut.getExtra("fexcoreVersion", fexcoreVersion);
         }
+        if (wowbox64Version == null || wowbox64Version.isEmpty())
+            wowbox64Version = com.winlator.cmod.core.DefaultVersion.WOWBOX64;
+        if (fexcoreVersion == null || fexcoreVersion.isEmpty())
+            fexcoreVersion = com.winlator.cmod.core.DefaultVersion.FEXCORE;
 
         Log.d("GuestProgramLauncherComponent", "box64Version in use: " + wowbox64Version);
         Log.d("GuestProgramLauncherComponent", "fexcoreVersion in use: " + fexcoreVersion);
 
-        if (!wowbox64Version.equals(container.getExtra("box64Version"))) {
+        if (!Objects.equals(wowbox64Version, container.getExtra("box64Version"))) {
             boolean applied = applyRuntimeContent(
                     ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64,
                     wowbox64Version,
@@ -197,7 +206,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 && (!"2611-unixlibs".equals(container.getExtra("fexcoreBundledRevision"))
                 || !new File(unixlibDir, "libarm64ecfex.so").isFile()
                 || !new File(unixlibDir, "libwow64fex.so").isFile());
-        if (!fexcoreVersion.equals(container.getExtra("fexcoreVersion")) || fexcoreFilesMissing || bundledUnixlibsMissing) {
+        if (!Objects.equals(fexcoreVersion, container.getExtra("fexcoreVersion")) || fexcoreFilesMissing || bundledUnixlibsMissing) {
             if (fexcoreFilesMissing) {
                 Log.w("GuestProgramLauncherComponent",
                         "FEXCore files are missing or incomplete; reapplying " + fexcoreVersion);
@@ -282,10 +291,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         if (baseValue == null || baseValue.isEmpty()) {
             return overrideValue;
         }
-        if (overrideValue.equals(baseValue)) {
-            return baseValue;
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        for (String token : baseValue.split(":")) {
+            if (!token.isEmpty()) merged.add(token);
         }
-        return baseValue + ":" + overrideValue;
+        for (String token : overrideValue.split(":")) {
+            if (!token.isEmpty()) merged.add(token);
+        }
+        return String.join(":", merged);
     }
     private static String appendFirstExistingPreload(String ldPreload, File[] candidates) {
         for (File candidate : candidates) {
@@ -348,11 +361,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         boolean openWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
         boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", true);
 
-        if (openWithAndroidBrowser)
-            this.envVars.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1");
-        if (shareAndroidClipboard) {
-            this.envVars.put("WINE_FROM_ANDROID_CLIPBOARD", "1");
-            this.envVars.put("WINE_TO_ANDROID_CLIPBOARD", "1");
+        if (this.envVars != null) {
+            if (openWithAndroidBrowser)
+                this.envVars.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1");
+            if (shareAndroidClipboard) {
+                this.envVars.put("WINE_FROM_ANDROID_CLIPBOARD", "1");
+                this.envVars.put("WINE_TO_ANDROID_CLIPBOARD", "1");
+            }
         }
 
         EnvVars execEnvVars = new EnvVars();
@@ -362,10 +377,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         String renderer = GPUInformation.getRenderer(null, null);
 
-        if (renderer.contains("Mali")) 
+        if (renderer != null && renderer.contains("Mali"))
             execEnvVars.put("BOX64_MMAP32", "0");
 
-        if (execEnvVars.get("BOX64_MMAP32").equals("1") && !wineInfo.isArm64EC()) {
+        if ("1".equals(execEnvVars.get("BOX64_MMAP32")) && !wineInfo.isArm64EC()) {
             Log.d("GuestProgramLauncherComponent", "Disabling map memory placed");
             execEnvVars.put("WRAPPER_DISABLE_PLACED", "1");
         }
@@ -417,8 +432,46 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             ld_preload = imageFs.getLibDir() + "/libandroid-sysvshm.so";
         }
 
-        File fakeinputDest = new File(imageFs.getLibDir(), "libfakeinput.so");
         String nativeLibDir = environment.getContext().getApplicationInfo().nativeLibraryDir;
+
+        boolean fuseDirCacheDisabled = "0".equals(execEnvVars.get("PRISM_FUSE_DIRCACHE"))
+                || (this.envVars != null && "0".equals(this.envVars.get("PRISM_FUSE_DIRCACHE")));
+        if (!fuseDirCacheDisabled) {
+            File fuseDirCacheDest = new File(imageFs.getLibDir(), "libfusedircache.so");
+            File fuseDirCacheSrc = new File(nativeLibDir, "libfusedircache.so");
+            try {
+                if (fuseDirCacheSrc.exists()) {
+                    boolean needsCopy = !fuseDirCacheDest.isFile()
+                            || fuseDirCacheDest.length() != fuseDirCacheSrc.length()
+                            || fuseDirCacheDest.lastModified() < fuseDirCacheSrc.lastModified();
+                    if (needsCopy) {
+                        File fuseDirCacheTmp = new File(imageFs.getLibDir(), ".libfusedircache.so.tmp");
+                        try {
+                            Files.copy(fuseDirCacheSrc.toPath(), fuseDirCacheTmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            FileUtils.chmod(fuseDirCacheTmp, 0755);
+                            fuseDirCacheTmp.setLastModified(fuseDirCacheSrc.lastModified());
+                            Files.move(fuseDirCacheTmp.toPath(), fuseDirCacheDest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            Log.d("GuestLauncher", "Updated libfusedircache.so in imagefs");
+                        } finally {
+                            if (fuseDirCacheTmp.exists()) fuseDirCacheTmp.delete();
+                        }
+                    }
+                } else {
+                    Log.e("GuestLauncher", "libfusedircache.so NOT FOUND in APK: " + fuseDirCacheSrc.getAbsolutePath());
+                }
+            } catch (Exception e) {
+                Log.e("GuestLauncher", "Failed to copy libfusedircache.so: " + e.getMessage());
+            }
+
+            // Must precede libfakeinput.so in LD_PRELOAD: fakeinput's ioctl() forwards
+            // non-controller fds via raw syscall(SYS_ioctl) instead of RTLD_NEXT.
+            if (fuseDirCacheDest.exists()) {
+                if (!ld_preload.isEmpty()) ld_preload += ":";
+                ld_preload += fuseDirCacheDest.getAbsolutePath();
+            }
+        }
+
+        File fakeinputDest = new File(imageFs.getLibDir(), "libfakeinput.so");
         File fakeinputSrc = new File(nativeLibDir, "libfakeinput.so");
 
         try {
@@ -469,20 +522,23 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         execEnvVars.put("FAKE_EVDEV_DIR", devInputDir.getAbsolutePath());
         execEnvVars.put("FAKE_EVDEV_VIBRATION", "1");
 
-        Log.d("GuestLauncher", "Final LD_PRELOAD: " + ld_preload);
-        execEnvVars.put("LD_PRELOAD", ld_preload);
-
-        if (this.envVars.has("MANGOHUD")) {
-            this.envVars.remove("MANGOHUD");
-        }
-
-        if (this.envVars.has("MANGOHUD_CONFIG")) {
-            this.envVars.remove("MANGOHUD_CONFIG");
-        }
-        
+        String userPreload = null;
         if (this.envVars != null) {
+            if (this.envVars.has("MANGOHUD")) {
+                this.envVars.remove("MANGOHUD");
+            }
+
+            if (this.envVars.has("MANGOHUD_CONFIG")) {
+                this.envVars.remove("MANGOHUD_CONFIG");
+            }
+
+            userPreload = this.envVars.get("LD_PRELOAD");
             execEnvVars.putAll(this.envVars);
         }
+
+        String finalPreload = mergePreloadValue(ld_preload, userPreload);
+        Log.d("GuestLauncher", "Final LD_PRELOAD: " + finalPreload);
+        execEnvVars.put("LD_PRELOAD", finalPreload);
 
         // Evaluate on every launch, even when the component DLL cache is unchanged.
         if (container != null) {
@@ -501,9 +557,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         configureDisplayXEnvironment(execEnvVars, container, shortcut);
 
-        String emulator = container.getEmulator();
+        String emulator = container != null ? container.getEmulator() : null;
         if (shortcut != null)
-            emulator = shortcut.getExtra("emulator", container.getEmulator());
+            emulator = shortcut.getExtra("emulator", emulator);
+        if (emulator == null || emulator.isEmpty())
+            emulator = Container.DEFAULT_EMULATOR;
 
         String command = "";
         String overriddenCommand = execEnvVars.get("GUEST_PROGRAM_LAUNCHER_COMMAND");
@@ -516,7 +574,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         else {
             if (wineInfo.isArm64EC()) {
                 command = winePath + "/" + guestExecutable;
-                if (emulator.toLowerCase().equals("fexcore"))
+                if ("fexcore".equals(emulator.toLowerCase(Locale.ROOT)))
                     execEnvVars.put("HODLL", "libwow64fex.dll");
                 else
                     execEnvVars.put("HODLL", "wowbox64.dll");

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <android/hardware_buffer.h>
 #include <mutex>
 
 #include "renderer_jni.hpp"
@@ -32,17 +33,24 @@ struct ComposerTexture {
 };
 
 struct Drawable { 
-    int id;
-    int width;
-    int format;
-    int height;
-    int stride;
+    int id = 0;
+    int width = 0;
+    int format = 0;
+    int height = 0;
+    int stride = 0;
     std::unique_ptr<GLTexture> glTexture;
     std::unique_ptr<ComposerTexture> composerTexture;
-    bool isDirectContent;
-    bool isDisplayX;
-    void *data;
-    jobject drawableObj;
-    AHardwareBuffer *ahb;
-    int sync_fence;
+    bool isDirectContent = false;
+    bool isDisplayX = false;
+    void *data = nullptr;
+    jobject drawableObj = nullptr;
+    AHardwareBuffer *ahb = nullptr;
+    int sync_fence = -1;
+
+    ~Drawable() {
+        if (ahb) {
+            AHardwareBuffer_release(ahb);
+            ahb = nullptr;
+        }
+    }
 };

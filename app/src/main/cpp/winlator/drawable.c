@@ -2,6 +2,7 @@
 #include <string.h>
 #include <malloc.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
 
@@ -77,238 +78,303 @@ static int setPixelOp(int srcColor, int dstColor, enum GCFunction gcFunction) {
 
 JNIEXPORT void JNICALL
 Java_com_winlator_cmod_xserver_Drawable_drawBitmap(JNIEnv *env, jclass obj,
-                                              jshort width, jshort height, 
-                                              jobject srcData, jshort dstStride,
-                                              jlong dstData) {
-    int *dstDataAddr;
-    int ret;
-    
-    AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)dstData;
-    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
-    if (ret != 0)    
+                                                   jshort width, jshort height,
+                                                   jobject srcData, jshort dstStride,
+                                                   jlong dstData) {
+    (void)obj;
+    if (!dstData || !srcData || width <= 0 || height <= 0 || dstStride <= 0)
         return;
-                                                  
-    uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
 
+    int *dstDataAddr = NULL;
+    AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)dstData;
+    int ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
+    if (ret != 0)
+        return;
+
+    uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
     if (!srcDataAddr || !dstDataAddr) {
         printf("Error: NULL buffer address in drawBitmap\n");
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
-        return;
+        goto cleanup;
     }
 
     int stride = getBitmapBytePad(width);
-    for (int16_t y = 0, x; y < height; y++) {
-        int *dst = dstDataAddr + (y * dstStride);
-        for (x = 0; x < width; x++) {
+    for (int16_t y = 0; y < height; y++) {
+        int *dst = dstDataAddr + ((size_t)y * (size_t)dstStride);
+        for (int16_t x = 0; x < width; x++) {
             dst[x] = getBit(srcDataAddr, x) ? WHITE : BLACK;
         }
         srcDataAddr += stride;
     }
-    
+
+cleanup:
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
 Java_com_winlator_cmod_xserver_Drawable_copyArea1(JNIEnv *env, jclass obj, jshort srcX,
-                                            jshort srcY, jshort dstX, jshort dstY,
-                                            jshort width, jshort height, 
-                                            jshort srcStride, jshort dstStride, 
-                                            jobject srcData, jlong dstData) {
-    int ret;
-    uint8_t *dstDataAddr;
-    
+                                                  jshort srcY, jshort dstX, jshort dstY,
+                                                  jshort width, jshort height,
+                                                  jshort srcStride, jshort dstStride,
+                                                  jobject srcData, jlong dstData) {
+    (void)obj;
+    if (!dstData || !srcData || width <= 0 || height <= 0 ||
+        srcX < 0 || srcY < 0 || dstX < 0 || dstY < 0 || srcStride <= 0 || dstStride <= 0)
+        return;
+
+    uint8_t *dstDataAddr = NULL;
     AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)dstData;
-    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
-    if (ret != 0)    
+    int ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
+    if (ret != 0)
         return;
-                                                
+
     uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
-
     if (!srcDataAddr || !dstDataAddr) {
-        printf("Error: NULL buffer address in copyArea\n");
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
-        return;
+        printf("Error: NULL buffer address in copyArea1\n");
+        goto cleanup;
     }
 
-    int copyAmount = width * 4;
+    size_t copyAmount = (size_t)width * 4;
     for (int16_t y = 0; y < height; y++) {
-        memcpy(dstDataAddr + (dstX + (y + dstY) * dstStride) * 4, srcDataAddr + (srcX + (y + srcY) * srcStride) * 4, copyAmount);
+        memcpy(dstDataAddr + ((size_t)dstX + (size_t)(y + dstY) * (size_t)dstStride) * 4,
+               srcDataAddr + ((size_t)srcX + (size_t)(y + srcY) * (size_t)srcStride) * 4,
+               copyAmount);
     }
-    
+
+cleanup:
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
 Java_com_winlator_cmod_xserver_Drawable_copyArea2(JNIEnv *env, jclass obj, jshort srcX,
-                                            jshort srcY, jshort dstX, jshort dstY,
-                                            jshort width, jshort height, jshort srcStride,
-                                            jshort dstStride, jlong srcData,
-                                            jobject dstData) {
-    int ret;                                            
-    uint8_t *srcDataAddr;
-    
+                                                  jshort srcY, jshort dstX, jshort dstY,
+                                                  jshort width, jshort height, jshort srcStride,
+                                                  jshort dstStride, jlong srcData,
+                                                  jobject dstData) {
+    (void)obj;
+    if (!srcData || !dstData || width <= 0 || height <= 0 ||
+        srcX < 0 || srcY < 0 || dstX < 0 || dstY < 0 || srcStride <= 0 || dstStride <= 0)
+        return;
+
+    uint8_t *srcDataAddr = NULL;
     AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)srcData;
-    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr);
-    if (ret != 0)    
+    int ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr);
+    if (ret != 0)
         return;
-        
+
     uint8_t *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
-
     if (!srcDataAddr || !dstDataAddr) {
-        printf("Error: NULL buffer address in copyArea\n");
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
-        return;
+        printf("Error: NULL buffer address in copyArea2\n");
+        goto cleanup;
     }
 
-    int copyAmount = width * 4;
+    size_t copyAmount = (size_t)width * 4;
     for (int16_t y = 0; y < height; y++) {
-        memcpy(dstDataAddr + (dstX + (y + dstY) * dstStride) * 4, srcDataAddr + (srcX + (y + srcY) * srcStride) * 4, copyAmount);
+        memcpy(dstDataAddr + ((size_t)dstX + (size_t)(y + dstY) * (size_t)dstStride) * 4,
+               srcDataAddr + ((size_t)srcX + (size_t)(y + srcY) * (size_t)srcStride) * 4,
+               copyAmount);
     }
-    
+
+cleanup:
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_copyArea3(jshort srcX,
-                                            jshort srcY, jshort dstX, jshort dstY,
-                                            jshort width, jshort height, jshort srcStride,
-                                            jshort dstStride, jlong srcData,
-                                            jlong dstData) {
-    int ret;                                            
-    uint8_t *srcDataAddr;
-    uint8_t *dstDataAddr;
-    
-    AHardwareBuffer *srcHardwareBuffer = (AHardwareBuffer *)srcData;
-    ret = AHardwareBuffer_lock(srcHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr);
-    if (ret != 0)    
+Java_com_winlator_cmod_xserver_Drawable_copyArea3(JNIEnv *env, jclass obj, jshort srcX,
+                                                  jshort srcY, jshort dstX, jshort dstY,
+                                                  jshort width, jshort height, jshort srcStride,
+                                                  jshort dstStride, jlong srcData,
+                                                  jlong dstData) {
+    (void)env; (void)obj;
+    if (!srcData || !dstData || width <= 0 || height <= 0 ||
+        srcX < 0 || srcY < 0 || dstX < 0 || dstY < 0 || srcStride <= 0 || dstStride <= 0)
         return;
-    
+
+    AHardwareBuffer *srcHardwareBuffer = (AHardwareBuffer *)srcData;
     AHardwareBuffer *dstHardwareBuffer = (AHardwareBuffer *)dstData;
-    ret = AHardwareBuffer_lock(dstHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
-    if (ret != 0)    
-        return;    
+    uint8_t *srcDataAddr = NULL;
+    uint8_t *dstDataAddr = NULL;
+    bool srcLocked = false;
+    bool dstLocked = false;
+    size_t copyAmount = (size_t)width * 4;
+
+    if (srcHardwareBuffer == dstHardwareBuffer) {
+        if (AHardwareBuffer_lock(srcHardwareBuffer,
+                AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
+                -1, NULL, (void **)&srcDataAddr) != 0)
+            return;
+        srcLocked = true;
+        dstDataAddr = srcDataAddr;
+        if (!srcDataAddr) {
+            printf("Error: NULL buffer address in copyArea3 (self)\n");
+            goto cleanup;
+        }
+        if (dstY > srcY) {
+            for (int16_t y = height - 1; y >= 0; y--) {
+                memmove(dstDataAddr + ((size_t)dstX + (size_t)(y + dstY) * (size_t)dstStride) * 4,
+                        srcDataAddr + ((size_t)srcX + (size_t)(y + srcY) * (size_t)srcStride) * 4,
+                        copyAmount);
+            }
+        } else {
+            for (int16_t y = 0; y < height; y++) {
+                memmove(dstDataAddr + ((size_t)dstX + (size_t)(y + dstY) * (size_t)dstStride) * 4,
+                        srcDataAddr + ((size_t)srcX + (size_t)(y + srcY) * (size_t)srcStride) * 4,
+                        copyAmount);
+            }
+        }
+        goto cleanup;
+    }
+
+    if (AHardwareBuffer_lock(srcHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr) != 0)
+        return;
+    srcLocked = true;
+
+    if (AHardwareBuffer_lock(dstHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr) != 0)
+        goto cleanup;
+    dstLocked = true;
 
     if (!srcDataAddr || !dstDataAddr) {
-        printf("Error: NULL buffer address in copyArea\n");
-        AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
-        AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
-        return;
+        printf("Error: NULL buffer address in copyArea3\n");
+        goto cleanup;
     }
 
-    int copyAmount = width * 4;
     for (int16_t y = 0; y < height; y++) {
-        memcpy(dstDataAddr + (dstX + (y + dstY) * dstStride) * 4, srcDataAddr + (srcX + (y + srcY) * srcStride) * 4, copyAmount);
+        memcpy(dstDataAddr + ((size_t)dstX + (size_t)(y + dstY) * (size_t)dstStride) * 4,
+               srcDataAddr + ((size_t)srcX + (size_t)(y + srcY) * (size_t)srcStride) * 4,
+               copyAmount);
     }
-    
-    AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
-    AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
+
+cleanup:
+    if (dstLocked) AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
+    if (srcLocked) AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_copyAreaOp(jshort srcX,
-                                              jshort srcY, jshort dstX, jshort dstY,
-                                              jshort width, jshort height, jshort srcStride,
-                                              jshort dstStride, jlong srcData,
-                                              jlong dstData, int gcFunction) {
-    int ret;                                              
-    uint8_t *srcDataAddr;
-    uint8_t *dstDataAddr;
-    
-    AHardwareBuffer *srcHardwareBuffer = (AHardwareBuffer *)srcData;
-    ret = AHardwareBuffer_lock(srcHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr);
-    if (ret != 0)    
+Java_com_winlator_cmod_xserver_Drawable_copyAreaOp(JNIEnv *env, jclass obj, jshort srcX,
+                                                   jshort srcY, jshort dstX, jshort dstY,
+                                                   jshort width, jshort height, jshort srcStride,
+                                                   jshort dstStride, jlong srcData,
+                                                   jlong dstData, jint gcFunction) {
+    (void)env; (void)obj;
+    if (!srcData || !dstData || width <= 0 || height <= 0 ||
+        srcX < 0 || srcY < 0 || dstX < 0 || dstY < 0 || srcStride <= 0 || dstStride <= 0)
         return;
-    
+
+    AHardwareBuffer *srcHardwareBuffer = (AHardwareBuffer *)srcData;
     AHardwareBuffer *dstHardwareBuffer = (AHardwareBuffer *)dstData;
-    ret = AHardwareBuffer_lock(dstHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
-    if (ret != 0)    
-        return;    
+    uint8_t *srcDataAddr = NULL;
+    uint8_t *dstDataAddr = NULL;
+    bool srcLocked = false;
+    bool dstLocked = false;
+    bool sameBuffer = (srcHardwareBuffer == dstHardwareBuffer);
+
+    if (sameBuffer) {
+        if (AHardwareBuffer_lock(srcHardwareBuffer,
+                AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
+                -1, NULL, (void **)&srcDataAddr) != 0)
+            return;
+        srcLocked = true;
+        dstDataAddr = srcDataAddr;
+    } else {
+        if (AHardwareBuffer_lock(srcHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr) != 0)
+            return;
+        srcLocked = true;
+
+        if (AHardwareBuffer_lock(dstHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr) != 0)
+            goto cleanup;
+        dstLocked = true;
+    }
 
     if (!srcDataAddr || !dstDataAddr) {
         printf("Error: NULL buffer address in copyAreaOp\n");
-        AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
-        AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
-        return;
+        goto cleanup;
     }
 
-    for (int16_t y = 0; y < height; y++) {
-        for (int16_t x = 0; x < width; x++) {
-            int i = (x + srcX + (y + srcY) * srcStride) * 4;
-            int j = (x + dstX + (y + dstY) * dstStride) * 4;
-            int srcColor = (srcDataAddr[i] << 16) | (srcDataAddr[i+1] << 8) | srcDataAddr[i+2];
-            int dstColor = (dstDataAddr[j] << 16) | (dstDataAddr[j+1] << 8) | dstDataAddr[j+2];
+    bool reverseY = sameBuffer && (dstY > srcY);
+    bool reverseX = sameBuffer && (dstY == srcY) && (dstX > srcX);
 
-            dstColor = setPixelOp(srcColor, dstColor, gcFunction);
+    for (int16_t yi = 0; yi < height; yi++) {
+        int16_t y = reverseY ? (int16_t)(height - 1 - yi) : yi;
+        for (int16_t xi = 0; xi < width; xi++) {
+            int16_t x = reverseX ? (int16_t)(width - 1 - xi) : xi;
+            size_t i = ((size_t)(x + srcX) + (size_t)(y + srcY) * (size_t)srcStride) * 4;
+            size_t j = ((size_t)(x + dstX) + (size_t)(y + dstY) * (size_t)dstStride) * 4;
+            int srcColor = (srcDataAddr[i] << 16) | (srcDataAddr[i + 1] << 8) | srcDataAddr[i + 2];
+            int dstColor = (dstDataAddr[j] << 16) | (dstDataAddr[j + 1] << 8) | dstDataAddr[j + 2];
 
-            dstDataAddr[j] = (dstColor >> 16) & 0xff;
-            dstDataAddr[j+1] = (dstColor >> 8) & 0xff;
-            dstDataAddr[j+2] = dstColor & 0xff;
+            dstColor = setPixelOp(srcColor, dstColor, (enum GCFunction)gcFunction);
+
+            dstDataAddr[j] = (uint8_t)((dstColor >> 16) & 0xff);
+            dstDataAddr[j + 1] = (uint8_t)((dstColor >> 8) & 0xff);
+            dstDataAddr[j + 2] = (uint8_t)(dstColor & 0xff);
         }
     }
-    
-    AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
-    AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
+
+cleanup:
+    if (dstLocked) AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
+    if (srcLocked) AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_fillRect(jshort x, jshort y,
-                                            jshort width, jshort height, jint color, jshort stride,
-                                            jlong data) {
-    int ret;                                            
-    uint8_t *dataAddr;
-     
+Java_com_winlator_cmod_xserver_Drawable_fillRect(JNIEnv *env, jclass obj, jshort x, jshort y,
+                                                 jshort width, jshort height, jint color, jshort stride,
+                                                 jlong data) {
+    (void)env; (void)obj;
+    if (!data || width <= 0 || height <= 0 || x < 0 || y < 0 || stride <= 0)
+        return;
+
+    uint8_t *dataAddr = NULL;
+    uint8_t *row = NULL;
     AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)data;
-    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dataAddr);
-    if (ret != 0)    
+    if (AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dataAddr) != 0)
         return;
 
     if (!dataAddr) {
         printf("Error: NULL buffer address in fillRect\n");
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
-        return;
+        goto cleanup;
     }
 
     uint8_t rgba[4];
     unpackColor(color, rgba);
 
-    int rowSize = width * 4;
-    uint8_t *row = malloc(rowSize);
+    size_t rowSize = (size_t)width * 4;
+    row = malloc(rowSize);
     if (!row) {
         printf("Error: Failed to allocate memory for row\n");
-        return;
+        goto cleanup;
     }
 
-    for (int i = 0; i < rowSize; i += 4) {
+    for (size_t i = 0; i < rowSize; i += 4) {
         memcpy(row + i, rgba, 4);
     }
     for (int16_t i = 0; i < height; i++) {
-        memcpy(dataAddr + (x + (i + y) * stride) * 4, row, rowSize);
+        memcpy(dataAddr + ((size_t)x + (size_t)(i + y) * (size_t)stride) * 4, row, rowSize);
     }
 
+cleanup:
     free(row);
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_drawLine(jshort x0, jshort y0,
-                                            jshort x1, jshort y1, jint color, jshort lineWidth,
-                                            jshort stride, jlong data) {
-    int ret;                                            
-    uint8_t *dataAddr;
-    
-    AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)data;
-    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dataAddr);
-    if (ret != 0)    
+Java_com_winlator_cmod_xserver_Drawable_drawLine(JNIEnv *env, jclass obj, jshort x0, jshort y0,
+                                                 jshort x1, jshort y1, jint color, jshort lineWidth,
+                                                 jshort stride, jlong data) {
+    (void)env; (void)obj;
+    if (!data || lineWidth <= 0 || stride <= 0 || x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0)
         return;
 
+    uint8_t *dataAddr = NULL;
+    uint8_t *row = NULL;
+    AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)data;
+    if (AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dataAddr) != 0)
+        return;
 
     if (!dataAddr) {
         printf("Error: NULL buffer address in drawLine\n");
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
-        return;
+        goto cleanup;
     }
 
-    int dx =  abs(x1 - x0);
+    int dx = abs(x1 - x0);
     int dy = -abs(y1 - y0);
     int8_t sx = x0 < x1 ? 1 : -1;
     int8_t sy = y0 < y1 ? 1 : -1;
@@ -317,20 +383,20 @@ Java_com_winlator_cmod_xserver_Drawable_drawLine(jshort x0, jshort y0,
     uint8_t rgba[4];
     unpackColor(color, rgba);
 
-    int rowSize = lineWidth * 4;
-    uint8_t *row = malloc(rowSize);
+    size_t rowSize = (size_t)lineWidth * 4;
+    row = malloc(rowSize);
     if (!row) {
         printf("Error: Failed to allocate memory for row\n");
-        return;
+        goto cleanup;
     }
 
-    for (int i = 0; i < rowSize; i += 4) {
+    for (size_t i = 0; i < rowSize; i += 4) {
         memcpy(row + i, rgba, 4);
     }
 
     while (true) {
         for (int16_t i = 0; i < lineWidth; i++) {
-            memcpy(dataAddr + (x0 + (i + y0) * stride) * 4, row, rowSize);
+            memcpy(dataAddr + ((size_t)x0 + (size_t)(i + y0) * (size_t)stride) * 4, row, rowSize);
         }
         if (x0 == x1 && y0 == y1) break;
 
@@ -345,213 +411,253 @@ Java_com_winlator_cmod_xserver_Drawable_drawLine(jshort x0, jshort y0,
         }
     }
 
+cleanup:
     free(row);
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_drawAlphaMaskedBitmap(jbyte foreRed, jbyte foreGreen,
-                                                         jbyte foreBlue, jbyte backRed,
-                                                         jbyte backGreen, jbyte backBlue,
-                                                         jlong srcData, jshort srcStride,
-                                                         jlong maskData, jshort maskStride,
-                                                         jshort width, jshort height,
-                                                         jshort stride, jlong dstData) {
-    int ret;                                                         
-    int *srcDataAddr;
-    int *maskDataAddr;
-    int *dstDataAddr;
-    
-    AHardwareBuffer *srcHardwareBuffer = (AHardwareBuffer *)srcData;
-    ret = AHardwareBuffer_lock(srcHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr);
-    if (ret != 0)    
+Java_com_winlator_cmod_xserver_Drawable_drawAlphaMaskedBitmap(JNIEnv *env, jclass obj,
+                                                              jbyte foreRed, jbyte foreGreen,
+                                                              jbyte foreBlue, jbyte backRed,
+                                                              jbyte backGreen, jbyte backBlue,
+                                                              jlong srcData, jshort srcStride,
+                                                              jlong maskData, jshort maskStride,
+                                                              jshort width, jshort height,
+                                                              jshort stride, jlong dstData) {
+    (void)env; (void)obj;
+    if (!srcData || !maskData || !dstData || width <= 0 || height <= 0 ||
+        srcStride <= 0 || maskStride <= 0 || stride <= 0)
         return;
-        
+
+    int *srcDataAddr = NULL;
+    int *maskDataAddr = NULL;
+    int *dstDataAddr = NULL;
+    bool srcLocked = false;
+    bool maskLocked = false;
+    bool dstLocked = false;
+
+    AHardwareBuffer *srcHardwareBuffer = (AHardwareBuffer *)srcData;
     AHardwareBuffer *maskHardwareBuffer = (AHardwareBuffer *)maskData;
-    ret = AHardwareBuffer_lock(maskHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&maskDataAddr);
-    if (ret != 0)    
-        return;    
-    
     AHardwareBuffer *dstHardwareBuffer = (AHardwareBuffer *)dstData;
-    ret = AHardwareBuffer_lock(dstHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr);
-    if (ret != 0)    
-        return;    
-        
+
+    if (AHardwareBuffer_lock(srcHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&srcDataAddr) != 0)
+        return;
+    srcLocked = true;
+
+    if (maskHardwareBuffer == srcHardwareBuffer) {
+        maskDataAddr = srcDataAddr;
+    } else {
+        if (AHardwareBuffer_lock(maskHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&maskDataAddr) != 0)
+            goto cleanup;
+        maskLocked = true;
+    }
+
+    if (AHardwareBuffer_lock(dstHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, (void **)&dstDataAddr) != 0)
+        goto cleanup;
+    dstLocked = true;
+
     if (!srcDataAddr || !maskDataAddr || !dstDataAddr) {
         printf("Error: NULL buffer address in drawAlphaMaskedBitmap\n");
-        AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
-        AHardwareBuffer_unlock(maskHardwareBuffer, NULL);
-        AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
-        return;
+        goto cleanup;
     }
 
     int foreColor = packColor(foreRed, foreGreen, foreBlue);
     int backColor = packColor(backRed, backGreen, backBlue);
 
     for (int16_t y = 0; y < height; y++) {
-        int rowStart = y * stride;
-        int srcStart = y * srcStride;
-        int maskStart = y * maskStride;
+        size_t rowStart = (size_t)y * (size_t)stride;
+        size_t srcStart = (size_t)y * (size_t)srcStride;
+        size_t maskStart = (size_t)y * (size_t)maskStride;
         for (int16_t x = 0; x < width; x++) {
-            int srcIdx = x + srcStart;
-            int dstIdx = x + rowStart;
-            int maskIdx = x + maskStart;
-            dstDataAddr[dstIdx] = maskDataAddr[maskIdx] == WHITE ? (srcDataAddr[srcIdx] == WHITE ? foreColor : backColor) | 0xff000000 : 0x00000000;
+            size_t srcIdx = (size_t)x + srcStart;
+            size_t dstIdx = (size_t)x + rowStart;
+            size_t maskIdx = (size_t)x + maskStart;
+            dstDataAddr[dstIdx] = maskDataAddr[maskIdx] == WHITE
+                ? ((srcDataAddr[srcIdx] == WHITE ? foreColor : backColor) | (int)0xff000000)
+                : 0x00000000;
         }
     }
-    
-    AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
-    AHardwareBuffer_unlock(maskHardwareBuffer, NULL);
-    AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
+
+cleanup:
+    if (dstLocked) AHardwareBuffer_unlock(dstHardwareBuffer, NULL);
+    if (maskLocked) AHardwareBuffer_unlock(maskHardwareBuffer, NULL);
+    if (srcLocked) AHardwareBuffer_unlock(srcHardwareBuffer, NULL);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Pixmap_toBitmap(JNIEnv *env, jclass obj, 
-                                               jshort colorStride, long colorData,
-                                               jshort maskStride, long maskData, 
+Java_com_winlator_cmod_xserver_Pixmap_toBitmap(JNIEnv *env, jclass obj,
+                                               jshort colorStride, jlong colorData,
+                                               jshort maskStride, jlong maskData,
                                                jobject bitmap) {
-    int ret;                                          
-    char *colorDataAddr;
-    char *maskDataAddr;
-    
-    AHardwareBuffer *colorHardwareBuffer = (AHardwareBuffer *)colorData;
-    ret = AHardwareBuffer_lock(colorHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&colorDataAddr);
-    if (ret != 0)    
+    (void)obj;
+    if (!colorData || !bitmap || colorStride <= 0)
         return;
-        
+
+    char *colorDataAddr = NULL;
+    char *maskDataAddr = NULL;
+    uint8_t *pixels = NULL;
+    bool colorLocked = false;
+    bool maskLocked = false;
+    bool pixelsLocked = false;
+
+    AHardwareBuffer *colorHardwareBuffer = (AHardwareBuffer *)colorData;
+    AHardwareBuffer *maskHardwareBuffer = (AHardwareBuffer *)maskData;
+
+    if (AHardwareBuffer_lock(colorHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&colorDataAddr) != 0)
+        return;
+    colorLocked = true;
+
     if (!colorDataAddr) {
         printf("Error: NULL color data address in toBitmap\n");
-        AHardwareBuffer_unlock(colorHardwareBuffer, NULL);
-        return;
-    }   
-        
-    AHardwareBuffer *maskHardwareBuffer = (AHardwareBuffer *)maskData;
-    if (maskHardwareBuffer != 0) {
-        ret = AHardwareBuffer_lock(maskHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&maskDataAddr);
-        if (ret != 0)    
-            return;    
+        goto cleanup;
     }
-    else {
-        maskDataAddr = NULL;
-    }        
 
-    AndroidBitmapInfo info;
-    uint8_t *pixels;
-
-    if (AndroidBitmap_getInfo(env, bitmap, &info) < 0) {
-        printf("Error: Failed to get bitmap info in toBitmap\n");
-        return;
-    }
-    if (AndroidBitmap_lockPixels(env, bitmap, (void**)&pixels) < 0) {
-        printf("Error: Failed to lock bitmap pixels in toBitmap\n");
-        return;
-    }
-    
-    for (int16_t y = 0; y < info.height; y++) {
-        int srcStart = y * colorStride;
-        int dstStart = y * info.width;
-        int maskStart = y * maskStride;
-        for (int16_t x = 0; x < info.width; x++) {
-            int srcIdx = (x + srcStart) * 4;
-            int dstIdx = (x + dstStart) * 4;
-            int maskIdx = (x + maskStart) * 4;
-            pixels[dstIdx + 2] = colorDataAddr[srcIdx + 0];
-            pixels[dstIdx + 1] = colorDataAddr[srcIdx + 1];
-            pixels[dstIdx + 0] = colorDataAddr[srcIdx + 2];
-            pixels[dstIdx + 3] = maskDataAddr ? maskDataAddr[maskIdx + 0] : colorDataAddr[srcIdx + 3];
+    if (maskHardwareBuffer != NULL) {
+        if (maskHardwareBuffer == colorHardwareBuffer) {
+            maskDataAddr = colorDataAddr;
+        } else {
+            if (AHardwareBuffer_lock(maskHardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&maskDataAddr) != 0)
+                goto cleanup;
+            maskLocked = true;
+            if (!maskDataAddr) {
+                printf("Error: NULL mask data address in toBitmap\n");
+                goto cleanup;
+            }
         }
     }
 
-    AndroidBitmap_unlockPixels(env, bitmap);
-    AHardwareBuffer_unlock(colorHardwareBuffer, NULL);
-    if (maskHardwareBuffer != 0)
-        AHardwareBuffer_unlock(maskHardwareBuffer, NULL);
+    AndroidBitmapInfo info;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) < 0) {
+        printf("Error: Failed to get bitmap info in toBitmap\n");
+        goto cleanup;
+    }
+    if (AndroidBitmap_lockPixels(env, bitmap, (void **)&pixels) < 0 || !pixels) {
+        printf("Error: Failed to lock bitmap pixels in toBitmap\n");
+        goto cleanup;
+    }
+    pixelsLocked = true;
+
+    for (uint32_t y = 0; y < info.height; y++) {
+        size_t srcStart = (size_t)y * (size_t)colorStride;
+        size_t dstStart = (size_t)y * (size_t)info.width;
+        size_t maskStart = maskDataAddr ? ((size_t)y * (size_t)maskStride) : 0;
+        for (uint32_t x = 0; x < info.width; x++) {
+            size_t srcIdx = ((size_t)x + srcStart) * 4;
+            size_t dstIdx = ((size_t)x + dstStart) * 4;
+            size_t maskIdx = ((size_t)x + maskStart) * 4;
+            pixels[dstIdx + 2] = (uint8_t)colorDataAddr[srcIdx + 0];
+            pixels[dstIdx + 1] = (uint8_t)colorDataAddr[srcIdx + 1];
+            pixels[dstIdx + 0] = (uint8_t)colorDataAddr[srcIdx + 2];
+            pixels[dstIdx + 3] = maskDataAddr ? (uint8_t)maskDataAddr[maskIdx + 0] : (uint8_t)colorDataAddr[srcIdx + 3];
+        }
+    }
+
+cleanup:
+    if (pixelsLocked) AndroidBitmap_unlockPixels(env, bitmap);
+    if (maskLocked) AHardwareBuffer_unlock(maskHardwareBuffer, NULL);
+    if (colorLocked) AHardwareBuffer_unlock(colorHardwareBuffer, NULL);
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_winlator_cmod_xserver_Drawable_allocate(JNIEnv *env, jclass obj, jint width, jint height, jint format) {
-    int ret;
-    AHardwareBuffer *hardwareBuffer;
-    
-    AHardwareBuffer_Desc desc = {};
-    desc.width = width;
-    desc.height = height;
-    desc.format = format;
+Java_com_winlator_cmod_xserver_Drawable_allocate(JNIEnv *env, jobject obj, jint width, jint height, jint format) {
+    if (width <= 0 || height <= 0)
+        return 0;
+
+    AHardwareBuffer *hardwareBuffer = NULL;
+    AHardwareBuffer_Desc desc = {0};
+    desc.width = (uint32_t)width;
+    desc.height = (uint32_t)height;
+    desc.format = (uint32_t)format;
     desc.layers = 1;
     desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
                  AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
                  AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
-    
-    ret = AHardwareBuffer_allocate(&desc, &hardwareBuffer);
-    if (ret != 0) {
-        printf("Failed to allocate hardwareBuffer");
+
+    int ret = AHardwareBuffer_allocate(&desc, &hardwareBuffer);
+    if (ret != 0 || !hardwareBuffer) {
+        printf("Failed to allocate hardwareBuffer\n");
         return 0;
     }
-    
-    AHardwareBuffer_Desc outDesc;
+
+    AHardwareBuffer_Desc outDesc = {0};
     AHardwareBuffer_describe(hardwareBuffer, &outDesc);
-    
-    void *addr;
-    AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1,  NULL, &addr);
-    
-    memset(addr, 0, outDesc.stride * outDesc.height * 4);
-    
+
+    void *addr = NULL;
+    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &addr);
+    if (ret != 0 || !addr) {
+        if (ret == 0) AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        AHardwareBuffer_release(hardwareBuffer);
+        printf("Failed to lock allocated hardwareBuffer\n");
+        return 0;
+    }
+
+    memset(addr, 0, (size_t)outDesc.stride * (size_t)outDesc.height * 4);
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
-    
+
     jclass cls = (*env)->GetObjectClass(env, obj);
     if (!cls) {
-        printf("Failed to find Drawable class");
+        AHardwareBuffer_release(hardwareBuffer);
+        printf("Failed to find Drawable class\n");
         return 0;
-    }    
-    
+    }
+
     jfieldID strideField = (*env)->GetFieldID(env, cls, "stride", "S");
-    (*env)->SetShortField(env, obj, strideField, outDesc.stride);
-    
+    (*env)->DeleteLocalRef(env, cls);
+    if (!strideField) {
+        AHardwareBuffer_release(hardwareBuffer);
+        printf("Failed to find Drawable.stride field\n");
+        return 0;
+    }
+
+    (*env)->SetShortField(env, obj, strideField, (jshort)outDesc.stride);
     return (jlong)hardwareBuffer;
 }
 
 JNIEXPORT jobject JNICALL
-Java_com_winlator_cmod_xserver_Drawable_lockBuffer(JNIEnv *env, jclass obj, jlong ahb) {
-    int ret;
-    void *addr;
-    
+Java_com_winlator_cmod_xserver_Drawable_lockBuffer(JNIEnv *env, jobject obj, jlong ahb) {
+    (void)obj;
     AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)ahb;
-    if (!ahb)
+    if (!hardwareBuffer)
         return NULL;
-    
-    AHardwareBuffer_Desc outDesc;
+
+    AHardwareBuffer_Desc outDesc = {0};
     AHardwareBuffer_describe(hardwareBuffer, &outDesc);
-    
-    ret = AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | 
-        AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, (void **)&addr);
-    if (ret != 0)    
+
+    void *addr = NULL;
+    int ret = AHardwareBuffer_lock(hardwareBuffer,
+        AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,
+        -1, NULL, &addr);
+    if (ret != 0 || !addr) {
+        if (ret == 0) AHardwareBuffer_unlock(hardwareBuffer, NULL);
         return NULL;
-        
-    jlong size = outDesc.stride * outDesc.height * 4;
+    }
+
+    jlong size = (jlong)((uint64_t)outDesc.stride * (uint64_t)outDesc.height * 4u);
     jobject buffer = (*env)->NewDirectByteBuffer(env, addr, size);
-    
+    if (!buffer) {
+        AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        return NULL;
+    }
+
     return buffer;
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_unlockBuffer(JNIEnv *env, jclass obj, jlong ahb) {
-    int ret;
-    void *addr;
-    
+Java_com_winlator_cmod_xserver_Drawable_unlockBuffer(JNIEnv *env, jobject obj, jlong ahb) {
+    (void)env; (void)obj;
     AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)ahb;
-    if (!ahb)
+    if (!hardwareBuffer)
         return;
-    
+
     AHardwareBuffer_unlock(hardwareBuffer, NULL);
 }
+
 JNIEXPORT void JNICALL
-Java_com_winlator_cmod_xserver_Drawable_registerNatives(JNIEnv* env, jclass type) {
-    const JNINativeMethod methods[] = {
-        {"drawAlphaMaskedBitmap", "(BBBBBBJSJSSSSJ)V", (void*)Java_com_winlator_cmod_xserver_Drawable_drawAlphaMaskedBitmap},
-        {"copyArea3", "(SSSSSSSSJJ)V", (void*)Java_com_winlator_cmod_xserver_Drawable_copyArea3},
-        {"copyAreaOp", "(SSSSSSSSJJI)V", (void*)Java_com_winlator_cmod_xserver_Drawable_copyAreaOp},
-        {"fillRect", "(SSSSISJ)V", (void*)Java_com_winlator_cmod_xserver_Drawable_fillRect},
-        {"drawLine", "(SSSSISSJ)V", (void*)Java_com_winlator_cmod_xserver_Drawable_drawLine},
-    };
-    (*env)->RegisterNatives(env, type, methods, sizeof(methods) / sizeof(methods[0]));
+Java_com_winlator_cmod_xserver_Drawable_releaseHardwareBuffer(JNIEnv *env, jclass clazz, jlong ahb) {
+    (void)env; (void)clazz;
+    AHardwareBuffer *hardwareBuffer = (AHardwareBuffer *)ahb;
+    if (hardwareBuffer) {
+        AHardwareBuffer_release(hardwareBuffer);
+    }
 }

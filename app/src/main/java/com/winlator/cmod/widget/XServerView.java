@@ -32,7 +32,6 @@ import com.winlator.cmod.xserver.WindowAttributes;
 import com.winlator.cmod.xserver.WindowManager;
 import com.winlator.cmod.xserver.XLock;
 import com.winlator.cmod.xserver.XServer;
-import dalvik.annotation.optimization.FastNative;
 import dalvik.annotation.optimization.CriticalNative;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -368,73 +367,42 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
         registerNatives();
     }
     
-    @FastNative
     public native void nativeCreateSurface(Surface surface);
-    @FastNative
     public native void nativeDestroySurface();
-    @FastNative
     public native void nativeInit(Context context, XServer xserver);
-    @FastNative
     public native void nativeChangeSurface(int width, int height);
-    @FastNative
     public native void nativeCreateWindow(Window window, int parentId);
-    @FastNative
     public native void nativeDestroyWindow(int id);
-    @FastNative
     public native void nativeCreateCursor(Cursor cursor);
-    @FastNative
     public native void nativeFreeCursor(int id);
-    @FastNative
     public native void nativeBindCursor(int windowId, int cursorId, boolean visible);
-    @FastNative
     public native void nativeMapWindow(int id);
-    @FastNative
     public native void nativeUnmapWindow(int id);
-    @FastNative
     public native void nativeChangeWindowZOrder(int stackMode, int id, int siblingId);
-    @FastNative
     public native void nativeUpdateWindowGeometry(int id, int width, int height, int x, int y, boolean resized);
     @CriticalNative
     public static native void nativePointerMove(int x, int y);
-    @FastNative
     public native void nativeToggleFullscreen();
-    @FastNative
     public native void nativeSetCursorVisible(boolean visible);
-    @FastNative
     public native void nativeSetShowFPS(boolean showFPS);
-    @FastNative
     public native void nativeSetScreenOffsetYRelativeToCursor(boolean cond);
-    @FastNative
     public native void nativeSetMagnifierZoom(float magnifierZoom);
-    @FastNative
     public native void nativeSetUnviewableWMClass(String unviewableWMName);
-    @FastNative
     public native void nativeSetWindowClassName(int id, String className);
-    @FastNative
     public native void nativeUpdatePointWindow(int id);
-    @CriticalNative
     public static native void nativeUpdateWindowContent(int id);
-    @FastNative
     public native void nativeReparentWindow(int id, int parentId, short x, short y);
-    @FastNative
     public native void nativePause();
-    @FastNative
     public native void nativeResume();
-    @FastNative
     public native void nativeStop();
-    @FastNative
     public native void nativeAddDirectContent(int windowId, Drawable drawable);
-    @CriticalNative
     public static native void nativeUpdateDirectContent(int windowId, int drawableId);
-    @FastNative
     public native void nativeRemoveDirectContent(int windowId, int pixmapId);
-    @FastNative
     public native void nativeSetCompositeRedirected(int windowId, boolean redirected);
     @Override
     public void nativeCompositeRedirect(int srcDrawableId, int dstDrawableId, short dstX, short dstY) {
         criticalCompositeRedirect(srcDrawableId, dstDrawableId, dstX, dstY);
     }
-    @CriticalNative
     private static native void criticalCompositeRedirect(int srcDrawableId, int dstDrawableId, short dstX, short dstY);
 
     // Explicit registration is required for CriticalNative on Android 9–11.

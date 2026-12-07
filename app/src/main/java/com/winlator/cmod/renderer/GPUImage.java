@@ -53,15 +53,24 @@ public class GPUImage {
         return supported;
     }
 
+    public synchronized void destroy() {
+        if (hardwareBufferPtr != 0) {
+            long ptr = hardwareBufferPtr;
+            hardwareBufferPtr = 0;
+            if (virtualData != null) {
+                virtualData = null;
+                destroyHardwareBuffer(ptr);
+            } else {
+                Drawable.releaseHardwareBuffer(ptr);
+            }
+        }
+    }
+
     public static void checkIsSupported() {
         final short size = 8;
         GPUImage gpuImage = new GPUImage(size, size);
         supported = gpuImage.hardwareBufferPtr != 0 && gpuImage.virtualData != null;
-        if (gpuImage.hardwareBufferPtr != 0) {
-            gpuImage.destroyHardwareBuffer(gpuImage.hardwareBufferPtr);
-            gpuImage.hardwareBufferPtr = 0;
-            gpuImage.virtualData = null;
-        }
+        gpuImage.destroy();
     }
 
     private native long nativeHardwareBufferFromSocket(int fd);

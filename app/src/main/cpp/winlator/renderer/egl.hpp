@@ -58,18 +58,18 @@ class EGLRenderer {
            }
         };
         
-        EGLDisplay display;
-        JNIEnv *env;
-        EGLConfig config;
+        EGLDisplay display = EGL_NO_DISPLAY;
+        JNIEnv *env = nullptr;
+        EGLConfig config = nullptr;
         EGLSurface surface = EGL_NO_SURFACE;
         EGLContext context = EGL_NO_CONTEXT;
-        DrawableShader *drawableShader;
-        ANativeWindow *window;
+        DrawableShader *drawableShader = nullptr;
+        ANativeWindow *window = nullptr;
         std::vector<std::unique_ptr<struct RenderableWindow>> renderableWindows;
         std::thread renderingThread;
         ViewTransformation viewTransformation;
-        int surfaceWidth;
-        int surfaceHeight;
+        int surfaceWidth = 0;
+        int surfaceHeight = 0;
         bool fullscreen = false;
         bool viewportNeedsUpdate = true;
         float tmpXForm1[6] = {1, 0, 0, 1, 0, 0};
@@ -117,6 +117,7 @@ class EGLRenderer {
         void updateScene();
         void start();
         void stop();
+        bool isStopped() const { return stopped.load(); }
         void pause();
         void resume();
         void updateWindowPosition(Window *window);

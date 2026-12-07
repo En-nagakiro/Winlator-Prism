@@ -90,6 +90,19 @@ target_link_libraries(fakeinput
         dl
 )
 
+# Add FUSE directory-entry cache library (loaded via LD_PRELOAD)
+add_library(fusedircache SHARED
+        winlator/fusedircache.c
+)
+
+target_compile_features(fusedircache PRIVATE c_std_11)
+target_compile_options(fusedircache PRIVATE -Wall -Wextra -fvisibility=hidden)
+
+target_link_libraries(fusedircache
+        log
+        dl
+)
+
 # Keep the Pypetto DisplayX/EGL target above untouched.  The optional Vulkan
 # renderer is a separate JNI library so selecting it cannot change the native
 # presentation path used by DisplayX or EGL.
