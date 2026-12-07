@@ -76,6 +76,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -246,6 +247,33 @@ private data class BentoActionTileModel(
     val onClick: () -> Unit
 )
 
+internal fun resolveDetailArtworkPath(
+    artworkPath: String?,
+    shortcutPath: String?,
+    landscape: Boolean,
+    externalStorageDir: File = Environment.getExternalStorageDirectory()
+): String? {
+    if (!shortcutPath.isNullOrBlank()) {
+        val baseName = FileUtils.getBasename(shortcutPath)
+        if (baseName.isNotBlank()) {
+            val userFile = File(externalStorageDir, "Winlator/icons/$baseName.user.png")
+            if (userFile.isFile) return userFile.path
+            val coverFile = File(externalStorageDir, "Winlator/covers/$baseName.png")
+            val bannerFile = File(externalStorageDir, "Winlator/banners/$baseName.png")
+            if (!landscape) {
+                if (coverFile.isFile) return coverFile.path
+                if (!artworkPath.isNullOrBlank()) return artworkPath
+                if (bannerFile.isFile) return bannerFile.path
+            } else {
+                if (bannerFile.isFile) return bannerFile.path
+                if (!artworkPath.isNullOrBlank()) return artworkPath
+                if (coverFile.isFile) return coverFile.path
+            }
+        }
+    }
+    return artworkPath
+}
+
 @Composable
 private fun GameDetailScreen(
     title: String,
@@ -267,17 +295,16 @@ private fun GameDetailScreen(
         onDispose { }
     }
 
-    // Re-resolve user custom artwork whenever LibraryImageCache.revision bumps (e.g. after picking custom cover)
+    // Re-resolve artwork when LibraryImageCache.revision bumps or orientation changes:
+    // portrait reuses the full-res downloaded cover (600x900) cleanly without horizontal crop;
+    // landscape prefers wide banner artwork. Custom user artwork always takes priority.
     val artworkRevision = LibraryImageCache.revision
-    val effectiveArtworkPath = remember(artworkPath, shortcut?.file?.path, artworkRevision) {
-        val shortcutPath = shortcut?.file?.path
-        if (!shortcutPath.isNullOrBlank()) {
-            val baseName = FileUtils.getBasename(shortcutPath)
-            val userFile = File(Environment.getExternalStorageDirectory(), "Winlator/icons/$baseName.user.png")
-            if (userFile.isFile) userFile.path else artworkPath
-        } else {
-            artworkPath
-        }
+    val effectiveArtworkPath = remember(artworkPath, shortcut?.file?.path, landscape, artworkRevision) {
+        resolveDetailArtworkPath(
+            artworkPath = artworkPath,
+            shortcutPath = shortcut?.file?.path,
+            landscape = landscape
+        )
     }
 
     val key = LibraryImageCache.keyFor(effectiveArtworkPath)
@@ -497,6 +524,8 @@ private fun DetailHeroMedia(
     artwork: Bitmap?,
     fallbackIcon: Bitmap?,
     forceDark: Boolean,
+    alignment: Alignment = Alignment.Center,
+    applyMotion: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalPrismVisualTokens.current
@@ -507,8 +536,9 @@ private fun DetailHeroMedia(
             Image(
                 bitmap = artwork!!.asImageBitmap(),
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().kenBurns(),
-                contentScale = ContentScale.Crop
+                modifier = if (applyMotion) Modifier.fillMaxSize().kenBurns() else Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alignment = alignment
             )
         } else {
             PrismCartridgeCover(
@@ -620,10 +650,12 @@ private fun PortraitBentoDetail(
             .verticalScroll(scrollState)
     ) {
         // Parallax Hero Banner (or Procedural Prism Cartridge Cover)
+        val isTallArtwork = isHighResPosterBitmap(artwork) && artwork != null &&
+            artwork.width.toFloat() / artwork.height.coerceAtLeast(1).toFloat() < 1.15f
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.32f)
+                .aspectRatio(if (isTallArtwork) 1.12f else 1.32f)
                 .clipToBounds()
         ) {
             DetailHeroMedia(
@@ -632,6 +664,8 @@ private fun PortraitBentoDetail(
                 artwork = artwork,
                 fallbackIcon = fallbackIcon,
                 forceDark = isHighResPosterBitmap(artwork) || !tokens.isLight,
+                alignment = if (isTallArtwork) BiasAlignment(0f, -0.84f) else Alignment.Center,
+                applyMotion = false,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {

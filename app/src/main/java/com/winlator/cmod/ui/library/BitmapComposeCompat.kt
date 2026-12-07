@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -498,13 +499,18 @@ internal fun LibraryRoot(
 
 /**
  * Collapsible Full-Bleed Portrait Hero Stage at the top of the Portrait Library:
- * - Strictly clipped (`clipToBounds`) so subtle Ken Burns motion never bleeds past the CTA row.
- * - Prefers wide banner/hero artwork when available; for tall 2:3 posters biases crop upward
- *   (`BiasAlignment(0f, -0.68f)`) so logos and character faces stay framed rather than sliced.
- * - Top edge feathers softly from page background (no harsh horizontal seam under the top bar),
- *   middle showcase window stays clean and unobstructed, and a 6-stop eased bottom dissolve melts
- *   smoothly into solid page background behind the title, spec pills, and Launch CTA.
+ * - Strictly clipped (`clipToBounds`) so artwork never bleeds past the CTA row.
+ * - Reuses the downloaded full-resolution game cover (`preferBanner = false`, `fullResolution = true`)
+ *   directly without thumbnail downsampling or Ken Burns zoom blur.
+ * - For vertical 2:3 covers, aligns near the top (`BiasAlignment(0f, -0.88f)`) so logos and character
+ *   faces remain intact at full width while the lower portion dissolves cleanly behind the title and CTA.
  */
+internal fun resolvePortraitHeroAlignment(bitmap: Bitmap?): Alignment {
+    val isTallOrSquare = isHighResPosterBitmap(bitmap) && bitmap != null &&
+        bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1).toFloat() < 1.15f
+    return if (isTallOrSquare) BiasAlignment(0f, -0.88f) else BiasAlignment(0f, -0.15f)
+}
+
 @Composable
 private fun PortraitHeroCinemaStage(
     item: LibraryItem,
@@ -517,12 +523,12 @@ private fun PortraitHeroCinemaStage(
     val bgColor = MaterialTheme.colorScheme.background
     val narrowPortrait = LocalConfiguration.current.screenWidthDp < 380
     val stageHeight = (screenHeightDp * 0.45f).dp.coerceIn(320.dp, 415.dp)
-    val posterPath = libraryPosterPath(item, preferBanner = true)
-    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
+    val posterPath = libraryPosterPath(item, preferBanner = false)
+    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = true)
     val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
-    val isTallPoster = isHighResPosterBitmap(posterBmp) && posterBmp != null &&
-        posterBmp.width.toFloat() / posterBmp.height.coerceAtLeast(1).toFloat() < 1.15f
-    val heroAlignment: Alignment = if (isTallPoster) BiasAlignment(0f, -0.68f) else BiasAlignment(0f, -0.15f)
+    val isWideFallback = isHighResPosterBitmap(posterBmp) && posterBmp != null &&
+        posterBmp.width.toFloat() / posterBmp.height.coerceAtLeast(1).toFloat() >= 1.25f
+    val heroAlignment = resolvePortraitHeroAlignment(posterBmp)
     val dominantAccent = rememberDominantAccent(
         cacheKeySeed = "hero:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
         bitmap = posterBmp ?: iconBmp
@@ -542,16 +548,20 @@ private fun PortraitHeroCinemaStage(
         Crossfade(
             targetState = item,
             animationSpec = tween(320),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(if (isWideFallback) 0.88f else 1f)
+                .align(Alignment.TopCenter),
             label = "portraitHeroStageArtwork"
         ) { target ->
             Box(Modifier.fillMaxSize().clipToBounds()) {
                 LibraryArtworkOrCartridge(
                     item = target,
-                    preferBanner = true,
-                    fullResolution = false,
+                    preferBanner = false,
+                    fullResolution = true,
                     forceDarkCartridge = !isLight,
                     showCartridgeText = false,
-                    applyKenBurns = true,
+                    applyKenBurns = false,
                     alignment = heroAlignment,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -573,21 +583,21 @@ private fun PortraitHeroCinemaStage(
                 )
         )
 
-        // Top soft feather (eliminates razor seam under header) + unobstructed middle window
-        // + 6-stop eased bottom dissolve reaching 100% solid page background behind CTA buttons
+        // Top soft feather (eliminates razor seam under header while keeping top cover titles sharp)
+        // + unobstructed middle window + 6-stop eased bottom dissolve reaching solid page background
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to bgColor.copy(alpha = if (isLight) 0.72f else 0.56f),
-                            0.06f to bgColor.copy(alpha = if (isLight) 0.28f else 0.22f),
-                            0.15f to Color.Transparent,
-                            0.46f to Color.Transparent,
-                            0.57f to bgColor.copy(alpha = if (isLight) 0.20f else 0.24f),
-                            0.68f to bgColor.copy(alpha = if (isLight) 0.58f else 0.62f),
-                            0.78f to bgColor.copy(alpha = if (isLight) 0.88f else 0.90f),
+                            0.0f to bgColor.copy(alpha = if (isLight) 0.46f else 0.42f),
+                            0.05f to bgColor.copy(alpha = if (isLight) 0.14f else 0.14f),
+                            0.11f to Color.Transparent,
+                            0.48f to Color.Transparent,
+                            0.58f to bgColor.copy(alpha = if (isLight) 0.22f else 0.26f),
+                            0.69f to bgColor.copy(alpha = if (isLight) 0.60f else 0.64f),
+                            0.79f to bgColor.copy(alpha = if (isLight) 0.90f else 0.92f),
                             0.87f to bgColor,
                             1.0f to bgColor
                         )
@@ -1506,7 +1516,7 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     val isLight = tokens.isLight
     val legacyStageAccent = if (!isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val posterPath = libraryPosterPath(item, preferBanner = false)
-    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
+    val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = true)
     val hasPoster = isHighResPosterBitmap(posterBmp)
 
     Surface(
@@ -1527,7 +1537,7 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             LibraryArtworkOrCartridge(
                 item = item,
                 preferBanner = false,
-                fullResolution = false,
+                fullResolution = true,
                 forceDarkCartridge = false,
                 showCartridgeText = false,
                 modifier = Modifier.fillMaxSize()
