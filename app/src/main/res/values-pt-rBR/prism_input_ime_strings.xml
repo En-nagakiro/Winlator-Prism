@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_ime_clipboard_disabled_hint">Ative \"Compartilhar área de transferência\" nas Configurações para digitar chinês ou japonês diretamente.</string>
+    <string name="prism_container_components_busy">Este container está ocupado aplicando componentes.</string>
+    <string name="prism_container_session_busy">Este container já possui uma sessão do Wine ativa.</string>
+</resources>

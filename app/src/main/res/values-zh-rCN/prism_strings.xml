@@ -72,7 +72,7 @@
     <string name="prism_hud_power">功耗 (W)</string>
     <string name="prism_hud_batt_temp">电池温度</string>
     <string name="prism_hud_charge_state">充电状态</string>
-    <string name="prism_hud_graph">波形与 1%L</string>
+    <string name="prism_hud_graph">波形与 1% Low</string>
     <string name="prism_hud_badge">PRISM 角标</string>
     <string name="prism_hud_dual_cell">双电芯功耗校正 (×2)</string>
     <string name="prism_hud_badge_text">PRISM</string>

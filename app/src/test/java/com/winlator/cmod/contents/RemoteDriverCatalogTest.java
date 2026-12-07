@@ -69,8 +69,8 @@ public class RemoteDriverCatalogTest {
         assertEquals("Turnip v26.0.0", rateLimited.get(0).name);
 
         // Partial repo failure preserves stale entries from the failed repo while refreshing succeeded repos.
-        List<com.winlator.cmod.contentdialog.DriverRepo> repos =
-                com.winlator.cmod.contentdialog.RepositoryManagerDialog.loadDriverRepos(context, 0);
+        List<com.winlator.cmod.core.config.DriverRepo> repos =
+                com.winlator.cmod.core.config.DriverRepoConfig.loadDriverRepos(context, 0);
         if (repos.size() >= 2) {
             String firstUrl = repos.get(0).apiUrl;
             String updatedJson = "[{\"name\":\"Turnip v27.0.0\",\"assets\":[{\"name\":\"turnip27.zip\",\"browser_download_url\":\"https://example.com/turnip27.zip\"}]}]";

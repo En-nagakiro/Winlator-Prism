@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_hint_cpu_wow64_no_cpu0">Evite marcar CPU0 em títulos clássicos de 32 bits para evitar travamentos na inicialização.</string>
+
+    <string name="prism_compat_hide_vm_title">Ocultar Assinatura de VM</string>
+    <string name="prism_hint_game_hide_vm">Ative se um jogo recusar abrir sob detecção de VM/emulador.</string>
+
+    <string name="prism_fps_cap_title">Limite de FPS</string>
+    <string name="prism_fps_cap_custom_title">Limite de FPS · %1$s FPS</string>
+    <string name="prism_fps_cap_30">30</string>
+    <string name="prism_fps_cap_60">60</string>
+    <string name="prism_fps_cap_unlimited">Ilimitado</string>
+    <string name="prism_hint_frame_rate_cap">60 FPS equilibra fluidez e temperatura; escolha Ilimitado para jogos 3D.</string>
+
+    <string name="prism_onboarding_gpu_card_title">GPU Detectada: %1$s</string>
+    <string name="prism_onboarding_gpu_turnip_badge">Seleção automática · Turnip (%1$s) + DXVK %2$s</string>
+    <string name="prism_onboarding_gpu_turnip_note">O driver Turnip acelerado por hardware é compatível com sua GPU Adreno.</string>
+    <string name="prism_onboarding_gpu_fallback_badge">Fallback seguro · Driver do Sistema + DXVK %1$s</string>
+    <string name="prism_onboarding_gpu_fallback_note">Turnip não é compatível com esta GPU. O modo de driver do sistema foi ativado automaticamente.</string>
+    <string name="prism_onboarding_access_subtitle">Necessário para ler pastas de jogos e manter jogos em execução ativos em segundo plano.</string>
+    <string name="prism_onboarding_storage_title">Acesso ao Armazenamento</string>
+    <string name="prism_onboarding_storage_desc">Necessário para escanear pastas de jogos, montar unidades e salvar dados dos containers.</string>
+    <string name="prism_onboarding_notif_title">Notificação de Permanência (Android 13+)</string>
+    <string name="prism_onboarding_notif_desc">A notificação em primeiro plano é necessária para que HyperOS, ColorOS e Android 15-16 não encerrem jogos em segundo plano.</string>
+    <string name="prism_onboarding_notif_btn">Permitir Notificações</string>
+    <string name="prism_onboarding_notif_already_granted">A permissão de notificação de permanência já foi concedida.</string>
+    <string name="prism_onboarding_notif_denied_warn">A permissão de notificação foi negada; o sistema pode encerrar jogos em execução. Você pode ativá-la nas configurações do sistema.</string>
+    <string name="prism_onboarding_battery_title">Ignorar Otimização de Bateria (Recomendado)</string>
+    <string name="prism_onboarding_battery_desc">Defina a política de bateria como Sem Restrições no HyperOS / ColorOS / OriginOS para evitar congelamentos em sessões longas.</string>
+    <string name="prism_onboarding_battery_btn">Ignorar Otimização de Bateria</string>
+    <string name="prism_onboarding_battery_granted">A otimização de bateria já está definida como Sem Restrições.</string>
+    <string name="prism_onboarding_battery_settings_guide">Abra as configurações de Bateria / Energia e selecione Sem Restrições para manter os jogos ativos.</string>
+    <string name="prism_onboarding_battery_open_failed">Não foi possível abrir as configurações de bateria neste dispositivo.</string>
+    <string name="prism_onboarding_status_granted">Concedida</string>
+    <string name="prism_onboarding_status_needed">Obrigatória</string>
+    <string name="prism_onboarding_status_recommended">Recomendada</string>
+    <string name="prism_onboarding_storage_required">O Acesso a Todos os Arquivos é obrigatório para carregar jogos do armazenamento local.</string>
+    <string name="prism_onboarding_storage_open_failed">Não foi possível abrir as configurações de permissão de armazenamento neste dispositivo.</string>
+</resources>

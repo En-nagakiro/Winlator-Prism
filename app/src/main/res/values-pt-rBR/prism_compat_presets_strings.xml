@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_crash_diag_label">Diagnóstico Rápido</string>
+    <string name="prism_crash_recommended_badge">Recomendado</string>
+    <string name="prism_crash_fix_to_box64">Alternar para Box64 e Tentar Novamente (de FEXCore)</string>
+    <string name="prism_crash_fix_to_fex">Alternar para FEXCore e Tentar Novamente (de Box64)</string>
+    <string name="prism_crash_fix_emu_sub">Corrige jogos de 32 bits (especialmente VNs) que travam com erros de memória no FEXCore</string>
+    <string name="prism_crash_retrying_emu">Emulador alternado para %1$s, reiniciando…</string>
+    <string name="prism_crash_fix_unity">Correção Unity em 1 Toque e Tentar Novamente (-force-gfx-direct)</string>
+    <string name="prism_crash_fix_unity_sub">Adiciona -force-gfx-direct, define WINEDEBUG=-all e aplica configuração segura de DXVK e memória</string>
+    <string name="prism_crash_retrying_unity">Correção Unity aplicada, reiniciando…</string>
+    <string name="prism_crash_fix_dxvk231">Reverter para DXVK 2.3.1 Clássico e Tentar Novamente</string>
+    <string name="prism_crash_fix_dxvk231_sub">Corrige regressões do DXVK 2.6+, texturas ausentes ou fechamento imediato</string>
+    <string name="prism_crash_retrying_dxvk231">Revertido para DXVK 2.3.1 clássico, reiniciando…</string>
+    <string name="prism_crash_fix_to_x11">Alternar para Servidor X11 e Tentar Novamente (de X++)</string>
+    <string name="prism_crash_fix_to_xpp">Alternar para Servidor X++ e Tentar Novamente (de X11)</string>
+    <string name="prism_crash_fix_display_sub">Corrige deslocamento do cursor na barra superior e atraso de hover no CatSystem2</string>
+    <string name="prism_crash_retrying_display">Servidor gráfico alternado para %1$s, reiniciando…</string>
+
+    <string name="prism_path_warn_title">Caminho de Jogo Não-ASCII Detectado</string>
+    <string name="prism_path_warn_body">O caminho de destino contém caracteres não-ASCII/chineses (%1$s), o que frequentemente causa saídas silenciosas de .exe ou texto corrompido no Wine.\n\nRecomenda-se mover a pasta do jogo para um diretório apenas ASCII.</string>
+    <string name="prism_path_warn_d_drive_note">\n\nDica: este jogo está no armazenamento externo D:. Mover visual novels com muitos arquivos pequenos para a unidade C: do container reduz bastante os travamentos de carregamento.</string>
+    <string name="prism_path_warn_launch_anyway">Iniciar Mesmo Assim</string>
+    <string name="prism_path_warn_ignore_and_launch">Não Avisar Neste Jogo e Iniciar</string>
+
+    <string name="prism_lib_action_presets">Predefinições de Jogos</string>
+    <string name="prism_preset_dialog_eyebrow">PREDEFINIÇÕES PRISM</string>
+    <string name="prism_preset_dialog_title">Predefinições de Jogos</string>
+    <string name="prism_preset_dialog_entry_btn">Explorar Predefinições de Jogos</string>
+    <string name="prism_preset_dialog_entry_sub">%1$d perfis de jogos de PC com adaptação automática de driver SoC e DXVK</string>
+    <string name="prism_preset_search_hint">Pesquisar título, apelido, .exe ou AppID</string>
+    <string name="prism_preset_cat_all">Todos</string>
+    <string name="prism_preset_cat_indie">Indie / Leves</string>
+    <string name="prism_preset_cat_galgame">Galgame / VN</string>
+    <string name="prism_preset_cat_retro">Retrô / Estratégia</string>
+    <string name="prism_preset_cat_3d">3D / Steam</string>
+    <string name="prism_preset_soc_detected">SoC do Dispositivo: %1$s</string>
+    <string name="prism_preset_soc_override">Perfil SoC: %1$s</string>
+    <string name="prism_preset_soc_auto">Automático (%1$s)</string>
+    <string name="prism_preset_soc_turnip">Snapdragon Turnip</string>
+    <string name="prism_preset_soc_8elite">Snapdragon 8 Elite Seguro</string>
+    <string name="prism_preset_soc_mali">Dimensity / Mali Seguro</string>
+    <string name="prism_preset_soc_generic">Genérico / Entrada</string>
+    <string name="prism_preset_match_banner">Correspondência Automática para Este Jogo</string>
+    <string name="prism_preset_apply_btn">Aplicar Predefinição</string>
+    <string name="prism_preset_applied_toast">Predefinição "%2$s" aplicada em %1$s (%3$s)</string>
+    <string name="prism_preset_safe_note">Sincroniza apenas gráficos, camada DX, limite de FPS e controles — preserva caminhos locais, saves e drivers instalados.</string>
+    <string name="prism_preset_empty">Nenhuma predefinição de jogo correspondente encontrada</string>
+    <string name="prism_preset_refresh_cd">Sincronizar catálogo online de predefinições</string>
+    <string name="prism_preset_refresh_ok">Catálogo de predefinições atualizado (%1$d jogos)</string>
+    <string name="prism_preset_refresh_offline">Offline — usando catálogo offline embutido (%1$d jogos)</string>
+    <string name="prism_preset_row_fps">Limite de FPS</string>
+    <string name="prism_preset_row_control">Controles</string>
+    <string name="prism_preset_row_locale">Idioma</string>
+    <string name="prism_preset_row_video">Decodificação de Vídeo</string>
+    <string name="prism_preset_row_flags">Correções Especiais</string>
+    <string name="prism_preset_row_runtimes">Runtimes Sugeridos</string>
+    <string name="prism_preset_ctrl_touch">Toque Direto (Tocar e Arrastar)</string>
+    <string name="prism_preset_ctrl_gamepad">Gamepad / Controle Virtual</string>
+    <string name="prism_preset_ctrl_relative">Mouse Relativo (3D)</string>
+    <string name="prism_preset_fps_unlimited">Sem limite</string>
+    <string name="prism_preset_tip_label">Dica de Compatibilidade</string>
+    <string name="prism_preset_count_badge">%1$d predefinições</string>
+</resources>

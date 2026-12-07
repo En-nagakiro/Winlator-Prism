@@ -4,7 +4,7 @@ import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.AudioDriverMigrationTest
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
+import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.report.ControlStyle
 import com.winlator.cmod.ui.report.MatchReason
@@ -334,7 +334,7 @@ class PrismCompatPresetsTest {
         // Custom user Turnip driver preserved on Snapdragon Turnip
         assertEquals(
             "turnip-25.2.0-custom",
-            GraphicsDriverConfigDialog.getVersion(shortcut.getExtra("graphicsDriverConfig"))
+            GraphicsDriverConfigParser.getVersion(shortcut.getExtra("graphicsDriverConfig"))
         )
         // Custom args preserved + Unity flag appended without duplicating
         assertEquals("-windowed -force-gfx-direct", shortcut.getExtra("execArgs"))

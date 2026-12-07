@@ -28,7 +28,7 @@ import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.components.WindowsComponents
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
+import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.uiStr
@@ -290,11 +290,11 @@ object PrismCrashRecovery {
 
         val rawGfx = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig ?: "").orEmpty()
         if (rawGfx.isNotBlank()) {
-            val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
+            val gfxMap = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx)
             val curMem = gfxMap["maxDeviceMemory"]?.toIntOrNull() ?: 0
             if (curMem <= 0) {
                 gfxMap["maxDeviceMemory"] = "4096"
-                shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
+                shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigParser.toGraphicsDriverConfig(gfxMap))
             }
         }
         return updatedArgs

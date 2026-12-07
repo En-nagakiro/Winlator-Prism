@@ -238,7 +238,6 @@ public class ContainerManager {
             dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
             dstContainer.setMidiSoundFont(srcContainer.getMIDISoundFont());
             dstContainer.setLC_ALL(srcContainer.getLC_ALL());
-            dstContainer.setPrimaryController(srcContainer.getPrimaryController());
             dstContainer.setExclusiveXInput(srcContainer.isExclusiveXInput());
             dstContainer.setForceSsbs(srcContainer.isForceSsbs());
             dstContainer.setWineVersion(srcContainer.getWineVersion());

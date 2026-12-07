@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_steam_offline_status">Modo offline — jogos locais instalados ainda podem ser iniciados.</string>
+    <string name="prism_steam_session_unreachable">Não foi possível conectar aos servidores Steam. Os jogos instalados ainda podem ser iniciados offline.</string>
+    <string name="prism_steam_offline_cached_launch">Offline: iniciando com credenciais offline em cache da Steam (sincronização na nuvem ignorada).</string>
+    <string name="prism_steam_offline_goldberg_fallback">Offline: nenhum tíquete offline da Steam em cache neste container; iniciado via modo offline local Goldberg.</string>
+    <string name="prism_steam_offline_first_time_activation_needed">Início offline bloqueado: este jogo requer uma primeira ativação online de login/DRM da Steam ou o download do componente offline Goldberg enquanto conectado.</string>
+    <string name="prism_steam_offline_goldberg_missing">Componente offline (Goldberg) ainda não baixado. Conecte-se à internet uma vez para baixá-lo ou ativar pelo cliente Steam.</string>
+    <string name="prism_steam_offline_drm_warning">Aviso: %1$s lista DRM online ou de terceiros (%2$s). Se o início offline falhar, conclua a primeira ativação online pelo cliente Steam.</string>
+    <string name="prism_steam_snapshot_summary">%1$d cópia(s) local(is) pré-sincronização mantida(s) (mais recente: %2$s).</string>
+    <string name="prism_steam_snapshot_restore_latest">Restaurar cópia mais recente</string>
+    <string name="prism_steam_snapshot_restored">%1$d arquivo(s) de salvamento local restaurado(s) da cópia %2$s.</string>
+    <string name="prism_steam_snapshot_restore_failed">Falha ao restaurar cópia: %1$s</string>
+    <string name="prism_steam_snapshot_section_title">Cópias Locais de Recuperação</string>
+</resources>

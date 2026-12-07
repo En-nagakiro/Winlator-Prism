@@ -1,4 +1,4 @@
-package com.winlator.cmod.contentdialog;
+package com.winlator.cmod.core.config;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -21,8 +21,8 @@ public class DriverRepo {
 
     public static DriverRepo fromJson(JSONObject obj) {
         return new DriverRepo(
-            obj.optString("name", "Unknown Repo"),
-            obj.optString("url", "")
+                obj.optString("name", "Unknown Repo"),
+                obj.optString("url", "")
         );
     }
 }

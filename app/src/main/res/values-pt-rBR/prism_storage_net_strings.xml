@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_sn_storage_tip">Dica de armazenamento: a unidade C: é apagada ao desinstalar o app (faça backup de saves importantes). Jogos com muitos arquivos pequenos (como visual novels ou títulos clássicos de PC) podem carregar mais devagar na unidade D: ou em cartões SD.</string>
+    <string name="prism_sn_sd_permission_title">Acesso a Todos os Arquivos Necessário</string>
+    <string name="prism_sn_sd_permission_msg">O Android 11+ exige Acesso a Todos os Arquivos para montar cartões SD/TF externos e pastas locais diretamente. Sem isso, o Wine não consegue ler a pasta selecionada e a unidade não pode ser salva.</string>
+    <string name="prism_sn_grant_all_files">Conceder Permissão</string>
+    <string name="prism_sn_continue_pick">Escolher Pasta Mesmo Assim</string>
+    <string name="prism_sn_drive_resolve_failed_title">Não Foi Possível Montar a Pasta</string>
+    <string name="prism_sn_drive_resolve_failed_msg">Não foi possível obter um caminho legível para o cartão SD/TF ou pasta selecionada. Conceda Acesso a Todos os Arquivos nas configurações do sistema, escolha uma pasta legível ou digite o caminho real manualmente.</string>
+    <string name="prism_sn_pick_again">Escolher Novamente</string>
+    <string name="prism_sn_drive_blank_warning">A unidade %1$s está com caminho vazio. Escolha uma pasta legível ou remova-a antes de salvar.</string>
+    <string name="prism_sn_drive_unreadable_warning">O caminho da unidade %1$s não é legível. Verifique a permissão de Acesso a Todos os Arquivos ou escolha outra pasta.</string>
+    <string name="prism_sn_drive_empty_hint">Caminho vazio — escolha uma pasta ou remova esta linha</string>
+    <string name="prism_sn_drive_unreadable_hint">Caminho ilegível — verifique a permissão de Acesso a Todos os Arquivos</string>
+</resources>

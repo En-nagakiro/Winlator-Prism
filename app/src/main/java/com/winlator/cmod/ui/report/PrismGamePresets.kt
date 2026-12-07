@@ -7,7 +7,7 @@ import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
+import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.core.EnvVars
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GitHubMirrorManager
@@ -2779,7 +2779,7 @@ object PrismGamePresets {
         val rawGfx = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig ?: "")
             .orEmpty()
             .ifBlank { SAFE_GFX_CONFIG_SEED }
-        val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
+        val gfxMap = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx)
         val currentVersion = gfxMap["version"].orEmpty().trim()
         val shouldWriteDriverVersion = when (resolved.effectiveSocTier) {
             SocTier.SNAPDRAGON_TURNIP ->
@@ -2794,7 +2794,7 @@ object PrismGamePresets {
         ) {
             gfxMap["maxDeviceMemory"] = "4096"
         }
-        shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
+        shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigParser.toGraphicsDriverConfig(gfxMap))
 
         // 4. Control style (Direct Touch / Gamepad / Relative Mouse)
         when (preset.controlStyle) {
@@ -2885,7 +2885,7 @@ object PrismGamePresets {
         container.setDXWrapperConfig(dxCfg.toString())
 
         val rawGfx = container.graphicsDriverConfig.orEmpty().ifBlank { SAFE_GFX_CONFIG_SEED }
-        val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
+        val gfxMap = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx)
         val currentVersion = gfxMap["version"].orEmpty().trim()
         val shouldWriteDriverVersion = when (resolved.effectiveSocTier) {
             SocTier.SNAPDRAGON_TURNIP ->
@@ -2895,7 +2895,7 @@ object PrismGamePresets {
         if (shouldWriteDriverVersion) {
             gfxMap["version"] = resolved.driverVersion
         }
-        container.setGraphicsDriverConfig(GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
+        container.setGraphicsDriverConfig(GraphicsDriverConfigParser.toGraphicsDriverConfig(gfxMap))
 
         container.putExtra("simTouchScreen", if (preset.controlStyle == ControlStyle.DIRECT_TOUCH) "1" else "0")
         if (preset.locale.isNotBlank()) {

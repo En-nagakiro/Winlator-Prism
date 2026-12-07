@@ -100,7 +100,9 @@
   <string name="audio_configuration">"Configuração de áudio"</string>
   <string name="audio_output_api">API de áudio</string>
   <string name="audio_buffer_size">Tamanho do buffer de áudio</string>
+  <string name="audio_buffer_bytes">%1$d B</string>
   <string name="audio_pulse_latency">Latência do PulseAudio</string>
+  <string name="audio_latency_ms">%1$d ms</string>
   <string name="loading">"Carregando…"</string>
   <string name="press_any_button_on_your_controller">"Pressione qualquer botão do controle"</string>
   <string name="bindings">"atribuições"</string>
@@ -177,6 +179,7 @@
   <string name="compatibility">"Compatibilidade"</string>
   <string name="intermediate">"Intermediário"</string>
   <string name="performance">"Desempenho"</string>
+  <string name="extreme">"Extremo"</string>
   <string name="preset">"Predefinição"</string>
   <string name="you_cannot_remove_this_preset">"Esta predefinição não pode ser removida"</string>
   <string name="dxwrapper_help_content">"&lt;i&gt;&lt;b&gt;WineD3D&lt;/b&gt;&lt;/i&gt; é uma camada de tradução do DirectX 1–11 para OpenGL.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;DXVK&lt;/b&gt;&lt;/i&gt; é uma camada de tradução do Direct3D 9–11 para Vulkan.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;VKD3D&lt;/b&gt;&lt;/i&gt; é uma camada de tradução da API Direct3D 12 para Vulkan.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;CNC DDraw&lt;/b&gt;&lt;/i&gt; é uma implementação do DirectDraw para melhorar a compatibilidade com jogos clássicos."</string>

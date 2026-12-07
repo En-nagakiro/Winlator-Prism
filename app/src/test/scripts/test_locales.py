@@ -48,10 +48,20 @@ class LocaleResourcesTest(unittest.TestCase):
                 'transformCapturedPointerEntries'})
             self.assertEqual(len(base[node.attrib['name']]), len(node))
 
+    def test_chinese_covers_all_translatable_strings(self):
+        base, zh = resources('values'), resources('values-zh-rCN')
+        for name, node in base.items():
+            if node.attrib.get('translatable') != 'false':
+                self.assertIn(name, zh)
+                self.assertEqual(
+                    collections.Counter(PRINTF.findall(''.join(node.itertext()))),
+                    collections.Counter(PRINTF.findall(''.join(zh[name].itertext()))),
+                    name)
+
     def test_declared_locales(self):
         ns = '{http://schemas.android.com/apk/res/android}'
         config = ET.parse(RES / 'xml/locales_config.xml').getroot()
-        self.assertEqual(['en', 'pt-BR'], [node.attrib[ns + 'name'] for node in config])
+        self.assertEqual(['zh-CN', 'en', 'pt-BR'], [node.attrib[ns + 'name'] for node in config])
 
 
 if __name__ == '__main__':

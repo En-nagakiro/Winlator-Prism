@@ -62,10 +62,11 @@ import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contentdialog.ContentDialog;
-import com.winlator.cmod.contentdialog.DXVKConfigDialog;
 import com.winlator.cmod.contentdialog.DebugDialog;
-import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog;
-import com.winlator.cmod.contentdialog.WineD3DConfigDialog;
+import com.winlator.cmod.core.config.DxvkConfigParser;
+import com.winlator.cmod.core.config.GraphicsDriverConfigParser;
+import com.winlator.cmod.core.config.RendererOptionsConfig;
+import com.winlator.cmod.core.config.WineD3DConfigParser;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.contents.AdrenotoolsManager;
@@ -632,8 +633,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         syncSidebarMouseSwitches();
 
-        this.graphicsDriverConfig = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(graphicsDriverConfig);
-        this.dxwrapperConfig = DXVKConfigDialog.parseConfig(dxwrapperConfig);
+        this.graphicsDriverConfig = GraphicsDriverConfigParser.parseGraphicsDriverConfig(graphicsDriverConfig);
+        this.dxwrapperConfig = DxvkConfigParser.parseConfig(dxwrapperConfig);
 
         if (!wineInfo.isWin64()) {
             onExtractFileListener = (file, size) -> {
@@ -1727,7 +1728,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             com.winlator.cmod.widget.NativeX11View nativeView =
                     new com.winlator.cmod.widget.NativeX11View(this, xServer, validationEnabled,
                             driverPath, libraryName, AppUtils.getNativeLibDir(this),
-                            useDisplayX && "auto".equals(presentMode) ? 1 : com.winlator.cmod.contentdialog.RendererOptionsDialog.toVkPresentMode(presentMode),
+                            useDisplayX && "auto".equals(presentMode) ? 1 : RendererOptionsConfig.toVkPresentMode(presentMode),
                             shortcut != null ? shortcut.getRendererSwapRB()
                                     : container != null && container.getRendererSwapRB(),
                             useDisplayX ? 2 : useEGL ? 1 : 0, displayXFlags);
@@ -1779,7 +1780,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             String presentMode = shortcut != null ? shortcut.getRendererPresentMode()
                     : (container != null ? container.getRendererPresentMode() : "fifo");
-            vkRenderer.setVkPresentMode(com.winlator.cmod.contentdialog.RendererOptionsDialog.toVkPresentMode(presentMode));
+            vkRenderer.setVkPresentMode(RendererOptionsConfig.toVkPresentMode(presentMode));
         }
         if (supportsVulkanRendererEffects()) {
             VulkanRendererControls vkRenderer = (VulkanRendererControls) renderer;
@@ -3632,14 +3633,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         File rootDir = imageFs.getRootDir();
 
         if (dxwrapper != null && dxwrapper.contains("dxvk")) {
-            DXVKConfigDialog.setEnvVars(this, dxwrapperConfig, envVars);
+            DxvkConfigParser.setEnvVars(this, dxwrapperConfig, envVars);
             String version = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
             if ("1.11.1-sarek".equals(version)) {
                 Log.d("GraphicsDriverExtraction", "Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass");
                 envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1");
             }
         } else {
-            WineD3DConfigDialog.setEnvVars(this, dxwrapperConfig, envVars);
+            WineD3DConfigParser.setEnvVars(this, dxwrapperConfig, envVars);
         }
 
         boolean useDRI3 = preferences.getBoolean("use_dri3", true);
@@ -3690,8 +3691,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String dxvkVersion = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
         if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !"1.11.1-sarek".equals(dxvkVersion)) {
             envVars.put("WRAPPER_DEVICE_NAME", gpuName);
-            envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigDialog.getDeviceIdFromGPUName(this, gpuName));
-            envVars.put("WRAPPER_VENDOR_ID", WineD3DConfigDialog.getVendorIdFromGPUName(this, gpuName));
+            envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigParser.getDeviceIdFromGPUName(this, gpuName));
+            envVars.put("WRAPPER_VENDOR_ID", WineD3DConfigParser.getVendorIdFromGPUName(this, gpuName));
         }
 
         String maxDeviceMemory = getGraphicsDriverOption("maxDeviceMemory", "0").trim();

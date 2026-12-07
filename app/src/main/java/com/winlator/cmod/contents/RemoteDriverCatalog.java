@@ -4,8 +4,8 @@ import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
 
-import com.winlator.cmod.contentdialog.DriverRepo;
-import com.winlator.cmod.contentdialog.RepositoryManagerDialog;
+import com.winlator.cmod.core.config.DriverRepo;
+import com.winlator.cmod.core.config.DriverRepoConfig;
 import com.winlator.cmod.core.FileUtils;
 
 import org.json.JSONArray;
@@ -68,7 +68,7 @@ public final class RemoteDriverCatalog {
 
     public static List<Entry> loadCached(Context context) {
         if (context == null) return Collections.emptyList();
-        List<DriverRepo> repos = RepositoryManagerDialog.loadDriverRepos(context, 0);
+        List<DriverRepo> repos = DriverRepoConfig.loadDriverRepos(context, 0);
         String fingerprint = buildFingerprint(repos);
         synchronized (CACHE_LOCK) {
             if (fingerprint.equals(cachedFingerprint) && !cachedEntries.isEmpty()) {
@@ -93,7 +93,7 @@ public final class RemoteDriverCatalog {
 
     static List<Entry> load(Context context, long nowMs, RepoFetcher fetcher) {
         if (context == null) return Collections.emptyList();
-        List<DriverRepo> repos = RepositoryManagerDialog.loadDriverRepos(context, 0);
+        List<DriverRepo> repos = DriverRepoConfig.loadDriverRepos(context, 0);
         String fingerprint = buildFingerprint(repos);
 
         List<Entry> staleFallback = Collections.emptyList();
