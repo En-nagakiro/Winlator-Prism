@@ -247,6 +247,11 @@ public final class SessionHudAndSidebarCoordinator {
     public void onDestroy() {
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
+        if (debugDialog != null) {
+            ProcessHelper.removeDebugCallback(debugDialog);
+            try { if (debugDialog.isShowing()) debugDialog.dismiss(); } catch (Throwable ignored) {}
+            debugDialog = null;
+        }
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
             winlatorLogcatLogger.stop();
