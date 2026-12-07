@@ -1,0 +1,448 @@
+package com.winlator.cmod.session;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.winlator.cmod.components.ComponentUndo;
+import com.winlator.cmod.container.Container;
+import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.contents.AdrenotoolsManager;
+import com.winlator.cmod.contents.ContentProfile;
+import com.winlator.cmod.contents.ContentsManager;
+import com.winlator.cmod.contents.OpenGLDriverManager;
+import com.winlator.cmod.core.DefaultVersion;
+import com.winlator.cmod.core.EnvVars;
+import com.winlator.cmod.core.FileUtils;
+import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.core.KeyValueSet;
+import com.winlator.cmod.core.OnExtractFileListener;
+import com.winlator.cmod.core.TarCompressorUtils;
+import com.winlator.cmod.core.WineInfo;
+import com.winlator.cmod.core.WineUtils;
+import com.winlator.cmod.core.config.DxvkConfigParser;
+import com.winlator.cmod.core.config.WineD3DConfigParser;
+import com.winlator.cmod.xenvironment.ImageFs;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Extracts and stages runtime graphics drivers, OpenGL libraries, DXWrapper (DXVK/VKD3D/DDraw),
+ * WinComponents, and common container pattern patches into the Wine prefix / ImageFs root.
+ */
+public final class RuntimeAssetExtractor {
+    private static final String DX_TAG = "DXWrapperExtraction";
+    private static final String GFX_TAG = "GraphicsDriverExtraction";
+    private static final Pattern SEMVER_LOOSE = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+
+    private final Context context;
+    private String openGlLibraryPath;
+
+    public RuntimeAssetExtractor(@NonNull Context context) {
+        this.context = context;
+    }
+
+    public static String getSelectedOpenGLDriver(@Nullable String graphicsDriver) {
+        return "freedreno".equalsIgnoreCase(graphicsDriver) ? "freedreno" : "zink";
+    }
+
+    public static String formatWrapperVulkanVersion(
+            @Nullable String configuredVersion,
+            @Nullable String actualVersion) {
+        String base = configuredVersion == null || configuredVersion.isEmpty() ? "1.3" : configuredVersion;
+        if (actualVersion == null || actualVersion.isEmpty() || "Unknown".equals(actualVersion)) {
+            return base + ".0";
+        }
+        String[] versionParts = actualVersion.split("\\.", -1);
+        return base + "." + (versionParts.length == 3 ? versionParts[2] : "0");
+    }
+
+    public void applyGeneralPatches(
+            @NonNull ImageFs imageFs,
+            @NonNull WineInfo wineInfo,
+            @NonNull Container container) {
+        File rootDir = imageFs.getRootDir();
+        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "container_pattern_common.tzst", rootDir);
+        WineUtils.applySystemTweaks(context, wineInfo);
+        container.putExtra("graphicsDriver", null);
+        container.putExtra("desktopTheme", null);
+    }
+
+    public void applyOpenGLDriverEnvVars(@Nullable String graphicsDriver, @NonNull EnvVars envVars) {
+        boolean freedreno = "freedreno".equals(getSelectedOpenGLDriver(graphicsDriver));
+
+        envVars.remove("GALLIUM_DRIVER");
+        if (openGlLibraryPath != null) envVars.put("LD_LIBRARY_PATH", openGlLibraryPath);
+        envVars.put("MESA_LOADER_DRIVER_OVERRIDE", freedreno ? "kgsl" : "zink");
+
+        if (freedreno) {
+            envVars.remove("ZINK_DESCRIPTORS");
+            envVars.remove("ZINK_DEBUG");
+            envVars.remove("ZINK_INLINE_UNIFORMS");
+            if (!envVars.has("FD_MESA_DEBUG")) envVars.put("FD_MESA_DEBUG", "hiprio,sysmem");
+            if (!envVars.has("vblank_mode")) envVars.put("vblank_mode", "0");
+        } else {
+            if (!envVars.has("ZINK_DESCRIPTORS")) envVars.put("ZINK_DESCRIPTORS", "lazy");
+            if (!envVars.has("ZINK_DEBUG")) envVars.put("ZINK_DEBUG", "compact");
+        }
+    }
+
+    public void extractGraphicsDriverFiles(
+            @NonNull ImageFs imageFs,
+            @NonNull SharedPreferences preferences,
+            @NonNull Container container,
+            @Nullable Shortcut shortcut,
+            @Nullable String graphicsDriver,
+            @Nullable HashMap<String, String> graphicsDriverConfig,
+            @Nullable String dxwrapper,
+            @Nullable KeyValueSet dxwrapperConfig,
+            @Nullable String selectedSurfaceFormat,
+            @Nullable String vkbasaltConfig,
+            boolean firstTimeBoot,
+            @NonNull EnvVars envVars) {
+        String adrenoToolsDriverId = getGraphicsDriverOption(graphicsDriverConfig, "version", "");
+        Log.d(GFX_TAG, "Adrenotools DriverID: " + adrenoToolsDriverId);
+
+        File rootDir = imageFs.getRootDir();
+
+        if (dxwrapper != null && dxwrapper.contains("dxvk")) {
+            DxvkConfigParser.setEnvVars(
+                    context.getFilesDir() + "/imagefs/" + ImageFs.CACHE_PATH, dxwrapperConfig, envVars);
+            String version = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
+            if ("1.11.1-sarek".equals(version)) {
+                Log.d(GFX_TAG, "Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass");
+                envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1");
+            }
+        } else {
+            WineD3DConfigParser.setEnvVars(FileUtils.readString(context, "gpu_cards.json"), dxwrapperConfig, envVars);
+        }
+
+        boolean useDRI3 = preferences.getBoolean("use_dri3", true);
+        if (!useDRI3) {
+            envVars.put("MESA_VK_WSI_DEBUG", "sw");
+        }
+
+        envVars.put("VK_ICD_FILENAMES", imageFs.getShareDir() + "/vulkan/icd.d/wrapper_icd.aarch64.json");
+
+        // Refresh existing containers that may have received the CI-repacked
+        // Gamescope wrapper instead of the repository's common wrapper asset.
+        File graphicsRuntimeMarker = new File(rootDir,
+                "usr/lib/.winlator-graphics-runtime-1d15b822-25b50a11-v7-bti-09585d59");
+        if (firstTimeBoot || !graphicsRuntimeMarker.isFile()) {
+            Log.d("XServerDisplayActivity", "Installing paired Pipetto wrapper and common graphics runtime");
+            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "graphics_driver/wrapper.tzst", rootDir);
+            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "layers.tzst", rootDir);
+            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "graphics_driver/extra_libs.tzst", rootDir);
+            FileUtils.writeString(graphicsRuntimeMarker,
+                    "wrapper=1d15b822;extra_libs=25b50a11;layers=9d57736d;opengl=split-v1;bti=lazy-v1;displayx=09585d59a463d2cea86837a95551fd02ee3c6e3ed3c64d9f7cae1d7bee57c75a");
+        }
+
+        extractOpenGLDriver(imageFs, container, shortcut, graphicsDriver, envVars);
+
+        AdrenotoolsManager drivers = new AdrenotoolsManager(context);
+        String actualVersion = "";
+        if (!drivers.ensureDriverLibrary(adrenoToolsDriverId).isEmpty()) {
+            actualVersion = GPUInformation.getVulkanVersion(adrenoToolsDriverId, context);
+            if (!actualVersion.isEmpty() && !"Unknown".equals(actualVersion)) {
+                drivers.setDriverById(envVars, imageFs, adrenoToolsDriverId);
+            }
+        }
+        if (actualVersion.isEmpty() || "Unknown".equals(actualVersion)) {
+            if (!"System".equalsIgnoreCase(adrenoToolsDriverId)) {
+                Log.w(GFX_TAG, "Using system Vulkan because driver is unavailable: " + adrenoToolsDriverId);
+            }
+            actualVersion = GPUInformation.getVulkanVersion("System", context);
+        }
+        String vulkanVersion = getGraphicsDriverOption(graphicsDriverConfig, "vulkanVersion", "1.3");
+        envVars.put("WRAPPER_VK_VERSION", formatWrapperVulkanVersion(vulkanVersion, actualVersion));
+
+        String blacklistedExtensions = getGraphicsDriverOption(graphicsDriverConfig, "blacklistedExtensions", "");
+        envVars.put("WRAPPER_EXTENSION_BLACKLIST", blacklistedExtensions);
+
+        String gpuName = getGraphicsDriverOption(graphicsDriverConfig, "gpuName", "Device");
+        String dxvkVersion = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
+        if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !"1.11.1-sarek".equals(dxvkVersion)) {
+            String gpuCardsJson = FileUtils.readString(context, "gpu_cards.json");
+            envVars.put("WRAPPER_DEVICE_NAME", gpuName);
+            envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigParser.getDeviceIdFromGPUName(gpuCardsJson, gpuName));
+            envVars.put("WRAPPER_VENDOR_ID", WineD3DConfigParser.getVendorIdFromGPUName(gpuCardsJson, gpuName));
+        }
+
+        String maxDeviceMemory = getGraphicsDriverOption(graphicsDriverConfig, "maxDeviceMemory", "0").trim();
+        if (!maxDeviceMemory.isEmpty()) {
+            try {
+                int maxMem = Integer.parseInt(maxDeviceMemory);
+                if (maxMem > 0) envVars.put("WRAPPER_VMEM_MAX_SIZE", String.valueOf(maxMem));
+            } catch (NumberFormatException ignored) {}
+        }
+
+        String presentMode = getGraphicsDriverOption(graphicsDriverConfig, "presentMode", "mailbox");
+        if (presentMode.isEmpty()) presentMode = "mailbox";
+        if (presentMode.contains("immediate")) {
+            envVars.put("WRAPPER_MAX_IMAGE_COUNT", "1");
+        }
+        envVars.put("MESA_VK_WSI_PRESENT_MODE", presentMode);
+
+        String resourceType = getGraphicsDriverOption(graphicsDriverConfig, "resourceType", "auto");
+        if (resourceType.isEmpty()) resourceType = "auto";
+        envVars.put("WRAPPER_RESOURCE_TYPE", resourceType);
+
+        String syncFrame = getGraphicsDriverOption(graphicsDriverConfig, "syncFrame", "0");
+        if ("1".equals(syncFrame)) envVars.put("MESA_VK_WSI_DEBUG", "forcesync");
+
+        String disablePresentWait = getGraphicsDriverOption(graphicsDriverConfig, "disablePresentWait", "0");
+        if (disablePresentWait.isEmpty()) disablePresentWait = "0";
+        envVars.put("WRAPPER_DISABLE_PRESENT_WAIT", disablePresentWait);
+
+        String bcnEmulation = getGraphicsDriverOption(graphicsDriverConfig, "bcnEmulation", "auto");
+        if (bcnEmulation.isEmpty()) bcnEmulation = "auto";
+        String bcnEmulationType = getGraphicsDriverOption(graphicsDriverConfig, "bcnEmulationType", "compute");
+
+        switch (bcnEmulation) {
+            case "auto" -> {
+                if ("compute".equals(bcnEmulationType) && GPUInformation.getVendorID(null, null) != 0x5143) {
+                    envVars.put("ENABLE_BCN_COMPUTE", "1");
+                    envVars.put("BCN_COMPUTE_AUTO", "1");
+                }
+                envVars.put("WRAPPER_EMULATE_BCN", "3");
+            }
+            case "full" -> {
+                if ("compute".equals(bcnEmulationType) && GPUInformation.getVendorID(null, null) != 0x5143) {
+                    envVars.put("ENABLE_BCN_COMPUTE", "1");
+                    envVars.put("BCN_COMPUTE_AUTO", "0");
+                }
+                envVars.put("WRAPPER_EMULATE_BCN", "2");
+            }
+            case "none" -> envVars.put("WRAPPER_EMULATE_BCN", "0");
+            default -> envVars.put("WRAPPER_EMULATE_BCN", "1");
+        }
+
+        String bcnEmulationCache = getGraphicsDriverOption(graphicsDriverConfig, "bcnEmulationCache", "0");
+        if (bcnEmulationCache.isEmpty()) bcnEmulationCache = "0";
+        envVars.put("WRAPPER_USE_BCN_CACHE", bcnEmulationCache);
+
+        if ("rgba8".equals(selectedSurfaceFormat)) {
+            envVars.put("WRAPPER_SURFACE_FORMAT", "rgba8");
+        }
+
+        if (vkbasaltConfig != null && !vkbasaltConfig.isEmpty()) {
+            envVars.put("ENABLE_VKBASALT", "1");
+            envVars.put("VKBASALT_CONFIG", vkbasaltConfig);
+        }
+    }
+
+    private void extractOpenGLDriver(
+            @NonNull ImageFs imageFs,
+            @NonNull Container container,
+            @Nullable Shortcut shortcut,
+            @Nullable String graphicsDriver,
+            @NonNull EnvVars envVars) {
+        String selectedDriver = getSelectedOpenGLDriver(graphicsDriver);
+        String version = shortcut != null
+                ? shortcut.getExtra("freedrenoVersion", container.getExtra("freedrenoVersion", "Bundled"))
+                : container.getExtra("freedrenoVersion", "Bundled");
+        try {
+            File directory = new OpenGLDriverManager(context).resolve(selectedDriver, version);
+            openGlLibraryPath = directory.getAbsolutePath() + ":" + imageFs.getLibDir() + ":/system/lib64";
+            envVars.put("LD_LIBRARY_PATH", openGlLibraryPath);
+        } catch (Exception error) {
+            throw new IllegalStateException("Cannot load selected OpenGL driver: " + error.getMessage(), error);
+        }
+    }
+
+    private static String getGraphicsDriverOption(
+            @Nullable HashMap<String, String> graphicsDriverConfig,
+            @NonNull String key,
+            @NonNull String defaultValue) {
+        if (graphicsDriverConfig == null) return defaultValue;
+        String value = graphicsDriverConfig.get(key);
+        return value != null ? value : defaultValue;
+    }
+
+    public void extractDXWrapperFiles(
+            @NonNull ImageFs imageFs,
+            @NonNull ContentsManager contentsManager,
+            @NonNull WineInfo wineInfo,
+            @Nullable OnExtractFileListener onExtractFileListener,
+            @NonNull EnvVars envVars,
+            @Nullable String dxwrapper) {
+        final String[] dlls = {"d3d10.dll", "d3d10_1.dll", "d3d10core.dll", "d3d11.dll", "d3d12.dll",
+                "d3d12core.dll", "d3d8.dll", "d3d9.dll", "dxgi.dll", "ddraw.dll", "d3dimm.dll"};
+
+        File rootDir = imageFs.getRootDir();
+        File windowsDir = new File(rootDir, ImageFs.WINEPREFIX + "/drive_c/windows");
+
+        if (dxwrapper == null || dxwrapper.isEmpty()) return;
+        if (dxwrapper.contains("dxvk")) {
+            Log.d(DX_TAG, "Extracting DXVK wrapper files, version: " + dxwrapper);
+
+            String[] parts = dxwrapper.split(";", -1);
+            String dxvkWrapper = parts.length > 0 && !parts[0].isEmpty() && !"dxvk-".equals(parts[0])
+                    ? parts[0] : "dxvk-" + DefaultVersion.DXVK;
+            String vkd3dWrapper = parts.length > 1 && !parts[1].isEmpty() && !"vkd3d-".equals(parts[1])
+                    ? parts[1] : "vkd3d-" + DefaultVersion.VKD3D;
+            String ddrawrapper = parts.length > 2 && !parts[2].isEmpty()
+                    ? parts[2] : Container.DEFAULT_DDRAWRAPPER;
+
+            ContentProfile dxvkProfile = contentsManager.getProfileByEntryName(dxvkWrapper);
+            if (dxvkProfile != null) {
+                Log.d(DX_TAG, "Applying user-defined DXVK content profile: " + dxvkWrapper);
+                contentsManager.applyContent(dxvkProfile);
+            } else {
+                Log.d(DX_TAG, "Extracting fallback DXVK .tzst archive: " + dxvkWrapper);
+                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                        "dxwrapper/" + dxvkWrapper + ".tzst", windowsDir, onExtractFileListener);
+
+                if (compareVersion(dxvkWrapper, "2.4") < 0) {
+                    Log.d(DX_TAG, "Extracting d8vk as part of DXVK version " + dxvkWrapper);
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                            "dxwrapper/d8vk-" + DefaultVersion.D8VK + ".tzst", windowsDir, onExtractFileListener);
+                }
+            }
+
+            if (vkd3dWrapper.contains("None")) {
+                Log.d(DX_TAG, "No VKD3D has been selected, restoring original d3d12");
+                restoreOriginalDllFiles(imageFs, wineInfo, "d3d12.dll", "d3d12core.dll");
+            } else {
+                ContentProfile vkd3dProfile = contentsManager.getProfileByEntryName(vkd3dWrapper);
+                if (vkd3dProfile != null) {
+                    Log.d(DX_TAG, "Applying user-defined VKD3D content profile: " + vkd3dWrapper);
+                    contentsManager.applyContent(vkd3dProfile);
+                } else {
+                    Log.d(DX_TAG, "Extracting fallback VKD3D .tzst archive: " + vkd3dWrapper);
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                            "dxwrapper/" + vkd3dWrapper + ".tzst", windowsDir, onExtractFileListener);
+                }
+            }
+
+            Log.d(DX_TAG, "Extracting nglide wrapper");
+            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                    "ddrawrapper/nglide.tzst", windowsDir, onExtractFileListener);
+
+            if ("none".equalsIgnoreCase(ddrawrapper)) {
+                Log.d(DX_TAG, "No DDRaw wrapper has been selected, restoring original ddraw files");
+                restoreOriginalDllFiles(imageFs, wineInfo, "ddraw.dll", "d3dimm.dll");
+            } else {
+                if (ddrawrapper.equals("cnc-ddraw")) {
+                    envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
+                }
+                Log.d(DX_TAG, "Extracting ddrawrapper " + ddrawrapper);
+                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                        "ddrawrapper/" + ddrawrapper + ".tzst", windowsDir, onExtractFileListener);
+            }
+
+            Log.d(DX_TAG, "Finished extraction of DXVK wrapper files, version: " + dxwrapper);
+        } else if (dxwrapper.contains("wined3d")) {
+            Log.d(DX_TAG, "Restoring original DLL files for wined3d.");
+            restoreOriginalDllFiles(imageFs, wineInfo, dlls);
+        }
+    }
+
+    public void extractWinComponentFiles(
+            @NonNull ImageFs imageFs,
+            @NonNull WineInfo wineInfo,
+            @NonNull Container container,
+            @Nullable Shortcut shortcut,
+            boolean firstTimeBoot,
+            @Nullable OnExtractFileListener onExtractFileListener) {
+        Log.d("XServerDisplayActivity", "Extracting WinComponents");
+        File rootDir = imageFs.getRootDir();
+        File windowsDir = new File(rootDir, ImageFs.WINEPREFIX + "/drive_c/windows");
+        File systemRegFile = new File(rootDir, ImageFs.WINEPREFIX + "/system.reg");
+
+        try {
+            JSONObject wincomponentsJSONObject = new JSONObject(
+                    FileUtils.readString(context, "wincomponents/wincomponents.json"));
+            ArrayList<String> dlls = new ArrayList<>();
+            String wincomponents = shortcut != null
+                    ? shortcut.getExtra("wincomponents", container.getWinComponents())
+                    : container.getWinComponents();
+
+            Iterator<String[]> oldWinComponentsIter = new KeyValueSet(
+                    container.getExtra("wincomponents", Container.FALLBACK_WINCOMPONENTS)).iterator();
+
+            for (String[] wincomponent : new KeyValueSet(wincomponents)) {
+                if (wincomponent[1].equals(oldWinComponentsIter.next()[1]) && !firstTimeBoot) {
+                    continue;
+                }
+                String identifier = wincomponent[0];
+                boolean useNative = wincomponent[1].equals("1");
+
+                if (firstTimeBoot && ComponentUndo.keepsLegacyComponent(
+                        container.getRootDir(), wincomponentsJSONObject.getJSONArray(identifier))) continue;
+
+                if (useNative) {
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                            "wincomponents/" + identifier + ".tzst", windowsDir, onExtractFileListener);
+                } else {
+                    JSONArray dlnames = wincomponentsJSONObject.getJSONArray(identifier);
+                    for (int i = 0; i < dlnames.length(); i++) {
+                        String dlname = dlnames.getString(i);
+                        dlls.add(!dlname.endsWith(".exe") ? dlname + ".dll" : dlname);
+                    }
+                }
+                Log.d("XServerDisplayActivity", "Setting wincomponent " + identifier + " to " + useNative);
+                WineUtils.overrideWinComponentDlls(context, container, identifier, useNative);
+                WineUtils.setWinComponentRegistryKeys(systemRegFile, identifier, useNative, context);
+            }
+
+            if (!dlls.isEmpty()) {
+                restoreOriginalDllFiles(imageFs, wineInfo, dlls.toArray(new String[0]));
+            }
+        } catch (JSONException ignored) {}
+    }
+
+    private void restoreOriginalDllFiles(
+            @NonNull ImageFs imageFs,
+            @NonNull WineInfo wineInfo,
+            final String... dlls) {
+        File rootDir = imageFs.getRootDir();
+        File windowsDir = new File(rootDir, ImageFs.WINEPREFIX + "/drive_c/windows");
+        File system32dlls = wineInfo.isArm64EC()
+                ? new File(imageFs.getWinePath() + "/lib/wine/aarch64-windows")
+                : new File(imageFs.getWinePath() + "/lib/wine/x86_64-windows");
+        File syswow64dlls = new File(imageFs.getWinePath() + "/lib/wine/i386-windows");
+
+        for (String dll : dlls) {
+            FileUtils.copy(new File(system32dlls, dll), new File(windowsDir, "system32/" + dll));
+            FileUtils.copy(new File(syswow64dlls, dll), new File(windowsDir, "syswow64/" + dll));
+        }
+    }
+
+    private static int compareVersion(String varA, String varB) {
+        int[] a = parseSemverLoose(varA);
+        int[] b = parseSemverLoose(varB);
+        if (a[0] != b[0]) return a[0] - b[0];
+        if (a[1] != b[1]) return a[1] - b[1];
+        return a[2] - b[2];
+    }
+
+    private static int[] parseSemverLoose(@Nullable String s) {
+        if (s == null) return new int[]{0, 0, 0};
+        Matcher m = SEMVER_LOOSE.matcher(s);
+        String g1 = null, g2 = null, g3 = null;
+        while (m.find()) {
+            g1 = m.group(1);
+            g2 = m.group(2);
+            g3 = m.group(3);
+        }
+        if (g1 == null || g2 == null) return new int[]{0, 0, 0};
+        return new int[]{
+                SessionLifecycleAndCrashHandler.safeParseInt(g1),
+                SessionLifecycleAndCrashHandler.safeParseInt(g2),
+                SessionLifecycleAndCrashHandler.safeParseInt(g3)
+        };
+    }
+}
