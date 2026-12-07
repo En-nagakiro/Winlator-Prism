@@ -26,6 +26,8 @@ import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.winlator.cmod.R;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
+import com.winlator.cmod.ui.library.LibraryImageCache;
+import com.winlator.cmod.ui.library.PrismOfficialArtworkFetcher;
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 
 import java.io.BufferedReader;
@@ -345,23 +347,67 @@ public class PreloaderDialog {
 
     private void requestTheGamesDbBanner(String title, File destination) {
         if (TextUtils.isEmpty(title) || destination == null || isUsableImageFile(destination)) return;
+        final android.content.Context appContext = activity.getApplicationContext();
+        if (!PrismOfficialArtworkFetcher.isAutoDownloadEnabled(appContext)) return;
+        final String baseName = resolveLaunchBaseName();
+        final Intent intent = activity.getIntent();
+        final String shortcutPath = intent != null ? intent.getStringExtra("shortcut_path") : null;
         final String requestKey = destination.getAbsolutePath() + "|" + title;
         if (requestKey.equals(theGamesDbRequestKey)) return;
         theGamesDbRequestKey = requestKey;
 
         ARTWORK_EXECUTOR.execute(() -> {
             boolean saved = false;
+            PrismOfficialArtworkFetcher.OfficialFetchOutcome officialOutcome =
+                    PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND;
             try {
-                int gameId = findTheGamesDbGameId(title);
-                if (gameId > 0) saved = downloadTheGamesDbHorizontalArtwork(gameId, destination);
+                if (!TextUtils.isEmpty(baseName)) {
+                    officialOutcome = PrismOfficialArtworkFetcher.fetchOfficialArtworkByMetadata(
+                            appContext,
+                            title,
+                            shortcutPath,
+                            null,
+                            null,
+                            PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                            baseName,
+                            destination
+                    );
+                    saved = officialOutcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.DOWNLOADED_OFFICIAL;
+                }
             } catch (Throwable error) {
-                Log.d(TAG, "TheGamesDB fallback failed: " + error.getMessage());
+                Log.d(TAG, "Official launch backdrop fetch failed: " + error.getMessage());
+            }
+
+            if (!saved) {
+                try {
+                    int gameId = findTheGamesDbGameId(title);
+                    if (gameId > 0) {
+                        saved = downloadTheGamesDbHorizontalArtwork(gameId, destination);
+                        if (saved && !TextUtils.isEmpty(baseName)) {
+                            boolean definitiveNoOfficial =
+                                    officialOutcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND;
+                            PrismOfficialArtworkFetcher.markFallbackSaved(
+                                    appContext,
+                                    PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                                    baseName,
+                                    destination,
+                                    definitiveNoOfficial,
+                                    PrismOfficialArtworkFetcher.SOURCE_THEGAMESDB_FALLBACK
+                            );
+                        }
+                    }
+                } catch (Throwable error) {
+                    Log.d(TAG, "TheGamesDB fallback failed: " + error.getMessage());
+                }
             }
 
             final boolean downloaded = saved;
             activity.runOnUiThread(() -> {
                 if (requestKey.equals(theGamesDbRequestKey)) theGamesDbRequestKey = null;
-                if (downloaded) applyDownloadedLaunchArtwork(destination);
+                if (downloaded) {
+                    LibraryImageCache.notifyArtworkChanged();
+                    applyDownloadedLaunchArtwork(destination);
+                }
             });
         });
     }

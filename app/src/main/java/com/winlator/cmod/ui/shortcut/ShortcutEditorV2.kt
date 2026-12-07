@@ -39,6 +39,8 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Gamepad
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
@@ -2054,22 +2056,72 @@ private fun ShortcutCategoryV2(
                 s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
             }
             SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        uiStr(R.string.prism_adv_section_dll_overrides),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    SettingHintCaption(uiStr(R.string.prism_adv_hint_dll_overrides))
+                var legacyDllsExpanded by remember { mutableStateOf(false) }
+                val nativeOverrideCount = shortcutComponentRowsV2.count { (key, _) -> (s.components[key] ?: 0) == 1 }
+                val summaryText = if (nativeOverrideCount > 0) {
+                    uiStr(R.string.prism_legacy_dll_native_count, nativeOverrideCount)
+                } else {
+                    uiStr(R.string.prism_legacy_dll_all_builtin)
                 }
-                shortcutComponentRowsV2.forEachIndexed { index, (key, label) ->
-                    val entries = listOf("Builtin (Wine)", "Native (Windows)")
-                    val selected = entries[(s.components[key] ?: 0).coerceIn(0, 1)]
-                    SettingChoice(label, selected, entries) {
-                        s.components[key] = entries.indexOf(it).coerceAtLeast(0); s.saveComponents()
+                Surface(
+                    onClick = { legacyDllsExpanded = !legacyDllsExpanded },
+                    color = Color.Transparent,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                uiStr(R.string.prism_legacy_dll_section_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                summaryText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            if (legacyDllsExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                        )
                     }
-                    if (index != shortcutComponentRowsV2.lastIndex) SettingsDivider()
+                }
+                if (legacyDllsExpanded) {
+                    SettingsDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingHintCaption(
+                            uiStr(R.string.prism_legacy_dll_hint),
+                            Modifier.weight(1f)
+                        )
+                        val ctx = LocalContext.current
+                        TextButton(
+                            onClick = { com.winlator.cmod.components.WindowsComponents.show(ctx, s.container) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                uiStr(R.string.prism_legacy_dll_open_center),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                    shortcutComponentRowsV2.forEachIndexed { index, (key, label) ->
+                        val entries = listOf("Builtin (Wine)", "Native (Windows)")
+                        val selected = entries[(s.components[key] ?: 0).coerceIn(0, 1)]
+                        SettingChoice(label, selected, entries) {
+                            s.components[key] = entries.indexOf(it).coerceAtLeast(0); s.saveComponents()
+                        }
+                        if (index != shortcutComponentRowsV2.lastIndex) SettingsDivider()
+                    }
                 }
             }
         }

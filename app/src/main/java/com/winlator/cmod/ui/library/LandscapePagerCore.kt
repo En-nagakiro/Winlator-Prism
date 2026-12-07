@@ -232,8 +232,9 @@ internal fun LandscapePagerCore(
     }
 
     LaunchedEffect(item.id) {
-        if (item.coverPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "cover")
-        // Trigger banner/hero check so legacy 460x215 / 920x430 banners upgrade once to 1920x620 heroes.
+        // Trigger both cover and banner checks once per item so legacy SteamGridDB artwork
+        // upgrades cleanly to official Steam covers and 1920x620/3840x1240 hero backdrops.
+        callbacks.onArtworkNeeded(item.shortcutPath, "cover")
         callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
@@ -498,6 +499,9 @@ internal fun LandscapePagerCore(
                         verticalAlignment = Alignment.Bottom
                     ) {
                         itemsIndexed(items, key = { _, candidate -> "ribbon:${candidate.id}" }) { idx, candidate ->
+                            LaunchedEffect(candidate.id) {
+                                callbacks.onArtworkNeeded(candidate.shortcutPath, "cover")
+                            }
                             val cardRequester = remember(candidate.id) {
                                 cardFocusRequesters.getOrPut(candidate.id) { FocusRequester() }
                             }

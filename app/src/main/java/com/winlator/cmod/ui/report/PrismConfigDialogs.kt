@@ -64,6 +64,7 @@ fun PrismConfigImportDialog(
     onOpenPresetCatalog: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val presetCount = remember(context) { PrismGamePresets.getCatalog(context).size }
     var rawText by remember { mutableStateOf("") }
     var clipboardToken by remember { mutableStateOf<String?>(null) }
     var selectedTargetId by remember(targets, initialTargetId) {
@@ -179,7 +180,7 @@ fun PrismConfigImportDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = uiStr(R.string.prism_preset_dialog_entry_sub),
+                                text = uiStr(R.string.prism_preset_dialog_entry_sub, presetCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,

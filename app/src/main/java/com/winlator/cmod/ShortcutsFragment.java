@@ -56,6 +56,7 @@ import com.winlator.cmod.ui.library.LibraryComposeController;
 import com.winlator.cmod.ui.library.LibraryComposeHost;
 import com.winlator.cmod.ui.library.LibraryItem;
 import com.winlator.cmod.ui.library.LibraryImageCache;
+import com.winlator.cmod.ui.library.PrismOfficialArtworkFetcher;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -85,6 +86,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ShortcutsFragment extends Fragment {
@@ -417,9 +419,14 @@ public class ShortcutsFragment extends Fragment {
             return;
         }
 
+        OkHttpClient client = new OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build();
+
         Retrofit retrofit = new Retrofit.Builder()
                 .baseUrl(STEAMGRID_BASE_URL)
-                .client(new OkHttpClient())
+                .client(client)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build();
 
@@ -455,9 +462,14 @@ public class ShortcutsFragment extends Fragment {
                         new SteamGridGridsResponseDeserializer())
                 .create();
 
+        OkHttpClient client = new OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build();
+
         Retrofit retrofit = new Retrofit.Builder()
                 .baseUrl(STEAMGRID_BASE_URL)
-                .client(new OkHttpClient())
+                .client(client)
                 .addConverterFactory(GsonConverterFactory.create(gson))
                 .build();
 
@@ -491,11 +503,20 @@ public class ShortcutsFragment extends Fragment {
     private void downloadAndSaveCover(String url, File destFile,
                                        Runnable onSuccess, Runnable onFail) {
         ARTWORK_WORKERS.execute(() -> {
+            HttpURLConnection conn = null;
             Bitmap bmp = null;
             Bitmap toSave = null;
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(10000);
                 conn.connect();
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    dispatchArtworkResult(onFail);
+                    return;
+                }
                 bmp = BitmapFactory.decodeStream(conn.getInputStream());
                 if (bmp == null) { dispatchArtworkResult(onFail); return; }
 
@@ -522,12 +543,13 @@ public class ShortcutsFragment extends Fragment {
                 } finally {
                     if (pending.exists()) pending.delete();
                 }
-                Log.d(TAG, "SteamGridDB artwork saved: " + destFile.getAbsolutePath());
+                Log.d(TAG, "SteamGridDB fallback artwork saved: " + destFile.getAbsolutePath());
                 dispatchArtworkResult(onSuccess);
             } catch (Exception e) {
                 Log.e(TAG, "Failed to download SteamGridDB artwork: " + e.getMessage());
                 dispatchArtworkResult(onFail);
             } finally {
+                if (conn != null) conn.disconnect();
                 if (toSave != null && toSave != bmp) toSave.recycle();
                 if (bmp != null) bmp.recycle();
             }
@@ -656,33 +678,95 @@ public class ShortcutsFragment extends Fragment {
 
     private void requestArtwork(Shortcut shortcut, String kind) {
         String baseName = FileUtils.getBasename(shortcut.file.getPath());
+        File userIcon = new File(getImagesDir(false), baseName + ".user.png");
         File autoIcon = new File(getImagesDir(false), baseName + ".png");
         File cover = new File(getImagesDir(true), baseName + ".png");
         File banner = new File(getBannerDir(), baseName + ".png");
 
         if ("cover".equals(kind)) {
-            requestCover(shortcut, cover, autoIcon);
+            requestCover(shortcut, cover, autoIcon, userIcon);
         } else if ("banner".equals(kind)) {
-            requestBanner(shortcut, banner);
+            requestBanner(shortcut, banner, userIcon);
         }
     }
 
-    private void requestCover(Shortcut shortcut, File cover, File autoIcon) {
+    private void requestCover(Shortcut shortcut, File cover, File autoIcon, File userIcon) {
+        Context context = getContext();
+        if (context == null || shortcut == null || shortcut.file == null) return;
+        final Context appContext = context.getApplicationContext();
+        final String baseName = FileUtils.getBasename(shortcut.file.getPath());
         final String coverKey = "cover:" + shortcut.file.getPath();
-        if (!cover.exists() && artworkRequests.add(coverKey)) {
-            fetchCoverFromSteamGrid(shortcut, cover, () -> {
+        if (!PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                appContext, PrismOfficialArtworkFetcher.ArtworkKind.COVER, baseName, cover, userIcon)) {
+            return;
+        }
+        if (!artworkRequests.add(coverKey)) return;
+
+        final boolean hadExistingCover = cover.isFile() && cover.length() > 0;
+        final File exeFile = resolveExeFile(shortcut);
+        ARTWORK_WORKERS.execute(() -> {
+            PrismOfficialArtworkFetcher.OfficialFetchOutcome outcome;
+            try {
+                outcome = PrismOfficialArtworkFetcher.fetchOfficialArtwork(
+                        appContext,
+                        shortcut,
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER,
+                        baseName,
+                        cover,
+                        exeFile
+                );
+            } catch (Throwable error) {
+                Log.w(TAG, "Official cover lookup failed: " + error.getMessage());
+                outcome = PrismOfficialArtworkFetcher.OfficialFetchOutcome.NETWORK_ERROR;
+            }
+            if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.DOWNLOADED_OFFICIAL) {
                 artworkRequests.remove(coverKey);
-                new Handler(Looper.getMainLooper()).post(() -> refreshArtworkAndLauncherShortcuts(shortcut));
+                dispatchArtworkResult(() -> {
+                    LibraryImageCache.notifyArtworkChanged();
+                    if (isAdded()) refreshArtworkAndLauncherShortcuts(shortcut);
+                });
+                return;
+            }
+
+            if (hadExistingCover) {
+                if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND) {
+                    PrismOfficialArtworkFetcher.markPreserved(
+                            appContext, PrismOfficialArtworkFetcher.ArtworkKind.COVER, baseName, cover);
+                } else {
+                    PrismOfficialArtworkFetcher.markSessionChecked(
+                            PrismOfficialArtworkFetcher.ArtworkKind.COVER, baseName, cover);
+                }
+                artworkRequests.remove(coverKey);
+                return;
+            }
+
+            final boolean definitiveNoOfficial =
+                    outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND;
+            dispatchArtworkResult(() -> fetchCoverFromSteamGrid(shortcut, cover, () -> {
+                PrismOfficialArtworkFetcher.markFallbackSaved(
+                        appContext,
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER,
+                        baseName,
+                        cover,
+                        definitiveNoOfficial,
+                        PrismOfficialArtworkFetcher.SOURCE_STEAMGRID_FALLBACK
+                );
+                artworkRequests.remove(coverKey);
+                LibraryImageCache.notifyArtworkChanged();
+                if (isAdded()) refreshArtworkAndLauncherShortcuts(shortcut);
             }, () -> {
+                PrismOfficialArtworkFetcher.markSessionChecked(
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER, baseName, cover);
                 artworkRequests.remove(coverKey);
-                File exeFile = resolveExeFile(shortcut);
                 if (exeFile != null && !autoIcon.exists()) {
                     ExeIconExtractor.extractAsync(exeFile, autoIcon, false, () -> {
-                        new Handler(Looper.getMainLooper()).post(() -> refreshArtworkAndLauncherShortcuts(shortcut));
+                        dispatchArtworkResult(() -> {
+                            if (isAdded()) refreshArtworkAndLauncherShortcuts(shortcut);
+                        });
                     });
                 }
-            });
-        }
+            }));
+        });
     }
 
     private static boolean isTinyLegacyBanner(File banner) {
@@ -704,19 +788,83 @@ public class ShortcutsFragment extends Fragment {
                 || (bounds.outWidth == 920 && bounds.outHeight == 430);
     }
 
-    private void requestBanner(Shortcut shortcut, File banner) {
+    private void requestBanner(Shortcut shortcut, File banner, File userIcon) {
+        Context context = getContext();
+        if (context == null || shortcut == null || shortcut.file == null) return;
+        final Context appContext = context.getApplicationContext();
+        final String baseName = FileUtils.getBasename(shortcut.file.getPath());
         final String bannerKey = "banner:" + shortcut.file.getPath();
-        if ((!banner.isFile() || isLegacyLowResolutionBanner(banner))
-                && artworkRequests.add(bannerKey)) {
-            fetchBannerFromSteamGrid(shortcut, banner, () -> {
+        if (!PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                appContext, PrismOfficialArtworkFetcher.ArtworkKind.BANNER, baseName, banner, userIcon)) {
+            return;
+        }
+        if (!artworkRequests.add(bannerKey)) return;
+
+        final boolean hadExistingBanner = banner.isFile() && banner.length() > 0;
+        final boolean legacyLowRes = hadExistingBanner && isLegacyLowResolutionBanner(banner);
+        final File exeFile = resolveExeFile(shortcut);
+        ARTWORK_WORKERS.execute(() -> {
+            PrismOfficialArtworkFetcher.OfficialFetchOutcome outcome;
+            try {
+                outcome = PrismOfficialArtworkFetcher.fetchOfficialArtwork(
+                        appContext,
+                        shortcut,
+                        PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                        baseName,
+                        banner,
+                        exeFile
+                );
+            } catch (Throwable error) {
+                Log.w(TAG, "Official banner lookup failed: " + error.getMessage());
+                outcome = PrismOfficialArtworkFetcher.OfficialFetchOutcome.NETWORK_ERROR;
+            }
+            if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.DOWNLOADED_OFFICIAL) {
                 artworkRequests.remove(bannerKey);
-                // The library fragment can be on the back stack while details are visible.
-                new Handler(Looper.getMainLooper()).post(() -> {
+                dispatchArtworkResult(() -> {
                     LibraryImageCache.notifyArtworkChanged();
                     if (isAdded()) refreshArtworkAndLauncherShortcuts(shortcut);
                 });
-            }, () -> artworkRequests.remove(bannerKey));
-        }
+                return;
+            }
+
+            if (hadExistingBanner && !legacyLowRes) {
+                if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND) {
+                    PrismOfficialArtworkFetcher.markPreserved(
+                            appContext, PrismOfficialArtworkFetcher.ArtworkKind.BANNER, baseName, banner);
+                } else {
+                    PrismOfficialArtworkFetcher.markSessionChecked(
+                            PrismOfficialArtworkFetcher.ArtworkKind.BANNER, baseName, banner);
+                }
+                artworkRequests.remove(bannerKey);
+                return;
+            }
+
+            final boolean definitiveNoOfficial =
+                    outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND;
+            dispatchArtworkResult(() -> fetchBannerFromSteamGrid(shortcut, banner, () -> {
+                PrismOfficialArtworkFetcher.markFallbackSaved(
+                        appContext,
+                        PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                        baseName,
+                        banner,
+                        definitiveNoOfficial,
+                        PrismOfficialArtworkFetcher.SOURCE_STEAMGRID_FALLBACK
+                );
+                artworkRequests.remove(bannerKey);
+                // The library fragment can be on the back stack while details are visible.
+                LibraryImageCache.notifyArtworkChanged();
+                if (isAdded()) refreshArtworkAndLauncherShortcuts(shortcut);
+            }, () -> {
+                if (hadExistingBanner && definitiveNoOfficial) {
+                    PrismOfficialArtworkFetcher.markPreserved(
+                            appContext, PrismOfficialArtworkFetcher.ArtworkKind.BANNER, baseName, banner);
+                } else {
+                    PrismOfficialArtworkFetcher.markSessionChecked(
+                            PrismOfficialArtworkFetcher.ArtworkKind.BANNER, baseName, banner);
+                }
+                artworkRequests.remove(bannerKey);
+            }));
+        });
     }
 
     private void openGameDetails(Shortcut shortcut) {
@@ -725,8 +873,12 @@ public class ShortcutsFragment extends Fragment {
             return;
         }
         String baseName = FileUtils.getBasename(shortcut.file.getPath());
+        File userIcon = new File(getImagesDir(false), baseName + ".user.png");
+        File autoIcon = new File(getImagesDir(false), baseName + ".png");
+        File cover = new File(getImagesDir(true), baseName + ".png");
         File banner = new File(getBannerDir(), baseName + ".png");
-        if (isLegacyLowResolutionBanner(banner)) requestBanner(shortcut, banner);
+        requestCover(shortcut, cover, autoIcon, userIcon);
+        requestBanner(shortcut, banner, userIcon);
         getParentFragmentManager().beginTransaction()
                 .setCustomAnimations(R.anim.winz_screen_enter, R.anim.winz_screen_exit, R.anim.winz_screen_enter, R.anim.winz_screen_exit)
                 .addToBackStack(null)

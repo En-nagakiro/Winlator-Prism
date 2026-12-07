@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_legacy_dll_section_title">Substituições de DLL Clássicas (Jogos Antigos)</string>
+    <string name="prism_legacy_dll_native_count">Substituições nativas: %1$d</string>
+    <string name="prism_legacy_dll_all_builtin">Todos usando Wine embutido</string>
+    <string name="prism_legacy_dll_hint">Apenas para correções de BGM/compatibilidade em jogos antigos; instale VC++ 2015–2022, Mono, .NET e áudio modernos no Centro de Componentes.</string>
+    <string name="prism_legacy_dll_open_center">Componentes</string>
+</resources>

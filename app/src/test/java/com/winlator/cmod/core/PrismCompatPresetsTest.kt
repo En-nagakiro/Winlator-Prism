@@ -5,6 +5,7 @@ import com.winlator.cmod.container.AudioDriverMigrationTest
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
+import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.report.ControlStyle
 import com.winlator.cmod.ui.report.MatchReason
 import com.winlator.cmod.ui.report.PresetCategory
@@ -54,17 +55,51 @@ class PrismCompatPresetsTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun builtinCatalogHasSixtyPlusValidEntriesAcrossAllCategories() {
+    fun builtinCatalogHasHundredPlusValidEntriesAcrossAllCategories() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertTrue("Expected at least 60 curated presets, got ${catalog.size}", catalog.size >= 60)
+        assertTrue("Expected at least 100 curated presets, got ${catalog.size}", catalog.size >= 100)
+
+        val validDxWrappers = setOf("dxvk", "dxvk+vkd3d", "wined3d")
+        val validDdrawWrappers = setOf("none", "cnc-ddraw")
+        val validEmulators = setOf("FEXCore", "Box64")
+        val validRenderers = setOf("Vulkan", "DisplayX", "EGL")
+        val validFexPresets = setOf(
+            FEXCorePreset.STABILITY,
+            FEXCorePreset.COMPATIBILITY,
+            FEXCorePreset.INTERMEDIATE,
+            FEXCorePreset.PERFORMANCE,
+            FEXCorePreset.EXTREME
+        )
+        val validBox64Presets = setOf(
+            Box64Preset.STABILITY,
+            Box64Preset.COMPATIBILITY,
+            Box64Preset.INTERMEDIATE,
+            Box64Preset.PERFORMANCE
+        )
 
         val ids = HashSet<String>()
+        val steamAppIds = HashSet<Int>()
         for (preset in catalog) {
             assertTrue("Blank preset id", preset.id.isNotBlank())
             assertTrue("Duplicate preset id: ${preset.id}", ids.add(preset.id))
             assertTrue("Blank Chinese title for ${preset.id}", preset.titleCn.isNotBlank())
             assertTrue("Blank English title for ${preset.id}", preset.titleEn.isNotBlank())
             assertTrue("Blank Chinese tip for ${preset.id}", preset.tipCn.isNotBlank())
+            assertTrue("Empty exeNames for ${preset.id}", preset.exeNames.isNotEmpty())
+            for (exe in preset.exeNames) {
+                assertTrue("Blank exeName in ${preset.id}", exe.isNotBlank())
+                assertTrue(
+                    "exeName '$exe' in ${preset.id} must end with .exe",
+                    exe.endsWith(".exe", ignoreCase = true)
+                )
+            }
+            for (alias in preset.aliases) {
+                assertTrue("Blank alias in ${preset.id}", alias.isNotBlank())
+            }
+            for (appId in preset.steamAppIds) {
+                assertTrue("Non-positive steamAppId $appId in ${preset.id}", appId > 0)
+                assertTrue("Duplicate steamAppId $appId in ${preset.id}", steamAppIds.add(appId))
+            }
             assertTrue(
                 "Invalid screenSize ${preset.screenSize} for ${preset.id}",
                 preset.screenSize.matches(Regex("""\d{3,4}x\d{3,4}"""))
@@ -77,11 +112,58 @@ class PrismCompatPresetsTest {
                 "Invalid displayServer ${preset.displayServer} for ${preset.id}",
                 preset.displayServer == "native" || preset.displayServer == "java"
             )
+            assertTrue(
+                "Invalid renderer ${preset.renderer} for ${preset.id}",
+                preset.renderer in validRenderers
+            )
+            assertTrue(
+                "Invalid dxwrapper ${preset.dxwrapper} for ${preset.id}",
+                preset.dxwrapper in validDxWrappers
+            )
+            if (preset.dxwrapper == "wined3d") {
+                assertTrue(
+                    "wined3d preset ${preset.id} should have blank dxvkVersion",
+                    preset.dxvkVersion.isBlank()
+                )
+            } else {
+                assertTrue(
+                    "dxvk preset ${preset.id} must specify dxvkVersion",
+                    preset.dxvkVersion.isNotBlank()
+                )
+            }
+            if (preset.dxwrapper == "dxvk+vkd3d") {
+                assertFalse(
+                    "dxvk+vkd3d preset ${preset.id} must specify vkd3dVersion",
+                    preset.vkd3dVersion.equals("None", ignoreCase = true) || preset.vkd3dVersion.isBlank()
+                )
+            }
+            assertTrue(
+                "Invalid ddrawWrapper ${preset.ddrawWrapper} for ${preset.id}",
+                preset.ddrawWrapper in validDdrawWrappers
+            )
+            assertTrue(
+                "Invalid emulator ${preset.emulator} for ${preset.id}",
+                preset.emulator in validEmulators
+            )
+            assertTrue(
+                "Invalid fexCorePreset ${preset.fexCorePreset} for ${preset.id}",
+                preset.fexCorePreset in validFexPresets
+            )
+            assertTrue(
+                "Invalid box64Preset ${preset.box64Preset} for ${preset.id}",
+                preset.box64Preset in validBox64Presets
+            )
+            if (preset.isUnity) {
+                assertTrue(
+                    "Unity preset ${preset.id} should include -force-gfx-direct",
+                    preset.execArgs.contains("-force-gfx-direct", ignoreCase = true)
+                )
+            }
         }
 
         for (category in PresetCategory.entries) {
             val count = catalog.count { it.category == category }
-            assertTrue("Category $category should have >= 12 games, found $count", count >= 12)
+            assertTrue("Category $category should have >= 20 games, found $count", count >= 20)
         }
     }
 
@@ -118,6 +200,68 @@ class PrismCompatPresetsTest {
 
         val searchGal = PrismGamePresets.searchCatalog("柚子社", PresetCategory.GALGAME_VN)
         assertTrue(searchGal.any { it.id == "senren_banka" })
+    }
+
+    @Test
+    fun matchesNineSolsAndExpandedVerifiedPresetsAcrossAllCategories() {
+        // Mandatory: Nine Sols (九日) by exe, Steam AppID, and Chinese title
+        val nineSolsByExe = PrismGamePresets.matchPresets("Unknown", "D:\\Games\\NineSols\\NineSols.exe")
+        assertTrue(nineSolsByExe.isNotEmpty())
+        assertEquals("nine_sols", nineSolsByExe.first().preset.id)
+        assertEquals(MatchReason.EXE_NAME, nineSolsByExe.first().reason)
+        assertTrue(nineSolsByExe.first().preset.isUnity)
+        assertTrue(nineSolsByExe.first().preset.execArgs.contains("-force-gfx-direct"))
+
+        val nineSolsByAppId = PrismGamePresets.matchPresets("Random", "C:\\app.exe", steamAppId = 1809540)
+        assertEquals("nine_sols", nineSolsByAppId.first().preset.id)
+        assertEquals(MatchReason.STEAM_APP_ID, nineSolsByAppId.first().reason)
+
+        val nineSolsByTitle = PrismGamePresets.matchPresets("九日", null)
+        assertEquals("nine_sols", nineSolsByTitle.first().preset.id)
+
+        // INDIE_LIGHT additions
+        assertEquals("dyson_sphere_program", PrismGamePresets.matchPresets("", "D:\\DSP\\DSPGAME.exe").first().preset.id)
+        assertEquals("sands_of_salzaar", PrismGamePresets.matchPresets("", "D:\\Sands\\DesertLegend.exe").first().preset.id)
+        assertEquals(
+            "wandering_sword",
+            PrismGamePresets.matchPresets("", "D:\\Wandering_Sword\\Binaries\\Win64\\JH-Win64-Shipping.exe").first().preset.id
+        )
+        assertEquals("michangsheng", PrismGamePresets.matchPresets("", "C:\\Games\\MCS\\觅长生.exe").first().preset.id)
+        assertEquals("brotato", PrismGamePresets.matchPresets("", "C:\\Games\\Brotato\\Brotato.exe").first().preset.id)
+
+        // GALGAME_VN additions
+        assertEquals("fata_morgana", PrismGamePresets.matchPresets("", "C:\\VN\\Fata\\fata.exe").first().preset.id)
+        assertEquals("ace_attorney_trilogy", PrismGamePresets.matchPresets("", "C:\\Games\\PWAAT\\PWAAT.exe").first().preset.id)
+        assertEquals("va11_hall_a", PrismGamePresets.matchPresets("", "C:\\Games\\VA11\\VA-11 Hall A.exe").first().preset.id)
+        assertEquals("hungry_lamb", PrismGamePresets.matchPresets("", "C:\\Games\\Lamb\\The Hungry Lamb.exe").first().preset.id)
+        assertEquals(
+            "umineko_when_they_cry",
+            PrismGamePresets.matchPresets("", "C:\\VN\\Umineko5to8.exe", steamAppId = 639490).first().preset.id
+        )
+        val searchUmineko = PrismGamePresets.searchCatalog("海猫", PresetCategory.GALGAME_VN)
+        assertTrue(searchUmineko.any { it.id == "umineko_when_they_cry" })
+        assertFalse(searchUmineko.any { it.id == "fata_morgana" })
+        val searchFata = PrismGamePresets.searchCatalog("海馆", PresetCategory.GALGAME_VN)
+        assertTrue(searchFata.any { it.id == "fata_morgana" })
+
+        // RETRO_STRATEGY additions
+        assertEquals("heros_adventure", PrismGamePresets.matchPresets("", "C:\\Games\\Wulin\\Wulin.exe").first().preset.id)
+        assertEquals("aoe2_de", PrismGamePresets.matchPresets("", "C:\\Games\\AoE2DE\\AoE2DE_s.exe").first().preset.id)
+        assertEquals("aoe2_hd", PrismGamePresets.matchPresets("", "C:\\Games\\AoE2\\AoK HD.exe", steamAppId = 221380).first().preset.id)
+        assertEquals("divinity_os2", PrismGamePresets.matchPresets("", "D:\\DOS2\\DefEd\\bin\\EoCApp.exe").first().preset.id)
+        assertEquals("trails_in_the_sky_fc", PrismGamePresets.matchPresets("", "C:\\Games\\ED6\\ed6_win_DX9.exe").first().preset.id)
+
+        // POPULAR_3D_STEAM additions
+        assertEquals("yakuza_0", PrismGamePresets.matchPresets("", "D:\\Yakuza0\\media\\yakuza0.exe").first().preset.id)
+        assertEquals("monster_hunter_world", PrismGamePresets.matchPresets("", "D:\\MHW\\MonsterHunterWorld.exe").first().preset.id)
+        assertEquals("resident_evil_3", PrismGamePresets.matchPresets("", "D:\\RE3\\re3.exe").first().preset.id)
+        assertEquals(
+            "nier_replicant",
+            PrismGamePresets.matchPresets("", "D:\\NieR\\NieR Replicant ver.1.22474487139.exe").first().preset.id
+        )
+        assertEquals("god_of_war", PrismGamePresets.matchPresets("", "D:\\GoW\\GoW.exe").first().preset.id)
+        assertEquals("trails_of_cold_steel", PrismGamePresets.matchPresets("", "D:\\CS1\\bin\\Win32\\ed8.exe").first().preset.id)
+        assertEquals("sleeping_dogs_de", PrismGamePresets.matchPresets("", "D:\\SD\\sdhdship.exe").first().preset.id)
     }
 
     // -------------------------------------------------------------------------

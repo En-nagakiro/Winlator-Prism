@@ -1,5 +1,7 @@
 package com.winlator.cmod.components
 
+import android.content.Context
+import android.util.Log
 import com.winlator.cmod.components.ComponentDownloads as Downloader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,15 +27,34 @@ data class Component(
 
 
 object ComponentCatalog {
+    private const val TAG = "ComponentCatalog"
     const val URL = "https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/ludashi-components/components.json"
+    const val OVERLAY_ASSET = "prism_components_overlay.json"
 
     /** The last catalog [load] read, by name: what an install looks dependencies up in. */
     @Volatile
     var byName: Map<String, Component> = emptyMap()
         private set
 
-    fun load(): List<Component> {
-        val json = Downloader.downloadString(URL) ?: return emptyList()
+    fun load(): List<Component> = load(null)
+
+    fun load(context: Context?): List<Component> {
+        val upstream = Downloader.downloadString(URL)?.let { raw ->
+            runCatching { parseComponents(raw) }.onFailure { Log.w(TAG, "Failed to parse upstream catalog", it) }.getOrNull()
+        }.orEmpty()
+        val overlay = context?.let { loadOverlay(it) }.orEmpty()
+        val merged = mergeCatalogs(upstream, overlay)
+        if (merged.isNotEmpty()) byName = merged.associateBy { it.name }
+        return merged
+    }
+
+    internal fun loadOverlay(context: Context): List<Component> = runCatching {
+        context.assets.open(OVERLAY_ASSET).bufferedReader(Charsets.UTF_8).use { parseComponents(it.readText()) }
+    }.onFailure {
+        Log.w(TAG, "Unable to read bundled overlay $OVERLAY_ASSET", it)
+    }.getOrDefault(emptyList())
+
+    internal fun parseComponents(json: String): List<Component> {
         val arr = JSONObject(json).optJSONArray("components") ?: return emptyList()
         val out = ArrayList<Component>(arr.length())
         for (i in 0 until arr.length()) {
@@ -46,9 +67,11 @@ object ComponentCatalog {
             }
             val deps = ArrayList<String>()
             c.optJSONArray("dependencies")?.let { d -> for (k in 0 until d.length()) deps.add(d.optString(k)) }
+            val name = c.optString("name").trim()
+            if (name.isEmpty()) continue
             out.add(
                 Component(
-                    name = c.optString("name"),
+                    name = name,
                     description = c.optString("description"),
                     provider = c.optString("provider"),
                     status = c.optString("status", "ready"),
@@ -58,7 +81,20 @@ object ComponentCatalog {
                 )
             )
         }
-        if (out.isNotEmpty()) byName = out.associateBy { it.name }
         return out
+    }
+
+    /**
+     * Merges Prism's bundled overlay on top of the upstream catalog by [Component.name].
+     * Existing entries are replaced in-place (preserving upstream order); new entries are appended
+     * without duplicates.
+     */
+    internal fun mergeCatalogs(upstream: List<Component>, overlay: List<Component>): List<Component> {
+        if (overlay.isEmpty()) return upstream
+        if (upstream.isEmpty()) return overlay.distinctBy { it.name }
+        val merged = LinkedHashMap<String, Component>(upstream.size + overlay.size)
+        for (item in upstream) merged[item.name] = item
+        for (item in overlay) merged[item.name] = item
+        return merged.values.toList()
     }
 }

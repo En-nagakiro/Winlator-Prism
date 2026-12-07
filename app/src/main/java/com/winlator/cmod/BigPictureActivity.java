@@ -54,6 +54,7 @@ import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.core.FileUtils;
+import com.winlator.cmod.ui.library.PrismOfficialArtworkFetcher;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -65,7 +66,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
 import retrofit2.Call;
@@ -94,6 +97,7 @@ public class BigPictureActivity extends AppCompatActivity {
 
     private static String API_KEY = "0324c52513634547a7b32d6d323635d0";
     private static final String BASE_URL = "https://www.steamgriddb.com/api/v2/";
+    private static final ExecutorService ARTWORK_EXECUTOR = Executors.newSingleThreadExecutor();
 
     private static final int REQUEST_CODE_UPLOAD_CUSTOM_COVER = 1069;
     private TextView uploadText; // Class-level variable
@@ -866,8 +870,13 @@ public class BigPictureActivity extends AppCompatActivity {
         setTextOrPlaceholder(box64PresetView, shortcut.getExtra("box64Preset"), container.getBox64Preset());
 
         Bitmap coverArt = null;
+        boolean hasCustomCover = false;
         if (shortcut.getCustomCoverArtPath() != null && !shortcut.getCustomCoverArtPath().isEmpty()) {
-            coverArt = BitmapFactory.decodeFile(shortcut.getCustomCoverArtPath());
+            File customCoverFile = new File(shortcut.getCustomCoverArtPath());
+            if (customCoverFile.isFile()) {
+                coverArt = BitmapFactory.decodeFile(customCoverFile.getPath());
+                hasCustomCover = coverArt != null;
+            }
         }
 
         if (coverArt == null) {
@@ -876,9 +885,20 @@ public class BigPictureActivity extends AppCompatActivity {
 
         if (coverArt != null) {
             coverArtView.setImageBitmap(coverArt); // Set cover art from custom or cache
+            if (!hasCustomCover) {
+                File cachedCoverFile = getCachedCoverArtFile(shortcut.name);
+                if (PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                        this,
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER,
+                        "bp:" + shortcut.name,
+                        cachedCoverFile,
+                        null)) {
+                    fetchCoverArt(shortcut, true);
+                }
+            }
         } else {
             coverArtView.setImageResource(R.drawable.cover_art_placeholder); // Default icon or placeholder
-            fetchCoverArt(shortcut); // Fetch from remote if not available locally
+            fetchCoverArt(shortcut, false); // Fetch official artwork first, SteamGridDB last resort
         }
 
         coverArtView.setOnClickListener(v -> {
@@ -925,9 +945,72 @@ public class BigPictureActivity extends AppCompatActivity {
 
 
     private void fetchCoverArt(Shortcut shortcut) {
+        fetchCoverArt(shortcut, false);
+    }
+
+    private void fetchCoverArt(Shortcut shortcut, boolean isUpgradeOfExistingCache) {
+        if (shortcut == null || !PrismOfficialArtworkFetcher.isAutoDownloadEnabled(this)) {
+            if (!isUpgradeOfExistingCache && shortcut != null) showCustomCoverArtUploadOption(shortcut);
+            return;
+        }
+        final Context appContext = getApplicationContext();
+        final String bpKey = "bp:" + shortcut.name;
+        final File cachedFile = getCachedCoverArtFile(shortcut.name);
+        ARTWORK_EXECUTOR.execute(() -> {
+            PrismOfficialArtworkFetcher.OfficialFetchOutcome outcome;
+            try {
+                outcome = PrismOfficialArtworkFetcher.fetchOfficialArtwork(
+                        appContext,
+                        shortcut,
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER,
+                        bpKey,
+                        cachedFile
+                );
+            } catch (Throwable error) {
+                Log.w("BigPictureActivity", "Official cover lookup failed: " + error.getMessage());
+                outcome = PrismOfficialArtworkFetcher.OfficialFetchOutcome.NETWORK_ERROR;
+            }
+            if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.DOWNLOADED_OFFICIAL) {
+                Bitmap officialBmp = BitmapFactory.decodeFile(cachedFile.getAbsolutePath());
+                if (officialBmp != null) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (shortcut.getCustomCoverArtPath() != null && !shortcut.getCustomCoverArtPath().isEmpty()) return;
+                        shortcut.setCoverArt(officialBmp);
+                        if (shortcut == currentShortcut && coverArtView != null) {
+                            coverArtView.setImageBitmap(officialBmp);
+                        }
+                    });
+                    return;
+                }
+            }
+
+            if (isUpgradeOfExistingCache) {
+                if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND) {
+                    PrismOfficialArtworkFetcher.markPreserved(
+                            appContext, PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
+                } else {
+                    PrismOfficialArtworkFetcher.markSessionChecked(
+                            PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
+                }
+                return;
+            }
+
+            final boolean definitiveNoOfficial =
+                    outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND;
+            fetchCoverArtFromSteamGrid(shortcut, bpKey, cachedFile, definitiveNoOfficial);
+        });
+    }
+
+    private void fetchCoverArtFromSteamGrid(Shortcut shortcut, String bpKey, File cachedFile, boolean definitiveNoOfficial) {
+        OkHttpClient client = new OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build();
+
         Retrofit retrofit = new Retrofit.Builder()
                 .baseUrl(BASE_URL)
-                .client(new OkHttpClient())
+                .client(client)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build();
 
@@ -940,11 +1023,15 @@ public class BigPictureActivity extends AppCompatActivity {
                 if (response.isSuccessful() && response.body() != null) {
                     List<SteamGridSearchResponse.GameData> gameData = response.body().data;
                     if (gameData != null && !gameData.isEmpty()) {
-                        fetchGridsForGame(gameData.get(0).id, shortcut);
+                        fetchGridsForGame(gameData.get(0).id, shortcut, bpKey, cachedFile, definitiveNoOfficial);
                     } else {
+                        PrismOfficialArtworkFetcher.markSessionChecked(
+                                PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
                         showCustomCoverArtUploadOption(shortcut);
                     }
                 } else {
+                    PrismOfficialArtworkFetcher.markSessionChecked(
+                            PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
                     showCustomCoverArtUploadOption(shortcut);
                 }
             }
@@ -952,6 +1039,8 @@ public class BigPictureActivity extends AppCompatActivity {
             @Override
             public void onFailure(Call<SteamGridSearchResponse> call, Throwable t) {
                 Log.e("SteamGridDB", "Failed to fetch game ID", t);
+                PrismOfficialArtworkFetcher.markSessionChecked(
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
                 showCustomCoverArtUploadOption(shortcut);
             }
         });
@@ -988,15 +1077,20 @@ public class BigPictureActivity extends AppCompatActivity {
 
 
 
-    private void fetchGridsForGame(int gameId, Shortcut shortcut) {
+    private void fetchGridsForGame(int gameId, Shortcut shortcut, String bpKey, File cachedFile, boolean definitiveNoOfficial) {
         Gson gson = new GsonBuilder()
                 .registerTypeAdapter(SteamGridGridsResponse.class, new SteamGridGridsResponseDeserializer())
                 .setPrettyPrinting()
                 .create();
 
+        OkHttpClient client = new OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build();
+
         Retrofit retrofit = new Retrofit.Builder()
                 .baseUrl(BASE_URL)
-                .client(new OkHttpClient())
+                .client(client)
                 .addConverterFactory(GsonConverterFactory.create(gson))
                 .build();
 
@@ -1007,47 +1101,80 @@ public class BigPictureActivity extends AppCompatActivity {
         gridsCall.enqueue(new Callback<SteamGridGridsResponse>() {
             @Override
             public void onResponse(Call<SteamGridGridsResponse> call, Response<SteamGridGridsResponse> response) {
-                if (response.isSuccessful() && response.body() != null && !response.body().data.isEmpty()) {
-                    downloadCoverArt(response.body().data.get(0).url, shortcut);
+                if (response.isSuccessful() && response.body() != null && response.body().data != null && !response.body().data.isEmpty()) {
+                    downloadCoverArt(response.body().data.get(0).url, shortcut, bpKey, cachedFile, definitiveNoOfficial);
+                } else {
+                    PrismOfficialArtworkFetcher.markSessionChecked(
+                            PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
                 }
             }
 
             @Override
             public void onFailure(Call<SteamGridGridsResponse> call, Throwable t) {
                 Log.e("SteamGridDB", "Failed to fetch cover art", t);
+                PrismOfficialArtworkFetcher.markSessionChecked(
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER, bpKey, cachedFile);
             }
         });
     }
 
-    private void downloadCoverArt(String url, Shortcut shortcut) {
-        Executors.newSingleThreadExecutor().execute(() -> {
+    private void downloadCoverArt(String url, Shortcut shortcut, String bpKey, File cachedFile, boolean definitiveNoOfficial) {
+        ARTWORK_EXECUTOR.execute(() -> {
+            HttpURLConnection connection = null;
             try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+                connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setInstanceFollowRedirects(true);
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(10000);
                 connection.connect();
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) return;
                 InputStream input = connection.getInputStream();
                 Bitmap coverArt = BitmapFactory.decodeStream(input);
+                if (coverArt == null) return;
 
                 cacheCoverArt(coverArt, shortcut.name);
+                PrismOfficialArtworkFetcher.markFallbackSaved(
+                        getApplicationContext(),
+                        PrismOfficialArtworkFetcher.ArtworkKind.COVER,
+                        bpKey,
+                        cachedFile,
+                        definitiveNoOfficial,
+                        PrismOfficialArtworkFetcher.SOURCE_STEAMGRID_FALLBACK
+                );
 
-                shortcut.setCoverArt(coverArt);
-                runOnUiThread(() -> coverArtView.setImageBitmap(coverArt));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (shortcut.getCustomCoverArtPath() != null && !shortcut.getCustomCoverArtPath().isEmpty()) return;
+                    shortcut.setCoverArt(coverArt);
+                    if (shortcut == currentShortcut && coverArtView != null) {
+                        coverArtView.setImageBitmap(coverArt);
+                    }
+                });
             } catch (Exception e) {
-                e.printStackTrace();
+                Log.e("BigPictureActivity", "Failed to download fallback cover art", e);
+            } finally {
+                if (connection != null) connection.disconnect();
             }
         });
+    }
+
+    private File getCachedCoverArtFile(String shortcutName) {
+        File cacheDir = new File(getCacheDir(), "coverArtCache");
+        return new File(cacheDir, shortcutName + ".png");
     }
 
     private void cacheCoverArt(Bitmap coverArt, String shortcutName) {
         try {
-            File cacheDir = new File(getCacheDir(), "coverArtCache");
-            if (!cacheDir.exists()) {
+            File coverFile = getCachedCoverArtFile(shortcutName);
+            File cacheDir = coverFile.getParentFile();
+            if (cacheDir != null && !cacheDir.exists()) {
                 cacheDir.mkdirs();
             }
-            File coverFile = new File(cacheDir, shortcutName + ".png");
-            FileOutputStream outputStream = new FileOutputStream(coverFile);
-            coverArt.compress(Bitmap.CompressFormat.PNG, 100, outputStream);
-            outputStream.flush();
-            outputStream.close();
+            try (FileOutputStream outputStream = new FileOutputStream(coverFile)) {
+                coverArt.compress(Bitmap.CompressFormat.PNG, 100, outputStream);
+                outputStream.flush();
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1055,8 +1182,7 @@ public class BigPictureActivity extends AppCompatActivity {
 
     private Bitmap loadCachedCoverArt(String shortcutName) {
         try {
-            File cacheDir = new File(getCacheDir(), "coverArtCache");
-            File coverFile = new File(cacheDir, shortcutName + ".png");
+            File coverFile = getCachedCoverArtFile(shortcutName);
             if (coverFile.exists()) {
                 return BitmapFactory.decodeFile(coverFile.getAbsolutePath());
             }

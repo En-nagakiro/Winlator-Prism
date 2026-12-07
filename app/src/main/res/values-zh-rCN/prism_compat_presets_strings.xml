@@ -30,7 +30,7 @@
     <string name="prism_preset_dialog_eyebrow">PRISM GAME PRESETS</string>
     <string name="prism_preset_dialog_title">游戏预设库</string>
     <string name="prism_preset_dialog_entry_btn">浏览游戏预设库</string>
-    <string name="prism_preset_dialog_entry_sub">内置 65+ 款游戏配置，按本机芯片自动适配</string>
+    <string name="prism_preset_dialog_entry_sub">内置 %1$d 款游戏配置，按本机芯片自动适配</string>
     <string name="prism_preset_search_hint">搜中文名 / 英文名 / exe / Steam AppID</string>
     <string name="prism_preset_cat_all">全部</string>
     <string name="prism_preset_cat_indie">独立 / 轻度</string>

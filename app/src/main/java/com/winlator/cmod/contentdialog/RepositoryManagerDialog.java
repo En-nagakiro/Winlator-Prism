@@ -127,7 +127,6 @@ public class RepositoryManagerDialog {
         if (jsonStr.isEmpty()) {
             result.add(getStevenMxzRepo());
             result.add(new DriverRepo("Whitebelyash Drivers", "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"));
-            result.add(new DriverRepo("Weab-Chan Turnip Drivers", "https://api.github.com/repos/Weab-chan/freedreno_turnip-CI/releases"));
         } else {
             try {
                 JSONArray array = new JSONArray(jsonStr);
@@ -138,7 +137,10 @@ public class RepositoryManagerDialog {
         }
         for (int i = result.size() - 1; i >= 0; i--) {
             DriverRepo repo = result.get(i);
-            if (repo.name.toLowerCase().contains("kimchi") || repo.apiUrl.toLowerCase().contains("k11mch1")) {
+            String lowerName = repo.name.toLowerCase();
+            String lowerUrl = repo.apiUrl.toLowerCase();
+            if (lowerName.contains("kimchi") || lowerUrl.contains("k11mch1")
+                    || lowerName.contains("weab-chan") || lowerUrl.contains("weab-chan")) {
                 result.remove(i);
             }
         }

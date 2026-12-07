@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "name": "mono-11.3.0",
+      "description": "Wine Mono 11.3.0 (.NET open-source runtime)",
+      "provider": "WineHQ",
+      "dependencies": [],
+      "status": "ready",
+      "steps": [
+        {
+          "action": "uninstall",
+          "file_name": "Wine Mono"
+        },
+        {
+          "action": "install_msi",
+          "file_name": "wine-mono-11.3.0-x86.msi",
+          "url": "https://github.com/wine-mono/wine-mono/releases/download/wine-mono-11.3.0/wine-mono-11.3.0-x86.msi",
+          "rename": "wine-mono-11.3.0-x86.msi",
+          "file_size": "83348992"
+        },
+        {
+          "action": "override_dll",
+          "dll": "mscoree",
+          "type": "native,builtin"
+        }
+      ]
+    },
+    {
+      "name": "dotnetcoredesktop10",
+      "description": "Microsoft .NET Desktop Runtime 10.0 LTS (10.0.15)",
+      "provider": "Microsoft",
+      "dependencies": [],
+      "status": "ready",
+      "steps": [
+        {
+          "action": "install_exe",
+          "file_name": "windowsdesktop-runtime-10.0.15-win-x86.exe",
+          "url": "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.15/windowsdesktop-runtime-10.0.15-win-x86.exe",
+          "rename": "windowsdesktop-runtime-10.0.15-win-x86.exe",
+          "file_size": "55617744",
+          "arguments": "/passive"
+        },
+        {
+          "action": "install_exe",
+          "file_name": "windowsdesktop-runtime-10.0.15-win-x64.exe",
+          "url": "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.15/windowsdesktop-runtime-10.0.15-win-x64.exe",
+          "rename": "windowsdesktop-runtime-10.0.15-win-x64.exe",
+          "file_size": "60066584",
+          "arguments": "/passive"
+        }
+      ]
+    }
+  ]
+}

@@ -2,8 +2,9 @@ package com.winlator.cmod.steam
 
 import android.content.Context
 import android.content.Intent
-import com.bumptech.glide.Glide
+import com.winlator.cmod.ui.library.LibraryImageCache
 import com.winlator.cmod.ui.library.LibraryItem
+import com.winlator.cmod.ui.library.PrismOfficialArtworkFetcher
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -13,7 +14,10 @@ object SteamLibrary {
     private val artworkRevision = androidx.compose.runtime.mutableIntStateOf(0)
     val artworkVersion get() = artworkRevision.intValue
     private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
-    private val invalidateArtwork = Runnable { artworkRevision.intValue++ }
+    private val invalidateArtwork = Runnable {
+        LibraryImageCache.notifyArtworkChanged()
+        artworkRevision.intValue++
+    }
     @JvmStatic fun shortcutAppId(shortcut: com.winlator.cmod.container.Shortcut): Int? = shortcut.getExtra("steamAppId").toIntOrNull()
     private val images = Executors.newFixedThreadPool(2)
     private val requested = ConcurrentHashMap.newKeySet<String>()
@@ -59,29 +63,26 @@ object SteamLibrary {
     private fun artwork(context: Context, id: Int, kind: String) = File(context.cacheDir, "steam-art/$id-$kind.jpg")
     fun requestArtwork(context: Context, path: String, kind: String) {
         val id = appId(path) ?: return
-        val type = if (kind.contains("banner", true)) "banner" else "cover"
-        val target = artwork(context, id, type)
-        if (target.isFile || !requested.add("$id-$type")) return
+        val isBanner = kind.contains("banner", true)
+        val type = if (isBanner) "banner" else "cover"
         val app = context.applicationContext
+        val target = artwork(app, id, type)
+        if (!PrismOfficialArtworkFetcher.shouldFetchOrUpgradeSteamCache(app, id, isBanner, target)) return
+        if (!requested.add("$id-$type")) return
         images.execute {
             try {
-                // Prefer high-res borderless library_hero.jpg for landscape backdrops; SteamArtwork.urls()
-                // automatically falls back to header.jpg when a game has no library hero asset.
-                val image = if (type == "cover") "library_600x900_2x.jpg" else "library_hero.jpg"
-                var saved = false
-                for (url in SteamArtwork.urls("https://shared.steamstatic.com/store_item_assets/steam/apps/$id/$image")) {
-                    val request = Glide.with(app).downloadOnly().load(url).submit()
-                    try {
-                        val file = request.get(25, java.util.concurrent.TimeUnit.SECONDS)
-                        target.parentFile?.mkdirs(); file.copyTo(target, true)
-                        main.removeCallbacks(invalidateArtwork); main.postDelayed(invalidateArtwork, 500)
-                        saved = true
-                        break
-                    } catch (_: Exception) {
-                    } finally { Glide.with(app).clear(request) }
+                // Uses official Steam asset chains (library_600x900_2x -> library_600x900 -> capsule_616x353 -> header
+                // for portrait covers; library_hero_2x -> library_hero -> page_bg_raw -> capsule_616x353 -> header
+                // for landscape backdrops) including 2024+ hashed CDN paths across all Steam CDN hosts.
+                val outcome = PrismOfficialArtworkFetcher.downloadSteamLibraryArtwork(app, id, isBanner, target)
+                if (outcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.DOWNLOADED_OFFICIAL) {
+                    main.removeCallbacks(invalidateArtwork)
+                    main.postDelayed(invalidateArtwork, 300)
                 }
-                if (!saved) requested.remove("$id-$type")
-            } catch (_: Exception) { requested.remove("$id-$type") }
+            } catch (_: Exception) {
+            } finally {
+                requested.remove("$id-$type")
+            }
         }
     }
     @JvmStatic fun showMenu(context: Context) {

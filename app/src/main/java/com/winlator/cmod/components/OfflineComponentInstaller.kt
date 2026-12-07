@@ -28,7 +28,10 @@ object OfflineComponentInstaller {
     private const val DLL_OVERRIDES = "Software\\Wine\\DllOverrides"
     private const val INSTALLS_PREFS = "component_installs"
 
-    private val FILE_STEPS = setOf("download_archive", "archive_extract", "copy_dll", "copy_file", "override_dll", "register_dll")
+    private val FILE_STEPS = setOf(
+        "download_archive", "archive_extract", "copy_dll", "copy_file", "override_dll", "register_dll",
+        "install_fonts", "register_font"
+    )
     private val INSTALLER_STEPS = setOf("install_exe", "install_msi")
     /** Done here without any installer running: a Windows version, a registry value, files out of a cabinet, "uninstall Wine Mono". */
     private val OFFLINE_STEPS = setOf("set_windows", "set_register_key", "get_from_cab", "uninstall")
@@ -37,6 +40,19 @@ object OfflineComponentInstaller {
         "K-Lite", "ffdshow", "lavfilters702", "lavfilters741", "quicktime72", "dirac", "webview2", "aairruntime",
         "gfw", "ie8_kb2936068", "art2k7min", "vcredist6sp6", "VulkanRT", "jet40", "mdac28", "oalinst",
         "dotnet20", "dotnet20sp1", "dotnet35", "dotnet35sp1",
+    )
+    /**
+     * Upstream ludashi-components snapshots whose sibling *.files.tar.xz archive is missing (404)
+     * because the upstream ludashi-component-snapshots-v1 release currently publishes 0 assets.
+     * Blocking only this exact upstream prefix prevents misleading offline install failures while
+     * immediately unlocking the 4 self-contained snapshots (aairruntime, dirac, gfw, quicktime72)
+     * and any future Prism-hosted or repaired snapshot URLs.
+     */
+    private const val UPSTREAM_BROKEN_SNAPSHOT_PREFIX =
+        "https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/ludashi-components/snapshots/"
+    private val UPSTREAM_MISSING_ARCHIVE_SNAPSHOTS = setOf(
+        "K-Lite", "dotnet20", "dotnet20sp1", "dotnet35", "dotnet35sp1",
+        "ffdshow", "jet40", "lavfilters702", "lavfilters741", "mdac28", "vcredist6sp6",
     )
     /** The steps a recording makes redundant: everything that places files or edits the registry. */
     private val SNAPSHOT_COVERS = INSTALLER_STEPS + setOf("download_archive", "archive_extract", "copy_dll", "copy_file") + OFFLINE_STEPS
@@ -48,7 +64,16 @@ object OfflineComponentInstaller {
         if (key in NESTED_KEYS) obj.optJSONObject("environment")?.optString(key, "").orEmpty() else ""
     }
 
-    fun hasSnapshot(c: Component): Boolean = c.snapshot.startsWith("https://github.com/") && c.snapshot.endsWith(".snapshot.json")
+    fun hasSnapshot(c: Component): Boolean {
+        val url = c.snapshot
+        if (!url.endsWith(".snapshot.json")) return false
+        val supportedHost = url.startsWith("https://github.com/") || url.startsWith("https://raw.githubusercontent.com/")
+        if (!supportedHost) return false
+        if (url.startsWith(UPSTREAM_BROKEN_SNAPSHOT_PREFIX) && c.name in UPSTREAM_MISSING_ARCHIVE_SNAPSHOTS) {
+            return false
+        }
+        return true
+    }
 
     private fun isPackage(step: ComponentStep): Boolean = step.action in INSTALLER_STEPS && step.field("url").startsWith("https://") &&
         (step.action == "install_msi" || listOf(step.field("file_name"), step.field("url").substringBefore('?'))
@@ -275,6 +300,30 @@ object OfflineComponentInstaller {
                     val from = source ?: return "a copy step before any archive"
                     copyToSystem(stage, from, step.str("file_name"), step.str("dest"))
                 }
+                "install_fonts" -> {
+                    val from = source ?: return "an install_fonts step before any archive"
+                    val fontsSpec = step.str("fonts").trim()
+                    val pattern = if (fontsSpec.isNotEmpty()) fontsSpec
+                    else step.str("url").replace('\\', '/').substringAfterLast('/')
+                    if (pattern.isEmpty() || ".." in pattern) return "invalid font pattern"
+                    val fontsDir = File(stage.drive, "windows/Fonts")
+                    pattern.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { fontPattern ->
+                        copyMatching(from, fontPattern, fontsDir, null)
+                    }
+                }
+                "register_font" -> {
+                    val fontName = step.str("name").trim()
+                    val fontFile = step.str("file").trim()
+                    if (fontName.isNotEmpty() && fontFile.isNotEmpty()) {
+                        stage.registry += RegValue(
+                            "HKLM",
+                            "Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts",
+                            fontName,
+                            "sz",
+                            fontFile
+                        )
+                    }
+                }
                 "override_dll" -> {
                     fun add(dll: String, type: String) {
                         if (dll.isNotEmpty()) stage.overrides[dll] = type.ifEmpty { "native,builtin" }
@@ -475,7 +524,9 @@ object OfflineComponentInstaller {
             val url = c.snapshot.substringBeforeLast('/') + "/" + archiveName
             val file = File(work, "${c.name}.files.tar.xz")
             onStage("downloading $archiveName")
-            if (!Downloader.downloadFile(url, file) { f -> if (f >= 0) part(0.3f + f * 1.5f) }) return "download failed: $archiveName"
+            if (!Downloader.downloadFile(url, file) { f -> if (f >= 0) part(0.3f + f * 1.5f) }) {
+                return "snapshot archive unavailable: $archiveName"
+            }
             archive.optString("sha256").takeIf { it.length == 64 }?.let { sha ->
                 if (!digest(file, "SHA-256").equals(sha, ignoreCase = true)) return "checksum mismatch: $archiveName"
             }

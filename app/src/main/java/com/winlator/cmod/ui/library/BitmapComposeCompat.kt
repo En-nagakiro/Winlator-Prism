@@ -1645,9 +1645,11 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
 
 @Composable
 private fun RequestArtworkCompat(item: LibraryItem, cb: LibraryCallbacks) {
-    LaunchedEffect(item.id, item.coverPath, item.bannerPath) {
-        if (item.coverPath == null) cb.onArtworkNeeded(item.shortcutPath, "cover")
-        if (item.bannerPath == null) cb.onArtworkNeeded(item.shortcutPath, "banner")
+    LaunchedEffect(item.id) {
+        // Trigger both cover and banner checks once per item; backends short-circuit in O(1)
+        // when custom artwork exists or v2 official artwork cache is already up to date.
+        cb.onArtworkNeeded(item.shortcutPath, "cover")
+        cb.onArtworkNeeded(item.shortcutPath, "banner")
     }
 }
 

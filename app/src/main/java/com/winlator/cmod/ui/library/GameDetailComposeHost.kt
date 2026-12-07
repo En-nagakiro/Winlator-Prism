@@ -329,20 +329,7 @@ private fun GameDetailScreen(
     val artwork by produceState(LibraryImageCache.peek(key), key, effectiveArtworkPath, landscape, artworkRevision, steamArtRevision) {
         value = withContext(Dispatchers.IO) {
             LibraryImageCache.load(effectiveArtworkPath) ?: steamId?.let { id ->
-                val remoteImage = if (landscape) "library_hero.jpg" else "library_600x900_2x.jpg"
-                val candidates = com.winlator.cmod.steam.SteamArtwork.urls(
-                    "https://shared.steamstatic.com/store_item_assets/steam/apps/$id/$remoteImage"
-                )
-                candidates.firstNotNullOfOrNull { url ->
-                    runCatching {
-                        val request = com.bumptech.glide.Glide.with(context).downloadOnly().load(url).submit()
-                        try {
-                            android.graphics.BitmapFactory.decodeFile(request.get(20, java.util.concurrent.TimeUnit.SECONDS).path)
-                        } finally {
-                            com.bumptech.glide.Glide.with(context).clear(request)
-                        }
-                    }.getOrNull()
-                }
+                PrismOfficialArtworkFetcher.loadOfficialSteamBitmap(id, landscape)
             }
         }
     }
