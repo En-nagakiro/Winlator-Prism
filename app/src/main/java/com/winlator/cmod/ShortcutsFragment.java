@@ -370,23 +370,33 @@ public class ShortcutsFragment extends Fragment {
 
     private void fetchCoverFromSteamGrid(Shortcut shortcut, File destFile,
                                           Runnable onSuccess, Runnable onFail) {
-        fetchArtworkFromSteamGrid(shortcut, destFile, "600x900", onSuccess, onFail);
+        fetchArtworkFromSteamGrid(shortcut, destFile, "600x900", false, onSuccess, onFail);
     }
 
     private void fetchBannerFromSteamGrid(Shortcut shortcut, File destFile,
                                            Runnable onSuccess, Runnable onFail) {
-        fetchArtworkFromSteamGrid(shortcut, destFile, "920x430", onSuccess, () -> {
-            if (destFile.isFile()) {
-                // Keep the legacy banner when no larger version exists.
+        // Prefer high-res borderless SteamGridDB heroes (1920x620 / 3840x1240) for landscape backdrops,
+        // falling back to 920x430 and 460x215 grids when a game lacks hero artwork.
+        fetchArtworkFromSteamGrid(shortcut, destFile, "1920x620,3840x1240", true, onSuccess, () -> {
+            if (destFile.isFile() && !isTinyLegacyBanner(destFile)) {
+                // Keep existing 920x430 banner when no higher-res hero exists.
                 if (onFail != null) onFail.run();
-            } else {
-                // Some games only have a 460x215 grid on SteamGridDB.
-                fetchArtworkFromSteamGrid(shortcut, destFile, "460x215", onSuccess, onFail);
+                return;
             }
+            fetchArtworkFromSteamGrid(shortcut, destFile, "920x430", false, onSuccess, () -> {
+                if (destFile.isFile()) {
+                    // Keep existing banner when no larger version exists.
+                    if (onFail != null) onFail.run();
+                } else {
+                    // Some games only have a 460x215 grid on SteamGridDB.
+                    fetchArtworkFromSteamGrid(shortcut, destFile, "460x215", false, onSuccess, onFail);
+                }
+            });
         });
     }
 
     private void fetchArtworkFromSteamGrid(Shortcut shortcut, File destFile, String dimensions,
+                                            boolean useHeroesEndpoint,
                                             Runnable onSuccess, Runnable onFail) {
         Context context = getContext();
         if (context == null) {
@@ -423,7 +433,7 @@ public class ShortcutsFragment extends Fragment {
                                 && response.body().data != null
                                 && !response.body().data.isEmpty()) {
                             fetchSteamGridArtwork(response.body().data.get(0).id, destFile,
-                                    dimensions, onSuccess, onFail);
+                                    dimensions, useHeroesEndpoint, onSuccess, onFail);
                         } else {
                             dispatchArtworkResult(onFail);
                         }
@@ -438,6 +448,7 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private void fetchSteamGridArtwork(int gameId, File destFile, String dimensions,
+                                        boolean useHeroesEndpoint,
                                         Runnable onSuccess, Runnable onFail) {
         Gson gson = new GsonBuilder()
                 .registerTypeAdapter(SteamGridGridsResponse.class,
@@ -451,9 +462,11 @@ public class ShortcutsFragment extends Fragment {
                 .build();
 
         SteamGridDBApi api = retrofit.create(SteamGridDBApi.class);
-        api.getGridsByGameId("Bearer " + STEAMGRID_API_KEY, gameId,
-                "alternate", dimensions, "static")
-                .enqueue(new Callback<SteamGridGridsResponse>() {
+        // Pass styles=null so SteamGridDB returns top-voted standard grids rather than forcing alternate fan art.
+        Call<SteamGridGridsResponse> call = useHeroesEndpoint
+                ? api.getHeroesByGameId("Bearer " + STEAMGRID_API_KEY, gameId, dimensions, "static")
+                : api.getGridsByGameId("Bearer " + STEAMGRID_API_KEY, gameId, null, dimensions, "static");
+        call.enqueue(new Callback<SteamGridGridsResponse>() {
                     @Override
                     public void onResponse(Call<SteamGridGridsResponse> call,
                                            Response<SteamGridGridsResponse> response) {
@@ -478,18 +491,28 @@ public class ShortcutsFragment extends Fragment {
     private void downloadAndSaveCover(String url, File destFile,
                                        Runnable onSuccess, Runnable onFail) {
         ARTWORK_WORKERS.execute(() -> {
+            Bitmap bmp = null;
+            Bitmap toSave = null;
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.connect();
-                Bitmap bmp = BitmapFactory.decodeStream(conn.getInputStream());
+                bmp = BitmapFactory.decodeStream(conn.getInputStream());
                 if (bmp == null) { dispatchArtworkResult(onFail); return; }
+
+                // Cap ultra-wide 4K hero downloads (e.g. 3840x1240) to 1920px wide for crisp, fast storage.
+                toSave = bmp;
+                if (bmp.getWidth() > 1920) {
+                    int targetW = 1920;
+                    int targetH = Math.max(1, Math.round(bmp.getHeight() * (1920f / bmp.getWidth())));
+                    toSave = Bitmap.createScaledBitmap(bmp, targetW, targetH, true);
+                }
 
                 if (destFile.getParentFile() != null) destFile.getParentFile().mkdirs();
                 // Keep the previous artwork visible until the new download is complete.
                 File pending = new File(destFile.getParentFile(), destFile.getName() + ".download");
                 try {
                     try (FileOutputStream fos = new FileOutputStream(pending)) {
-                        if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
+                        if (!toSave.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
                             throw new IOException("Could not encode artwork");
                         }
                     }
@@ -497,14 +520,16 @@ public class ShortcutsFragment extends Fragment {
                         throw new IOException("Could not replace artwork");
                     }
                 } finally {
-                    bmp.recycle();
                     if (pending.exists()) pending.delete();
                 }
-                Log.d(TAG, "SteamGridDB cover salvo: " + destFile.getAbsolutePath());
+                Log.d(TAG, "SteamGridDB artwork saved: " + destFile.getAbsolutePath());
                 dispatchArtworkResult(onSuccess);
             } catch (Exception e) {
-                Log.e(TAG, "Falha ao baixar cover do SteamGridDB: " + e.getMessage());
+                Log.e(TAG, "Failed to download SteamGridDB artwork: " + e.getMessage());
                 dispatchArtworkResult(onFail);
+            } finally {
+                if (toSave != null && toSave != bmp) toSave.recycle();
+                if (bmp != null) bmp.recycle();
             }
         });
     }
@@ -660,13 +685,23 @@ public class ShortcutsFragment extends Fragment {
         }
     }
 
+    private static boolean isTinyLegacyBanner(File banner) {
+        if (!banner.isFile()) return false;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(banner.getPath(), bounds);
+        return bounds.outWidth == 460 && bounds.outHeight == 215;
+    }
+
     private static boolean isLegacyLowResolutionBanner(File banner) {
         if (!banner.isFile()) return false;
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(banner.getPath(), bounds);
-        // SteamGridDB's old automatic banner size. Preserve other sizes/custom artwork.
-        return bounds.outWidth == 460 && bounds.outHeight == 215;
+        // SteamGridDB's legacy grid banner sizes (460x215 and 920x430) can upgrade to 1920x620 heroes.
+        // Preserve custom artwork or already-upgraded hero wallpapers.
+        return (bounds.outWidth == 460 && bounds.outHeight == 215)
+                || (bounds.outWidth == 920 && bounds.outHeight == 430);
     }
 
     private void requestBanner(Shortcut shortcut, File banner) {

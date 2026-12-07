@@ -6,6 +6,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -29,12 +32,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -44,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.prismSpectralBrush
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.technicalMonospace
@@ -240,6 +248,219 @@ internal fun rememberDominantAccent(
         }
     }
     return Color(argb)
+}
+
+internal data class ShowcasePosterSize(
+    val widthDp: Float,
+    val heightDp: Float
+)
+
+/**
+ * Computes exact native-aspect display bounds for the floating portrait showcase cover so
+ * zero pixels are ever cropped regardless of poster layout (2:3 vertical, 1:1 square, or wide).
+ */
+internal fun computeZeroCropShowcaseSize(
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    availableWidthDp: Float,
+    maxPortraitHeightDp: Float
+): ShowcasePosterSize {
+    if (bitmapWidth <= 0 || bitmapHeight <= 0) {
+        val h = maxPortraitHeightDp.coerceIn(184f, 224f)
+        return ShowcasePosterSize(widthDp = h * (2f / 3f), heightDp = h)
+    }
+    val aspect = (bitmapWidth.toFloat() / bitmapHeight.toFloat()).coerceIn(0.45f, 3.2f)
+    val maxWidth = (availableWidthDp - 52f).coerceAtLeast(140f)
+    return when {
+        aspect < 0.92f -> {
+            val targetH = maxPortraitHeightDp.coerceIn(190f, 236f)
+            val w = (targetH * aspect).coerceAtMost(maxWidth)
+            ShowcasePosterSize(widthDp = w, heightDp = w / aspect)
+        }
+        aspect <= 1.25f -> {
+            val targetH = (maxPortraitHeightDp * 0.88f).coerceIn(174f, 212f)
+            val w = (targetH * aspect).coerceAtMost(maxWidth)
+            ShowcasePosterSize(widthDp = w, heightDp = w / aspect)
+        }
+        else -> {
+            val w = maxWidth.coerceAtMost(320f)
+            val h = (w / aspect).coerceIn(104f, maxPortraitHeightDp * 0.86f)
+            ShowcasePosterSize(widthDp = (h * aspect).coerceAtMost(maxWidth), heightDp = h)
+        }
+    }
+}
+
+@Composable
+internal fun rememberAmbientBackdropBitmap(
+    cacheKeySeed: String,
+    source: Bitmap?
+): Bitmap? {
+    val artworkRevision = LibraryImageCache.revision
+    val key = "$cacheKeySeed|$artworkRevision"
+    val bitmap by produceState<Bitmap?>(
+        initialValue = LibraryImageCache.peekAmbientBackdrop(key),
+        key1 = key,
+        key2 = source
+    ) {
+        value = if (source == null || source.isRecycled) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                LibraryImageCache.ambientBackdropFor(key, source)
+            }
+        }
+    }
+    return bitmap
+}
+
+/**
+ * Full-bleed Apple Music / Apple Books style diffused ambient color backdrop:
+ * soft multi-pass blurred cover hue wash + studio radial spotlight + smooth top & bottom
+ * dissolve into the page background (no harsh edges, no cropped faces/logos).
+ */
+@Composable
+internal fun PrismAmbientBackdropLayer(
+    ambientBackdrop: Bitmap?,
+    dominantAccent: Color,
+    bgColor: Color,
+    isLight: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier.clipToBounds().background(bgColor)) {
+        if (ambientBackdrop != null && !ambientBackdrop.isRecycled) {
+            Image(
+                bitmap = ambientBackdrop.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (isLight) 0.42f else 0.54f)
+            )
+        }
+        // Soft harmonic accent wash so even games without artwork receive an atmospheric studio glow
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to dominantAccent.copy(alpha = if (isLight) 0.16f else 0.28f),
+                            0.42f to dominantAccent.copy(alpha = if (isLight) 0.08f else 0.14f),
+                            0.78f to Color.Transparent,
+                            1.0f to Color.Transparent
+                        )
+                    )
+                )
+        )
+        // Soft top feather (eliminates seam under top bar) + smooth bottom dissolve into solid page bg
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to bgColor.copy(alpha = if (isLight) 0.54f else 0.48f),
+                            0.09f to bgColor.copy(alpha = if (isLight) 0.16f else 0.18f),
+                            0.20f to Color.Transparent,
+                            0.52f to Color.Transparent,
+                            0.68f to bgColor.copy(alpha = if (isLight) 0.48f else 0.54f),
+                            0.82f to bgColor.copy(alpha = if (isLight) 0.88f else 0.90f),
+                            0.92f to bgColor,
+                            1.0f to bgColor
+                        )
+                    )
+                )
+        )
+    }
+}
+
+/**
+ * Centered floating zero-crop poster card (or procedural Prism Cartridge Cover when no poster exists)
+ * with subtle Apple-style tinted ambient elevation shadow and 0.75dp glass hairline border.
+ */
+@Composable
+internal fun PrismZeroCropPosterCard(
+    title: String,
+    microTag: String,
+    posterBitmap: Bitmap?,
+    iconBitmap: Bitmap?,
+    dominantAccent: Color,
+    isLight: Boolean,
+    availableWidthDp: Float,
+    maxPortraitHeightDp: Float,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val hasPoster = isHighResPosterBitmap(posterBitmap)
+    val dims = remember(posterBitmap?.width, posterBitmap?.height, availableWidthDp, maxPortraitHeightDp, hasPoster) {
+        if (hasPoster && posterBitmap != null) {
+            computeZeroCropShowcaseSize(
+                bitmapWidth = posterBitmap.width,
+                bitmapHeight = posterBitmap.height,
+                availableWidthDp = availableWidthDp,
+                maxPortraitHeightDp = maxPortraitHeightDp
+            )
+        } else {
+            computeZeroCropShowcaseSize(
+                bitmapWidth = 0,
+                bitmapHeight = 0,
+                availableWidthDp = availableWidthDp,
+                maxPortraitHeightDp = maxPortraitHeightDp
+            )
+        }
+    }
+    val shape = RoundedCornerShape(16.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .atelierPressScale(interaction, 0.97f)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Surface(
+        modifier = modifier
+            .width(dims.widthDp.dp)
+            .height(dims.heightDp.dp)
+            .then(clickModifier)
+            .shadow(
+                elevation = if (isLight) 16.dp else 20.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = dominantAccent.copy(alpha = if (isLight) 0.55f else 0.80f),
+                spotColor = if (isLight) Color.Black.copy(alpha = 0.34f) else dominantAccent.copy(alpha = 0.65f)
+            ),
+        shape = shape,
+        color = if (isLight) Color(0xFFEBEBF0) else Color(0xFF16161A),
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (isLight) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.18f)
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        if (hasPoster && posterBitmap != null) {
+            Image(
+                bitmap = posterBitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            PrismCartridgeCover(
+                title = title,
+                microTag = microTag,
+                iconBitmap = iconBitmap,
+                accentColor = dominantAccent,
+                forceDark = !isLight,
+                showTitleAndTag = false,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
 }
 
 /**

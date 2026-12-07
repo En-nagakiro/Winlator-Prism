@@ -65,7 +65,9 @@ object SteamLibrary {
         val app = context.applicationContext
         images.execute {
             try {
-                val image = if (type == "cover") "library_600x900_2x.jpg" else "header.jpg"
+                // Prefer high-res borderless library_hero.jpg for landscape backdrops; SteamArtwork.urls()
+                // automatically falls back to header.jpg when a game has no library hero asset.
+                val image = if (type == "cover") "library_600x900_2x.jpg" else "library_hero.jpg"
                 var saved = false
                 for (url in SteamArtwork.urls("https://shared.steamstatic.com/store_item_assets/steam/apps/$id/$image")) {
                     val request = Glide.with(app).downloadOnly().load(url).submit()

@@ -1,9 +1,11 @@
 package com.winlator.cmod.ui.library
 
 import android.graphics.Bitmap
-import androidx.compose.ui.BiasAlignment
+import android.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +23,66 @@ class PrismArtworkAndStorageStatsTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun portraitHeroReusesDownloadedCoverAndTopBiasesVerticalPoster() {
+    fun zeroCropShowcasePreservesExactNativeAspectForAllArtworkFormats() {
+        // 2:3 vertical Steam/SteamGridDB cover (600x900)
+        val vertical = computeZeroCropShowcaseSize(600, 900, availableWidthDp = 412f, maxPortraitHeightDp = 228f)
+        assertEquals(600f / 900f, vertical.widthDp / vertical.heightDp, 0.01f)
+        assertTrue(vertical.heightDp in 190f..236f)
+
+        // 1:1 square cover (600x600)
+        val square = computeZeroCropShowcaseSize(600, 600, availableWidthDp = 412f, maxPortraitHeightDp = 228f)
+        assertEquals(1f, square.widthDp / square.heightDp, 0.01f)
+
+        // 2.14:1 banner fallback (920x430)
+        val banner = computeZeroCropShowcaseSize(920, 430, availableWidthDp = 412f, maxPortraitHeightDp = 228f)
+        assertEquals(920f / 430f, banner.widthDp / banner.heightDp, 0.02f)
+
+        // 3.1:1 ultra-wide hero fallback (1920x620)
+        val hero = computeZeroCropShowcaseSize(1920, 620, availableWidthDp = 412f, maxPortraitHeightDp = 228f)
+        assertEquals(1920f / 620f, hero.widthDp / hero.heightDp, 0.05f)
+
+        // Procedural cartridge fallback (no bitmap -> 2:3)
+        val fallback = computeZeroCropShowcaseSize(0, 0, availableWidthDp = 412f, maxPortraitHeightDp = 220f)
+        assertEquals(2f / 3f, fallback.widthDp / fallback.heightDp, 0.01f)
+    }
+
+    @Test
+    fun ambientBackdropIgnoresOuterWhiteFrameAndInvalidatesOnArtworkChange() {
+        LibraryImageCache.clearDominantColorCacheForTest()
+        // Simulate a framed cover like Sekiro: pure white 10% border around a rich crimson center
+        val framed = Bitmap.createBitmap(100, 150, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 150) {
+            for (x in 0 until 100) {
+                val isBorder = x < 10 || x >= 90 || y < 15 || y >= 135
+                framed.setPixel(x, y, if (isBorder) Color.WHITE else Color.rgb(210, 40, 45))
+            }
+        }
+        try {
+            val key = "hero-ambient:sekiro"
+            val backdrop = LibraryImageCache.ambientBackdropFor(key, framed)
+            assertNotNull(backdrop)
+            assertEquals(64, backdrop!!.width)
+            assertEquals(64, backdrop.height)
+
+            val centerPx = backdrop.getPixel(32, 32)
+            assertTrue(
+                "Ambient backdrop must reflect inner artwork hue instead of white picture frame",
+                Color.red(centerPx) > 180 && Color.green(centerPx) < 80
+            )
+            assertNotNull(LibraryImageCache.peekAmbientBackdrop(key))
+
+            LibraryImageCache.notifyArtworkChanged()
+            assertNull(
+                "notifyArtworkChanged() must evict cached ambient backdrops",
+                LibraryImageCache.peekAmbientBackdrop(key)
+            )
+        } finally {
+            framed.recycle()
+        }
+    }
+
+    @Test
+    fun portraitHeroReusesDownloadedCoverAndPrioritizesUserArtwork() {
         val item = LibraryItem(
             id = "local-ddlc",
             shortcutPath = "/tmp/Doki Doki Literature Club Plus.desktop",
@@ -49,21 +110,12 @@ class PrismArtworkAndStorageStatsTest {
             "/sdcard/Winlator/icons/DDLC.user.png",
             libraryPosterPath(item.copy(iconPath = "/sdcard/Winlator/icons/DDLC.user.png"), preferBanner = false)
         )
-
-        val tallCover = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888)
-        val wideBanner = Bitmap.createBitmap(920, 430, Bitmap.Config.ARGB_8888)
-        try {
-            assertEquals(BiasAlignment(0f, -0.88f), resolvePortraitHeroAlignment(tallCover))
-            assertEquals(BiasAlignment(0f, -0.15f), resolvePortraitHeroAlignment(wideBanner))
-        } finally {
-            tallCover.recycle()
-            wideBanner.recycle()
-        }
     }
 
     @Test
-    fun detailArtworkReusesCoverInPortraitBannerInLandscapeAndPrioritizesUserArtwork() {
+    fun detailArtworkReusesCoverInPortraitHeroBannerInLandscapeForLocalAndSteam() {
         val ext = tempFolder.newFolder("ext")
+        val cache = tempFolder.newFolder("cache")
         val cover = File(ext, "Winlator/covers/DDLC.png").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
         val banner = File(ext, "Winlator/banners/DDLC.png").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
         val shortcutPath = "/data/user/0/com.winlator.prism/files/home/Desktop/DDLC.desktop"
@@ -85,6 +137,18 @@ class PrismArtworkAndStorageStatsTest {
         assertEquals(
             userArt.path,
             resolveDetailArtworkPath(banner.path, shortcutPath, landscape = true, externalStorageDir = ext)
+        )
+
+        // Steam game uses cached cover in portrait and cached library_hero banner in landscape
+        val steamCover = File(cache, "steam-art/1388880-cover.jpg").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val steamBanner = File(cache, "steam-art/1388880-banner.jpg").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        assertEquals(
+            steamCover.path,
+            resolveDetailArtworkPath(steamBanner.path, null, landscape = false, externalStorageDir = ext, steamId = 1388880, cacheDir = cache)
+        )
+        assertEquals(
+            steamBanner.path,
+            resolveDetailArtworkPath(steamBanner.path, null, landscape = true, externalStorageDir = ext, steamId = 1388880, cacheDir = cache)
         )
     }
 

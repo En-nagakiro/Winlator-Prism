@@ -1002,7 +1002,7 @@ public class BigPictureActivity extends AppCompatActivity {
 
         SteamGridDBApi api = retrofit.create(SteamGridDBApi.class);
 
-        Call<SteamGridGridsResponse> gridsCall = api.getGridsByGameId("Bearer " + API_KEY, gameId, "alternate", "600x900", "static");
+        Call<SteamGridGridsResponse> gridsCall = api.getGridsByGameId("Bearer " + API_KEY, gameId, null, "600x900", "static");
 
         gridsCall.enqueue(new Callback<SteamGridGridsResponse>() {
             @Override

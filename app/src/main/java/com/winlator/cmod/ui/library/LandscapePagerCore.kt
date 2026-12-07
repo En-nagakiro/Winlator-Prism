@@ -233,7 +233,8 @@ internal fun LandscapePagerCore(
 
     LaunchedEffect(item.id) {
         if (item.coverPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "cover")
-        if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
+        // Trigger banner/hero check so legacy 460x215 / 920x430 banners upgrade once to 1920x620 heroes.
+        callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
     val posterPath = libraryPosterPath(item, preferBanner = true)

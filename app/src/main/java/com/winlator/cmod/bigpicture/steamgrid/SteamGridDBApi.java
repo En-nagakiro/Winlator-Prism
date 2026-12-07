@@ -18,8 +18,16 @@ public interface SteamGridDBApi {
     Call<SteamGridGridsResponse> getGridsByGameId(
             @Header("Authorization") String authToken,
             @Path("gameId") int gameId,
-            @Query("styles") String styles,           // Example: "alternate"
+            @Query("styles") String styles,           // Nullable: omit to fetch default top-voted grids
             @Query("dimensions") String dimensions,   // Example: "600x900"
+            @Query("types") String types              // Example: "static"
+    );
+
+    @GET("heroes/game/{gameId}")
+    Call<SteamGridGridsResponse> getHeroesByGameId(
+            @Header("Authorization") String authToken,
+            @Path("gameId") int gameId,
+            @Query("dimensions") String dimensions,   // Example: "1920x620,3840x1240"
             @Query("types") String types              // Example: "static"
     );
 

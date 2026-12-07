@@ -35,6 +35,7 @@ class SteamGameDetailFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View {
         val context = requireContext()
         val title = SteamGames.info(context, appId).optJSONObject("common")?.optString("name").orEmpty().ifBlank { "Steam $appId" }
+        SteamLibrary.requestArtwork(context, "steam://$appId", "cover")
         SteamLibrary.requestArtwork(context, "steam://$appId", "banner")
         return GameDetailComposeHost.createSteam(context, title, File(context.cacheDir, "steam-art/$appId-banner.jpg").path, appId, object : SteamDetailCallbacks {
             override fun onPlay() {

@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.library
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.mutableIntStateOf
 import java.io.File
@@ -42,6 +43,7 @@ object LibraryImageCache {
     @JvmStatic
     fun notifyArtworkChanged() {
         dominantColorCache.evictAll()
+        ambientBackdropCache.evictAll()
         artworkRevision.intValue++
     }
 
@@ -53,6 +55,8 @@ object LibraryImageCache {
     }
 
     private val dominantColorCache = LruCache<String, Int>(512)
+    // Tiny 64x64 (~16 KB each) blurred ambient color fields for zero-crop portrait showcase backdrops.
+    private val ambientBackdropCache = LruCache<String, Bitmap>(128)
 
     // Stat only (cheap); null if the file doesn't exist.
     @JvmStatic
@@ -109,6 +113,135 @@ object LibraryImageCache {
 
     internal fun clearDominantColorCacheForTest() {
         dominantColorCache.evictAll()
+        ambientBackdropCache.evictAll()
+    }
+
+    @JvmStatic
+    fun peekAmbientBackdrop(key: String?): Bitmap? =
+        key?.takeIf { it.isNotEmpty() }?.let { ambientBackdropCache.get(it) }
+
+    /**
+     * Produces a cached 64x64 multi-pass Gaussian-approximated watercolor backdrop from the inner
+     * 76% of a game cover so outer picture-frame borders (e.g. white margins) never wash out the
+     * ambient glow. Works identically across all Android API levels with negligible RAM (~16 KB).
+     */
+    @JvmStatic
+    fun ambientBackdropFor(key: String?, source: Bitmap?): Bitmap? {
+        if (!key.isNullOrEmpty()) {
+            ambientBackdropCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        }
+        val fallbackColor = dominantColorFor(key, source)
+        val blurred = createAmbientBackdropBitmap(source, fallbackColor) ?: return null
+        if (!key.isNullOrEmpty()) {
+            ambientBackdropCache.put(key, blurred)
+        }
+        return blurred
+    }
+
+    internal fun createAmbientBackdropBitmap(
+        source: Bitmap?,
+        transparentFallbackArgb: Int = DEFAULT_DOMINANT_ACCENT
+    ): Bitmap? {
+        if (source == null || source.isRecycled || source.width <= 0 || source.height <= 0) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE) {
+            return null
+        }
+        return runCatching {
+            val outSize = 64
+            val srcW = source.width
+            val srcH = source.height
+            // Trim outer 12% border when sampling the ambient field so framed covers keep rich hue.
+            val insetX = if (srcW >= 48) (srcW * 0.12f).roundToInt() else 0
+            val insetY = if (srcH >= 48) (srcH * 0.12f).roundToInt() else 0
+            val cropW = (srcW - insetX * 2).coerceAtLeast(1)
+            val cropH = (srcH - insetY * 2).coerceAtLeast(1)
+            val bgR = (transparentFallbackArgb ushr 16) and 0xFF
+            val bgG = (transparentFallbackArgb ushr 8) and 0xFF
+            val bgB = transparentFallbackArgb and 0xFF
+
+            val pixels = IntArray(outSize * outSize)
+            for (dy in 0 until outSize) {
+                val sy = (insetY + ((dy + 0.5f) * cropH / outSize).toInt()).coerceIn(0, srcH - 1)
+                val rowOffset = dy * outSize
+                for (dx in 0 until outSize) {
+                    val sx = (insetX + ((dx + 0.5f) * cropW / outSize).toInt()).coerceIn(0, srcW - 1)
+                    val px = source.getPixel(sx, sy)
+                    val a = (px ushr 24) and 0xFF
+                    pixels[rowOffset + dx] = if (a >= 250) {
+                        (0xFF shl 24) or (px and 0x00FFFFFF)
+                    } else {
+                        val inv = 255 - a
+                        val r = (((px ushr 16) and 0xFF) * a + bgR * inv) / 255
+                        val g = (((px ushr 8) and 0xFF) * a + bgG * inv) / 255
+                        val b = ((px and 0xFF) * a + bgB * inv) / 255
+                        (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    }
+                }
+            }
+
+            val temp = IntArray(pixels.size)
+            // 3 separable box-blur passes (radius 5) approximate a smooth wide Gaussian color field.
+            repeat(3) {
+                boxBlurHorizontal(pixels, temp, outSize, outSize, radius = 5)
+                boxBlurVertical(temp, pixels, outSize, outSize, radius = 5)
+            }
+            val small = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+            small.setPixels(pixels, 0, outSize, 0, 0, outSize, outSize)
+            small
+        }.getOrNull()
+    }
+
+    private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+        val window = radius * 2 + 1
+        for (y in 0 until h) {
+            val row = y * w
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (k in -radius..radius) {
+                val px = src[row + k.coerceIn(0, w - 1)]
+                rSum += (px ushr 16) and 0xFF
+                gSum += (px ushr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (x in 0 until w) {
+                dst[row + x] = (0xFF shl 24) or
+                    ((rSum / window) shl 16) or
+                    ((gSum / window) shl 8) or
+                    (bSum / window)
+                val outPx = src[row + (x - radius).coerceIn(0, w - 1)]
+                val inPx = src[row + (x + radius + 1).coerceIn(0, w - 1)]
+                rSum += ((inPx ushr 16) and 0xFF) - ((outPx ushr 16) and 0xFF)
+                gSum += ((inPx ushr 8) and 0xFF) - ((outPx ushr 8) and 0xFF)
+                bSum += (inPx and 0xFF) - (outPx and 0xFF)
+            }
+        }
+    }
+
+    private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+        val window = radius * 2 + 1
+        for (x in 0 until w) {
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (k in -radius..radius) {
+                val px = src[k.coerceIn(0, h - 1) * w + x]
+                rSum += (px ushr 16) and 0xFF
+                gSum += (px ushr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (y in 0 until h) {
+                dst[y * w + x] = (0xFF shl 24) or
+                    ((rSum / window) shl 16) or
+                    ((gSum / window) shl 8) or
+                    (bSum / window)
+                val outPx = src[(y - radius).coerceIn(0, h - 1) * w + x]
+                val inPx = src[(y + radius + 1).coerceIn(0, h - 1) * w + x]
+                rSum += ((inPx ushr 16) and 0xFF) - ((outPx ushr 16) and 0xFF)
+                gSum += ((inPx ushr 8) and 0xFF) - ((outPx ushr 8) and 0xFF)
+                bSum += (inPx and 0xFF) - (outPx and 0xFF)
+            }
+        }
     }
 
     /**

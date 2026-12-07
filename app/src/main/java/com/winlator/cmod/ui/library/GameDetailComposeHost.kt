@@ -76,7 +76,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -91,6 +90,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -251,7 +251,9 @@ internal fun resolveDetailArtworkPath(
     artworkPath: String?,
     shortcutPath: String?,
     landscape: Boolean,
-    externalStorageDir: File = Environment.getExternalStorageDirectory()
+    externalStorageDir: File = Environment.getExternalStorageDirectory(),
+    steamId: Int? = null,
+    cacheDir: File? = null
 ): String? {
     if (!shortcutPath.isNullOrBlank()) {
         val baseName = FileUtils.getBasename(shortcutPath)
@@ -262,16 +264,29 @@ internal fun resolveDetailArtworkPath(
             val bannerFile = File(externalStorageDir, "Winlator/banners/$baseName.png")
             if (!landscape) {
                 if (coverFile.isFile) return coverFile.path
-                if (!artworkPath.isNullOrBlank()) return artworkPath
-                if (bannerFile.isFile) return bannerFile.path
             } else {
                 if (bannerFile.isFile) return bannerFile.path
-                if (!artworkPath.isNullOrBlank()) return artworkPath
-                if (coverFile.isFile) return coverFile.path
             }
         }
     }
-    return artworkPath
+    if (steamId != null && cacheDir != null) {
+        val steamCover = File(cacheDir, "steam-art/$steamId-cover.jpg")
+        val steamBanner = File(cacheDir, "steam-art/$steamId-banner.jpg")
+        if (!landscape && steamCover.isFile) return steamCover.path
+        if (landscape && steamBanner.isFile) return steamBanner.path
+    }
+    if (!artworkPath.isNullOrBlank()) return artworkPath
+    if (!shortcutPath.isNullOrBlank()) {
+        val baseName = FileUtils.getBasename(shortcutPath)
+        if (baseName.isNotBlank()) {
+            val fallbackFile = File(
+                externalStorageDir,
+                if (!landscape) "Winlator/banners/$baseName.png" else "Winlator/covers/$baseName.png"
+            )
+            if (fallbackFile.isFile) return fallbackFile.path
+        }
+    }
+    return null
 }
 
 @Composable
@@ -295,31 +310,39 @@ private fun GameDetailScreen(
         onDispose { }
     }
 
-    // Re-resolve artwork when LibraryImageCache.revision bumps or orientation changes:
-    // portrait reuses the full-res downloaded cover (600x900) cleanly without horizontal crop;
-    // landscape prefers wide banner artwork. Custom user artwork always takes priority.
+    // Re-resolve artwork when LibraryImageCache / Steam artwork revision bumps or orientation changes:
+    // portrait reuses the full-res downloaded cover (600x900) in a zero-crop showcase;
+    // landscape prefers wide high-res heroes/banners (1920x620). Custom user artwork always takes priority.
     val artworkRevision = LibraryImageCache.revision
-    val effectiveArtworkPath = remember(artworkPath, shortcut?.file?.path, landscape, artworkRevision) {
+    val steamArtRevision = if (steamId != null) com.winlator.cmod.steam.SteamLibrary.artworkVersion else 0
+    val effectiveArtworkPath = remember(artworkPath, shortcut?.file?.path, landscape, artworkRevision, steamId, steamArtRevision) {
         resolveDetailArtworkPath(
             artworkPath = artworkPath,
             shortcutPath = shortcut?.file?.path,
-            landscape = landscape
+            landscape = landscape,
+            steamId = steamId,
+            cacheDir = context.cacheDir
         )
     }
 
     val key = LibraryImageCache.keyFor(effectiveArtworkPath)
-    val artwork by produceState(LibraryImageCache.peek(key), key, effectiveArtworkPath, artworkRevision) {
+    val artwork by produceState(LibraryImageCache.peek(key), key, effectiveArtworkPath, landscape, artworkRevision, steamArtRevision) {
         value = withContext(Dispatchers.IO) {
             LibraryImageCache.load(effectiveArtworkPath) ?: steamId?.let { id ->
-                runCatching {
-                    val request = com.bumptech.glide.Glide.with(context).downloadOnly()
-                        .load("https://shared.steamstatic.com/store_item_assets/steam/apps/$id/header.jpg").submit()
-                    try {
-                        android.graphics.BitmapFactory.decodeFile(request.get(20, java.util.concurrent.TimeUnit.SECONDS).path)
-                    } finally {
-                        com.bumptech.glide.Glide.with(context).clear(request)
-                    }
-                }.getOrNull()
+                val remoteImage = if (landscape) "library_hero.jpg" else "library_600x900_2x.jpg"
+                val candidates = com.winlator.cmod.steam.SteamArtwork.urls(
+                    "https://shared.steamstatic.com/store_item_assets/steam/apps/$id/$remoteImage"
+                )
+                candidates.firstNotNullOfOrNull { url ->
+                    runCatching {
+                        val request = com.bumptech.glide.Glide.with(context).downloadOnly().load(url).submit()
+                        try {
+                            android.graphics.BitmapFactory.decodeFile(request.get(20, java.util.concurrent.TimeUnit.SECONDS).path)
+                        } finally {
+                            com.bumptech.glide.Glide.with(context).clear(request)
+                        }
+                    }.getOrNull()
+                }
             }
         }
     }
@@ -636,12 +659,18 @@ private fun PortraitBentoDetail(
     toggle: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
+    val configuration = LocalConfiguration.current
     val scrollState = rememberScrollState()
     val statTiles = buildBentoStatTiles(stats, lastAvgFps, modeBadge)
     val actions = buildBentoActions(callbacks, shortcut)
     val localCallbacks = callbacks as? LocalGameDetailCallbacks
     val bgColor = MaterialTheme.colorScheme.background
-    val scrimBase = tokens.heroScrimBase
+    val isLight = tokens.isLight
+    val backdropSource = artwork ?: fallbackIcon
+    val dominantAccent = rememberDominantAccent("detail:$title", backdropSource)
+    val ambientBackdrop = rememberAmbientBackdropBitmap("detail-ambient:$title", backdropSource)
+    val isWideArtwork = isHighResPosterBitmap(artwork) && artwork != null &&
+        artwork.width.toFloat() / artwork.height.coerceAtLeast(1).toFloat() > 1.25f
 
     Column(
         Modifier
@@ -649,68 +678,69 @@ private fun PortraitBentoDetail(
             .background(bgColor)
             .verticalScroll(scrollState)
     ) {
-        // Parallax Hero Banner (or Procedural Prism Cartridge Cover)
-        val isTallArtwork = isHighResPosterBitmap(artwork) && artwork != null &&
-            artwork.width.toFloat() / artwork.height.coerceAtLeast(1).toFloat() < 1.15f
+        // Apple Music / Apple Books style Zero-Crop Ambient Diffusion Showcase Stage
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (isTallArtwork) 1.12f else 1.32f)
                 .clipToBounds()
+                .background(bgColor)
         ) {
-            DetailHeroMedia(
-                title = title,
-                subtitle = subtitle,
-                artwork = artwork,
-                fallbackIcon = fallbackIcon,
-                forceDark = isHighResPosterBitmap(artwork) || !tokens.isLight,
-                alignment = if (isTallArtwork) BiasAlignment(0f, -0.84f) else Alignment.Center,
-                applyMotion = false,
+            PrismAmbientBackdropLayer(
+                ambientBackdrop = ambientBackdrop,
+                dominantAccent = dominantAccent,
+                bgColor = bgColor,
+                isLight = isLight,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .graphicsLayer {
-                        translationY = scrollState.value * 0.42f
+                        translationY = scrollState.value * 0.28f
                     }
             )
-            // Gradient melt into page background
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.28f),
-                                0.52f to Color.Transparent,
-                                0.86f to scrimBase.copy(alpha = 0.90f),
-                                1.0f to scrimBase
-                            )
-                        )
-                    )
-            )
-            ArtControls(favorite, toggle)
             Column(
                 Modifier
-                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(
+                        start = 18.dp,
+                        end = 18.dp,
+                        top = if (isWideArtwork) 66.dp else 24.dp,
+                        bottom = 14.dp
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                PrismZeroCropPosterCard(
+                    title = title,
+                    microTag = subtitle,
+                    posterBitmap = artwork,
+                    iconBitmap = fallbackIcon,
+                    dominantAccent = dominantAccent,
+                    isLight = isLight,
+                    availableWidthDp = configuration.screenWidthDp.toFloat(),
+                    maxPortraitHeightDp = (configuration.screenHeightDp * 0.255f).coerceIn(190f, 228f)
+                )
+                Spacer(Modifier.height(14.dp))
                 Text(
                     text = title,
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall.technicalMonospace(),
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
+            ArtControls(favorite, toggle)
         }
 
         Column(
