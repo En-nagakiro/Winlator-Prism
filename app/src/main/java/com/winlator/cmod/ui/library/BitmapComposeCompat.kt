@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -94,6 +95,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -496,13 +498,31 @@ internal fun LibraryRoot(
 }
 
 /**
- * Portrait Hero Stage (Apple Music / Apple Books Zero-Crop Ambient Diffusion Showcase):
- * - Full-bleed edge-to-edge soft watercolor ambient halo blurred from the inner 76% of the game cover,
- *   dissolving smoothly into the page background with zero harsh edges or border washout.
- * - Centered floating complete cover card at its exact native aspect ratio (`ContentScale.Fit`):
- *   0% pixels cropped regardless of logo position (top/center/bottom) or built-in artwork margins.
- * - Title, monospace spec/FPS pills, and Launch CTA live cleanly below the poster in a vertical stack
- *   so foreground text never overlaps or slices the artwork.
+ * Computes full-bleed tall poster stage height for Portrait Library (Option 2 — Apple TV+ 2:3 poster wall):
+ * - For vertical/square covers, matches ~1.34x width (showing ~90% of a 2:3 cover full-bleed edge-to-edge)
+ *   while capping at ~60% of screen height so the cover dock still peeks on the first screen.
+ * - For wide-only fallback artwork or procedural cartridges, keeps a balanced compact height.
+ */
+internal fun computePortraitPosterStageHeightDp(
+    screenWidthDp: Int,
+    screenHeightDp: Int,
+    hasTallOrSquarePoster: Boolean
+): Float {
+    if (!hasTallOrSquarePoster) {
+        return (screenHeightDp * 0.43f).coerceIn(315f, 385f)
+    }
+    val widthDriven = screenWidthDp * 1.34f
+    val heightCap = (screenHeightDp * 0.60f).coerceIn(400f, 548f)
+    return widthDriven.coerceIn(400f, heightCap)
+}
+
+/**
+ * Full-Bleed 2:3 Tall Poster Stage (Apple TV+ / App Store Today aesthetic):
+ * - Matches container aspect to 2:3 vertical game covers (~90% of cover shown edge-to-edge) so logos
+ *   and characters across top/center/bottom layouts remain intact without harsh horizontal/vertical slicing.
+ * - Full-resolution cover decode (`fullResolution = true`, `applyKenBurns = false`), top-anchored
+ *   (`BiasAlignment(0f, -0.96f)`), subtle top feather, wide unobstructed middle window (9%–62%), and
+ *   smooth bottom dissolve behind the title, spec pills, and Launch CTA.
  */
 @Composable
 private fun PortraitHeroCinemaStage(
@@ -515,21 +535,24 @@ private fun PortraitHeroCinemaStage(
     val isLight = tokens.isLight
     val bgColor = MaterialTheme.colorScheme.background
     val configuration = LocalConfiguration.current
-    val screenWidthDp = configuration.screenWidthDp.toFloat()
     val narrowPortrait = configuration.screenWidthDp < 380
-    val maxPosterHeightDp = (screenHeightDp * 0.255f).coerceIn(190f, 232f)
     val posterPath = libraryPosterPath(item, preferBanner = false)
     val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = true)
     val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
-    val backdropSource = posterBmp ?: iconBmp
+    val hasPoster = isHighResPosterBitmap(posterBmp)
+    val isTallOrSquarePoster = hasPoster && posterBmp != null &&
+        posterBmp.width.toFloat() / posterBmp.height.coerceAtLeast(1).toFloat() < 1.25f
+    val stageHeight = computePortraitPosterStageHeightDp(
+        screenWidthDp = configuration.screenWidthDp,
+        screenHeightDp = screenHeightDp,
+        hasTallOrSquarePoster = isTallOrSquarePoster
+    ).dp
+    val heroAlignment: Alignment = if (isTallOrSquarePoster) BiasAlignment(0f, -0.96f) else BiasAlignment(0f, -0.15f)
     val dominantAccent = rememberDominantAccent(
         cacheKeySeed = "hero:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
-        bitmap = backdropSource
+        bitmap = posterBmp ?: iconBmp
     )
-    val ambientBackdrop = rememberAmbientBackdropBitmap(
-        cacheKeySeed = "hero-ambient:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
-        source = backdropSource
-    )
+    val glowAlpha = ambientGlowAlpha(isLightTheme = isLight)
     val isLocal = !item.shortcutPath.startsWith("steam://") &&
         !item.shortcutPath.startsWith("gog://") &&
         com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
@@ -537,26 +560,73 @@ private fun PortraitHeroCinemaStage(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(stageHeight)
             .clipToBounds()
             .background(bgColor)
     ) {
-        // 1. Full-bleed diffused ambient watercolor halo matching the active game's palette
+        // 1. Edge-to-edge full-bleed full-res cover poster (tapping opens details)
         Crossfade(
-            targetState = Pair(ambientBackdrop, dominantAccent),
-            animationSpec = tween(360),
-            modifier = Modifier.matchParentSize(),
-            label = "portraitHeroAmbientBackdrop"
-        ) { (backdrop, accent) ->
-            PrismAmbientBackdropLayer(
-                ambientBackdrop = backdrop,
-                dominantAccent = accent,
-                bgColor = bgColor,
-                isLight = isLight,
-                modifier = Modifier.fillMaxSize()
-            )
+            targetState = item,
+            animationSpec = tween(320),
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { cb.onOpen(item.shortcutPath) }
+                ),
+            label = "portraitHeroTallPoster"
+        ) { target ->
+            Box(Modifier.fillMaxSize().clipToBounds()) {
+                LibraryArtworkOrCartridge(
+                    item = target,
+                    preferBanner = false,
+                    fullResolution = true,
+                    forceDarkCartridge = !isLight,
+                    showCartridgeText = false,
+                    applyKenBurns = false,
+                    alignment = heroAlignment,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
-        // 2. Top-right menu pill
+        // 2. Subtle top ambient harmony wash (barely perceptible on light mode, atmospheric on dark)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to dominantAccent.copy(alpha = glowAlpha * 0.55f),
+                            0.24f to Color.Transparent,
+                            1.0f to Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        // 3. Soft top feather + wide unobstructed middle poster window (9%..62%) + bottom dissolve behind CTA
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to bgColor.copy(alpha = if (isLight) 0.36f else 0.34f),
+                            0.04f to bgColor.copy(alpha = if (isLight) 0.10f else 0.12f),
+                            0.09f to Color.Transparent,
+                            0.62f to Color.Transparent,
+                            0.72f to bgColor.copy(alpha = if (isLight) 0.58f else 0.62f),
+                            0.81f to bgColor.copy(alpha = if (isLight) 0.90f else 0.92f),
+                            0.89f to bgColor,
+                            1.0f to bgColor
+                        )
+                    )
+                )
+        )
+
+        // 4. Top-right menu pill
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -565,93 +635,51 @@ private fun PortraitHeroCinemaStage(
             MenuButtonCompat(item, cb, light = true)
         }
 
-        // 3. Foreground Showcase Stack: Zero-Crop Floating Poster + Centered Title/Specs + Action Row
+        // 5. Bottom foreground: crisp title, monospace spec/FPS pills, Launch CTA & Configure/Presets
         Column(
             modifier = Modifier
+                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Crossfade(
-                targetState = item,
-                animationSpec = tween(280),
-                label = "portraitHeroZeroCropPoster"
-            ) { target ->
-                val targetPosterPath = libraryPosterPath(target, preferBanner = false)
-                val targetPosterBmp = rememberLibraryPosterBitmap(targetPosterPath, fullResolution = true)
-                val targetIconBmp = rememberLibraryIconBitmap(target.iconPath, target.fallbackIcon)
-                val targetAccent = rememberDominantAccent(
-                    cacheKeySeed = "hero:${target.id}:${targetPosterPath ?: target.iconPath.orEmpty()}",
-                    bitmap = targetPosterBmp ?: targetIconBmp
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PrismZeroCropPosterCard(
-                        title = target.name,
-                        microTag = buildLibraryMicroTag(target).ifBlank { uiStr(R.string.prism_lib_cartridge_local_tag) },
-                        posterBitmap = targetPosterBmp,
-                        iconBitmap = targetIconBmp,
-                        dominantAccent = targetAccent,
-                        isLight = isLight,
-                        availableWidthDp = screenWidthDp,
-                        maxPortraitHeightDp = maxPosterHeightDp,
-                        onClick = { cb.onOpen(target.shortcutPath) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
             Text(
                 text = item.name,
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
+                overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(Modifier.height(7.dp))
-
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (item.lastAvgFps > 0) {
-                        HeroSpecPill(
-                            text = uiStr(R.string.prism_lib_avg_fps_badge, item.lastAvgFps),
-                            accented = true,
-                            icon = Icons.Outlined.Speed
-                        )
-                    }
-                    if (item.containerName.isNotBlank()) {
-                        HeroSpecPill(text = item.containerName)
-                    }
-                    val compactRes = formatCompactScreenSize(item.screenSize)
-                    if (compactRes.isNotBlank()) {
-                        HeroSpecPill(text = compactRes)
-                    }
-                    if (item.frameGenBadge.isNotBlank()) {
-                        HeroSpecPill(text = item.frameGenBadge, accented = true)
-                    }
-                    if (item.controlBadge.isNotBlank()) {
-                        HeroSpecPill(text = resolveControlBadgeLabel(item.controlBadge))
-                    }
+                if (item.lastAvgFps > 0) {
+                    HeroSpecPill(
+                        text = uiStr(R.string.prism_lib_avg_fps_badge, item.lastAvgFps),
+                        accented = true,
+                        icon = Icons.Outlined.Speed
+                    )
+                }
+                if (item.containerName.isNotBlank()) {
+                    HeroSpecPill(text = item.containerName)
+                }
+                val compactRes = formatCompactScreenSize(item.screenSize)
+                if (compactRes.isNotBlank()) {
+                    HeroSpecPill(text = compactRes)
+                }
+                if (item.frameGenBadge.isNotBlank()) {
+                    HeroSpecPill(text = item.frameGenBadge, accented = true)
+                }
+                if (item.controlBadge.isNotBlank()) {
+                    HeroSpecPill(text = resolveControlBadgeLabel(item.controlBadge))
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

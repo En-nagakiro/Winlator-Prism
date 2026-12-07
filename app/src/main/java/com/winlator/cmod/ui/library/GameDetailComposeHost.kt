@@ -76,6 +76,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -90,7 +91,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -665,12 +665,13 @@ private fun PortraitBentoDetail(
     val actions = buildBentoActions(callbacks, shortcut)
     val localCallbacks = callbacks as? LocalGameDetailCallbacks
     val bgColor = MaterialTheme.colorScheme.background
-    val isLight = tokens.isLight
-    val backdropSource = artwork ?: fallbackIcon
-    val dominantAccent = rememberDominantAccent("detail:$title", backdropSource)
-    val ambientBackdrop = rememberAmbientBackdropBitmap("detail-ambient:$title", backdropSource)
-    val isWideArtwork = isHighResPosterBitmap(artwork) && artwork != null &&
-        artwork.width.toFloat() / artwork.height.coerceAtLeast(1).toFloat() > 1.25f
+    val isTallOrSquareArtwork = isHighResPosterBitmap(artwork) && artwork != null &&
+        artwork.width.toFloat() / artwork.height.coerceAtLeast(1).toFloat() < 1.25f
+    val heroHeight = (computePortraitPosterStageHeightDp(
+        screenWidthDp = configuration.screenWidthDp,
+        screenHeightDp = configuration.screenHeightDp,
+        hasTallOrSquarePoster = isTallOrSquareArtwork
+    ) * if (isTallOrSquareArtwork) 0.90f else 0.86f).coerceIn(280f, 492f).dp
 
     Column(
         Modifier
@@ -678,69 +679,69 @@ private fun PortraitBentoDetail(
             .background(bgColor)
             .verticalScroll(scrollState)
     ) {
-        // Apple Music / Apple Books style Zero-Crop Ambient Diffusion Showcase Stage
+        // Full-Bleed 2:3 Tall Poster Stage (matching Option 2 Portrait Library visual language)
         Box(
             Modifier
                 .fillMaxWidth()
+                .height(heroHeight)
                 .clipToBounds()
                 .background(bgColor)
         ) {
-            PrismAmbientBackdropLayer(
-                ambientBackdrop = ambientBackdrop,
-                dominantAccent = dominantAccent,
-                bgColor = bgColor,
-                isLight = isLight,
+            DetailHeroMedia(
+                title = title,
+                subtitle = subtitle,
+                artwork = artwork,
+                fallbackIcon = fallbackIcon,
+                forceDark = !tokens.isLight,
+                alignment = if (isTallOrSquareArtwork) BiasAlignment(0f, -0.94f) else Alignment.Center,
+                applyMotion = false,
                 modifier = Modifier
-                    .matchParentSize()
+                    .fillMaxSize()
                     .graphicsLayer {
-                        translationY = scrollState.value * 0.28f
+                        translationY = scrollState.value * 0.34f
                     }
             )
+            // Subtle top scrim for Back/Favorite controls + smooth bottom dissolve into page bg
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black.copy(alpha = 0.24f),
+                                0.14f to Color.Transparent,
+                                0.64f to Color.Transparent,
+                                0.78f to bgColor.copy(alpha = 0.72f),
+                                0.90f to bgColor.copy(alpha = 0.96f),
+                                1.0f to bgColor
+                            )
+                        )
+                    )
+            )
+            ArtControls(favorite, toggle)
             Column(
                 Modifier
+                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(
-                        start = 18.dp,
-                        end = 18.dp,
-                        top = if (isWideArtwork) 66.dp else 24.dp,
-                        bottom = 14.dp
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                PrismZeroCropPosterCard(
-                    title = title,
-                    microTag = subtitle,
-                    posterBitmap = artwork,
-                    iconBitmap = fallbackIcon,
-                    dominantAccent = dominantAccent,
-                    isLight = isLight,
-                    availableWidthDp = configuration.screenWidthDp.toFloat(),
-                    maxPortraitHeightDp = (configuration.screenHeightDp * 0.255f).coerceIn(190f, 228f)
-                )
-                Spacer(Modifier.height(14.dp))
                 Text(
                     text = title,
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall.technicalMonospace(),
-                    textAlign = TextAlign.Center,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            ArtControls(favorite, toggle)
         }
 
         Column(

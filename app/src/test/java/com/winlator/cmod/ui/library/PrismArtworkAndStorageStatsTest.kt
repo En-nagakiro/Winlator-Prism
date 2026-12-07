@@ -23,6 +23,21 @@ class PrismArtworkAndStorageStatsTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun portraitTallPosterStageHeightMatchesVerticalCoverAndCapsForFirstScreenDock() {
+        // Standard 20:9 phone (412x915): tall 2:3 cover stage ~548dp so ~90% of poster shows while dock peeks below
+        val standardTall = computePortraitPosterStageHeightDp(412, 915, hasTallOrSquarePoster = true)
+        assertTrue("Tall poster stage on 412x915 phone should be >= 520dp, was $standardTall", standardTall in 520f..550f)
+
+        // Compact phone (360x780): capped at 60% height (~468dp) so cover dock remains visible on first screen
+        val compactTall = computePortraitPosterStageHeightDp(360, 780, hasTallOrSquarePoster = true)
+        assertEquals(468f, compactTall, 0.5f)
+
+        // Wide-only fallback or cartridge stays compact (<= 385dp)
+        val wideFallback = computePortraitPosterStageHeightDp(412, 915, hasTallOrSquarePoster = false)
+        assertTrue(wideFallback in 315f..385f)
+    }
+
+    @Test
     fun zeroCropShowcasePreservesExactNativeAspectForAllArtworkFormats() {
         // 2:3 vertical Steam/SteamGridDB cover (600x900)
         val vertical = computeZeroCropShowcaseSize(600, 900, availableWidthDp = 412f, maxPortraitHeightDp = 228f)
