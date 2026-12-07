@@ -20,3 +20,4 @@ keystore-password.txt
 
 **/target/
 .kotlin/
+tmp/
