@@ -2,65 +2,81 @@ package com.winlator.cmod.core;
 
 import androidx.annotation.NonNull;
 
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class KeyValueSet implements Iterable<String[]> {
-    private String data = "";
+    private final LinkedHashMap<String, String> entries = new LinkedHashMap<>();
+    private final char delimiter;
 
-    // Default constructor for an empty KeyValueSet
     public KeyValueSet() {
-        this.data = "";
+        this("", ',');
     }
 
-    // Constructor to initialize with a string representation of key-value pairs
     public KeyValueSet(String data) {
-        this.data = data != null && !data.isEmpty() ? data : "";
+        this(data, ',');
     }
 
-    // Helper method to find the start and end indices of a key in the data string
-    private int[] indexOfKey(String key) {
+    public KeyValueSet(String data, char delimiter) {
+        this.delimiter = delimiter;
+        parseInto(data);
+    }
+
+    private void parseInto(String data) {
+        if (data == null || data.isEmpty()) return;
         int start = 0;
-        int end = data.indexOf(",");
-        if (end == -1) end = data.length();
-
-        while (start < end) {
-            int index = data.indexOf("=", start);
-            if (index == -1 || index >= end) {
-                start = end + 1;
-                end = data.indexOf(",", start);
-                if (end == -1) end = data.length();
-                continue;
+        int len = data.length();
+        while (start < len) {
+            int end = data.indexOf(delimiter, start);
+            if (end == -1) end = len;
+            if (start < end) {
+                int eq = data.indexOf('=', start);
+                if (eq == -1 || eq >= end) {
+                    String key = data.substring(start, end);
+                    if (!key.isEmpty()) entries.put(key, "");
+                } else {
+                    String key = data.substring(start, eq);
+                    String value = data.substring(eq + 1, end);
+                    if (!key.isEmpty()) entries.put(key, value);
+                }
             }
-            String currKey = data.substring(start, index);
-            if (currKey.equals(key)) return new int[]{start, end};
             start = end + 1;
-            end = data.indexOf(",", start);
-            if (end == -1) end = data.length();
         }
-
-        return null;
     }
 
-    // Method to get the value associated with a key, or an empty string if the key is not present
     public String get(String key) {
-        for (String[] keyValue : this) if (keyValue[0].equals(key)) return keyValue[1];
-        return "";
+        if (key == null) return "";
+        String value = entries.get(key);
+        return value != null ? value : "";
     }
 
-    // Method to get the value associated with a key, or a fallback value if the key is not present
     public String get(String key, String fallback) {
-        for (String[] keyValue : this) if (keyValue[0].equals(key)) return keyValue[1];
-        return fallback;
+        if (key == null) return fallback;
+        return entries.containsKey(key) ? entries.get(key) : fallback;
     }
 
-    // Method to get a boolean value associated with a key, or a fallback value if the key is not present
+    public boolean has(String key) {
+        return key != null && entries.containsKey(key);
+    }
+
     public boolean getBoolean(String key, boolean fallback) {
         String value = get(key);
         if (value.isEmpty()) return fallback;
         return value.equals("1") || value.equals("t") || value.equalsIgnoreCase("true");
     }
 
-    // Method to get a float value associated with a key, or a fallback value if the key is not present
+    public int getInt(String key, int fallback) {
+        String value = get(key);
+        if (value.isEmpty()) return fallback;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
     public float getFloat(String key, float fallback) {
         String value = get(key);
         try {
@@ -71,49 +87,45 @@ public class KeyValueSet implements Iterable<String[]> {
         return fallback;
     }
 
-    // Method to set a value for a key in the key-value data
     public void put(String key, Object value) {
-        int[] range = indexOfKey(key);
-        if (range != null) {
-            data = data.substring(0, range[0]) + key + "=" + value + data.substring(range[1]);
-        } else {
-            data = (!data.isEmpty() ? data + "," : "") + key + "=" + value;
-        }
+        if (key == null || key.isEmpty()) return;
+        entries.put(key, String.valueOf(value));
     }
 
-    // Method to set a float value for a key in the key-value data
     public void put(String key, float value) {
         put(key, String.valueOf(value));
     }
 
-    // Iterator implementation for key-value pairs in the format [key, value]
+    public void remove(String key) {
+        if (key != null) entries.remove(key);
+    }
+
+    public int size() {
+        return entries.size();
+    }
+
+    public boolean isEmpty() {
+        return entries.isEmpty();
+    }
+
+    public Map<String, String> toMap() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(entries));
+    }
+
     @NonNull
     @Override
     public Iterator<String[]> iterator() {
-        final int[] start = {0};
-        final int[] end = {data.indexOf(",")};
-        if (end[0] == -1) end[0] = data.length();
-        final String[] item = new String[2];
+        final Iterator<Map.Entry<String, String>> it = entries.entrySet().iterator();
         return new Iterator<String[]>() {
             @Override
             public boolean hasNext() {
-                return start[0] < end[0];
+                return it.hasNext();
             }
 
             @Override
             public String[] next() {
-                int index = data.indexOf("=", start[0]);
-                if (index == -1 || index >= end[0]) {
-                    item[0] = data.substring(start[0], end[0]);
-                    item[1] = "";
-                } else {
-                    item[0] = data.substring(start[0], index);
-                    item[1] = data.substring(index + 1, end[0]);
-                }
-                start[0] = end[0] + 1;
-                end[0] = data.indexOf(",", start[0]);
-                if (end[0] == -1) end[0] = data.length();
-                return item;
+                Map.Entry<String, String> entry = it.next();
+                return new String[]{entry.getKey(), entry.getValue()};
             }
         };
     }
@@ -121,6 +133,12 @@ public class KeyValueSet implements Iterable<String[]> {
     @NonNull
     @Override
     public String toString() {
-        return data;
+        if (entries.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : entries.entrySet()) {
+            if (sb.length() > 0) sb.append(delimiter);
+            sb.append(entry.getKey()).append('=').append(entry.getValue());
+        }
+        return sb.toString();
     }
 }

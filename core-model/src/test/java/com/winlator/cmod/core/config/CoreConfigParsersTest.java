@@ -60,6 +60,39 @@ public class CoreConfigParsersTest {
     }
 
     @Test
+    public void wineD3dSetEnvVarsResolvesVendorIdFromGpuNameAndPreservesExplicitVendorOverride() {
+        String json = "["
+                + "{\"name\":\"NVIDIA GeForce GTX 480\",\"vendorID\":\"10de\",\"deviceID\":\"06c0\"},"
+                + "{\"name\":\"AMD Radeon RX 6800\",\"vendorID\":\"1002\",\"deviceID\":\"73bf\"}"
+                + "]";
+
+        // Standard config without explicit vendorID resolves both deviceID and vendorID from gpuName.
+        KeyValueSet standard = DxvkConfigParser.parseConfig(
+                "csmt=3,strict_shader_math=1,OffscreenRenderingMode=fbo,videoMemorySize=2048,"
+                        + "gpuName=NVIDIA GeForce GTX 480,renderer=gl");
+        EnvVars env1 = new EnvVars();
+        WineD3DConfigParser.setEnvVars(json, standard, env1);
+        assertEquals(
+                "csmt=0x3,strict_shader_math=0x1,OffscreenRenderingMode=fbo,VideoMemorySize=2048,"
+                        + "VideoPciDeviceID=06c0,VideoPciVendorID=10de,renderer=gl",
+                env1.get("WINE_D3D_CONFIG"));
+
+        // Legacy explicit vendorID holding a GPU name substring still resolves via gpu_cards.json.
+        KeyValueSet namedVendor = new KeyValueSet(standard.toString());
+        namedVendor.put("vendorID", "RX 6800");
+        EnvVars env2 = new EnvVars();
+        WineD3DConfigParser.setEnvVars(json, namedVendor, env2);
+        assertTrue(env2.get("WINE_D3D_CONFIG").contains("VideoPciDeviceID=06c0,VideoPciVendorID=1002"));
+
+        // Explicit raw PCI vendor hex ID passes through verbatim.
+        KeyValueSet hexVendor = new KeyValueSet(standard.toString());
+        hexVendor.put("vendorID", "8086");
+        EnvVars env3 = new EnvVars();
+        WineD3DConfigParser.setEnvVars(json, hexVendor, env3);
+        assertTrue(env3.get("WINE_D3D_CONFIG").contains("VideoPciDeviceID=06c0,VideoPciVendorID=8086"));
+    }
+
+    @Test
     public void rendererOptionsMapsPresentMode() {
         assertEquals(1, RendererOptionsConfig.toVkPresentMode("mailbox"));
         assertEquals(2, RendererOptionsConfig.toVkPresentMode("fifo"));
