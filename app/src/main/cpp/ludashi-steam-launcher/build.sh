@@ -21,15 +21,27 @@ CXX="${CXX:-x86_64-w64-mingw32-g++-posix}"
 STRIP="${STRIP:-x86_64-w64-mingw32-strip}"
 OUT_FILE="../../assets/ludashisteam/bionic/steam.exe"
 
+LAUNCHER_SRCS=(
+    src/main.cpp
+    src/launcher_common.cpp
+    src/steam_staging.cpp
+    src/steam_auth_ownership.cpp
+    src/game_process_monitor.cpp
+    src/redist_installer.cpp
+    src/steam_session.cpp
+    src/launch_orchestrator.cpp
+    clean_shutdown.cpp
+)
+
 # -Wl,--subsystem,windows -Wl,--no-insert-timestamp: no console, so Wine doesn't map a transient console
 # X11 window at startup (which raced the X server and cut the preloader short).
 # Static link the runtime so no MinGW DLLs are dragged into the wine prefix.
 "$CXX" -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter \
     -static -static-libgcc -static-libstdc++ \
     -Wl,--subsystem,windows -Wl,--no-insert-timestamp \
-    -I. \
+    -I. -Isrc \
     -o "$OUT_FILE" \
-    src/main.cpp clean_shutdown.cpp \
+    "${LAUNCHER_SRCS[@]}" \
     -ladvapi32 -lkernel32 -luser32 -lws2_32
 
 "$STRIP" "$OUT_FILE"
@@ -45,9 +57,9 @@ if command -v "$CXX32" >/dev/null 2>&1; then
     "$CXX32" -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter \
         -static -static-libgcc -static-libstdc++ \
         -Wl,--subsystem,windows -Wl,--no-insert-timestamp \
-        -I. \
+        -I. -Isrc \
         -o "$OUT_FILE32" \
-        src/main.cpp clean_shutdown.cpp \
+        "${LAUNCHER_SRCS[@]}" \
         -ladvapi32 -lkernel32 -luser32 -lws2_32
     "$STRIP32" "$OUT_FILE32"
     echo "Built: $OUT_FILE32  ($(stat -c '%s' "$OUT_FILE32") bytes)"
