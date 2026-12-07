@@ -229,8 +229,7 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
     rpi.clearValueCount = 1;
     rpi.pClearValues = &clear;
 #ifdef LUDASHI_NATIVE_X11
-    // This is the recorder linked by CMake. The legacy definition in Context
-    // is disabled in the generated translation unit, for both Java and native.
+    // Sole recordCmdBuf implementation linked by CMake for both Java and native.
     const bool useOpaque = !useSgsr && !useFsr && !useLanczos && !useColorBoost &&
         !usePostFX && !useStretch && opaquePipeline != VK_NULL_HANDLE && activePipeline == opaquePipeline;
     if (!useFrameGeneration && useOpaque && nativeNoClearPass != VK_NULL_HANDLE && draws.size() == 1 &&

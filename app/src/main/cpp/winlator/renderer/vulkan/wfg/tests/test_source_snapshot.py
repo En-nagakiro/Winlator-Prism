@@ -18,7 +18,10 @@ def method(source, signature):
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    source = (root / 'VulkanRendererContext.cpp').read_text()
+    source = (
+        (root / 'VulkanFrameGen.cpp').read_text() + '\n' +
+        (root / 'VulkanResources.cpp').read_text()
+    )
     methods = '\n'.join(method(source, signature) for signature in [
         'void VulkanRendererContext::setFrameGenerationSourceCount(',
         'void VulkanRendererContext::updateWindowContentAHB('])
