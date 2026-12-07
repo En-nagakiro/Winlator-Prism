@@ -96,7 +96,7 @@ internal object StorageRepository {
         node(File(files, "logs"), StorageCategory.LOGS, "Ludashi logs", "logs", removable = true)
         val logPreference = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString("winlator_path_uri", null)
         val publicRoot = logPreference?.let { com.winlator.cmod.core.FileUtils.getFilePathFromUri(context, android.net.Uri.parse(it)) }
-            ?: com.winlator.cmod.SettingsFragment.DEFAULT_WINLATOR_PATH
+            ?: com.winlator.cmod.core.PrismPaths.defaultWinlatorPath()
         val publicLogs = File(publicRoot, "logs")
         node(publicLogs, StorageCategory.LOGS, "Ludashi logs")
         publicLogs.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() in listOf("txt", "log") }.forEach { log ->

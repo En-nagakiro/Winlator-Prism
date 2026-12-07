@@ -4,8 +4,6 @@ import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.KeyValueSet;
 
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.robolectric.RobolectricTestRunner;
 
 import java.util.HashMap;
 import java.util.List;
@@ -15,7 +13,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-@RunWith(RobolectricTestRunner.class)
 public class CoreConfigParsersTest {
 
     @Test

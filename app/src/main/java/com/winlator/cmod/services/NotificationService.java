@@ -56,7 +56,7 @@ public class NotificationService extends Service {
             // does not throw ForegroundServiceDidNotStartInTimeException.
             try {
                 ensureNotificationChannel();
-                Notification stub = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
+                Notification stub = new NotificationCompat.Builder(this, com.winlator.cmod.core.PrismNotificationIds.NOTIFICATION_CHANNEL_ID)
                         .setSmallIcon(R.drawable.winlator_mark)
                         .setContentTitle(getString(R.string.app_name))
                         .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -80,7 +80,7 @@ public class NotificationService extends Service {
 
         PendingIntent exitPendingIntent = exitPendingIntent(this);
 
-        Notification notification = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
+        Notification notification = new NotificationCompat.Builder(this, com.winlator.cmod.core.PrismNotificationIds.NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.winlator_mark)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(getString(R.string.prism_notif_running))
@@ -105,21 +105,21 @@ public class NotificationService extends Service {
     private void startForegroundCompat(Notification notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
-                    MainActivity.NOTIFICATION_ID,
+                    com.winlator.cmod.core.PrismNotificationIds.MAIN_NOTIFICATION_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             );
         } else {
-            startForeground(MainActivity.NOTIFICATION_ID, notification);
+            startForeground(com.winlator.cmod.core.PrismNotificationIds.MAIN_NOTIFICATION_ID, notification);
         }
     }
 
     private void ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (manager != null && manager.getNotificationChannel(MainActivity.NOTIFICATION_CHANNEL_ID) == null) {
+        if (manager != null && manager.getNotificationChannel(com.winlator.cmod.core.PrismNotificationIds.NOTIFICATION_CHANNEL_ID) == null) {
             NotificationChannel channel = new NotificationChannel(
-                    MainActivity.NOTIFICATION_CHANNEL_ID,
+                    com.winlator.cmod.core.PrismNotificationIds.NOTIFICATION_CHANNEL_ID,
                     getString(R.string.app_name),
                     NotificationManager.IMPORTANCE_LOW
             );
@@ -159,7 +159,7 @@ public class NotificationService extends Service {
         if (!exiting.compareAndSet(false, true)) return;
 
         com.winlator.cmod.steam.SteamService.shutdown(this);
-        androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.XServerDisplayActivity.NOTIFICATION_ID);
+        androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.core.PrismNotificationIds.SESSION_NOTIFICATION_ID);
         // Do not block the service main thread while terminating Wine processes.
         new Thread(() -> {
             try {
@@ -194,7 +194,7 @@ public class NotificationService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         com.winlator.cmod.steam.SteamService.shutdown(this);
-        androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.XServerDisplayActivity.NOTIFICATION_ID);
+        androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.core.PrismNotificationIds.SESSION_NOTIFICATION_ID);
         // Clean up Wine/Subreaper child processes so swiping the task never leaves background zombies.
         try {
             ProcessHelper.terminateAllWineProcesses();

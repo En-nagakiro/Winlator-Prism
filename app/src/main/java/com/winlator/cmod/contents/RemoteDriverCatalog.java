@@ -4,6 +4,8 @@ import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
 
+import androidx.preference.PreferenceManager;
+
 import com.winlator.cmod.core.config.DriverRepo;
 import com.winlator.cmod.core.config.DriverRepoConfig;
 import com.winlator.cmod.core.FileUtils;
@@ -66,9 +68,15 @@ public final class RemoteDriverCatalog {
         }
     }
 
+    public static List<DriverRepo> loadDriverRepos(Context context, int limit) {
+        String json = PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(DriverRepoConfig.PREF_CUSTOM_DRIVER_REPOS, "");
+        return DriverRepoConfig.parseDriverReposJson(json, limit);
+    }
+
     public static List<Entry> loadCached(Context context) {
         if (context == null) return Collections.emptyList();
-        List<DriverRepo> repos = DriverRepoConfig.loadDriverRepos(context, 0);
+        List<DriverRepo> repos = loadDriverRepos(context, 0);
         String fingerprint = buildFingerprint(repos);
         synchronized (CACHE_LOCK) {
             if (fingerprint.equals(cachedFingerprint) && !cachedEntries.isEmpty()) {
@@ -93,7 +101,7 @@ public final class RemoteDriverCatalog {
 
     static List<Entry> load(Context context, long nowMs, RepoFetcher fetcher) {
         if (context == null) return Collections.emptyList();
-        List<DriverRepo> repos = DriverRepoConfig.loadDriverRepos(context, 0);
+        List<DriverRepo> repos = loadDriverRepos(context, 0);
         String fingerprint = buildFingerprint(repos);
 
         List<Entry> staleFallback = Collections.emptyList();

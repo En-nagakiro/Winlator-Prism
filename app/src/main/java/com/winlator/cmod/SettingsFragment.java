@@ -80,9 +80,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class SettingsFragment extends Fragment {
-    public static final String DEFAULT_WINE_DEBUG_CHANNELS = "warn,err,fixme";
-    public static final String DEFAULT_WINLATOR_PATH = Environment.getExternalStorageDirectory().getPath() + "/Winlator";
-    public static final String DEFAULT_SHORTCUT_EXPORT_PATH = DEFAULT_WINLATOR_PATH + "/Shortcuts";
+    @Deprecated
+    public static final String DEFAULT_WINE_DEBUG_CHANNELS = com.winlator.cmod.core.PrismPaths.DEFAULT_WINE_DEBUG_CHANNELS;
+    @Deprecated
+    public static final String DEFAULT_WINLATOR_PATH = com.winlator.cmod.core.PrismPaths.defaultWinlatorPath(Environment.getExternalStorageDirectory().getPath());
+    @Deprecated
+    public static final String DEFAULT_SHORTCUT_EXPORT_PATH = com.winlator.cmod.core.PrismPaths.defaultShortcutExportPath(Environment.getExternalStorageDirectory().getPath());
     private Callback<Uri> installSoundFontCallback;
     private PreloaderDialog preloaderDialog;
     private SharedPreferences preferences;

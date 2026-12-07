@@ -69,8 +69,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public static final byte EDIT_INPUT_CONTROLS_REQUEST_CODE = 3;
     public static final byte OPEN_DIRECTORY_REQUEST_CODE = 4;
     public static final byte OPEN_IMAGE_REQUEST_CODE = 5;
-    public static final String NOTIFICATION_CHANNEL_ID = "Winlator";
-    public static final int NOTIFICATION_ID = 100;
+    public static final String NOTIFICATION_CHANNEL_ID = com.winlator.cmod.core.PrismNotificationIds.NOTIFICATION_CHANNEL_ID;
+    public static final int NOTIFICATION_ID = com.winlator.cmod.core.PrismNotificationIds.MAIN_NOTIFICATION_ID;
     private static final String ORIENTATION_MODE_AUTO = "auto";
     private static final String ORIENTATION_MODE_VERTICAL = "vertical";
     private static final String ORIENTATION_MODE_HORIZONTAL = "horizontal";
@@ -228,7 +228,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         setNavigationViewItemTextColor(navigationView, Color.WHITE);
 
-        File winlatorDir = new File(SettingsFragment.DEFAULT_WINLATOR_PATH);
+        File winlatorDir = new File(com.winlator.cmod.core.PrismPaths.defaultWinlatorPath());
         if (!winlatorDir.exists())
             winlatorDir.mkdirs();
 

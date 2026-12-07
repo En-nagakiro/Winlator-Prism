@@ -1,7 +1,7 @@
 package com.winlator.cmod.components
 
 import com.winlator.cmod.R
-import com.winlator.cmod.core.config.DriverRepoConfig
+import com.winlator.cmod.contents.RemoteDriverCatalog
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,7 +165,7 @@ class PrismComponentModernizationTest {
         assertTrue("Bundled Box64 0.4.5 must stay listed", "0.4.5" in box64Versions)
         assertFalse("Unbundled ghost Box64 0.4.2 must be removed", "0.4.2" in box64Versions)
 
-        val repos = DriverRepoConfig.loadDriverRepos(context, 0)
+        val repos = RemoteDriverCatalog.loadDriverRepos(context, 0)
         assertTrue("At least 2 active driver repos should remain", repos.size >= 2)
         assertFalse(
             "Defunct Weab-Chan repo must be removed",

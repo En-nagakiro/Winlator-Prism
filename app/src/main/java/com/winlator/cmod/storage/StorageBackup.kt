@@ -3,7 +3,7 @@ package com.winlator.cmod.storage
 import android.content.Context
 import android.net.Uri
 import androidx.preference.PreferenceManager
-import com.winlator.cmod.SettingsFragment
+import com.winlator.cmod.core.PrismPaths
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.contents.ContentsManager
@@ -39,7 +39,7 @@ internal object StorageBackup {
     private const val MAX_REGISTRY_FILE_BYTES = 32L * 1024L * 1024L
     internal fun publicRoot(context: Context): File {
         val uri = PreferenceManager.getDefaultSharedPreferences(context).getString("winlator_path_uri", null)
-        return File(uri?.let { FileUtils.getFilePathFromUri(context, Uri.parse(it)) } ?: SettingsFragment.DEFAULT_WINLATOR_PATH).canonicalFile
+        return File(uri?.let { FileUtils.getFilePathFromUri(context, Uri.parse(it)) } ?: PrismPaths.defaultWinlatorPath()).canonicalFile
     }
     private fun settings(context: Context): JSONObject {
         val names = preferenceNames + "${context.packageName}_preferences"

@@ -63,6 +63,8 @@ import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contentdialog.ContentDialog;
 import com.winlator.cmod.contentdialog.DebugDialog;
+import com.winlator.cmod.core.PrismNotificationIds;
+import com.winlator.cmod.core.PrismPaths;
 import com.winlator.cmod.core.config.DxvkConfigParser;
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser;
 import com.winlator.cmod.core.config.RendererOptionsConfig;
@@ -161,8 +163,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private final Object startupLock = new Object();
     private boolean launchCancelled;
 
-    public static String NOTIFICATION_CHANNEL_ID = "Winlator";
-    public static int NOTIFICATION_ID = -1;
+    public static String NOTIFICATION_CHANNEL_ID = PrismNotificationIds.NOTIFICATION_CHANNEL_ID;
+    public static int NOTIFICATION_ID = PrismNotificationIds.SESSION_NOTIFICATION_ID;
     private XServerRendererView xServerView;
     private InputControlsView inputControlsView;
     private com.winlator.cmod.widget.PrismLiveEditToolbar liveEditToolbar;
@@ -634,7 +636,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         syncSidebarMouseSwitches();
 
         this.graphicsDriverConfig = GraphicsDriverConfigParser.parseGraphicsDriverConfig(graphicsDriverConfig);
-        this.dxwrapperConfig = DxvkConfigParser.parseConfig(dxwrapperConfig);
+        this.dxwrapperConfig = DxvkConfigParser.parseConfig(dxwrapperConfig, DefaultVersion.DXVK, DefaultVersion.VKD3D);
 
         if (!wineInfo.isWin64()) {
             onExtractFileListener = (file, size) -> {
@@ -1518,7 +1520,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean enableWineDebug = preferences.getBoolean("enable_wine_debug", false);
         String wineDebugChannels = preferences.getString("wine_debug_channels",
-                SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS);
+                PrismPaths.DEFAULT_WINE_DEBUG_CHANNELS);
         envVars.put("WINEDEBUG", enableWineDebug && !wineDebugChannels.isEmpty()
                 ? "+" + wineDebugChannels.replace(",", ",+")
                 : "-all");
@@ -3633,14 +3635,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         File rootDir = imageFs.getRootDir();
 
         if (dxwrapper != null && dxwrapper.contains("dxvk")) {
-            DxvkConfigParser.setEnvVars(this, dxwrapperConfig, envVars);
+            DxvkConfigParser.setEnvVars(getFilesDir() + "/imagefs/" + ImageFs.CACHE_PATH, dxwrapperConfig, envVars);
             String version = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
             if ("1.11.1-sarek".equals(version)) {
                 Log.d("GraphicsDriverExtraction", "Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass");
                 envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1");
             }
         } else {
-            WineD3DConfigParser.setEnvVars(this, dxwrapperConfig, envVars);
+            WineD3DConfigParser.setEnvVars(FileUtils.readString(this, "gpu_cards.json"), dxwrapperConfig, envVars);
         }
 
         boolean useDRI3 = preferences.getBoolean("use_dri3", true);
@@ -3690,9 +3692,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String gpuName = getGraphicsDriverOption("gpuName", "Device");
         String dxvkVersion = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
         if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !"1.11.1-sarek".equals(dxvkVersion)) {
+            String gpuCardsJson = FileUtils.readString(this, "gpu_cards.json");
             envVars.put("WRAPPER_DEVICE_NAME", gpuName);
-            envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigParser.getDeviceIdFromGPUName(this, gpuName));
-            envVars.put("WRAPPER_VENDOR_ID", WineD3DConfigParser.getVendorIdFromGPUName(this, gpuName));
+            envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigParser.getDeviceIdFromGPUName(gpuCardsJson, gpuName));
+            envVars.put("WRAPPER_VENDOR_ID", WineD3DConfigParser.getVendorIdFromGPUName(gpuCardsJson, gpuName));
         }
 
         String maxDeviceMemory = getGraphicsDriverOption("maxDeviceMemory", "0").trim();

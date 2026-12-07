@@ -2,8 +2,10 @@ package com.winlator.cmod;
 
 import android.app.Application;
 import android.content.res.Configuration;
+import android.os.Environment;
 import android.os.LocaleList;
 import com.winlator.cmod.core.GitHubMirrorManager;
+import com.winlator.cmod.core.PrismPaths;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.ui.UiStrings;
 
@@ -13,6 +15,7 @@ public final class WinlatorApplication extends Application {
     public void onCreate() {
         super.onCreate();
         ProcessHelper.initNativeLibDir(getApplicationInfo().nativeLibraryDir);
+        PrismPaths.setExternalStorageRoot(Environment.getExternalStorageDirectory().getPath());
         GitHubMirrorManager.init(this);
         UiStrings.install(this);
         com.winlator.cmod.inputcontrols.ExternalController.initializeBlockedDevices(this);

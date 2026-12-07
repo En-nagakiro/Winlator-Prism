@@ -16,7 +16,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.R;
-import com.winlator.cmod.SettingsFragment;
+import com.winlator.cmod.core.PrismPaths;
 import com.winlator.cmod.contentdialog.DebugDialog;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.UnitUtils;
@@ -207,10 +207,10 @@ public class LogView extends View {
             String resolvedPath = FileUtils.getFilePathFromUri(context, winlatorUri);
             logsDir = resolvedPath != null
                     ? new File(resolvedPath, "logs")
-                    : new File(SettingsFragment.DEFAULT_WINLATOR_PATH, "logs");
+                    : new File(PrismPaths.defaultWinlatorPath(), "logs");
         }
         else {
-            logsDir = new File(SettingsFragment.DEFAULT_WINLATOR_PATH, "logs");
+            logsDir = new File(PrismPaths.defaultWinlatorPath(), "logs");
         }
 
         if (!logsDir.exists())

@@ -74,8 +74,8 @@ public abstract class AppUtils {
         context.stopService(new Intent(context, com.winlator.cmod.services.NotificationService.class));
         android.app.NotificationManager notifications = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications != null) {
-            notifications.cancel(com.winlator.cmod.MainActivity.NOTIFICATION_ID);
-            notifications.cancel(com.winlator.cmod.XServerDisplayActivity.NOTIFICATION_ID);
+            notifications.cancel(PrismNotificationIds.MAIN_NOTIFICATION_ID);
+            notifications.cancel(PrismNotificationIds.SESSION_NOTIFICATION_ID);
         }
         Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         Intent mainIntent = Intent.makeRestartActivityTask(intent.getComponent());

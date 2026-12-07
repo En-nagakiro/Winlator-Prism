@@ -1,11 +1,9 @@
 package com.winlator.cmod.core.config;
 
-import android.content.Context;
-import android.content.SharedPreferences;
-
-import androidx.preference.PreferenceManager;
-
-import org.json.JSONArray;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,12 +21,6 @@ public final class DriverRepoConfig {
         );
     }
 
-    public static List<DriverRepo> loadDriverRepos(Context context, int limit) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        String jsonStr = prefs.getString(PREF_CUSTOM_DRIVER_REPOS, "");
-        return parseDriverReposJson(jsonStr, limit);
-    }
-
     public static List<DriverRepo> parseDriverReposJson(String jsonStr, int limit) {
         ArrayList<DriverRepo> result = new ArrayList<>();
         if (jsonStr == null || jsonStr.isEmpty()) {
@@ -39,9 +31,18 @@ public final class DriverRepoConfig {
             ));
         } else {
             try {
-                JSONArray array = new JSONArray(jsonStr);
-                for (int i = 0; i < array.length(); i++) {
-                    result.add(DriverRepo.fromJson(array.getJSONObject(i)));
+                JsonElement root = JsonParser.parseString(jsonStr);
+                if (root.isJsonArray()) {
+                    JsonArray array = root.getAsJsonArray();
+                    for (JsonElement element : array) {
+                        if (!element.isJsonObject()) continue;
+                        JsonObject obj = element.getAsJsonObject();
+                        String name = obj.has("name") && !obj.get("name").isJsonNull()
+                                ? obj.get("name").getAsString() : "Unknown Repo";
+                        String url = obj.has("url") && !obj.get("url").isJsonNull()
+                                ? obj.get("url").getAsString() : "";
+                        result.add(new DriverRepo(name, url));
+                    }
                 }
             } catch (Exception ignored) {
             }

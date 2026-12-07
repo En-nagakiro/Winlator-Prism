@@ -1219,7 +1219,7 @@ public class ShortcutsFragment extends Fragment {
             if (pickedDir == null || !pickedDir.canWrite()) return;
             shortcutsDir = new File(FileUtils.getFilePathFromUri(requireContext(), folderUri));
         } else {
-            shortcutsDir = new File(SettingsFragment.DEFAULT_SHORTCUT_EXPORT_PATH);
+            shortcutsDir = new File(com.winlator.cmod.core.PrismPaths.defaultShortcutExportPath());
         }
 
         if (!shortcutsDir.exists() && !shortcutsDir.mkdirs()) return;

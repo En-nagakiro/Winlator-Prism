@@ -1,28 +1,24 @@
 package com.winlator.cmod.core.config;
 
-import android.content.Context;
-
-import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.KeyValueSet;
 
 public final class DxvkConfigParser {
-    private static final String IMAGEFS_CACHE_SUBPATH = "/imagefs//home/xuser/.cache";
+    public static final String FALLBACK_DXVK_VERSION = "2.3.1";
+    public static final String FALLBACK_VKD3D_VERSION = "None";
 
     private DxvkConfigParser() {}
 
     public static String getDefaultConfig() {
-        String dxvkVersion = "2.3.1";
-        String vkd3dVersion = "None";
-        try {
-            dxvkVersion = DefaultVersion.DXVK;
-            vkd3dVersion = DefaultVersion.VKD3D;
-        } catch (Throwable ignored) {
-            // Host JVM unit tests without native libwinlator.so fall back to safe defaults.
-        }
-        return "version=" + dxvkVersion
+        return getDefaultConfig(FALLBACK_DXVK_VERSION, FALLBACK_VKD3D_VERSION);
+    }
+
+    public static String getDefaultConfig(String dxvkVersion, String vkd3dVersion) {
+        String dxvk = (dxvkVersion != null && !dxvkVersion.isEmpty()) ? dxvkVersion : FALLBACK_DXVK_VERSION;
+        String vkd3d = (vkd3dVersion != null && !vkd3dVersion.isEmpty()) ? vkd3dVersion : FALLBACK_VKD3D_VERSION;
+        return "version=" + dxvk
                 + ",framerate=60,async=0,asyncCache=0"
-                + ",vkd3dVersion=" + vkd3dVersion
+                + ",vkd3dVersion=" + vkd3d
                 + ",vkd3dLevel=12_1"
                 + ",ddrawrapper=none"
                 + ",csmt=3"
@@ -34,12 +30,14 @@ public final class DxvkConfigParser {
     }
 
     public static KeyValueSet parseConfig(Object config) {
-        String data = config != null && !config.toString().isEmpty() ? config.toString() : getDefaultConfig();
-        return new KeyValueSet(data);
+        return parseConfig(config, FALLBACK_DXVK_VERSION, FALLBACK_VKD3D_VERSION);
     }
 
-    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars) {
-        setEnvVars(context.getFilesDir() + IMAGEFS_CACHE_SUBPATH, config, envVars);
+    public static KeyValueSet parseConfig(Object config, String defaultDxvkVersion, String defaultVkd3dVersion) {
+        String data = config != null && !config.toString().isEmpty()
+                ? config.toString()
+                : getDefaultConfig(defaultDxvkVersion, defaultVkd3dVersion);
+        return new KeyValueSet(data);
     }
 
     public static void setEnvVars(String stateCachePath, KeyValueSet config, EnvVars envVars) {

@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.SettingsFragment
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.components.WindowsComponents
 import com.winlator.cmod.container.ContainerManager
@@ -475,9 +474,9 @@ object PrismCrashRecovery {
             val customUri = sp.getString("winlator_path_uri", null)
             val logsDir = if (!customUri.isNullOrBlank()) {
                 val resolved = FileUtils.getFilePathFromUri(context, Uri.parse(customUri))
-                if (resolved != null) File(resolved, "logs") else File(SettingsFragment.DEFAULT_WINLATOR_PATH, "logs")
+                if (resolved != null) File(resolved, "logs") else File(PrismPaths.defaultWinlatorPath(), "logs")
             } else {
-                File(SettingsFragment.DEFAULT_WINLATOR_PATH, "logs")
+                File(PrismPaths.defaultWinlatorPath(), "logs")
             }
             if (!logsDir.isDirectory) return@runCatching ""
             val now = System.currentTimeMillis()
