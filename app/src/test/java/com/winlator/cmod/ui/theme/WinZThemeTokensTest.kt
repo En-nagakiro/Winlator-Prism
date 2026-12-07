@@ -161,4 +161,33 @@ class WinZThemeTokensTest {
         assertEquals(com.winlator.cmod.R.style.IngameSidebarTheme_Red, IngameSidebarThemeLayout.resolveOverlayStyle("red", false))
         assertEquals(com.winlator.cmod.R.style.IngameSidebarTheme_Purple, IngameSidebarThemeLayout.resolveOverlayStyle("purple", false))
     }
+
+    @Test
+    fun shellControllerBumpsSlotVersionOnSameLambdaInstanceAndRestoresOwnerStack() {
+        val controller = com.winlator.cmod.ui.PrismShellController()
+        val libraryOwner = controller.registerOwner()
+        val sharedLambda: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
+
+        assertTrue(controller.bind(libraryOwner, com.winlator.cmod.R.id.main_menu_shortcuts, actions = sharedLambda, slotKey = listOf(false)))
+        val v1 = controller.slotVersion.longValue
+        // Re-binding with the EXACT same ComposableLambda instance but a new slotKey (grid=true) must bump slotVersion
+        assertTrue(controller.bind(libraryOwner, com.winlator.cmod.R.id.main_menu_shortcuts, actions = sharedLambda, slotKey = listOf(true)))
+        val v2 = controller.slotVersion.longValue
+        assertTrue("slotVersion must increment when slotKey flips false->true", v2 > v1)
+
+        // Flipping back true->false with the same lambda reference must bump again
+        assertTrue(controller.bind(libraryOwner, com.winlator.cmod.R.id.main_menu_shortcuts, actions = sharedLambda, slotKey = listOf(false)))
+        val v3 = controller.slotVersion.longValue
+        assertTrue("slotVersion must increment when slotKey flips true->false", v3 > v2)
+
+        // Unchanged slotKey should NOT churn slotVersion
+        assertTrue(controller.bind(libraryOwner, com.winlator.cmod.R.id.main_menu_shortcuts, actions = sharedLambda, slotKey = listOf(false)))
+        assertEquals(v3, controller.slotVersion.longValue)
+
+        // Secondary owner push + unbind must restore libraryOwner so it never gets locked out
+        val detailOwner = controller.registerOwner()
+        assertFalse(controller.bind(libraryOwner, com.winlator.cmod.R.id.main_menu_shortcuts, actions = sharedLambda, slotKey = listOf(true)))
+        controller.unbind(detailOwner)
+        assertTrue(controller.bind(libraryOwner, com.winlator.cmod.R.id.main_menu_shortcuts, actions = sharedLambda, slotKey = listOf(true)))
+    }
 }

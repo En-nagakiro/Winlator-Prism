@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.library
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
@@ -23,6 +24,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,11 +93,14 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -222,6 +228,9 @@ internal fun LibraryRoot(
 
     val isLandscapeConsoleStage = landscape && visible.isNotEmpty() && !landscapeGrid
     val effectiveGrid = if (landscape) landscapeGrid else grid
+    val latestGrid by rememberUpdatedState(grid)
+    val latestLandscape by rememberUpdatedState(landscape)
+    val latestSearchExpanded by rememberUpdatedState(searchExpanded)
 
     val searchSubHeader: @Composable () -> Unit = {
         AnimatedVisibility(
@@ -247,7 +256,7 @@ internal fun LibraryRoot(
             contentDescription = uiStr(R.string.ui_search_games),
             onArtwork = isLandscapeConsoleStage,
             onClick = {
-                if (searchExpanded) {
+                if (latestSearchExpanded) {
                     onQueryChanged("")
                     searchExpanded = false
                 } else {
@@ -272,8 +281,8 @@ internal fun LibraryRoot(
             ),
             onArtwork = isLandscapeConsoleStage,
             onClick = {
-                if (landscape) landscapeGrid = !landscapeGrid
-                else cb.onGridViewChanged(!grid)
+                if (latestLandscape) landscapeGrid = !landscapeGrid
+                else cb.onGridViewChanged(!latestGrid)
             }
         )
         AtelierActionButton(
@@ -295,7 +304,8 @@ internal fun LibraryRoot(
         destination = R.id.main_menu_shortcuts,
         onArtwork = isLandscapeConsoleStage,
         subHeader = searchSubHeader,
-        actions = headerActions
+        actions = headerActions,
+        slotKey = listOf(landscape, landscapeGrid, grid, searchExpanded, query, isLandscapeConsoleStage)
     )
 
     val headerBlock: @Composable (Boolean) -> Unit = { onArtwork ->
@@ -490,11 +500,13 @@ internal fun LibraryRoot(
 }
 
 /**
- * Collapsible Edge-to-Edge Hero Stage (~38%–40% height) at the top of the Portrait Library.
- * Features Crossfade artwork/cartridge transitions, low-saturation dominant ambient glow
- * (clamped to 0.08–0.11 on Light and 0.20–0.25 on Dark), tabular monospace environment/FPS
- * badges, monochrome Launch CTA with 1px spectral border, and Configure/Presets quick pills.
+ * Framed Portrait Hero Showcase Card:
+ * - Strictly clipped inside a 24dp elevated card so artwork never leaks past the CTA row.
+ * - Soft blurred ambient cover wash (API 31+ blur / pre-31 gradient wash) melting cleanly into card surface.
+ * - Vertical 2:3 posters and cartridge covers render uncropped in a framed cover slot (no head/logo cropping);
+ *   wide landscape banners render cleanly in a top-aligned 16:8.2 framed showcase banner.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PortraitHeroCinemaStage(
     item: LibraryItem,
@@ -504,220 +516,332 @@ private fun PortraitHeroCinemaStage(
     RequestArtworkCompat(item, cb)
     val tokens = LocalPrismVisualTokens.current
     val isLight = tokens.isLight
-    val bgColor = MaterialTheme.colorScheme.background
-    val scrimBase = tokens.heroScrimBase
+    val surfaceColor = MaterialTheme.colorScheme.surface
     val narrowPortrait = LocalConfiguration.current.screenWidthDp < 380
-    val stageHeight = (screenHeightDp * 0.39f).dp.coerceIn(268.dp, 360.dp)
+    val heroShape = RoundedCornerShape(24.dp)
     val posterPath = libraryPosterPath(item, preferBanner = false)
     val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = false)
     val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
+    val hasPoster = isHighResPosterBitmap(posterBmp)
+    val isWideBanner = hasPoster && posterBmp != null &&
+        posterBmp.width.toFloat() / posterBmp.height.coerceAtLeast(1).toFloat() >= 1.25f
     val dominantAccent = rememberDominantAccent(
         cacheKeySeed = "hero:${item.id}:${posterPath ?: item.iconPath.orEmpty()}",
         bitmap = posterBmp ?: iconBmp
     )
-    val glowAlpha = ambientGlowAlpha(isLightTheme = isLight)
     val isLocal = !item.shortcutPath.startsWith("steam://") &&
         !item.shortcutPath.startsWith("gog://") &&
         com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
 
-    Box(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(stageHeight)
-            .background(bgColor)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
+            .atelierTopSpecular(isLight = isLight, cornerInsetDp = 24.dp),
+        shape = heroShape,
+        color = surfaceColor,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+        shadowElevation = if (isLight) 4.dp else 0.dp,
+        tonalElevation = 0.dp
     ) {
-        Crossfade(
-            targetState = item,
-            animationSpec = tween(320),
-            label = "portraitHeroStageArtwork"
-        ) { target ->
-            Box(Modifier.fillMaxSize()) {
-                LibraryArtworkOrCartridge(
-                    item = target,
-                    preferBanner = false,
-                    fullResolution = false,
-                    forceDarkCartridge = !isLight,
-                    showCartridgeText = false,
-                    applyKenBurns = true,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-
-        // Dominant color ambient glow — strictly clamped to keep Light mode crisp and clean
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to dominantAccent.copy(alpha = glowAlpha),
-                            0.45f to Color.Transparent,
-                            0.72f to scrimBase.copy(alpha = if (isLight) 0.78f else 0.76f),
-                            1.0f to scrimBase
-                        )
-                    )
-                )
-        )
-
-        // Neutral reading scrim melting smoothly into page background
-        if (!isLight) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.36f),
-                                0.42f to Color.Transparent,
-                                0.80f to scrimBase.copy(alpha = 0.88f),
-                                1.0f to scrimBase
-                            )
-                        )
-                    )
-            )
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.16f),
-                                0.36f to Color.Transparent,
-                                0.66f to scrimBase.copy(alpha = 0.82f),
-                                0.88f to scrimBase,
-                                1.0f to scrimBase
-                            )
-                        )
-                    )
-            )
-        }
-
-        // Top-right favorite/menu pill
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 12.dp)
-        ) {
-            MenuButtonCompat(item, cb, light = true)
-        }
-
-        // Bottom stage foreground: title, monospace spec/FPS badges, Launch CTA & Configure/Presets
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .clip(heroShape)
         ) {
-            Text(
-                text = item.name,
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = if (tokens.isProTitanium) FontWeight.Bold else FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            // Layer 1: Strictly clipped soft ambient cover backdrop melting into solid card surface
+            Crossfade(
+                targetState = Triple(item.id, posterBmp, dominantAccent),
+                animationSpec = tween(280),
+                label = "portraitHeroAmbient",
+                modifier = Modifier.matchParentSize()
+            ) { (_, bmp, accent) ->
+                Box(Modifier.fillMaxSize()) {
+                    if (isHighResPosterBitmap(bmp) && bmp != null) {
+                        val backdropMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Modifier
+                                .fillMaxSize()
+                                .blur(28.dp, BlurredEdgeTreatment.Unbounded)
+                                .alpha(if (isLight) 0.24f else 0.34f)
+                        } else {
+                            Modifier
+                                .fillMaxSize()
+                                .alpha(if (isLight) 0.14f else 0.22f)
+                        }
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            modifier = backdropMod
+                        )
+                    } else {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to accent.copy(alpha = if (isLight) 0.08f else 0.16f),
+                                            0.55f to Color.Transparent,
+                                            1.0f to Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                    }
+                    // Smooth melt reaching 100% solid card surface well above the bottom CTA bar
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to surfaceColor.copy(alpha = if (isLight) 0.34f else 0.28f),
+                                        0.48f to surfaceColor.copy(alpha = if (isLight) 0.84f else 0.80f),
+                                        0.74f to surfaceColor,
+                                        1.0f to surfaceColor
+                                    )
+                                )
+                            )
+                    )
+                }
+            }
 
-            // Monospace environment + hardware + FPS pills
-            Row(
+            // Layer 2: Foreground showcase content
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (item.lastAvgFps > 0) {
-                    HeroSpecPill(
-                        text = uiStr(R.string.prism_lib_avg_fps_badge, item.lastAvgFps),
-                        accented = true,
-                        icon = Icons.Outlined.Speed
-                    )
-                }
-                if (item.containerName.isNotBlank()) {
-                    HeroSpecPill(text = item.containerName)
-                }
-                val compactRes = formatCompactScreenSize(item.screenSize)
-                if (compactRes.isNotBlank()) {
-                    HeroSpecPill(text = compactRes)
-                }
-                if (item.frameGenBadge.isNotBlank()) {
-                    HeroSpecPill(text = item.frameGenBadge, accented = true)
-                }
-                if (item.controlBadge.isNotBlank()) {
-                    HeroSpecPill(text = resolveControlBadgeLabel(item.controlBadge))
-                }
-            }
-
-            // Primary Launch CTA pill + Configure & Presets quick pills
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (narrowPortrait) 6.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val launchInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = { cb.onRun(item.shortcutPath) },
-                    interactionSource = launchInteraction,
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .height(42.dp)
-                        .atelierPressScale(launchInteraction, 0.97f)
-                        .then(
-                            if (tokens.isProTitanium) {
-                                Modifier.prismSpectralBorder(
-                                    shape = CircleShape,
-                                    width = 1.dp,
-                                    alpha = 0.92f
-                                )
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Row(
+                if (isWideBanner && posterBmp != null) {
+                    val bannerShape = RoundedCornerShape(16.dp)
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = if (narrowPortrait) 10.dp else 14.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 8.2f)
+                            .clip(bannerShape)
                     ) {
-                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(19.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Image(
+                            bitmap = posterBmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Black.copy(alpha = 0.14f),
+                                            0.55f to Color.Transparent,
+                                            1.0f to Color.Black.copy(alpha = 0.30f)
+                                        )
+                                    )
+                                )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        ) {
+                            MenuButtonCompat(item, cb, light = true)
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = uiStr(R.string.prism_lib_launch_now),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
+                            text = item.name,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        PortraitHeroSpecFlowRow(item)
+                    }
+                } else {
+                    val coverShape = RoundedCornerShape(14.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .width(if (narrowPortrait) 80.dp else 88.dp)
+                                .aspectRatio(2f / 2.85f),
+                            shape = coverShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                0.6.dp,
+                                if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+                            ),
+                            shadowElevation = if (isLight) 4.dp else 2.dp,
+                            tonalElevation = 0.dp
+                        ) {
+                            Crossfade(
+                                targetState = item,
+                                animationSpec = tween(260),
+                                label = "portraitHeroFramedCover"
+                            ) { target ->
+                                val targetPoster = rememberLibraryPosterBitmap(
+                                    libraryPosterPath(target, preferBanner = false),
+                                    fullResolution = false
+                                )
+                                if (isHighResPosterBitmap(targetPoster) && targetPoster != null) {
+                                    Image(
+                                        bitmap = targetPoster.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        alignment = Alignment.TopCenter,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    LibraryArtworkOrCartridge(
+                                        item = target,
+                                        preferBanner = false,
+                                        fullResolution = false,
+                                        forceDarkCartridge = !isLight,
+                                        showCartridgeText = false,
+                                        applyKenBurns = false,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = item.name,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(top = 2.dp)
+                                )
+                                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                    MenuButtonCompat(item, cb, light = false)
+                                }
+                            }
+                            PortraitHeroSpecFlowRow(item)
+                        }
                     }
                 }
 
-                HeroSecondaryPill(
-                    icon = Icons.Outlined.Tune,
-                    label = uiStr(if (isLocal) R.string.prism_lib_quick_configure else R.string.prism_lib_quick_details),
-                    compact = narrowPortrait,
-                    onClick = { cb.onOpen(item.shortcutPath) }
-                )
-
-                if (isLocal) {
-                    HeroSecondaryPill(
-                        icon = Icons.Outlined.AutoAwesome,
-                        label = uiStr(R.string.prism_lib_quick_presets),
-                        accented = true,
-                        compact = narrowPortrait,
-                        onClick = {
-                            cb.onAction(item.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
+                // Primary Launch CTA pill + Configure & Presets quick pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (narrowPortrait) 6.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val launchInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = { cb.onRun(item.shortcutPath) },
+                        interactionSource = launchInteraction,
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .height(42.dp)
+                            .atelierPressScale(launchInteraction, 0.97f)
+                            .then(
+                                if (tokens.isProTitanium) {
+                                    Modifier.prismSpectralBorder(
+                                        shape = CircleShape,
+                                        width = 1.dp,
+                                        alpha = 0.92f
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = if (narrowPortrait) 10.dp else 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(19.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = uiStr(R.string.prism_lib_launch_now),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                    }
+
+                    HeroSecondaryPill(
+                        icon = Icons.Outlined.Tune,
+                        label = uiStr(if (isLocal) R.string.prism_lib_quick_configure else R.string.prism_lib_quick_details),
+                        compact = narrowPortrait,
+                        onClick = { cb.onOpen(item.shortcutPath) }
                     )
+
+                    if (isLocal) {
+                        HeroSecondaryPill(
+                            icon = Icons.Outlined.AutoAwesome,
+                            label = uiStr(R.string.prism_lib_quick_presets),
+                            accented = true,
+                            compact = narrowPortrait,
+                            onClick = {
+                                cb.onAction(item.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
+                            }
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PortraitHeroSpecFlowRow(item: LibraryItem) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (item.lastAvgFps > 0) {
+            HeroSpecPill(
+                text = uiStr(R.string.prism_lib_avg_fps_badge, item.lastAvgFps),
+                accented = true,
+                icon = Icons.Outlined.Speed
+            )
+        }
+        if (item.containerName.isNotBlank()) {
+            HeroSpecPill(text = item.containerName)
+        }
+        val compactRes = formatCompactScreenSize(item.screenSize)
+        if (compactRes.isNotBlank()) {
+            HeroSpecPill(text = compactRes)
+        }
+        if (item.frameGenBadge.isNotBlank()) {
+            HeroSpecPill(text = item.frameGenBadge, accented = true)
+        }
+        if (item.controlBadge.isNotBlank()) {
+            HeroSpecPill(text = resolveControlBadgeLabel(item.controlBadge))
         }
     }
 }

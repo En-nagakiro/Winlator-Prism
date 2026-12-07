@@ -11,11 +11,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -244,7 +244,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         icon = Icons.Outlined.Apps,
                         title = uiStr(R.string.ui_components),
                         subtitle = null,
-                        emphasizedIcon = true,
                         onClick = callbacks::onOpenComponents
                     )
                     InsetGroupDivider()
@@ -432,6 +431,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeviceHardwareStatusPlate(
     gpuStatus: OnboardingGpuStatus?,
@@ -532,12 +532,10 @@ private fun DeviceHardwareStatusPlate(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (socLabel != null) {
                         HardwareStatusPill(

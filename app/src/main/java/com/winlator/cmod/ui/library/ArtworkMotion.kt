@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.preference.PreferenceManager
@@ -100,7 +101,7 @@ internal fun Modifier.kenBurns(
             clock.snapTo(0f)
         }
     }
-    return this.graphicsLayer {
+    return this.clipToBounds().graphicsLayer {
         val angle = (clock.value + phase) * 2f * PI.toFloat()
         val breathe = (1f - cos(angle)) / 2f
         val zoom = 1f + amplitude * strength * breathe

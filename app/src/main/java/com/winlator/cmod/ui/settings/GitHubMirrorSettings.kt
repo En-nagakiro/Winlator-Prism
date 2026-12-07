@@ -45,7 +45,11 @@ fun GitHubMirrorPreference() {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.winlator.cmod.ui.AtelierIconBadge(icon = Icons.Outlined.Bolt, active = enabled)
+        val tokens = com.winlator.cmod.ui.theme.LocalPrismVisualTokens.current
+        com.winlator.cmod.ui.AtelierIconBadge(
+            icon = Icons.Outlined.Bolt,
+            active = if (tokens.isProTitanium) false else enabled
+        )
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(

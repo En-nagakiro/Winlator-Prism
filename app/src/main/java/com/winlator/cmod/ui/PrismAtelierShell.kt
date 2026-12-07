@@ -67,6 +67,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,10 +130,13 @@ class PrismShellController {
     internal val onBack = mutableStateOf<(() -> Unit)?>(null)
     internal val subHeader = mutableStateOf<(@Composable () -> Unit)?>(null)
     internal val actions = mutableStateOf<@Composable RowScope.() -> Unit>({})
+    internal val slotVersion = mutableLongStateOf(0L)
     internal val headerHeightPx = mutableIntStateOf(0)
 
     private var nextOwnerToken: Long = 0L
     private var activeOwnerToken: Long = 0L
+    private var lastSlotKey: Any? = null
+    private val ownerStack = ArrayDeque<Long>()
     private var layoutSyncListener: ((visible: Boolean, onArtwork: Boolean, heightPx: Int) -> Unit)? = null
 
     fun setOnLayoutSync(listener: ((visible: Boolean, onArtwork: Boolean, heightPx: Int) -> Unit)?) {
@@ -176,13 +180,18 @@ class PrismShellController {
 
     internal fun registerOwner(): Long {
         val token = ++nextOwnerToken
+        ownerStack.addLast(token)
         activeOwnerToken = token
+        lastSlotKey = null
         return token
     }
 
     internal fun activateOwner(ownerToken: Long) {
         if (ownerToken > 0L) {
+            ownerStack.remove(ownerToken)
+            ownerStack.addLast(ownerToken)
             activeOwnerToken = ownerToken
+            lastSlotKey = null
         }
     }
 
@@ -193,29 +202,46 @@ class PrismShellController {
         backTitle: String? = null,
         onBack: (() -> Unit)? = null,
         subHeader: (@Composable () -> Unit)? = null,
-        actions: @Composable RowScope.() -> Unit = {}
+        actions: @Composable RowScope.() -> Unit = {},
+        slotKey: Any? = null
     ): Boolean {
-        if (ownerToken <= 0L || ownerToken != activeOwnerToken) return false
+        if (ownerToken <= 0L) return false
+        if (activeOwnerToken == 0L && ownerStack.contains(ownerToken)) {
+            activeOwnerToken = ownerToken
+        }
+        if (ownerToken != activeOwnerToken) return false
+        val prevDest = selectedDestination.intValue
         setSelectedDestination(destination)
         val artworkChanged = this.onArtwork.value != onArtwork
+        val scalarChanged = artworkChanged ||
+            prevDest != selectedDestination.intValue ||
+            this.backTitle.value != backTitle
         this.onArtwork.value = onArtwork
         this.backTitle.value = backTitle
         this.onBack.value = onBack
         this.subHeader.value = subHeader
         this.actions.value = actions
+        if (scalarChanged || slotKey == null || slotKey != lastSlotKey) {
+            lastSlotKey = slotKey
+            slotVersion.longValue++
+        }
         if (artworkChanged) notifyLayoutSync()
         return true
     }
 
     internal fun unbind(ownerToken: Long) {
-        if (ownerToken > 0L && activeOwnerToken == ownerToken) {
-            activeOwnerToken = 0L
+        if (ownerToken <= 0L) return
+        ownerStack.remove(ownerToken)
+        if (activeOwnerToken == ownerToken) {
+            activeOwnerToken = ownerStack.lastOrNull() ?: 0L
+            lastSlotKey = null
             val artworkChanged = onArtwork.value
             onArtwork.value = false
             backTitle.value = null
             onBack.value = null
             subHeader.value = null
             actions.value = {}
+            slotVersion.longValue++
             if (artworkChanged) notifyLayoutSync()
         }
     }
@@ -259,7 +285,8 @@ object PrismPersistentHeaderHost {
                                 backTitle = controller.backTitle.value,
                                 onBack = controller.onBack.value,
                                 subHeader = controller.subHeader.value,
-                                actions = controller.actions.value
+                                actions = controller.actions.value,
+                                slotVersion = controller.slotVersion.longValue
                             )
                         }
                     }
@@ -282,6 +309,7 @@ fun BindPrismShellHeader(
     backTitle: String? = null,
     onBack: (() -> Unit)? = null,
     subHeader: (@Composable () -> Unit)? = null,
+    slotKey: Any? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ): Boolean {
     val controller = activity?.prismShellController ?: return false
@@ -293,6 +321,7 @@ fun BindPrismShellHeader(
     val latestOnBack by rememberUpdatedState(onBack)
     val latestSubHeader by rememberUpdatedState(subHeader)
     val latestActions by rememberUpdatedState(actions)
+    val latestSlotKey by rememberUpdatedState(slotKey)
 
     SideEffect {
         controller.bind(
@@ -302,7 +331,8 @@ fun BindPrismShellHeader(
             backTitle = backTitle,
             onBack = onBack,
             subHeader = subHeader,
-            actions = actions
+            actions = actions,
+            slotKey = slotKey
         )
     }
     DisposableEffect(controller, ownerToken, lifecycleOwner) {
@@ -316,7 +346,8 @@ fun BindPrismShellHeader(
                     backTitle = latestBackTitle,
                     onBack = latestOnBack,
                     subHeader = latestSubHeader,
-                    actions = latestActions
+                    actions = latestActions,
+                    slotKey = latestSlotKey
                 )
             }
         }
@@ -808,6 +839,7 @@ fun PrismAtelierStudioHeader(
     backTitle: String? = null,
     onBack: (() -> Unit)? = null,
     subHeader: (@Composable () -> Unit)? = null,
+    slotVersion: Long = 0L,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
@@ -844,9 +876,10 @@ fun PrismAtelierStudioHeader(
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = actions
-                )
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (slotVersion >= 0L) actions()
+                }
             }
             if (!onArtwork) {
                 HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)
@@ -873,11 +906,12 @@ fun PrismAtelierStudioHeader(
                 Spacer(Modifier.weight(1f))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(if (configuration.screenWidthDp < 780) 2.dp else 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = actions
-                )
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (slotVersion >= 0L) actions()
+                }
             }
-            if (subHeader != null) {
+            if (subHeader != null && slotVersion >= 0L) {
                 subHeader()
             }
             if (!onArtwork) {
@@ -895,11 +929,12 @@ fun PrismAtelierStudioHeader(
                 Spacer(Modifier.weight(1f))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = actions
-                )
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (slotVersion >= 0L) actions()
+                }
             }
-            if (subHeader != null) {
+            if (subHeader != null && slotVersion >= 0L) {
                 subHeader()
             }
             // Portrait Tier 2: Floating Silk Pills Tab Cluster

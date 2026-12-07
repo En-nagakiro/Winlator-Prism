@@ -135,6 +135,7 @@ private fun ThemePreview(colors: ThemePreviewColors) {
 fun WinlatorThemePreferenceRow(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val current = WinlatorThemeManager.currentTheme()
+    val tokens = LocalPrismVisualTokens.current
     var expanded by remember { mutableStateOf(false) }
 
     Row(
@@ -144,7 +145,10 @@ fun WinlatorThemePreferenceRow(modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        com.winlator.cmod.ui.AtelierIconBadge(icon = Icons.Outlined.Palette)
+        com.winlator.cmod.ui.AtelierIconBadge(
+            icon = Icons.Outlined.Palette,
+            active = !tokens.isProTitanium
+        )
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(uiStr(R.string.theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
