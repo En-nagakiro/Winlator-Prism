@@ -130,7 +130,7 @@ public class InputDeviceManager implements Pointer.OnPointerMotionListener, Keyb
         if (xServer.isRelativeMouseMovement()) {
             WinHandler winHandler = xServer.getWinHandler();
             int wheelDelta = button == Pointer.Button.BUTTON_SCROLL_UP ? MOUSE_WHEEL_DELTA : (button == Pointer.Button.BUTTON_SCROLL_DOWN ? -MOUSE_WHEEL_DELTA : 0);
-            winHandler.mouseEvent(MouseEventFlags.getFlagFor(button, true), 0, 0, wheelDelta);
+            winHandler.mouseEvent(MouseEventFlags.getFlagFor(com.winlator.cmod.display.PointerButton.values()[button.ordinal()], true), 0, 0, wheelDelta);
         }
         else {
             Window grabWindow = xServer.grabManager.getWindow();
@@ -157,7 +157,7 @@ public class InputDeviceManager implements Pointer.OnPointerMotionListener, Keyb
     public void onPointerButtonRelease(Pointer.Button button) {
         if (xServer.isRelativeMouseMovement()) {
             WinHandler winHandler = xServer.getWinHandler();
-            winHandler.mouseEvent(MouseEventFlags.getFlagFor(button, false), 0, 0, 0);
+            winHandler.mouseEvent(MouseEventFlags.getFlagFor(com.winlator.cmod.display.PointerButton.values()[button.ordinal()], false), 0, 0, 0);
         }
         else {
             Bitmask eventMask = createPointerEventMask();

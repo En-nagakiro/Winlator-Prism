@@ -31,12 +31,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.winlator.cmod.R;
+import com.winlator.cmod.display.DisplayInputSink;
+import com.winlator.cmod.display.PointerButton;
 import com.winlator.cmod.inputcontrols.PrismControlsConfig;
 import com.winlator.cmod.inputcontrols.PrismTouchConfig;
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
-import com.winlator.cmod.xserver.Pointer;
 import com.winlator.cmod.xserver.XKeycode;
-import com.winlator.cmod.xserver.XServer;
 
 /**
  * Floating magnetic translucent capsule tailored for direct-touch Visual Novels (Galgame),
@@ -70,7 +70,7 @@ public final class PrismTouchAssistPill extends LinearLayout {
     private final int colorInkMuted;
     private final int colorDivider;
 
-    private final XServer xServer;
+    private final DisplayInputSink inputSink;
     private final Runnable onToggleKeyboard;
     private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -103,9 +103,9 @@ public final class PrismTouchAssistPill extends LinearLayout {
         }
     };
 
-    public PrismTouchAssistPill(Context context, XServer xServer, Runnable onToggleKeyboard) {
+    public PrismTouchAssistPill(Context context, DisplayInputSink inputSink, Runnable onToggleKeyboard) {
         super(context);
-        this.xServer = xServer;
+        this.inputSink = inputSink;
         this.onToggleKeyboard = onToggleKeyboard;
         this.prefs = PrismTouchConfig.prefs(context);
         this.density = context.getResources().getDisplayMetrics().density;
@@ -394,11 +394,11 @@ public final class PrismTouchAssistPill extends LinearLayout {
     public void setCtrlLocked(boolean locked) {
         if (this.ctrlLocked == locked) return;
         this.ctrlLocked = locked;
-        if (xServer != null) {
+        if (inputSink != null) {
             if (locked) {
-                xServer.injectKeyPress(XKeycode.KEY_CTRL_L);
+                inputSink.injectKeyPress(XKeycode.KEY_CTRL_L);
             } else {
-                xServer.injectKeyRelease(XKeycode.KEY_CTRL_L);
+                inputSink.injectKeyRelease(XKeycode.KEY_CTRL_L);
             }
         }
         updateCtrlVisuals();
@@ -432,21 +432,21 @@ public final class PrismTouchAssistPill extends LinearLayout {
     }
 
     private void fireRightClick() {
-        if (xServer == null) return;
-        xServer.injectPointerButtonPress(Pointer.Button.BUTTON_RIGHT);
-        handler.postDelayed(() -> xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT), 36L);
+        if (inputSink == null) return;
+        inputSink.injectPointerButtonPress(PointerButton.BUTTON_RIGHT);
+        handler.postDelayed(() -> inputSink.injectPointerButtonRelease(PointerButton.BUTTON_RIGHT), 36L);
     }
 
     private void fireScrollUp() {
-        if (xServer == null) return;
-        xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_UP);
-        handler.postDelayed(() -> xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_UP), 24L);
+        if (inputSink == null) return;
+        inputSink.injectPointerButtonPress(PointerButton.BUTTON_SCROLL_UP);
+        handler.postDelayed(() -> inputSink.injectPointerButtonRelease(PointerButton.BUTTON_SCROLL_UP), 24L);
     }
 
     private void fireKeyTap(XKeycode keycode) {
-        if (xServer == null) return;
-        xServer.injectKeyPress(keycode);
-        handler.postDelayed(() -> xServer.injectKeyRelease(keycode), 40L);
+        if (inputSink == null) return;
+        inputSink.injectKeyPress(keycode);
+        handler.postDelayed(() -> inputSink.injectKeyRelease(keycode), 40L);
     }
 
     private void haptic() {

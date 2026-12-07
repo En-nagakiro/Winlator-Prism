@@ -2,9 +2,12 @@ package com.winlator.cmod.xserver;
 
 import android.hardware.HardwareBuffer;
 import android.util.SparseArray;
+import android.view.KeyEvent;
 
 import com.winlator.cmod.core.CursorLocker;
 import com.winlator.cmod.core.KeyValueSet;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
+import com.winlator.cmod.display.PointerButton;
 import com.winlator.cmod.widget.XServerRendererView;
 import com.winlator.cmod.winhandler.WinHandler;
 import com.winlator.cmod.xserver.extensions.BigReqExtension;
@@ -22,7 +25,7 @@ import java.nio.charset.Charset;
 import java.util.EnumMap;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class XServer {
+public class XServer implements AndroidDisplayInputSink {
     public enum Lockable {WINDOW_MANAGER, PIXMAP_MANAGER, DRAWABLE_MANAGER, GRAPHIC_CONTEXT_MANAGER, INPUT_DEVICE, CURSOR_MANAGER, SHMSEGMENT_MANAGER}
     public static final short VERSION = 11;
     public static final String VENDOR_NAME = "Elbrus Technologies, LLC";
@@ -114,6 +117,48 @@ public class XServer {
         this.simulateTouchScreen = simulateTouchScreen;
     }
     
+    @Override
+    public ScreenInfo getScreenInfo() {
+        return screenInfo;
+    }
+
+    @Override
+    public XServerRendererView getRendererView() {
+        return this.xServerView;
+    }
+
+    @Override
+    public void setRendererView(XServerRendererView view) {
+        this.xServerView = view;
+    }
+
+    @Override
+    public boolean dispatchAndroidKeyEvent(KeyEvent event) {
+        return event != null && keyboard.onKeyEvent(event);
+    }
+
+    @Override
+    public void syncPointerPositionFromGuest(short x, short y) {
+        pointer.setX(x);
+        pointer.setY(y);
+        if (xServerView != null) xServerView.onPointerMove(x, y);
+    }
+
+    @Override
+    public void injectPointerButtonPress(PointerButton button) {
+        if (button != null) injectPointerButtonPress(Pointer.Button.values()[button.ordinal()]);
+    }
+
+    @Override
+    public void injectPointerButtonRelease(PointerButton button) {
+        if (button != null) injectPointerButtonRelease(Pointer.Button.values()[button.ordinal()]);
+    }
+
+    @Override
+    public boolean isPointerButtonPressed(PointerButton button) {
+        return button != null && pointer.isButtonPressed(Pointer.Button.values()[button.ordinal()]);
+    }
+
     public void setXServerView(XServerRendererView view) {
         this.xServerView = view;
     }

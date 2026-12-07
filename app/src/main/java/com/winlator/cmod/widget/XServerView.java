@@ -64,12 +64,14 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
     private volatile boolean destroyed;
     private volatile boolean paused;
     private volatile boolean surfaceActive;
+    private final XServer xServer;
     private final Runnable resumeRepaintRunnable = () -> {
         if (!destroyed && !paused) requestRender();
     };
     
     public XServerView(Context context, XServer xserver) {
         super(context, xserver);
+        this.xServer = xserver;
         this.context = context;
         setFitsSystemWindows(false);
         setPadding(0, 0, 0, 0);

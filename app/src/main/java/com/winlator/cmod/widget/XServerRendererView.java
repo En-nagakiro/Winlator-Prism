@@ -3,20 +3,20 @@ package com.winlator.cmod.widget;
 import android.content.Context;
 import android.view.SurfaceView;
 
+import com.winlator.cmod.display.DisplayInputSink;
 import com.winlator.cmod.renderer.GPUImage;
 import com.winlator.cmod.renderer.ViewTransformation;
 import com.winlator.cmod.xserver.Drawable;
 import com.winlator.cmod.xserver.Window;
-import com.winlator.cmod.xserver.XServer;
 
 public abstract class XServerRendererView extends SurfaceView {
 
     public final ViewTransformation viewTransformation = new ViewTransformation();
-    protected final XServer xServer;
+    protected final DisplayInputSink inputSink;
 
-    protected XServerRendererView(Context context, XServer xServer) {
+    protected XServerRendererView(Context context, DisplayInputSink inputSink) {
         super(context);
-        this.xServer = xServer;
+        this.inputSink = inputSink;
     }
 
     public abstract void onPause();

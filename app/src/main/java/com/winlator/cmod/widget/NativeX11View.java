@@ -10,19 +10,20 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
+import com.winlator.cmod.display.NativeDisplayInputSink;
+import com.winlator.cmod.display.PointerButton;
 import com.winlator.cmod.renderer.GPUImage;
 import com.winlator.cmod.xserver.Drawable;
-import com.winlator.cmod.xserver.Keyboard;
-import com.winlator.cmod.xserver.Pointer;
+import com.winlator.cmod.xserver.ScreenInfo;
 import com.winlator.cmod.xserver.Window;
-import com.winlator.cmod.xserver.XServer;
 import java.io.File;
 import androidx.preference.PreferenceManager;
 import com.winlator.cmod.lsfg.LosslessScaling;
 
 /** Android surface and input adapter. X11 clients, resources, DRI3 and Present live in C++. */
 public final class NativeX11View extends XServerRendererView implements SurfaceHolder.Callback,
-        Pointer.OnPointerMotionListener, Keyboard.OnKeyboardListener, VulkanRendererControls {
+        VulkanRendererControls {
     private long handle;
     private final int backend;
     private boolean fullscreen, cursorVisible, destroyed;
@@ -158,27 +159,25 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         }
     };
     static { System.loadLibrary("ludashix11"); }
-    public NativeX11View(Context context, XServer inputProxy) {
-        this(context, inputProxy, false);
+    public NativeX11View(Context context, AndroidDisplayInputSink inputSink) {
+        this(context, inputSink, false);
     }
-    public NativeX11View(Context context, XServer inputProxy, boolean validationEnabled) {
-        this(context, inputProxy, validationEnabled, "", "", "", 2, false, 0, 6);
+    public NativeX11View(Context context, AndroidDisplayInputSink inputSink, boolean validationEnabled) {
+        this(context, inputSink, validationEnabled, "", "", "", 2, false, 0, 6);
     }
-    public NativeX11View(Context context, XServer inputProxy, boolean validationEnabled,
+    public NativeX11View(Context context, AndroidDisplayInputSink inputSink, boolean validationEnabled,
                          String driverPath, String libraryName, String nativeLibDir, int presentMode, boolean swapRB, int backend, int displayXFlags) {
-        super(context, inputProxy);
+        super(context, inputSink);
         this.backend = backend == 1 || backend == 2 ? backend : 0;
         highRefreshRate = PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean("high_refresh_rate_mode", false);
         displayManager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
-        handle = nativeCreate(inputProxy.screenInfo.width, inputProxy.screenInfo.height, validationEnabled,
+        ScreenInfo screenInfo = inputSink.getScreenInfo();
+        handle = nativeCreate(screenInfo.width, screenInfo.height, validationEnabled,
                 driverPath, libraryName, nativeLibDir, presentMode, swapRB, this.backend, displayXFlags);
-        setRawInputEnabled(!inputProxy.isRelativeMouseMovement());
+        setRawInputEnabled(!inputSink.isRelativeMouseMovement());
         nativeWindowListener(handle, this);
-        inputProxy.setXServerView(this);
-        inputProxy.cursorLocker.setEnabled(false);
-        inputProxy.pointer.addOnPointerMotionListener(this);
-        inputProxy.keyboard.addOnKeyboardListener(this);
+        inputSink.setRendererView(this);
         setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
         setFitsSystemWindows(false);
         setPadding(0, 0, 0, 0);
@@ -373,7 +372,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         if (inPipMode) return;
         surfaceWidth = w;
         surfaceHeight = h;
-        viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+        viewTransformation.update(w, h, inputSink.getScreenInfo().width, inputSink.getScreenInfo().height);
         Surface surface = holder != null ? holder.getSurface() : null;
         if (handle != 0) {
             nativeSurface(handle, surface);
@@ -411,7 +410,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             if (!inPipMode && w > 0 && h > 0) {
                 surfaceWidth = w;
                 surfaceHeight = h;
-                viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+                viewTransformation.update(w, h, inputSink.getScreenInfo().width, inputSink.getScreenInfo().height);
             }
             if (needsSurfaceRebindOnResume || surface != lastBoundSurface) {
                 nativeSurface(handle, surface);
@@ -439,8 +438,9 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         removeCallbacks(frameGenCheck);
         frameGenListener = null;
         frameGenEnabled = false;
-        xServer.pointer.removeOnPointerMotionListener(this);
-        xServer.keyboard.removeOnKeyboardListener(this);
+        if (inputSink instanceof NativeDisplayInputSink) {
+            ((NativeDisplayInputSink) inputSink).detachNativeView(this);
+        }
         long old = handle; handle = 0;
         if (old != 0) nativeDestroy(old);
     }
@@ -448,8 +448,8 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public synchronized void onPointerMove(short x, short y) {
         if (handle != 0) {
             nativeInput(handle, 0,
-                    clampPointerX(x, xServer.screenInfo.width),
-                    clampPointerY(y, xServer.screenInfo.height));
+                    clampPointerX(x, inputSink.getScreenInfo().width),
+                    clampPointerY(y, inputSink.getScreenInfo().height));
         }
     }
     public synchronized void moveRelative(int dx, int dy) {
@@ -458,8 +458,8 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     public synchronized void warpPointer(int x, int y) {
         if (handle != 0) {
             nativeInput(handle, 4,
-                    clampPointerX(x, xServer.screenInfo.width),
-                    clampPointerY(y, xServer.screenInfo.height));
+                    clampPointerX(x, inputSink.getScreenInfo().width),
+                    clampPointerY(y, inputSink.getScreenInfo().height));
         }
     }
     public synchronized void setRawInputEnabled(boolean enabled) {
@@ -467,12 +467,9 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     public synchronized long getFocusedWindowHandle() { return handle != 0 ? nativeFocusHandle(handle) : 0; }
     public synchronized boolean hasWindowHandle(long hwnd) { return handle != 0 && nativeHasWindow(handle, hwnd); }
-    @Override public synchronized void onPointerButtonPress(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 1); }
-    @Override public synchronized void onPointerButtonRelease(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 0); }
-    @Override public synchronized void onKeyPress(byte code, int keysym) {
-        if (keysym >= 0x20 && (keysym & 0x80000000) == 0 && !xServer.keyboard.hasKeysym(code, keysym)) {
-            xServer.keyboard.setKeysyms(code, keysym, keysym);
-        }
+    public synchronized void onPointerButtonPress(PointerButton button) { if (handle != 0) nativeInput(handle, 1, button.code(), 1); }
+    public synchronized void onPointerButtonRelease(PointerButton button) { if (handle != 0) nativeInput(handle, 1, button.code(), 0); }
+    public synchronized void onKeyPress(byte code, int keysym) {
         if (handle != 0) {
             if (keysym >= 0x20 && (keysym & 0x80000000) == 0) {
                 nativeKeyPressWithKeysym(handle, code & 255, keysym);
@@ -481,7 +478,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             }
         }
     }
-    @Override public synchronized void onKeyRelease(byte code) { if (handle != 0) nativeInput(handle, 2, code & 255, 0); }
+    public synchronized void onKeyRelease(byte code) { if (handle != 0) nativeInput(handle, 2, code & 255, 0); }
     @Override public void toggleFullscreen() { fullscreen = !fullscreen; updateOptions(); }
     @Override public boolean isFullscreen() { return fullscreen; }
     @Override public void setCursorVisible(boolean value) { cursorVisible = value; updateOptions(); }
@@ -515,7 +512,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         if (inPipMode) return;
         surfaceWidth = w;
         surfaceHeight = h;
-        viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+        viewTransformation.update(w, h, inputSink.getScreenInfo().width, inputSink.getScreenInfo().height);
     }
     @Override public void setFpsWindowId(int id) {}
     @Override public void setPipMode(boolean pip) { inPipMode = pip; }

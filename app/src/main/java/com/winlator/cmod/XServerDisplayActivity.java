@@ -125,7 +125,9 @@ import com.winlator.cmod.xenvironment.components.PulseAudioComponent;
 import com.winlator.cmod.xenvironment.components.SysVSharedMemoryComponent;
 import com.winlator.cmod.xenvironment.components.XServerComponent;
 import com.winlator.cmod.xserver.Drawable;
-import com.winlator.cmod.xserver.Pointer;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
+import com.winlator.cmod.display.NativeDisplayInputSink;
+import com.winlator.cmod.display.PointerButton;
 import com.winlator.cmod.xserver.Property;
 import com.winlator.cmod.xserver.ScreenInfo;
 import com.winlator.cmod.xserver.Window;
@@ -182,6 +184,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     private ContainerManager containerManager;
     protected Container container;
     private XServer xServer;
+    private AndroidDisplayInputSink inputSink;
     private InputControlsManager inputControlsManager;
     private ImageFs imageFs;
     private FrameRating classicHud = null;
@@ -317,6 +320,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     private void advertisePanelRefreshRates() {
+        if (xServer == null) return;
         RandrExtension randr = xServer.getExtension(RandrExtension.MAJOR_OPCODE);
         if (randr == null) return;
 
@@ -677,17 +681,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         displayxConfig.put("presentMode", shortcut != null
                 ? shortcut.getDisplayXPresentMode() : container.getDisplayXPresentMode());
         displayxConfig.put("precisePresentation", precisePresentation ? "1" : "0");
-        xServer = isNativeX11Enabled()
-                ? new com.winlator.cmod.widget.NativeX11InputProxy(new ScreenInfo(screenSize), displayxConfig)
-                : new XServer(new ScreenInfo(screenSize), useDisplayX ? "displayx" : "egl", displayxConfig);
-        if (isNativeX11Enabled() && useDisplayX) xServer.setDisplayDriver("displayx");
-        xServer.setWinHandler(winHandler);
-        xServer.setRelativeMouseMovement(isRelativeMouseMovement);
+        if (isNativeX11Enabled()) {
+            xServer = null;
+            inputSink = new NativeDisplayInputSink(new ScreenInfo(screenSize));
+        } else {
+            xServer = new XServer(new ScreenInfo(screenSize), useDisplayX ? "displayx" : "egl", displayxConfig);
+            inputSink = xServer;
+        }
+        inputSink.setWinHandler(winHandler);
+        inputSink.setRelativeMouseMovement(isRelativeMouseMovement);
         advertisePanelRefreshRates();
 
         boolean[] winStarted = { false };
 
-        xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
+        if (xServer != null) xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
                 if (!winStarted[0] && window.isApplicationWindow()) {
@@ -847,7 +854,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             }
         };
 
-        if (xServer.screenInfo.height > xServer.screenInfo.width) {
+        if (inputSink.getScreenInfo().height > inputSink.getScreenInfo().width) {
             boolean alreadyPortrait = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             if (alreadyPortrait) {
@@ -893,28 +900,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             case MotionEvent.ACTION_BUTTON_PRESS: {
                 int button = event.getActionButton();
                 if (button == MotionEvent.BUTTON_PRIMARY) {
-                    if (xServer.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.LEFTDOWN, 0, 0, 0);
-                    else xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
+                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.LEFTDOWN, 0, 0, 0);
+                    else inputSink.injectPointerButtonPress(PointerButton.BUTTON_LEFT);
                 } else if (button == MotionEvent.BUTTON_SECONDARY) {
-                    if (xServer.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.RIGHTDOWN, 0, 0, 0);
-                    else xServer.injectPointerButtonPress(Pointer.Button.BUTTON_RIGHT);
+                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.RIGHTDOWN, 0, 0, 0);
+                    else inputSink.injectPointerButtonPress(PointerButton.BUTTON_RIGHT);
                 } else if (button == MotionEvent.BUTTON_TERTIARY) {
-                    if (xServer.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.MIDDLEDOWN, 0, 0, 0);
-                    else xServer.injectPointerButtonPress(Pointer.Button.BUTTON_MIDDLE);
+                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.MIDDLEDOWN, 0, 0, 0);
+                    else inputSink.injectPointerButtonPress(PointerButton.BUTTON_MIDDLE);
                 }
                 break;
             }
             case MotionEvent.ACTION_BUTTON_RELEASE: {
                 int button = event.getActionButton();
                 if (button == MotionEvent.BUTTON_PRIMARY) {
-                    if (xServer.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.LEFTUP, 0, 0, 0);
-                    else xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
+                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.LEFTUP, 0, 0, 0);
+                    else inputSink.injectPointerButtonRelease(PointerButton.BUTTON_LEFT);
                 } else if (button == MotionEvent.BUTTON_SECONDARY) {
-                    if (xServer.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
-                    else xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
+                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
+                    else inputSink.injectPointerButtonRelease(PointerButton.BUTTON_RIGHT);
                 } else if (button == MotionEvent.BUTTON_TERTIARY) {
-                    if (xServer.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.MIDDLEUP, 0, 0, 0);
-                    else xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_MIDDLE);
+                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.MIDDLEUP, 0, 0, 0);
+                    else inputSink.injectPointerButtonRelease(PointerButton.BUTTON_MIDDLE);
                 }
                 break;
             }
@@ -923,27 +930,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                 float[] p = XForm.transformPoint(xform, event.getX(), event.getY());
                 int dx = (int) p[0];
                 int dy = (int) p[1];
-                if (xServer.isRelativeMouseMovement())
+                if (inputSink.isRelativeMouseMovement())
                     winHandler.mouseEvent(MouseEventFlags.MOVE, dx, dy, 0);
                 else
-                    xServer.injectPointerMoveDelta(dx, dy);
+                    inputSink.injectPointerMoveDelta(dx, dy);
                 break;
             }
             case MotionEvent.ACTION_SCROLL: {
                 float scrollY = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
                 if (scrollY <= -1.0f) {
-                    if (xServer.isRelativeMouseMovement()) {
+                    if (inputSink.isRelativeMouseMovement()) {
                         winHandler.mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int) scrollY * 270);
                     } else {
-                        xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_DOWN);
-                        xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_DOWN);
+                        inputSink.injectPointerButtonPress(PointerButton.BUTTON_SCROLL_DOWN);
+                        inputSink.injectPointerButtonRelease(PointerButton.BUTTON_SCROLL_DOWN);
                     }
                 } else if (scrollY >= 1.0f) {
-                    if (xServer.isRelativeMouseMovement()) {
+                    if (inputSink.isRelativeMouseMovement()) {
                         winHandler.mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int) scrollY * 270);
                     } else {
-                        xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_UP);
-                        xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_UP);
+                        inputSink.injectPointerButtonPress(PointerButton.BUTTON_SCROLL_UP);
+                        inputSink.injectPointerButtonRelease(PointerButton.BUTTON_SCROLL_UP);
                     }
                 }
                 break;
@@ -1045,8 +1052,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
     private void enterPipMode() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        int w = xServer.screenInfo.width;
-        int h = xServer.screenInfo.height;
+        int w = inputSink.getScreenInfo().width;
+        int h = inputSink.getScreenInfo().height;
         PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(w, h));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && xServerView != null) {
@@ -1458,9 +1465,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         }
 
         String desktopTheme = container.getDesktopTheme();
-        if (!(desktopTheme + "," + xServer.screenInfo).equals(container.getExtra("desktopTheme"))) {
-            WineThemeManager.apply(this, new WineThemeManager.ThemeInfo(desktopTheme), xServer.screenInfo);
-            container.putExtra("desktopTheme", desktopTheme + "," + xServer.screenInfo);
+        ScreenInfo screenInfo = inputSink.getScreenInfo();
+        if (!(desktopTheme + "," + screenInfo).equals(container.getExtra("desktopTheme"))) {
+            WineThemeManager.apply(this, new WineThemeManager.ThemeInfo(desktopTheme), screenInfo);
+            container.putExtra("desktopTheme", desktopTheme + "," + screenInfo);
             containerDataChanged = true;
         }
 
@@ -1540,7 +1548,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             guestProgramLauncherComponent.setContainer(this.container);
             guestProgramLauncherComponent.setWineInfo(this.wineInfo);
 
-            String guestExecutable = "wine explorer /desktop=shell," + xServer.screenInfo + " " + getWineStartCommand();
+            String guestExecutable = "wine explorer /desktop=shell," + inputSink.getScreenInfo() + " " + getWineStartCommand();
 
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
 
@@ -1728,7 +1736,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                     | ((shortcut != null ? shortcut.getDisplayXPerformanceMode() : container.getDisplayXPerformanceMode()) ? 2 : 0)
                     | ((shortcut != null ? shortcut.getDisplayXPresentAtRefreshRate() : container.getDisplayXPresentAtRefreshRate()) ? 4 : 0);
             com.winlator.cmod.widget.NativeX11View nativeView =
-                    new com.winlator.cmod.widget.NativeX11View(this, xServer, validationEnabled,
+                    new com.winlator.cmod.widget.NativeX11View(this, inputSink, validationEnabled,
                             driverPath, libraryName, AppUtils.getNativeLibDir(this),
                             useDisplayX && "auto".equals(presentMode) ? 1 : RendererOptionsConfig.toVkPresentMode(presentMode),
                             shortcut != null ? shortcut.getRendererSwapRB()
@@ -1838,12 +1846,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
         boolean shareAndroidClipboard = preferences == null
                 || preferences.getBoolean("share_android_clipboard", true);
-        imeBridgeView = new PrismImeBridgeView(this, xServer, shareAndroidClipboard);
+        imeBridgeView = new PrismImeBridgeView(this, inputSink, shareAndroidClipboard);
         imeBridgeView.setFocusReturnCallback(this::restoreDisplayFocusAfterIme);
         rootView.addView(imeBridgeView);
 
         globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
-        touchpadView = new TouchpadView(this, xServer, timeoutHandler, hideControlsRunnable);
+        touchpadView = new TouchpadView(this, inputSink, timeoutHandler, hideControlsRunnable);
         touchpadView.setImeBridgeView(imeBridgeView);
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMouseEnabled(!isMouseDisabled);
@@ -1868,12 +1876,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         inputControlsView
                 .setOverlayOpacity(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY));
         inputControlsView.setTouchpadView(touchpadView);
-        inputControlsView.setXServer(xServer);
+        inputControlsView.setInputSink(inputSink);
         inputControlsView.setVisibility(View.GONE);
         rootView.addView(inputControlsView);
 
         touchAssistPill = new com.winlator.cmod.widget.PrismTouchAssistPill(
-                this, xServer, this::toggleSoftKeyboard);
+                this, inputSink, this::toggleSoftKeyboard);
         rootView.addView(touchAssistPill);
         updateTouchAssistPillVisibility();
         if (simulateTouchScreen && PreferenceManager.getDefaultSharedPreferences(this)
@@ -2047,8 +2055,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             swRelativeMouse.setOnCheckedChangeListener((btn, checked) -> {
                 if (syncingMouseSwitches) return;
                 isRelativeMouseMovement = checked;
-                if (xServer != null)
-                    xServer.setRelativeMouseMovement(isRelativeMouseMovement);
+                if (inputSink != null)
+                    inputSink.setRelativeMouseMovement(isRelativeMouseMovement);
             });
         }
 
@@ -2100,7 +2108,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         View btItemMagnifier = findViewById(R.id.BTItemMagnifier);
         if (btItemMagnifier != null) {
             btItemMagnifier.setOnClickListener(v -> {
-                if (xServer != null && xServer.isDisplayX() && !(xServerView instanceof com.winlator.cmod.widget.NativeX11View)) {
+                if (isDisplayXEnabled() && !(xServerView instanceof com.winlator.cmod.widget.NativeX11View)) {
                     showToast(this, R.string.magnifier_not_available);
                     drawerLayout.closeDrawers();
                     return;
@@ -2208,7 +2216,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     public String getActiveRendererName() {
-        boolean displayX = xServer != null && xServer.isDisplayX();
+        boolean displayX = isDisplayXEnabled();
         String renderer = xServerView instanceof com.winlator.cmod.widget.NativeX11View
                 ? ((com.winlator.cmod.widget.NativeX11View) xServerView).getBackendName()
                 : xServerView instanceof VulkanXServerView ? "Vulkan" : displayX ? "DisplayX" : "EGL";
@@ -2217,7 +2225,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     public String[][] getSidebarRuntimeStatusRows() {
-        boolean displayX = xServer != null && xServer.isDisplayX();
+        boolean displayX = isDisplayXEnabled();
         String renderer = getActiveRendererName();
         Switch upscaler = findViewById(R.id.SWEnableFSR);
         Spinner mode = findViewById(R.id.SPUpscalerMode);
@@ -3752,7 +3760,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         if (bcnEmulationCache.isEmpty()) bcnEmulationCache = "0";
         envVars.put("WRAPPER_USE_BCN_CACHE", bcnEmulationCache);
 
-        if (xServer.getSurfaceFormat() == Drawable.HAL_PIXEL_FORMAT_RGBA_8888) {
+        if ("rgba8".equals(getSelectedSurfaceFormat())) {
             envVars.put("WRAPPER_SURFACE_FORMAT", "rgba8");
         }
 
@@ -3827,7 +3835,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         if (inputControlsView != null && inputControlsView.onKeyEvent(event)) return true;
         if (winHandler != null && winHandler.onKeyEvent(event)) return true;
         if (imeBridgeView != null && imeBridgeView.onActivityKeyEvent(event)) return true;
-        if (xServer != null && xServer.keyboard.onKeyEvent(event)) return true;
+        if (inputSink != null && inputSink.dispatchAndroidKeyEvent(event)) return true;
         return !ExternalController.isControllerKeyEvent(event) && super.dispatchKeyEvent(event);
     }
 
@@ -4098,6 +4106,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         return filename;
     }
 
+    public AndroidDisplayInputSink getInputSink() {
+        return inputSink;
+    }
+
     public XServer getXServer() {
         return xServer;
     }
@@ -4292,8 +4304,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         simulateTouchScreen = directTouch;
         isRelativeMouseMovement = relativeMouse;
 
-        if (xServer != null) {
-            xServer.setRelativeMouseMovement(relativeMouse);
+        if (inputSink != null) {
+            inputSink.setRelativeMouseMovement(relativeMouse);
         }
         if (touchpadView != null) {
             touchpadView.setSimTouchScreen(directTouch);

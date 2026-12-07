@@ -42,6 +42,7 @@ import dalvik.annotation.optimization.FastNative;
 public class VulkanXServerView extends XServerRendererView implements SurfaceHolder.Callback,
         WindowManager.OnWindowModificationListener, Pointer.OnPointerMotionListener, VulkanRendererControls {
 
+    private final XServer xServer;
     private long nativeHandle = 0;
     private final Object lock = new Object();
     private final ExecutorService eventExecutor = Executors.newSingleThreadExecutor();
@@ -99,6 +100,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
 
     public VulkanXServerView(Context context, XServer xServer) {
         super(context, xServer);
+        this.xServer = xServer;
         setLayoutParams(new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));

@@ -10,11 +10,11 @@ import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.core.StringUtils;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.FakeInputWriter;
 import com.winlator.cmod.inputcontrols.GamepadState;
-import com.winlator.cmod.xserver.XServer;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -541,10 +541,10 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
             case RequestCodes.CURSOR_POS_FEEDBACK: {
                 short x = receiveData.getShort();
                 short y = receiveData.getShort();
-                XServer xServer = activity.getXServer();
-                xServer.pointer.setX(x);
-                xServer.pointer.setY(y);
-                activity.getXServerView().onPointerMove(x, y);
+                AndroidDisplayInputSink inputSink = activity.getInputSink();
+                if (inputSink != null) {
+                    inputSink.syncPointerPositionFromGuest(x, y);
+                }
                 break;
             }
             default: {

@@ -1,6 +1,6 @@
 package com.winlator.cmod.winhandler;
 
-import com.winlator.cmod.xserver.Pointer;
+import com.winlator.cmod.display.PointerButton;
 
 public abstract class MouseEventFlags {
     public static final int MOVE = 0x0001;
@@ -16,7 +16,7 @@ public abstract class MouseEventFlags {
     public static final int VIRTUALDESK = 0x4000;
     public static final int ABSOLUTE = 0x8000;
 
-    public static int getFlagFor(Pointer.Button button, boolean isActionDown) {
+    public static int getFlagFor(PointerButton button, boolean isActionDown) {
         switch (button) {
             case BUTTON_LEFT:
                 return isActionDown ? MouseEventFlags.LEFTDOWN : MouseEventFlags.LEFTUP;

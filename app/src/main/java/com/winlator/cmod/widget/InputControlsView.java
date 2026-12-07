@@ -43,8 +43,8 @@ import com.winlator.cmod.inputcontrols.PrismControlsRenderer;
 import com.winlator.cmod.math.Mathf;
 import com.winlator.cmod.winhandler.MouseEventFlags;
 import com.winlator.cmod.winhandler.WinHandler;
-import com.winlator.cmod.xserver.Pointer;
-import com.winlator.cmod.xserver.XServer;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
+import com.winlator.cmod.display.PointerButton;
 
 import java.io.File;
 import java.io.IOException;
@@ -71,7 +71,7 @@ public class InputControlsView extends View {
     private ControlsProfile profile;
     private float overlayOpacity = DEFAULT_OVERLAY_OPACITY;
     private TouchpadView touchpadView;
-    private XServer xServer;
+    private AndroidDisplayInputSink inputSink;
     private final android.util.SparseArray<Bitmap> icons = new android.util.SparseArray<>();
     private Timer mouseMoveTimer;
     private final PointF mouseMoveOffset = new PointF();
@@ -686,16 +686,16 @@ public class InputControlsView extends View {
         this.touchpadView = touchpadView;
     }
 
-    public XServer getXServer() {
-        return xServer;
+    public AndroidDisplayInputSink getInputSink() {
+        return inputSink;
     }
 
-    public void setXServer(XServer xServer) {
+    public void setInputSink(AndroidDisplayInputSink inputSink) {
         if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
             mouseMoveTimer = null;
         }
-        this.xServer = xServer;
+        this.inputSink = inputSink;
         updateMouseMoveTimer();
     }
 
@@ -728,8 +728,8 @@ public class InputControlsView extends View {
             }
             return;
         }
-        if (xServer == null || profile == null || mouseMoveTimer != null) return;
-        WinHandler winHandler = xServer.getWinHandler();
+        if (inputSink == null || profile == null || mouseMoveTimer != null) return;
+        WinHandler winHandler = inputSink.getWinHandler();
         {
             final float cursorSpeed = profile.getCursorSpeed();
             mouseMoveTimer = new Timer();
@@ -737,10 +737,11 @@ public class InputControlsView extends View {
                 @Override
                 public void run() {
                     if (mouseMoveOffset.x != 0 || mouseMoveOffset.y != 0) {// Only move if there's an offset
-                        if (xServer.isRelativeMouseMovement())
-                            winHandler.mouseEvent(MouseEventFlags.MOVE, (int) (mouseMoveOffset.x * cursorSpeed * 10), (int) (mouseMoveOffset.y * cursorSpeed * 10), 0);
-                        else
-                            xServer.injectPointerMoveDelta(
+                        if (inputSink.isRelativeMouseMovement()) {
+                            if (winHandler != null)
+                                winHandler.mouseEvent(MouseEventFlags.MOVE, (int) (mouseMoveOffset.x * cursorSpeed * 10), (int) (mouseMoveOffset.y * cursorSpeed * 10), 0);
+                        } else
+                            inputSink.injectPointerMoveDelta(
                                 (int) (mouseMoveOffset.x * cursorSpeed * 10),
                                 (int) (mouseMoveOffset.y * cursorSpeed * 10)
                             );
@@ -791,7 +792,7 @@ public class InputControlsView extends View {
         processTriggerInput(controller, controller.state.triggerR, KeyEvent.KEYCODE_BUTTON_R2, false);
 
         // Send the updated state once after processing all axes
-        WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
+        WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
         if (winHandler != null) {
             winHandler.sendGamepadState(controller);
         }
@@ -1186,7 +1187,7 @@ public class InputControlsView extends View {
         if (!firstBinding.isGamepad() || profile == null) return;
 
         GamepadState state = profile.getGamepadState();
-        WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
+        WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
 
         boolean isLeftStick = firstBinding == Binding.GAMEPAD_LEFT_THUMB_UP ||
                               firstBinding == Binding.GAMEPAD_LEFT_THUMB_DOWN ||
@@ -1226,7 +1227,7 @@ public class InputControlsView extends View {
         state.dpad[2] = down;
         state.dpad[3] = left;
 
-        WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
+        WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
         if (winHandler != null) {
             winHandler.sendGamepadState();
         }
@@ -1243,7 +1244,7 @@ public class InputControlsView extends View {
     public void handleInputEvent(ExternalController controller, Binding binding, boolean isActionDown, float offset, boolean sendUpdate) {
         if (binding == Binding.NONE) return;
 
-        WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
+        WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
         if (binding.isGamepad()) {
             if (profile == null && controller == null) return;
 
@@ -1315,27 +1316,27 @@ public class InputControlsView extends View {
                 updateMouseMoveTimer();
             }
             else {
-                Pointer.Button pointerButton = binding.getPointerButton();
+                PointerButton pointerButton = binding.getPointerButton();
                 if (isActionDown) {
                     if (pointerButton != null) {
-                        if (xServer.isRelativeMouseMovement()) {
-                            int wheelDelta = pointerButton == Pointer.Button.BUTTON_SCROLL_UP ? MOUSE_WHEEL_DELTA : (pointerButton == Pointer.Button.BUTTON_SCROLL_DOWN ? -MOUSE_WHEEL_DELTA : 0);
-                            winHandler.mouseEvent(MouseEventFlags.getFlagFor(pointerButton, true), 0, 0, wheelDelta);
+                        if (inputSink.isRelativeMouseMovement()) {
+                            int wheelDelta = pointerButton == PointerButton.BUTTON_SCROLL_UP ? MOUSE_WHEEL_DELTA : (pointerButton == PointerButton.BUTTON_SCROLL_DOWN ? -MOUSE_WHEEL_DELTA : 0);
+                            if (winHandler != null) winHandler.mouseEvent(MouseEventFlags.getFlagFor(pointerButton, true), 0, 0, wheelDelta);
                         } else {
-                            xServer.injectPointerButtonPress(pointerButton);
+                            inputSink.injectPointerButtonPress(pointerButton);
                         }
                     }
-                    else xServer.injectKeyPress(binding.keycode);
+                    else inputSink.injectKeyPress(binding.keycode);
                 }
                 else {
                     if (pointerButton != null) {
-                        if (xServer.isRelativeMouseMovement()) {
-                            winHandler.mouseEvent(MouseEventFlags.getFlagFor(pointerButton, false), 0, 0, 0);
+                        if (inputSink.isRelativeMouseMovement()) {
+                            if (winHandler != null) winHandler.mouseEvent(MouseEventFlags.getFlagFor(pointerButton, false), 0, 0, 0);
                         } else {
-                            xServer.injectPointerButtonRelease(pointerButton);
+                            inputSink.injectPointerButtonRelease(pointerButton);
                         }
                     }
-                    else xServer.injectKeyRelease(binding.keycode);
+                    else inputSink.injectKeyRelease(binding.keycode);
                 }
             }
         }

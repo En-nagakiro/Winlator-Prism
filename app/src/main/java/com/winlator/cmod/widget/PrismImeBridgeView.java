@@ -32,9 +32,9 @@ import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.R;
 import com.winlator.cmod.core.AppUtils;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.xserver.XKeycode;
-import com.winlator.cmod.xserver.XServer;
 
 import java.util.ArrayDeque;
 
@@ -75,7 +75,7 @@ public class PrismImeBridgeView extends View {
         void restore(@Nullable ClipData previousClip);
     }
 
-    private final XServer xServer;
+    private final AndroidDisplayInputSink inputSink;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final SpannableStringBuilder composingEditable = new SpannableStringBuilder();
     private final ArrayDeque<String> pendingPasteQueue = new ArrayDeque<>();
@@ -131,14 +131,14 @@ public class PrismImeBridgeView extends View {
         }
     };
 
-    public PrismImeBridgeView(@NonNull Context context, @NonNull XServer xServer) {
-        this(context, xServer, readClipboardSharingPreference(context));
+    public PrismImeBridgeView(@NonNull Context context, @NonNull AndroidDisplayInputSink inputSink) {
+        this(context, inputSink, readClipboardSharingPreference(context));
     }
 
-    public PrismImeBridgeView(@NonNull Context context, @NonNull XServer xServer,
+    public PrismImeBridgeView(@NonNull Context context, @NonNull AndroidDisplayInputSink inputSink,
                               boolean clipboardSharingEnabled) {
         super(context);
-        this.xServer = xServer;
+        this.inputSink = inputSink;
         this.clipboardSharingEnabled = clipboardSharingEnabled;
         this.clipboardBridge = new AndroidClipboardBridge(context.getApplicationContext());
 
@@ -339,7 +339,7 @@ public class PrismImeBridgeView extends View {
      * CJK/non-ASCII commits because PC games listen to WM_CHAR/WM_UNICHAR rather than Ctrl+V.
      */
     public CommitRoute commitText(@Nullable CharSequence text) {
-        if (released || xServer == null || text == null || text.length() == 0) {
+        if (released || inputSink == null || text == null || text.length() == 0) {
             return CommitRoute.NONE;
         }
         boolean useClipboard = preferClipboardPasteForCjk && clipboardSharingEnabled && clipboardBridge != null;
@@ -396,7 +396,7 @@ public class PrismImeBridgeView extends View {
      * gamepad, sidebar, or system volume keys.
      */
     public boolean handleImeKeyEvent(@Nullable KeyEvent event) {
-        if (released || xServer == null || event == null) return false;
+        if (released || inputSink == null || event == null) return false;
         if (shouldIgnoreKeyEvent(event)) return false;
 
         int action = event.getAction();
@@ -417,19 +417,19 @@ public class PrismImeBridgeView extends View {
                 if (composingEditable.length() > 0) {
                     composingEditable.delete(composingEditable.length() - 1, composingEditable.length());
                 } else {
-                    xServer.injectKeyPress(XKeycode.KEY_BKSP);
+                    inputSink.injectKeyPress(XKeycode.KEY_BKSP);
                 }
             } else if (action == KeyEvent.ACTION_UP) {
-                xServer.injectKeyRelease(XKeycode.KEY_BKSP);
+                inputSink.injectKeyRelease(XKeycode.KEY_BKSP);
             }
             return true;
         }
 
         if (keyCode == KeyEvent.KEYCODE_FORWARD_DEL) {
             if (action == KeyEvent.ACTION_DOWN) {
-                xServer.injectKeyPress(XKeycode.KEY_DEL);
+                inputSink.injectKeyPress(XKeycode.KEY_DEL);
             } else if (action == KeyEvent.ACTION_UP) {
-                xServer.injectKeyRelease(XKeycode.KEY_DEL);
+                inputSink.injectKeyRelease(XKeycode.KEY_DEL);
             }
             return true;
         }
@@ -437,9 +437,9 @@ public class PrismImeBridgeView extends View {
         if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (action == KeyEvent.ACTION_DOWN) {
                 flushComposingBufferIfPresent();
-                xServer.injectKeyPress(XKeycode.KEY_ENTER);
+                inputSink.injectKeyPress(XKeycode.KEY_ENTER);
             } else if (action == KeyEvent.ACTION_UP) {
-                xServer.injectKeyRelease(XKeycode.KEY_ENTER);
+                inputSink.injectKeyRelease(XKeycode.KEY_ENTER);
             }
             return true;
         }
@@ -453,7 +453,7 @@ public class PrismImeBridgeView extends View {
             }
         }
 
-        return xServer.keyboard.onKeyEvent(event);
+        return inputSink.dispatchAndroidKeyEvent(event);
     }
 
     public static boolean shouldIgnoreKeyEvent(@Nullable KeyEvent event) {
@@ -557,18 +557,18 @@ public class PrismImeBridgeView extends View {
     }
 
     private void injectKeyTap(@NonNull XKeycode keycode, boolean shifted) {
-        if (xServer == null) return;
-        if (shifted) xServer.injectKeyPress(XKeycode.KEY_SHIFT_L);
-        xServer.injectKeyPress(keycode);
-        xServer.injectKeyRelease(keycode);
-        if (shifted) xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L);
+        if (inputSink == null) return;
+        if (shifted) inputSink.injectKeyPress(XKeycode.KEY_SHIFT_L);
+        inputSink.injectKeyPress(keycode);
+        inputSink.injectKeyRelease(keycode);
+        if (shifted) inputSink.injectKeyRelease(XKeycode.KEY_SHIFT_L);
     }
 
     private void dispatchUnicodeKeySymFallback(@NonNull CharSequence text) {
-        if (xServer == null) return;
-        xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L);
-        xServer.injectKeyRelease(XKeycode.KEY_CTRL_L);
-        xServer.injectKeyRelease(XKeycode.KEY_ALT_L);
+        if (inputSink == null) return;
+        inputSink.injectKeyRelease(XKeycode.KEY_SHIFT_L);
+        inputSink.injectKeyRelease(XKeycode.KEY_CTRL_L);
+        inputSink.injectKeyRelease(XKeycode.KEY_ALT_L);
         for (int i = 0; i < text.length(); ) {
             int cp = Character.codePointAt(text, i);
             i += Character.charCount(cp);
@@ -578,7 +578,7 @@ public class PrismImeBridgeView extends View {
             } else if (cp == '\n' || cp == '\t' || (cp >= 0x20 && cp <= 0x7E)) {
                 dispatchAsciiChar((char) cp);
             } else {
-                xServer.injectCharacter(cp);
+                inputSink.injectCharacter(cp);
             }
         }
     }
@@ -606,7 +606,7 @@ public class PrismImeBridgeView extends View {
     }
 
     private boolean startClipboardPasteOnMainThread(@NonNull String text) {
-        if (released || clipboardBridge == null || xServer == null) return false;
+        if (released || clipboardBridge == null || inputSink == null) return false;
 
         if (!hasPendingRestore) {
             savedClipboard = clipboardBridge.snapshot();
@@ -690,17 +690,17 @@ public class PrismImeBridgeView extends View {
     }
 
     private void sendSyntheticCtrlVDown() {
-        if (xServer == null) return;
-        xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L);
-        xServer.injectKeyRelease(XKeycode.KEY_ALT_L);
-        xServer.injectKeyPress(XKeycode.KEY_CTRL_L);
-        xServer.injectKeyPress(XKeycode.KEY_V);
+        if (inputSink == null) return;
+        inputSink.injectKeyRelease(XKeycode.KEY_SHIFT_L);
+        inputSink.injectKeyRelease(XKeycode.KEY_ALT_L);
+        inputSink.injectKeyPress(XKeycode.KEY_CTRL_L);
+        inputSink.injectKeyPress(XKeycode.KEY_V);
     }
 
     private void sendSyntheticCtrlVUp() {
-        if (xServer == null) return;
-        xServer.injectKeyRelease(XKeycode.KEY_V);
-        xServer.injectKeyRelease(XKeycode.KEY_CTRL_L);
+        if (inputSink == null) return;
+        inputSink.injectKeyRelease(XKeycode.KEY_V);
+        inputSink.injectKeyRelease(XKeycode.KEY_CTRL_L);
     }
 
     private void notifyClipboardDisabledHintOnce() {

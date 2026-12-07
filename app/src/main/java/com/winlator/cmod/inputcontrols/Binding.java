@@ -2,7 +2,7 @@ package com.winlator.cmod.inputcontrols;
 
 import androidx.annotation.NonNull;
 
-import com.winlator.cmod.xserver.Pointer;
+import com.winlator.cmod.display.PointerButton;
 import com.winlator.cmod.xserver.XKeycode;
 
 import java.util.ArrayList;
@@ -89,18 +89,18 @@ public enum Binding {
         }
     }
 
-    public Pointer.Button getPointerButton() {
+    public PointerButton getPointerButton() {
         switch (this) {
             case MOUSE_LEFT_BUTTON:
-                return Pointer.Button.BUTTON_LEFT;
+                return PointerButton.BUTTON_LEFT;
             case MOUSE_MIDDLE_BUTTON:
-                return Pointer.Button.BUTTON_MIDDLE;
+                return PointerButton.BUTTON_MIDDLE;
             case MOUSE_RIGHT_BUTTON:
-                return Pointer.Button.BUTTON_RIGHT;
+                return PointerButton.BUTTON_RIGHT;
             case MOUSE_SCROLL_UP:
-                return Pointer.Button.BUTTON_SCROLL_UP;
+                return PointerButton.BUTTON_SCROLL_UP;
             case MOUSE_SCROLL_DOWN:
-                return Pointer.Button.BUTTON_SCROLL_DOWN;
+                return PointerButton.BUTTON_SCROLL_DOWN;
             default:
                 return null;
         }

@@ -27,7 +27,9 @@ public class SysVSharedMemoryComponent extends EnvironmentComponent {
         connector = new XConnectorEpoll(socketConfig, new SysVSHMConnectionHandler(sysVSharedMemory), new SysVSHMRequestHandler());
         connector.start();
 
-        xServer.setSHMSegmentManager(new SHMSegmentManager(sysVSharedMemory));
+        if (xServer != null) {
+            xServer.setSHMSegmentManager(new SHMSegmentManager(sysVSharedMemory));
+        }
     }
 
     @Override

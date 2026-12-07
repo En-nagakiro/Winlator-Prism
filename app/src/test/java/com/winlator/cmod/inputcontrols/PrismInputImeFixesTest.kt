@@ -8,13 +8,13 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import com.winlator.cmod.core.ContainerSessionGate
+import com.winlator.cmod.display.AndroidKeyMapper
+import com.winlator.cmod.display.NativeDisplayInputSink
 import com.winlator.cmod.widget.NativeX11View
 import com.winlator.cmod.widget.PrismImeBridgeView
 import com.winlator.cmod.xserver.Drawable
-import com.winlator.cmod.xserver.Keyboard
 import com.winlator.cmod.xserver.ScreenInfo
 import com.winlator.cmod.xserver.XKeycode
-import com.winlator.cmod.xserver.XServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -40,23 +40,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Config(
     sdk = [34],
     shadows = [
-        PrismInputImeFixesTest.DrawableShadow::class,
         PrismInputImeFixesTest.NativeX11ViewShadow::class
     ]
 )
 class PrismInputImeFixesTest {
-
-    @Implements(value = Drawable::class, isInAndroidSdk = false)
-    class DrawableShadow {
-        @Implementation
-        fun allocate(width: Int, height: Int, format: Int): Long = 1L
-
-        companion object {
-            @JvmStatic
-            @Implementation
-            fun __staticInitializer__() {}
-        }
-    }
 
     @Implements(value = NativeX11View::class, isInAndroidSdk = false)
     class NativeX11ViewShadow {
@@ -343,8 +330,8 @@ class PrismInputImeFixesTest {
     @Test
     fun imeBridgeExposesValidTextEditorAndInputConnection() {
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
-        val imeView = PrismImeBridgeView(context, xServer, true)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
+        val imeView = PrismImeBridgeView(context, inputSink, true)
 
         assertTrue(imeView.onCheckIsTextEditor())
         val editorInfo = EditorInfo()
@@ -367,12 +354,12 @@ class PrismInputImeFixesTest {
     @Test
     fun imeBridgeRoutesAsciiToX11KeycodesWithShift() {
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
         val events = mutableListOf<KeyRecord>()
-        xServer.keyboard.addOnKeyboardListener(recordingKeyboardListener(events))
+        inputSink.keyMapper.addOnKeyListener(recordingKeyListener(events))
 
         val fakeClipboard = FakeClipboardBridge("keep-me")
-        val imeView = PrismImeBridgeView(context, xServer, true).apply {
+        val imeView = PrismImeBridgeView(context, inputSink, true).apply {
             setClipboardBridge(fakeClipboard)
             setPasteTimingsForTest(0L, 0L, 0L, 50L)
         }
@@ -402,12 +389,12 @@ class PrismInputImeFixesTest {
     @Test
     fun imeBridgeDefaultsChineseCjkToNativeX11UnicodeKeySymEvenWithClipboardEnabled() {
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
         val events = mutableListOf<KeyRecord>()
-        xServer.keyboard.addOnKeyboardListener(recordingKeyboardListener(events))
+        inputSink.keyMapper.addOnKeyListener(recordingKeyListener(events))
 
         val fakeClipboard = FakeClipboardBridge("original-user-clip")
-        val imeView = PrismImeBridgeView(context, xServer, true).apply {
+        val imeView = PrismImeBridgeView(context, inputSink, true).apply {
             setClipboardBridge(fakeClipboard)
         }
 
@@ -435,7 +422,7 @@ class PrismInputImeFixesTest {
         assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '文'.code, replacePresses[1].keysym)
 
         // TouchpadView must delegate InputConnection while IME is active instead of detaching Chinese IME.
-        val touchpad = com.winlator.cmod.widget.TouchpadView(context, xServer, android.os.Handler(Looper.getMainLooper()), {})
+        val touchpad = com.winlator.cmod.widget.TouchpadView(context, inputSink, android.os.Handler(Looper.getMainLooper()), {})
         touchpad.setImeBridgeView(imeView)
         assertFalse(touchpad.onCheckIsTextEditor())
         imeView.openIme()
@@ -452,12 +439,12 @@ class PrismInputImeFixesTest {
     @Test
     fun imeBridgeRoutesChineseCjkToClipboardPasteWhenExplicitlyEnabledAndRestoresPreviousClip() {
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
         val events = mutableListOf<KeyRecord>()
-        xServer.keyboard.addOnKeyboardListener(recordingKeyboardListener(events))
+        inputSink.keyMapper.addOnKeyListener(recordingKeyListener(events))
 
         val fakeClipboard = FakeClipboardBridge("original-user-clip")
-        val imeView = PrismImeBridgeView(context, xServer, true).apply {
+        val imeView = PrismImeBridgeView(context, inputSink, true).apply {
             setPreferClipboardPasteForCjk(true)
             setClipboardBridge(fakeClipboard)
             setPasteTimingsForTest(0L, 0L, 0L, 100L)
@@ -495,11 +482,11 @@ class PrismInputImeFixesTest {
     @Test
     fun imeBridgeFallsBackToX11UnicodeKeySymWhenClipboardDisabled() {
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
         val events = mutableListOf<KeyRecord>()
-        xServer.keyboard.addOnKeyboardListener(recordingKeyboardListener(events))
+        inputSink.keyMapper.addOnKeyListener(recordingKeyListener(events))
 
-        val imeView = PrismImeBridgeView(context, xServer, false)
+        val imeView = PrismImeBridgeView(context, inputSink, false)
         assertEquals(PrismImeBridgeView.CommitRoute.X11_KEYSYM_FALLBACK, PrismImeBridgeView.classifyRoute("中", false))
         assertEquals(PrismImeBridgeView.CommitRoute.X11_KEYSYM_FALLBACK, imeView.commitText("你好😀"))
 
@@ -508,7 +495,7 @@ class PrismInputImeFixesTest {
         val keymapKeycodes = XKeycode.values().map { it.id.toInt() and 0xff }.toSet()
         for (press in presses) {
             val unsignedKc = press.keycode.toInt() and 0xff
-            assertTrue("spare keycode must be in MIN..MAX", unsignedKc in Keyboard.MIN_KEYCODE..Keyboard.MAX_KEYCODE)
+            assertTrue("spare keycode must be in MIN..MAX", unsignedKc in AndroidKeyMapper.MIN_KEYCODE..AndroidKeyMapper.MAX_KEYCODE)
             assertFalse("spare keycode must not collide with physical keymap", unsignedKc in keymapKeycodes)
         }
         assertEquals("distinct characters in a burst must get distinct spare keycodes", 3, presses.map { it.keycode }.toSet().size)
@@ -521,11 +508,11 @@ class PrismInputImeFixesTest {
     @Test
     fun imeBridgeForwardsDeleteEnterAndNeverSwallowsGamepadOrSidebarKeys() {
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
         val events = mutableListOf<KeyRecord>()
-        xServer.keyboard.addOnKeyboardListener(recordingKeyboardListener(events))
+        inputSink.keyMapper.addOnKeyListener(recordingKeyListener(events))
 
-        val imeView = PrismImeBridgeView(context, xServer, true)
+        val imeView = PrismImeBridgeView(context, inputSink, true)
         val conn = imeView.onCreateInputConnection(EditorInfo())
 
         // Deleting while composing trims composing buffer first without sending Backspace to Wine.
@@ -639,9 +626,9 @@ class PrismInputImeFixesTest {
 
         // Case 2: Live TouchpadView direct-touch ACTION_DOWN with non-zero renderer origin delta.
         val context = RuntimeEnvironment.getApplication()
-        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val inputSink = NativeDisplayInputSink(ScreenInfo(1280, 720))
         val container = android.widget.FrameLayout(context)
-        val stubRenderer = object : com.winlator.cmod.widget.XServerRendererView(context, xServer) {
+        val stubRenderer = object : com.winlator.cmod.widget.XServerRendererView(context, inputSink) {
             override fun onPause() {}
             override fun onResume() {}
             override fun onDestroy() {}
@@ -669,8 +656,8 @@ class PrismInputImeFixesTest {
             override fun setFpsLimit(fps: Int) {}
             override fun getFpsLimit(): Int = 0
         }
-        xServer.setXServerView(stubRenderer)
-        val touchpad = com.winlator.cmod.widget.TouchpadView(context, xServer, android.os.Handler(Looper.getMainLooper()), {})
+        inputSink.rendererView = stubRenderer
+        val touchpad = com.winlator.cmod.widget.TouchpadView(context, inputSink, android.os.Handler(Looper.getMainLooper()), {})
         container.addView(stubRenderer)
         container.addView(touchpad)
         container.layout(0, 0, 2400, 1160)
@@ -681,8 +668,8 @@ class PrismInputImeFixesTest {
         val downAtRendererTop = MotionEvent.obtain(100L, 100L, MotionEvent.ACTION_DOWN, 1200f, 80f, 0)
         touchpad.onTouchEvent(downAtRendererTop)
         downAtRendererTop.recycle()
-        assertEquals(640.toShort(), xServer.pointer.x)
-        assertEquals(0.toShort(), xServer.pointer.y)
+        assertEquals(640.toShort(), inputSink.pointerX)
+        assertEquals(0.toShort(), inputSink.pointerY)
     }
 
     // --- B3: ContainerSessionGate abnormal-exit re-entry recovery ---
@@ -751,8 +738,8 @@ class PrismInputImeFixesTest {
 
     private data class KeyRecord(val pressed: Boolean, val keycode: Byte, val keysym: Int)
 
-    private fun recordingKeyboardListener(out: MutableList<KeyRecord>): Keyboard.OnKeyboardListener {
-        return object : Keyboard.OnKeyboardListener {
+    private fun recordingKeyListener(out: MutableList<KeyRecord>): AndroidKeyMapper.OnKeyListener {
+        return object : AndroidKeyMapper.OnKeyListener {
             override fun onKeyPress(keycode: Byte, keysym: Int) {
                 out.add(KeyRecord(true, keycode, keysym))
             }

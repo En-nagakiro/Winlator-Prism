@@ -19,7 +19,7 @@ import com.winlator.cmod.widget.InputControlsView;
 import com.winlator.cmod.widget.TouchpadView;
 import com.winlator.cmod.winhandler.MouseEventFlags;
 import com.winlator.cmod.winhandler.WinHandler;
-import com.winlator.cmod.xserver.XServer;
+import com.winlator.cmod.display.AndroidDisplayInputSink;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -1368,11 +1368,15 @@ public class ControlElement {
                     }
 
                     if (cursorDx != 0 || cursorDy != 0)  {
-                        XServer xServer = inputControlsView.getXServer();
-                        if (xServer.isRelativeMouseMovement())
-                            xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, cursorDx, cursorDy, 0);
-                        else
-                            inputControlsView.getXServer().injectPointerMoveDelta(cursorDx, cursorDy);
+                        AndroidDisplayInputSink inputSink = inputControlsView.getInputSink();
+                        if (inputSink != null) {
+                            if (inputSink.isRelativeMouseMovement()) {
+                                com.winlator.cmod.winhandler.WinHandler wh = inputSink.getWinHandler();
+                                if (wh != null) wh.mouseEvent(MouseEventFlags.MOVE, cursorDx, cursorDy, 0);
+                            } else {
+                                inputSink.injectPointerMoveDelta(cursorDx, cursorDy);
+                            }
+                        }
                     }
                 }
             }
