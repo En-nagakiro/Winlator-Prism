@@ -597,6 +597,94 @@ class PrismInputImeFixesTest {
         assertEquals(719, NativeX11View.clampPointerY(999, 720))
     }
 
+    @Test
+    fun touchpadDirectTouchCompensatesTopBarOriginDeltaInAspectFitAndFullscreen() {
+        val out = IntArray(2)
+        // Case 1: Status bar / cutout offsets renderer view down by 80px relative to TouchpadView.
+        // Tapping the top edge of the rendered surface (rawY = 80) must land on guest Y = 0.
+        com.winlator.cmod.widget.TouchpadView.mapTouchPointToScreen(
+            1200f, 80f,
+            0, 0,
+            0, 80,
+            2400, 1080,
+            1280, 720,
+            false, out
+        )
+        assertEquals(640, out[0])
+        assertEquals(0, out[1])
+
+        // Bottom edge of renderer surface (rawY = 80 + 1080) maps cleanly to guest Y = 719.
+        com.winlator.cmod.widget.TouchpadView.mapTouchPointToScreen(
+            1200f, 1160f,
+            0, 0,
+            0, 80,
+            2400, 1080,
+            1280, 720,
+            false, out
+        )
+        assertEquals(640, out[0])
+        assertEquals(719, out[1])
+
+        // Fullscreen stretched mode with horizontal cutout delta (+60px on renderer X) and top bar (+80px on renderer Y).
+        com.winlator.cmod.widget.TouchpadView.mapTouchPointToScreen(
+            60f, 80f,
+            0, 0,
+            60, 80,
+            2340, 1000,
+            1280, 720,
+            true, out
+        )
+        assertEquals(0, out[0])
+        assertEquals(0, out[1])
+
+        // Case 2: Live TouchpadView direct-touch ACTION_DOWN with non-zero renderer origin delta.
+        val context = RuntimeEnvironment.getApplication()
+        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val container = android.widget.FrameLayout(context)
+        val stubRenderer = object : com.winlator.cmod.widget.XServerRendererView(context, xServer) {
+            override fun onPause() {}
+            override fun onResume() {}
+            override fun onDestroy() {}
+            override fun toggleFullscreen() {}
+            override fun isFullscreen(): Boolean = false
+            override fun setCursorVisible(visible: Boolean) {}
+            override fun setScreenOffsetYRelativeToCursor(relative: Boolean) {}
+            override fun setMagnifierZoom(zoom: Float) {}
+            override fun getMagnifierZoom(): Float = 1f
+            override fun setUnviewableWMClasses(vararg classes: String) {}
+            override fun addDirectContent(windowId: Int, drawable: Drawable, gpuImage: com.winlator.cmod.renderer.GPUImage) {}
+            override fun nativeRemoveDirectContent(windowId: Int, pixmapId: Int) {}
+            override fun nativeSetCompositeRedirected(windowId: Int, redirected: Boolean) {}
+            override fun nativeCompositeRedirect(srcDrawableId: Int, dstDrawableId: Int, dstX: Short, dstY: Short) {}
+            override fun onUpdateWindowContentDirect(window: com.winlator.cmod.xserver.Window, drawable: Drawable) {}
+            override fun onUpdateWindowContentDirect(window: com.winlator.cmod.xserver.Window, drawable: Drawable, xOff: Short, yOff: Short) {}
+            override fun onPointerMove(x: Short, y: Short) {}
+            override fun requestRender() {}
+            override fun queueEvent(action: Runnable) {}
+            override fun onSurfaceChanged(width: Int, height: Int) {}
+            override fun forceCleanup() {}
+            override fun setFpsWindowId(windowId: Int) {}
+            override fun setPipMode(pipMode: Boolean) {}
+            override fun setFrameRating(frameRating: Any) {}
+            override fun setFpsLimit(fps: Int) {}
+            override fun getFpsLimit(): Int = 0
+        }
+        xServer.setXServerView(stubRenderer)
+        val touchpad = com.winlator.cmod.widget.TouchpadView(context, xServer, android.os.Handler(Looper.getMainLooper()), {})
+        container.addView(stubRenderer)
+        container.addView(touchpad)
+        container.layout(0, 0, 2400, 1160)
+        stubRenderer.layout(0, 80, 2400, 1160)
+        touchpad.layout(0, 0, 2400, 1160)
+        touchpad.setSimTouchScreen(true)
+
+        val downAtRendererTop = MotionEvent.obtain(100L, 100L, MotionEvent.ACTION_DOWN, 1200f, 80f, 0)
+        touchpad.onTouchEvent(downAtRendererTop)
+        downAtRendererTop.recycle()
+        assertEquals(640.toShort(), xServer.pointer.x)
+        assertEquals(0.toShort(), xServer.pointer.y)
+    }
+
     // --- B3: ContainerSessionGate abnormal-exit re-entry recovery ---
 
     @Test

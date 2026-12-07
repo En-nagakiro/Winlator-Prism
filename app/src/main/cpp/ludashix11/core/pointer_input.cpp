@@ -21,15 +21,15 @@ PointerInput::PointerInput(DisplayRuntime& display)
     : display(display), width(display.Dimensions().width), height(display.Dimensions().height),
       overscroll(width / 20) {}
 
-void PointerInput::UpdatePosition(int16_t nextX, int16_t nextY) {
+void PointerInput::UpdatePosition(int16_t nextX, int16_t nextY, bool notifyOnCrossing) {
     if (nextX == position.x && nextY == position.y) return;
     position = {nextX, nextY};
-    display.Windows().OnPointerMove(nextX, nextY);
+    display.Windows().OnPointerMove(nextX, nextY, notifyOnCrossing);
 }
 
-void PointerInput::SetAnchor(int16_t nextX, int16_t nextY) {
+void PointerInput::SetAnchor(int16_t nextX, int16_t nextY, bool notifyOnCrossing) {
     rawAnchor = Point{nextX, nextY};
-    UpdatePosition(nextX, nextY);
+    UpdatePosition(nextX, nextY, notifyOnCrossing);
 }
 
 void PointerInput::SetRawInputEnabled(bool enabled) {
@@ -40,19 +40,19 @@ void PointerInput::SetRawInputEnabled(bool enabled) {
 
 void PointerInput::WarpTo(int16_t nextX, int16_t nextY) {
     auto guard = display.Lock();
-    UpdatePosition(nextX, nextY);
+    UpdatePosition(nextX, nextY, false);
 }
 
 void PointerInput::AnchorTo(int16_t nextX, int16_t nextY) {
     auto guard = display.Lock();
-    SetAnchor(nextX, nextY);
+    SetAnchor(nextX, nextY, true);
 }
 
 void PointerInput::MoveTo(int16_t nextX, int16_t nextY) {
     auto guard = display.Lock();
     if (rawInput && rawAnchor)
         display.SendRawMotion(int32_t{nextX} - rawAnchor->x, int32_t{nextY} - rawAnchor->y);
-    SetAnchor(nextX, nextY);
+    SetAnchor(nextX, nextY, true);
 }
 
 void PointerInput::MoveBy(int16_t dx, int16_t dy) {
@@ -61,7 +61,7 @@ void PointerInput::MoveBy(int16_t dx, int16_t dy) {
     rawAnchor.reset();
     const int32_t nextX = RecoverCoordinate(position.x, width, overscroll) + dx;
     const int32_t nextY = RecoverCoordinate(position.y, height, overscroll) + dy;
-    UpdatePosition(static_cast<int16_t>(nextX), static_cast<int16_t>(nextY));
+    UpdatePosition(static_cast<int16_t>(nextX), static_cast<int16_t>(nextY), true);
 }
 
 void PointerInput::SetButton(uint16_t button, bool down) {

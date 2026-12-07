@@ -26,6 +26,9 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private long handle;
     private final int backend;
     private boolean fullscreen, cursorVisible, destroyed;
+    private boolean screenOffsetYRelativeToCursor;
+    private volatile boolean inPipMode;
+    private int surfaceWidth, surfaceHeight;
     private int fpsLimit;
     private volatile float zoom = 1f;
     private int filterMode, postFXMode, stretchMode;
@@ -205,8 +208,20 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                                                 int surfaceWidth, int surfaceHeight,
                                                 int screenWidth, int screenHeight,
                                                 boolean fullscreen) {
+        int[] out = new int[2];
+        mapSurfacePointToScreen(viewX, viewY, surfaceWidth, surfaceHeight, screenWidth, screenHeight, fullscreen, out);
+        return out;
+    }
+
+    public static void mapSurfacePointToScreen(float viewX, float viewY,
+                                               int surfaceWidth, int surfaceHeight,
+                                               int screenWidth, int screenHeight,
+                                               boolean fullscreen,
+                                               int[] out) {
         if (surfaceWidth <= 0 || surfaceHeight <= 0 || screenWidth <= 0 || screenHeight <= 0) {
-            return new int[]{0, 0};
+            out[0] = 0;
+            out[1] = 0;
+            return;
         }
         float mappedX;
         float mappedY;
@@ -214,17 +229,15 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             mappedX = viewX * ((float) screenWidth / surfaceWidth);
             mappedY = viewY * ((float) screenHeight / surfaceHeight);
         } else {
-            com.winlator.cmod.renderer.ViewTransformation vt =
-                    new com.winlator.cmod.renderer.ViewTransformation();
-            vt.update(surfaceWidth, surfaceHeight, screenWidth, screenHeight);
-            float invAspect = vt.aspect > 0f ? (1.0f / vt.aspect) : 1.0f;
-            mappedX = (viewX - vt.viewOffsetX) * invAspect;
-            mappedY = (viewY - vt.viewOffsetY) * invAspect;
+            float aspect = Math.min((float) surfaceWidth / screenWidth, (float) surfaceHeight / screenHeight);
+            int viewOffsetX = (int) ((surfaceWidth - screenWidth * aspect) * 0.5f);
+            int viewOffsetY = (int) ((surfaceHeight - screenHeight * aspect) * 0.5f);
+            float invAspect = aspect > 0f ? (1.0f / aspect) : 1.0f;
+            mappedX = (viewX - viewOffsetX) * invAspect;
+            mappedY = (viewY - viewOffsetY) * invAspect;
         }
-        return new int[]{
-            clampPointerX(Math.round(mappedX), screenWidth),
-            clampPointerY(Math.round(mappedY), screenHeight)
-        };
+        out[0] = clampPointerX(Math.round(mappedX), screenWidth);
+        out[1] = clampPointerY(Math.round(mappedY), screenHeight);
     }
 
     private void notifyActivitySurfaceChanged() {
@@ -357,6 +370,9 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     @Override public synchronized void surfaceCreated(SurfaceHolder holder) { updateOptions(); startDisplayTimeline(); }
     @Override public synchronized void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+        if (inPipMode) return;
+        surfaceWidth = w;
+        surfaceHeight = h;
         viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
         Surface surface = holder != null ? holder.getSurface() : null;
         if (handle != 0) {
@@ -392,7 +408,9 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         if (handle != 0 && surface != null && surface.isValid()) {
             int w = getWidth();
             int h = getHeight();
-            if (w > 0 && h > 0) {
+            if (!inPipMode && w > 0 && h > 0) {
+                surfaceWidth = w;
+                surfaceHeight = h;
                 viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
             }
             if (needsSurfaceRebindOnResume || surface != lastBoundSurface) {
@@ -474,7 +492,11 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         if (handle != 0) nativeMagnifierZoom(handle, zoom);
     }
     @Override public float getMagnifierZoom() { return zoom; }
-    @Override public void setScreenOffsetYRelativeToCursor(boolean value) {}
+    @Override public synchronized void setScreenOffsetYRelativeToCursor(boolean value) {
+        if (screenOffsetYRelativeToCursor == value) return;
+        screenOffsetYRelativeToCursor = value;
+        if (handle != 0) nativeImeOffsetY(handle, value);
+    }
     @Override public synchronized void setUnviewableWMClasses(String... values) {
         if (handle != 0) nativeUnviewableWMClasses(handle, values);
     }
@@ -489,9 +511,14 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, lastRefreshRate);
     }
     @Override public void queueEvent(Runnable action) { post(action); }
-    @Override public void onSurfaceChanged(int w, int h) { viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height); }
+    @Override public void onSurfaceChanged(int w, int h) {
+        if (inPipMode) return;
+        surfaceWidth = w;
+        surfaceHeight = h;
+        viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+    }
     @Override public void setFpsWindowId(int id) {}
-    @Override public void setPipMode(boolean pip) {}
+    @Override public void setPipMode(boolean pip) { inPipMode = pip; }
     @Override public void setFrameRating(Object rating) {
         if (rating instanceof FrameRating) {
             classicHud = (FrameRating) rating;
@@ -605,6 +632,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native void nativeFrameTimeline(long handle, long id);
     private static native void nativeOptions(long handle, boolean fullscreen, boolean cursor, int fps, float refresh);
     private static native void nativeMagnifierZoom(long handle, float zoom);
+    private static native void nativeImeOffsetY(long handle, boolean enabled);
     private static native void nativeRefreshRates(long handle, int[] rates);
     private static native void nativeDiagnostics(long handle, boolean enabled, boolean commandCacheEnabled);
     private static native void nativeUnviewableWMClasses(long handle, String[] values);

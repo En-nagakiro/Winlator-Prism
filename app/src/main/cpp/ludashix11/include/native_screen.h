@@ -129,6 +129,7 @@ public:
     virtual size_t Drain() = 0;
     virtual NativeAHBMetrics TakeAHBMetrics() { return {}; }
     virtual void Options(bool fullscreen, bool cursor, int fps, float refresh, float zoom) = 0;
+    virtual void SetImeOffsetY(bool) {}
     virtual void VisualOptions(const NativeVisualOptions&) {}
     virtual NativeVisualState VisualState() const { return {}; }
 };
@@ -168,6 +169,7 @@ public:
     void FenceSignaled();
     void SetOptions(bool fullscreen, bool cursor, int fps, float refresh);
     void SetMagnifierZoom(float zoom);
+    void SetImeOffsetY(bool enabled);
     u64 SetVisualOptions(NativeVisualOptions options);
     std::array<u64, 3> VisualState();
     u64 MSC() const;
@@ -254,8 +256,10 @@ private:
     void Complete(const sp<PresentTicket>&, bool idleFirst = false);
     std::mutex state;
     std::condition_variable cv;
-    bool stop{}, dirty{}, surfaceDirty{}, optionsDirty{true}, drawing{}, sceneCurrent{};
+    bool stop{}, dirty{}, cursorDirty{}, surfaceDirty{}, optionsDirty{true}, drawing{}, sceneCurrent{};
     bool visualDirty{};
+    bool imeOffsetY{};
+    std::chrono::steady_clock::time_point lastDrawTime{};
     NativeVisualOptions visualOptions;
     NativeVisualState visualState;
     u64 visualRevision{}, appliedVisualRevision{};

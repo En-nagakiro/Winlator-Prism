@@ -29,7 +29,7 @@ void WindowTree::UpdatePointer(u32 mode) {
     UpdatePointerPosition(x, y, mode, false);
 }
 
-PointerSprite* WindowTree::UpdatePointerPosition(s32 x, s32 y, u32 mode, bool notify) {
+PointerSprite* WindowTree::UpdatePointerPosition(s32 x, s32 y, u32 mode, bool notify, bool notifyOnCrossing) {
     if (grab_confine_window) {
         const auto& area = grab_confine_window->ContentBounds();
         x = std::clamp(x, area.left, area.right - 1);
@@ -46,13 +46,19 @@ PointerSprite* WindowTree::UpdatePointerPosition(s32 x, s32 y, u32 mode, bool no
         cursor = owner->GetCursor();
     }
     GetScreen().UpdateCursor(cursor->Image(), x - cursor->GetHotspotX(), y - cursor->GetHotspotY());
-    if (target != motion_window) {
+    const bool crossed = target != motion_window;
+    if (crossed) {
         motion_window->LeaveEnterNotify(x, y, target, mode);
         motion_window = target;
-    } else if (notify && grab_pointer_window) {
-        target->GrabPointerMoveNotify(x, y, GetButtonMasks(), grab_pointer_client,
-                                      grab_event_mask, grab_pointer_owner_events);
-    } else if (notify) target->PointerMotionNotify(x, y, GetButtonMasks(), nullptr);
+    }
+    if (notify && (!crossed || notifyOnCrossing)) {
+        if (grab_pointer_window) {
+            target->GrabPointerMoveNotify(x, y, GetButtonMasks(), grab_pointer_client,
+                                          grab_event_mask, grab_pointer_owner_events);
+        } else {
+            target->PointerMotionNotify(x, y, GetButtonMasks(), nullptr);
+        }
+    }
     return cursor;
 }
 
@@ -76,8 +82,8 @@ ClientSession* WindowTree::DeliverPointerButton(u16 button, bool down, s32 x, s3
     return reported;
 }
 
-void WindowTree::OnPointerMove(s32 x, s32 y) {
-    SubmitInput({.kind = InputKind::Move, .x = x, .y = y});
+void WindowTree::OnPointerMove(s32 x, s32 y, bool notifyOnCrossing) {
+    SubmitInput({.kind = InputKind::Move, .x = x, .y = y, .notifyOnCrossing = notifyOnCrossing});
 }
 void WindowTree::OnPointerButtonChange(u16 button, bool down) {
     SubmitInput({.kind = InputKind::Button, .code = button, .down = down});

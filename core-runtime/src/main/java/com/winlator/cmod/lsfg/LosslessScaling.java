@@ -32,7 +32,7 @@ public final class LosslessScaling {
     private static final String STAGED_DLL = "Lossless.staged";
 
     static {
-        System.loadLibrary("vulkan_renderer");
+        System.loadLibrary("ludashix11");
     }
 
     private LosslessScaling() {}

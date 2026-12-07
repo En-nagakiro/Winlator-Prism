@@ -128,7 +128,7 @@ class DisplayXNativeRenderer final : public NativeRenderer {
     APerformanceHintSession *hint{};
     std::unordered_map<u64, Layer> layers;
     sp<Queue> queue = std::make_shared<Queue>();
-    bool fullscreen{}, cursorVisible{true};
+    bool fullscreen{}, cursorVisible{true}, imeOffsetY{};
     bool overlayBuffers[2]{true, true};
     float zoom{1}, refresh{60};
     NativeMagnifierPan pan;
@@ -391,7 +391,7 @@ class DisplayXNativeRenderer final : public NativeRenderer {
             }
         } failed{frame, published};
         NativeBackendGeometry adjusted;
-        adjusted.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan);
+        adjusted.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan, imeOffsetY);
         if (adjusted != geometry) {
             geometry = adjusted;
             ++layoutRevision;
@@ -530,6 +530,9 @@ class DisplayXNativeRenderer final : public NativeRenderer {
         if (zoom != value)
             pan.Reset();
         zoom = value;
+    }
+    void SetImeOffsetY(bool enabled) override {
+        imeOffsetY = enabled;
     }
     NativeVisualState VisualState() const override {
         return {root != nullptr, false, false, 0};

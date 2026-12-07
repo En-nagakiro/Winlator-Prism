@@ -126,24 +126,25 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeFrameTimeline)(JNIEnv*, jclass,
     auto server = session(handle);
     if (server) server->GetScreen().SetFrameTimeline(id);
 }
-extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeInput)(JNIEnv* env, jclass, jlong handle, jint kind, jint a, jint b) {
+extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeInput)(JNIEnv*, jclass, jlong handle, jint kind, jint a, jint b) {
     auto server = session(handle); if (!server) return;
-    try {
-        auto lock = server->Lock();
-        if (kind == 0) server->PointerDevice().MoveTo(a, b);
-        else if (kind == 3) server->PointerDevice().MoveBy(a, b);
-        else if (kind == 4) server->PointerDevice().AnchorTo(a, b);
-        else if (kind == 5) server->PointerDevice().SetRawInputEnabled(a != 0);
-        else if (kind == 1) server->PointerDevice().SetButton(a, b != 0);
-        else if (kind == 2) server->Keys().SetKeyState(static_cast<uint32_t>(a), b != 0);
-    } catch (const std::exception& e) { fail(env, e.what()); }
+    using Kind = ludashi::x11::DisplayRuntime::QueuedHostInput::Kind;
+    Kind mapped;
+    if (kind == 0) mapped = Kind::MoveTo;
+    else if (kind == 3) mapped = Kind::MoveBy;
+    else if (kind == 4) mapped = Kind::AnchorTo;
+    else if (kind == 5) mapped = Kind::RawInput;
+    else if (kind == 1) mapped = Kind::Button;
+    else if (kind == 2) mapped = Kind::Key;
+    else return;
+    // Queue non-blockingly so Android's UI thread never stalls on DisplayRuntime::Lock
+    // while the X11 server thread services client batches or drawable writes.
+    server->EnqueueHostInput({mapped, a, b});
 }
-extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeKeyPressWithKeysym)(JNIEnv* env, jclass, jlong handle, jint keycode, jint keysym) {
+extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeKeyPressWithKeysym)(JNIEnv*, jclass, jlong handle, jint keycode, jint keysym) {
     auto server = session(handle); if (!server) return;
-    try {
-        auto lock = server->Lock();
-        server->Keys().SetKeyState(static_cast<uint32_t>(keycode), true, static_cast<uint32_t>(keysym));
-    } catch (const std::exception& e) { fail(env, e.what()); }
+    using Kind = ludashi::x11::DisplayRuntime::QueuedHostInput::Kind;
+    server->EnqueueHostInput({Kind::KeyWithKeysym, keycode, keysym});
 }
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeOptions)(JNIEnv*, jclass, jlong handle, jboolean fullscreen,
                                                           jboolean cursor, jint fps, jfloat refresh) {
@@ -153,6 +154,10 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeOptions)(JNIEnv*, jclass, jlong
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeMagnifierZoom)(JNIEnv*, jclass, jlong handle, jfloat zoom) {
     auto server = session(handle); if (!server) return;
     server->GetScreen().SetMagnifierZoom(zoom);
+}
+extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeImeOffsetY)(JNIEnv*, jclass, jlong handle, jboolean enabled) {
+    auto server = session(handle); if (!server) return;
+    server->GetScreen().SetImeOffsetY(enabled == JNI_TRUE);
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_NAME(nativeError)(JNIEnv* env, jclass, jlong handle) {
     auto server = session(handle); if (!server) return env->NewStringUTF("");

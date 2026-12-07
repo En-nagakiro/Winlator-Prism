@@ -36,6 +36,7 @@ void WindowTree::SubmitInput(InputChange event) {
     event.order = ++inputOrder;
     if (event.kind == InputKind::Move && !queue->empty() && queue->back().kind == InputKind::Move &&
         queue->back().order + 1 == event.order) {
+        event.notifyOnCrossing = queue->back().notifyOnCrossing || event.notifyOnCrossing;
         queue->back() = event;
         return;
     }
@@ -55,7 +56,7 @@ void WindowTree::DispatchInput(const InputChange& event) {
     if (event.kind == InputKind::Move) {
         pointerX = event.x;
         pointerY = event.y;
-        UpdatePointerPosition(event.x, event.y, NotifyNormal, true);
+        UpdatePointerPosition(event.x, event.y, NotifyNormal, true, event.notifyOnCrossing);
     } else {
         const auto [x, y] = event.replay ? std::pair{event.x, event.y} : GetPointerPosition();
         const auto savedState = std::exchange(eventState, event.replay ? event.state : GetButtonMasks());

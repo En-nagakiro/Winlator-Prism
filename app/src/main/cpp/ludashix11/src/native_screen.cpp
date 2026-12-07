@@ -44,7 +44,7 @@ void NativeScreen::UpdateSurface(ANativeWindow* window) {
 void NativeScreen::SetFrameTimeline(int64_t id) {
     std::lock_guard lock(state);
     displayXFrameTimeline.store(id, std::memory_order_relaxed);
-    if (dirty) cv.notify_one();
+    if (dirty || cursorDirty) cv.notify_one();
 }
 void NativeScreen::SetOptions(bool fs, bool visible, int limit, float rate) {
     const int bounded = std::clamp(limit, 0, 1000);
@@ -68,6 +68,14 @@ void NativeScreen::SetMagnifierZoom(float value) {
     dirty = true;
     cv.notify_one();
 }
+void NativeScreen::SetImeOffsetY(bool enabled) {
+    std::lock_guard lock(state);
+    if (imeOffsetY == enabled) return;
+    imeOffsetY = enabled;
+    optionsDirty = true;
+    dirty = true;
+    cv.notify_one();
+}
 void NativeScreen::UpdateCursor(const sp<NativeDrawable>& image, s16 x, s16 y) {
     // PointerSprite publishes a new image when recolored. A scene or GPU
     // frame can retain the previous raster without cloning its pixels.
@@ -81,11 +89,12 @@ void NativeScreen::UpdateCursor(const sp<NativeDrawable>& image, s16 x, s16 y) {
             latest.cursorPixels = cursor ? cursor->Pixels() : nullptr;
             latest.cursorX = x; latest.cursorY = y;
             // Keep input and the next visible snapshot current, without waking
-            // the compositor solely for an invisible pointer.
-            if (!cursorVisible) return;
-            // One pending scene needs one wake, even during a burst of input.
-            // Retirement separately wakes the worker when a GPU slot becomes free.
-            if (!std::exchange(dirty, true)) cv.notify_one();
+            // the compositor solely for an invisible pointer (unless IME offset tracks it).
+            if (!cursorVisible && !imeOffsetY) return;
+            // Track cursor-only updates separately from content dirty so rapid
+            // pointer motion under fpsLimit / active GPU work cannot steal
+            // swapchain slots from real game or GDI button-hover repaints.
+            if (!std::exchange(cursorDirty, true) && !dirty) cv.notify_one();
             if (DiagnosticsEnabled()) metricCursorPatches.fetch_add(1, std::memory_order_relaxed);
             return;
         }
@@ -776,7 +785,7 @@ void NativeScreen::Worker() {
         bool changed = false;
         {
             std::lock_guard lock(state);
-            if (dirty && sceneCurrent && !surfaceDirty && !optionsDirty && !stop) {
+            if ((dirty || cursorDirty) && sceneCurrent && !surfaceDirty && !optionsDirty && !stop) {
                 refreshed.frameGenSourceFrames = latest.frameGenSourceFrames;
                 refreshed.entries = latest.entries;
                 refreshed.requests.swap(latest.requests);
@@ -792,6 +801,7 @@ void NativeScreen::Worker() {
                 refreshed.cursorPixels = latest.cursorPixels;
                 refreshed.cursorX = latest.cursorX; refreshed.cursorY = latest.cursorY;
                 dirty = false;
+                cursorDirty = false;
                 changed = true;
             }
         }
@@ -818,19 +828,32 @@ void NativeScreen::Worker() {
             NativeRendererConfig::Backend::DisplayX ? noLatch : latch;
     for (;;) {
         NativeFrame frame; ANativeWindow* nextSurface{};
-        bool changeSurface{}, changeOptions{}, changeVisual{}, fs{}, visible{}, nextHasSurface{};
+        bool changeSurface{}, changeOptions{}, changeVisual{}, fs{}, visible{}, imeOffset{}, nextHasSurface{};
         NativeVisualOptions nextVisual;
         u64 nextVisualRevision{};
         int limit{}, selectedFrameGenEngine{}; float rate{}, zoom{};
         {
             std::unique_lock lock(state);
-            cv.wait(lock, [&] {
+            auto cursorReadyAt = [&]() -> Clock::time_point {
+                if (fps <= 0 || lastDrawTime == Clock::time_point{}) return Clock::time_point::min();
+                const int pacedHz = std::max(fps, 20);
+                return lastDrawTime + std::chrono::nanoseconds(1000000000LL / pacedHz);
+            };
+            auto canDrawNow = [&]() -> bool {
                 if (stop || surfaceDirty) return true;
-                if (!dirty) return false;
-                if (hasSurface && renderer && !renderer->ReadyToDraw()) {
-                    if (DiagnosticsEnabled()) ++metricBusy;
-                    return false;
+                const bool hasContent = dirty;
+                const bool hasCursorOnly = !dirty && cursorDirty;
+                if (!hasContent && !hasCursorOnly) return false;
+                if (hasSurface && renderer) {
+                    if (!renderer->ReadyToDraw()) {
+                        if (DiagnosticsEnabled()) ++metricBusy;
+                        return false;
+                    }
+                    // Reserve swapchain slot headroom for real repaints when only
+                    // the cursor moved while a prior GPU submission is still pending.
+                    if (hasCursorOnly && gpuPending > 0) return false;
                 }
+                if (hasCursorOnly && fps > 0 && Clock::now() < cursorReadyAt()) return false;
                 if (!hasSurface || !paceDisplayX) return true;
                 const auto timeline = displayXFrameTimeline.load(std::memory_order_relaxed);
                 if (timeline < 0 || timeline != lastDisplayXTimeline) return true;
@@ -838,9 +861,17 @@ void NativeScreen::Worker() {
                 return std::ranges::any_of(latest.entries, [](const auto& e) {
                     return e.external && e.external->presentMode == 2;
                 });
-            });
+            };
+            for (;;) {
+                if (canDrawNow()) break;
+                if (!dirty && cursorDirty && fps > 0 && (!hasSurface || gpuPending == 0)) {
+                    cv.wait_until(lock, cursorReadyAt(), canDrawNow);
+                } else {
+                    cv.wait(lock, canDrawNow);
+                }
+            }
             if (stop) break;
-            if (!dirty) continue;
+            if (!dirty && !cursorDirty && !surfaceDirty) continue;
             // Select the scene under the lock returned by wait. No second slot
             // check or mutex round trip is required before claiming the frame.
             if (!recycled.empty()) { frame = std::move(recycled.back()); recycled.pop_back(); }
@@ -851,7 +882,7 @@ void NativeScreen::Worker() {
             frame.cursor = latest.cursor;
             frame.cursorPixels = latest.cursorPixels;
             frame.cursorX = latest.cursorX; frame.cursorY = latest.cursorY;
-            dirty = false; drawing = true;
+            dirty = false; cursorDirty = false; drawing = true;
             changeSurface = std::exchange(surfaceDirty, false);
             nextHasSurface = surface != nullptr;
             if (changeSurface && surface) { nextSurface = surface; ANativeWindow_acquire(nextSurface); }
@@ -859,7 +890,7 @@ void NativeScreen::Worker() {
             changeVisual = std::exchange(visualDirty, false) || changeSurface;
             if (changeVisual) { nextVisual = visualOptions; nextVisualRevision = visualRevision; }
             fs = fullscreen; visible = cursorVisible; limit = fps; rate = refresh;
-            zoom = magnifierZoom;
+            zoom = magnifierZoom; imeOffset = imeOffsetY;
         }
         bool submitted = false;
         const bool trace = DiagnosticsEnabled();
@@ -879,7 +910,10 @@ void NativeScreen::Worker() {
                 renderer->Surface(std::exchange(nextSurface, nullptr));
                 hasSurface = nextHasSurface;
             }
-            if (changeOptions) renderer->Options(fs, visible, limit, rate, zoom);
+            if (changeOptions) {
+                renderer->SetImeOffsetY(imeOffset);
+                renderer->Options(fs, visible, limit, rate, zoom);
+            }
             if (changeVisual) {
                 // Settings can replace samplers, swapchain images and fences.
                 // Retire registered frames before invalidating those handles.
@@ -922,6 +956,7 @@ void NativeScreen::Worker() {
         {
             std::lock_guard lock(state);
             if (submitted) {
+                lastDrawTime = Clock::now();
                 inFlight.push_back(std::move(frame));
             }
             if (frameGenRequested.load(std::memory_order_relaxed)) visualState = renderer->VisualState();

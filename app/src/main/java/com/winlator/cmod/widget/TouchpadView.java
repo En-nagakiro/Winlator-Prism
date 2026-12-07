@@ -110,6 +110,8 @@ public class TouchpadView extends View {
     private final RectF ringBounds = new RectF();
 
     private final int[] clampedTmp = new int[2];
+    private final int[] touchpadScreenLoc = new int[2];
+    private final int[] rendererScreenLoc = new int[2];
 
     private Handler timeoutHandler;
     private Runnable hideControlsRunnable;
@@ -164,7 +166,7 @@ public class TouchpadView extends View {
         setFocusableInTouchMode(false);
         setWillNotDraw(false);
         setPointerIcon(PointerIcon.load(getResources(), R.drawable.hidden_pointer_arrow));
-        updateXform(AppUtils.getScreenWidth(), AppUtils.getScreenHeight(), xServer.screenInfo.width, xServer.screenInfo.height);
+        updateTransformNow();
         this.preferences = PreferenceManager.getDefaultSharedPreferences(context);
         refreshPrismTouchPreferences();
 
@@ -198,13 +200,24 @@ public class TouchpadView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        updateXform(w, h, xServer.screenInfo.width, xServer.screenInfo.height);
+        updateTransformNow();
     }
 
     public void updateTransformNow() {
-        if (getWidth() > 0 && getHeight() > 0) {
-            updateXform(getWidth(), getHeight(), xServer.screenInfo.width, xServer.screenInfo.height);
+        XServerRendererView rendererView = xServer.getXServerView();
+        int outerW;
+        int outerH;
+        if (rendererView != null && rendererView.getWidth() > 0 && rendererView.getHeight() > 0) {
+            outerW = rendererView.getWidth();
+            outerH = rendererView.getHeight();
+        } else if (getWidth() > 0 && getHeight() > 0) {
+            outerW = getWidth();
+            outerH = getHeight();
+        } else {
+            outerW = AppUtils.getScreenWidth();
+            outerH = AppUtils.getScreenHeight();
         }
+        updateXform(outerW, outerH, xServer.screenInfo.width, xServer.screenInfo.height);
     }
 
     private void updateXform(int outerWidth, int outerHeight, int innerWidth, int innerHeight) {
@@ -221,12 +234,60 @@ public class TouchpadView extends View {
         }
     }
 
+    public static void mapTouchPointToScreen(float rawX, float rawY,
+                                             int touchpadOriginX, int touchpadOriginY,
+                                             int rendererOriginX, int rendererOriginY,
+                                             int surfaceWidth, int surfaceHeight,
+                                             int screenWidth, int screenHeight,
+                                             boolean fullscreen,
+                                             int[] out) {
+        float surfaceX = rawX + (touchpadOriginX - rendererOriginX);
+        float surfaceY = rawY + (touchpadOriginY - rendererOriginY);
+        NativeX11View.mapSurfacePointToScreen(
+                surfaceX, surfaceY,
+                surfaceWidth, surfaceHeight,
+                screenWidth, screenHeight,
+                fullscreen, out);
+    }
+
     private void transformAndClamp(float rawX, float rawY, int[] out) {
-        float[] transformedPoint = XForm.transformPoint(xform, rawX, rawY);
-        int maxX = Math.max(0, xServer.screenInfo.width - 1);
-        int maxY = Math.max(0, xServer.screenInfo.height - 1);
-        out[0] = Math.max(0, Math.min(maxX, Math.round(transformedPoint[0])));
-        out[1] = Math.max(0, Math.min(maxY, Math.round(transformedPoint[1])));
+        XServerRendererView rendererView = xServer.getXServerView();
+        int surfaceW;
+        int surfaceH;
+        int touchpadOriginX = 0;
+        int touchpadOriginY = 0;
+        int rendererOriginX = 0;
+        int rendererOriginY = 0;
+        boolean fullscreen = false;
+        if (rendererView != null && rendererView.getWidth() > 0 && rendererView.getHeight() > 0) {
+            surfaceW = rendererView.getWidth();
+            surfaceH = rendererView.getHeight();
+            fullscreen = rendererView.isFullscreen();
+            if (getParent() != null && getParent() == rendererView.getParent()) {
+                touchpadOriginX = Math.round(getX());
+                touchpadOriginY = Math.round(getY());
+                rendererOriginX = Math.round(rendererView.getX());
+                rendererOriginY = Math.round(rendererView.getY());
+            } else {
+                getLocationOnScreen(touchpadScreenLoc);
+                rendererView.getLocationOnScreen(rendererScreenLoc);
+                touchpadOriginX = touchpadScreenLoc[0];
+                touchpadOriginY = touchpadScreenLoc[1];
+                rendererOriginX = rendererScreenLoc[0];
+                rendererOriginY = rendererScreenLoc[1];
+            }
+        } else {
+            surfaceW = getWidth() > 0 ? getWidth() : AppUtils.getScreenWidth();
+            surfaceH = getHeight() > 0 ? getHeight() : AppUtils.getScreenHeight();
+            if (rendererView != null) fullscreen = rendererView.isFullscreen();
+        }
+        mapTouchPointToScreen(
+                rawX, rawY,
+                touchpadOriginX, touchpadOriginY,
+                rendererOriginX, rendererOriginY,
+                surfaceW, surfaceH,
+                xServer.screenInfo.width, xServer.screenInfo.height,
+                fullscreen, out);
     }
 
     private class Finger {
@@ -975,8 +1036,8 @@ public class TouchpadView extends View {
     }
 
     public void toggleFullscreen() {
-        postDelayed(() -> updateXform(getWidth(), getHeight(), xServer.screenInfo.width, xServer.screenInfo.height),
-                UPDATE_FORM_DELAYED_TIME);
+        updateTransformNow();
+        postDelayed(this::updateTransformNow, UPDATE_FORM_DELAYED_TIME);
     }
 
     public void setMouseEnabled(boolean enabled) {

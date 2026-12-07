@@ -45,7 +45,7 @@ class EGLNativeRenderer final : public NativeRenderer {
     EGLSurface surface{EGL_NO_SURFACE};
     GLuint program{}, quadBuffer{};
     GLint rect{}, view{}, swap{}, alpha{}, uvMax{};
-    bool fullscreen{}, cursorVisible{true};
+    bool fullscreen{}, cursorVisible{true}, imeOffsetY{};
     float zoom{1.f};
     u64 serial{};
     NativeMagnifierPan pan;
@@ -307,7 +307,7 @@ class EGLNativeRenderer final : public NativeRenderer {
         outerH = ANativeWindow_getHeight(window);
         if (outerW <= 0 || outerH <= 0)
             return false;
-        geometry.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan);
+        geometry.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan, imeOffsetY);
         glViewport(0, 0, outerW, outerH);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0, 0, 0, 1);
@@ -395,6 +395,9 @@ class EGLNativeRenderer final : public NativeRenderer {
         if (zoom != value)
             pan.Reset();
         zoom = value;
+    }
+    void SetImeOffsetY(bool enabled) override {
+        imeOffsetY = enabled;
     }
     void VisualOptions(const NativeVisualOptions &options) override {
         filter = options.filter == 1 ? 1 : 0;

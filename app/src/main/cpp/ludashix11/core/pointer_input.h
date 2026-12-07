@@ -20,8 +20,8 @@ public:
 private:
     struct Point { int16_t x, y; };
 
-    void UpdatePosition(int16_t nextX, int16_t nextY);
-    void SetAnchor(int16_t nextX, int16_t nextY);
+    void UpdatePosition(int16_t nextX, int16_t nextY, bool notifyOnCrossing);
+    void SetAnchor(int16_t nextX, int16_t nextY, bool notifyOnCrossing);
 
     DisplayRuntime& display;
     const int32_t width, height, overscroll;

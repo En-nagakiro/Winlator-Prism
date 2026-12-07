@@ -88,9 +88,9 @@ public:
 
     void UpdatePointer(u32 mode);
 
-    PointerSprite* UpdatePointerPosition(s32 x, s32 y, u32 mode, bool notify);
+    PointerSprite* UpdatePointerPosition(s32 x, s32 y, u32 mode, bool notify, bool notifyOnCrossing = false);
 
-    void OnPointerMove(s32 x, s32 y);
+    void OnPointerMove(s32 x, s32 y, bool notifyOnCrossing = false);
 
     void OnPointerButtonChange(u16 button, bool down);
 
@@ -111,6 +111,7 @@ private:
         u16 code{};
         bool down{};
         bool replay{};
+        bool notifyOnCrossing{};
         u32 time{};
         u32 state{};
         u64 order{};

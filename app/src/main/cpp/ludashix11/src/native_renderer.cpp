@@ -67,6 +67,11 @@ public:
             UpdateTransform();
         }
     }
+    void SetImeOffsetY(bool enabled) override {
+        if (imeOffsetY == enabled) return;
+        imeOffsetY = enabled;
+        if (context) UpdateTransform();
+    }
     void VisualOptions(const NativeVisualOptions& options) override {
         if (!context) return;
         context->setFilterMode(options.filter);
@@ -250,7 +255,7 @@ private:
             cursorID = d.ID();
         }
         context->swapExternalScene(scene, frame.cursorX, frame.cursorY, cursor && bool(frame.cursor));
-        if (zoom > 1.f && (frame.cursorX != lastCursorX || frame.cursorY != lastCursorY)) {
+        if ((zoom > 1.f || imeOffsetY) && (frame.cursorX != lastCursorX || frame.cursorY != lastCursorY)) {
             lastCursorX = frame.cursorX;
             lastCursorY = frame.cursorY;
             UpdateTransform();
@@ -268,8 +273,13 @@ private:
         const float baseX = width * (1.f - baseSx) * .5f;
         const float baseY = height * (1.f - baseSy) * .5f;
         magnifierPan.Update(lastCursorX, lastCursorY, width, height, zoom);
+        float offsetY = baseY - magnifierPan.y * baseSy;
+        if (imeOffsetY && zoom <= 1.f && !fullscreen) {
+            const float halfH = height * .5f;
+            offsetY -= std::clamp(float(lastCursorY) - halfH * .5f, 0.f, halfH);
+        }
         context->setTransform(baseX - magnifierPan.x * baseSx,
-                              baseY - magnifierPan.y * baseSy,
+                              offsetY,
                               baseSx * zoom, baseSy * zoom);
     }
     // The completion worker reads only immutable submission handles, never
@@ -298,7 +308,7 @@ private:
     int width, height;
     const bool validation;
     const NativeRendererConfig rendererConfig;
-    bool fullscreen{}, cursor{true};
+    bool fullscreen{}, cursor{true}, imeOffsetY{};
     float refresh{60}, zoom{1.f};
     int lastCursorX{}, lastCursorY{};
     NativeMagnifierPan magnifierPan{};

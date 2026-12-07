@@ -2,9 +2,13 @@
 #include "native_renderer_config.h"
 
 #include <array>
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <android/native_window.h>
 #include <sys/epoll.h>
 #include "base/owned_descriptor.h"
@@ -59,6 +63,16 @@ public:
 
     void UpdateSurface(ANativeWindow* window) const;
 
+    struct QueuedHostInput {
+        enum class Kind : u8 { MoveTo, MoveBy, AnchorTo, RawInput, Button, Key, KeyWithKeysym };
+        Kind kind;
+        s32 a{};
+        s32 b{};
+    };
+
+    void EnqueueHostInput(QueuedHostInput item);
+    bool HasQueuedHostInputs() const { return hasQueuedInputs.load(std::memory_order_acquire); }
+
     void Start(const std::string& path, const std::string& shm_path);
     void NotifyScreen();
     // All accessed under DisplayRuntime::Lock. Producer fence signaling needs an
@@ -93,6 +107,8 @@ private:
 
     void RunLoop();
 
+    void DrainHostInputs();
+
     void OnClientConnection(OwnedDescriptor socket);
 
     u64 GetSystemTime() const;
@@ -103,6 +119,9 @@ private:
     u64 start_time{};
     size_t syncWaiters{};
     std::recursive_mutex mutex;
+    std::mutex inputMutex;
+    std::deque<QueuedHostInput> queuedInputs;
+    std::atomic<bool> hasQueuedInputs{false};
     OwnedDescriptor server_fd{};
     OwnedDescriptor epoll_fd{};
     OwnedDescriptor shutdown_fd{};

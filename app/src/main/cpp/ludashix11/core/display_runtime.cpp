@@ -88,6 +88,76 @@ void DisplayRuntime::Shutdown() {
 void DisplayRuntime::NotifyScreen() {
     if (completion_fd) { uint64_t one = 1; (void)write(completion_fd.Get(), &one, sizeof(one)); }
 }
+void DisplayRuntime::EnqueueHostInput(QueuedHostInput item) {
+    bool wake = false;
+    {
+        std::lock_guard lock(inputMutex);
+        if (item.kind == QueuedHostInput::Kind::MoveTo &&
+            !queuedInputs.empty() &&
+            queuedInputs.back().kind == QueuedHostInput::Kind::MoveTo) {
+            queuedInputs.back().a = item.a;
+            queuedInputs.back().b = item.b;
+            return;
+        }
+        if (item.kind == QueuedHostInput::Kind::MoveBy &&
+            !queuedInputs.empty() &&
+            queuedInputs.back().kind == QueuedHostInput::Kind::MoveBy) {
+            const int64_t sx = int64_t(queuedInputs.back().a) + item.a;
+            const int64_t sy = int64_t(queuedInputs.back().b) + item.b;
+            if (sx >= INT16_MIN && sx <= INT16_MAX && sy >= INT16_MIN && sy <= INT16_MAX) {
+                queuedInputs.back().a = static_cast<s32>(sx);
+                queuedInputs.back().b = static_cast<s32>(sy);
+                return;
+            }
+        }
+        if (queuedInputs.size() < 4096) {
+            wake = queuedInputs.empty();
+            queuedInputs.push_back(item);
+            hasQueuedInputs.store(true, std::memory_order_release);
+        }
+    }
+    if (wake) NotifyScreen();
+}
+void DisplayRuntime::DrainHostInputs() {
+    if (!hasQueuedInputs.load(std::memory_order_acquire)) return;
+    std::deque<QueuedHostInput> batch;
+    {
+        std::lock_guard lock(inputMutex);
+        batch.swap(queuedInputs);
+        hasQueuedInputs.store(false, std::memory_order_release);
+    }
+    if (batch.empty()) return;
+    auto lock = Lock();
+    for (const auto& item : batch) {
+        try {
+            switch (item.kind) {
+            case QueuedHostInput::Kind::MoveTo:
+                PointerDevice().MoveTo(static_cast<int16_t>(item.a), static_cast<int16_t>(item.b));
+                break;
+            case QueuedHostInput::Kind::MoveBy:
+                PointerDevice().MoveBy(static_cast<int16_t>(item.a), static_cast<int16_t>(item.b));
+                break;
+            case QueuedHostInput::Kind::AnchorTo:
+                PointerDevice().AnchorTo(static_cast<int16_t>(item.a), static_cast<int16_t>(item.b));
+                break;
+            case QueuedHostInput::Kind::RawInput:
+                PointerDevice().SetRawInputEnabled(item.a != 0);
+                break;
+            case QueuedHostInput::Kind::Button:
+                PointerDevice().SetButton(static_cast<uint16_t>(item.a), item.b != 0);
+                break;
+            case QueuedHostInput::Kind::Key:
+                Keys().SetKeyState(static_cast<uint32_t>(item.a), item.b != 0);
+                break;
+            case QueuedHostInput::Kind::KeyWithKeysym:
+                Keys().SetKeyState(static_cast<uint32_t>(item.a), true, static_cast<uint32_t>(item.b));
+                break;
+            }
+        } catch (const std::exception& e) {
+            diagnostics::Write(diagnostics::Severity::Warning, "X11 host input: {}", e.what());
+        }
+    }
+}
 void DisplayRuntime::SetWritable(int fd, bool enabled) {
     if (!epoll_fd) return;
     epoll_event e{}; e.data.fd = fd;
@@ -100,6 +170,7 @@ void DisplayRuntime::SetWritable(int fd, bool enabled) {
 }
 void DisplayRuntime::RunLoop() {
     for (;;) {
+        DrainHostInputs();
         int timeout;
         bool pendingPresents;
         {
@@ -110,9 +181,11 @@ void DisplayRuntime::RunLoop() {
             // socket was drained. Poll epoll without sleeping in that case.
             for (const auto& [fd, client] : clients)
                 if (client->HasPendingRequests()) { timeout = 0; break; }
+            if (HasQueuedHostInputs()) timeout = 0;
         }
         int count = epoll_wait(epoll_fd.Get(), events.data(), events.size(), timeout);
         if (count < 0) { if (errno == EINTR) continue; break; }
+        DrainHostInputs();
         // Prioritize producer buffer returns over another batch of requests.
         // This also services completions when a client keeps epoll continuously busy.
         if (pendingPresents) {
@@ -179,6 +252,7 @@ void DisplayRuntime::RunLoop() {
             }
             if (fd == completion_fd.Get()) {
                 uint64_t value; while (read(fd, &value, sizeof(value)) > 0) {}
+                DrainHostInputs();
                 try { screen->DispatchCompletions(); }
                 catch (const std::exception& e) { diagnostics::Write(diagnostics::Severity::Warning, "X11 completion: {}", e.what()); }
                 // Resume only the clients whose SYNC fence is signaled; never spin in AwaitFence.
