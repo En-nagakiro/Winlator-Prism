@@ -373,7 +373,6 @@
   <string name="proton_options">"Opções do Proton"</string>
   <string name="reconfigure">"Reconfigurar"</string>
   <string name="do_you_want_to_reconfigure_wine">"Deseja reconfigurar este container na próxima inicialização? Isso removerá a marca de data e hora para executar a configuração do Wine novamente."</string>
-  <string name="xr">"XR"</string>
   <string name="primary_controller">"Controle principal"</string>
   <string name="left_controller">"Controle esquerdo"</string>
   <string name="right_controller">"Controle direito"</string>
@@ -428,7 +427,6 @@
   <string name="invert_x_axis_right">"Inverter eixo X (analógico direito)"</string>
   <string name="invert_y_axis_right">"Inverter eixo Y (analógico direito)"</string>
   <string name="save">"Salvar"</string>
-  <string name="use_xr">"Usar integração OpenXR"</string>
   <string name="not_connected">"Não conectada"</string>
   <string name="preferences_button_text">"   PREFERÊNCIAS   "</string>
   <string name="help_button_text">"   AJUDA   "</string>
@@ -501,7 +499,6 @@
   <string name="pref_enableGboardCJK_summary">"Pode exigir Android 14 e Gboard 14"</string>
   <string name="pref_clipboardEnable">"Compartilhar área de transferência"</string>
   <string name="pref_requestNotificationPermission">"Solicitar permissão de notificações"</string>
-  <string name="pref_xrMode">"Modo XR do Meta Oculus"</string>
   <string name="pref_configureResponseToUserActions">"Configurar resposta às ações do usuário"</string>
   <string name="pref_storeSecondaryDisplayPreferencesSeparately">"Armazenar separadamente as preferências de monitores secundários"</string>
   <string name="pref_storeSecondaryDisplayPreferencesSeparately_summary">"Abra esta tela no monitor que deseja configurar"</string>

@@ -124,8 +124,6 @@ data class SettingsModel(
     val cursorLock: Boolean,
     val xInput: Boolean,
     val useDri3: Boolean,
-    val useXr: Boolean,
-    val xrSupported: Boolean,
     val highRefreshRate: Boolean,
     val fileProvider: Boolean,
     val openInBrowser: Boolean,
@@ -343,10 +341,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                             model.useDri3,
                             uiStr(R.string.prism_set_hint_dri3)
                         ) { callbacks.onBooleanChanged("use_dri3", it) }
-                        if (model.xrSupported) {
-                            GroupDivider()
-                            ToggleRow(stringResource(R.string.use_xr), model.useXr) { callbacks.onBooleanChanged("use_xr", it) }
-                        }
                         GroupDivider()
                         ToggleRow(
                             uiStr(R.string.ui_disable_xinput),

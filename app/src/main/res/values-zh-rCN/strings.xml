@@ -429,7 +429,6 @@
     <string name="invert_x_axis_right">反转 X 轴 (右摇杆)</string>
     <string name="invert_y_axis_right">反转 Y 轴 (右摇杆)</string>
     <string name="save">保存</string>
-    <string name="use_xr">启用 OpenXR 联动</string>
     <string name="not_connected">未连接</string>
     <string name="preferences_button_text">   偏好设置</string>
     <string name="help_button_text">   帮助</string>
@@ -502,7 +501,6 @@
     <string name="pref_enableGboardCJK_summary">可能需要 Android 14 及 Gboard 14 以上版本</string>
     <string name="pref_clipboardEnable">剪贴板共享</string>
     <string name="pref_requestNotificationPermission">请求通知栏权限</string>
-    <string name="pref_xrMode">Meta Oculus XR 模式</string>
     <string name="pref_configureResponseToUserActions">配置用户操作响应行为</string>
     <string name="pref_storeSecondaryDisplayPreferencesSeparately">单独保存副显示屏的偏好设置</string>
     <string name="pref_storeSecondaryDisplayPreferencesSeparately_summary">请在要配置的目标显示屏上打开此界面</string>
