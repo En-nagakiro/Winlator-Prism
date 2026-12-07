@@ -1,0 +1,300 @@
+package com.winlator.cmod.runtime
+
+import com.winlator.cmod.core.AudioOutputSettings
+import com.winlator.cmod.core.model.AudioConfig
+import com.winlator.cmod.core.model.ContainerConfig
+import com.winlator.cmod.core.model.DisplayConfig
+import com.winlator.cmod.core.model.DisplayServer
+import com.winlator.cmod.core.model.DriveMapping
+import com.winlator.cmod.core.model.EmulatorConfig
+import com.winlator.cmod.core.model.SurfaceFormat
+import com.winlator.cmod.core.model.VideoConfig
+import com.winlator.cmod.core.model.WineConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class RuntimeLaunchSpecBuilderTest {
+
+    private fun baseSnapshot(
+        isArm64EC: Boolean = true,
+        isProton: Boolean = true,
+        isXrandrCapable: Boolean = true,
+        gpuRendererString: String? = "Adreno (TM) 650",
+        subreaperPath: String? = "/data/app/lib/arm64/libsubreaper.so",
+        existingHostLibs: Set<String> = setOf(
+            "/data/user/0/com.winlator.prism/files/imagefs/usr/lib/libandroid-sysvshm.so",
+            "/data/app/lib/arm64/libfusedircache.so",
+            "/data/app/lib/arm64/libfakeinput.so",
+            "/system/lib64/libjpeg.so",
+            "/system_ext/lib64/libcrypto.so",
+        ),
+        box64PresetEnv: Map<String, String> = mapOf("BOX64_DYNAREC_BIGBLOCK" to "1"),
+        fexcorePresetEnv: Map<String, String> = mapOf("FEX_TSOENABLED" to "1"),
+        prefs: LaunchPreferencesSnapshot = LaunchPreferencesSnapshot(),
+        appLocale: String = "zh_CN",
+        compatEnvOverrides: Map<String, String> = emptyMap(),
+        guestCommandArgs: List<String> = listOf("wine", "explorer", "/desktop=shell,1280x720", "C:\\My Games\\Nine Sols.exe"),
+    ): LaunchEnvironmentSnapshot = LaunchEnvironmentSnapshot(
+        imageFsRoot = File("/data/user/0/com.winlator.prism/files/imagefs"),
+        winePath = File("/data/user/0/com.winlator.prism/files/imagefs/opt/proton-11.0-7-arm64ec"),
+        winePrefix = File("/data/user/0/com.winlator.prism/files/imagefs/home/xuser/.wine"),
+        nativeLibDir = File("/data/app/lib/arm64"),
+        isArm64EC = isArm64EC,
+        isProton = isProton,
+        isXrandrCapable = isXrandrCapable,
+        gpuRendererString = gpuRendererString,
+        primaryDns = "223.5.5.5",
+        existingHostLibs = existingHostLibs,
+        subreaperExecutablePath = subreaperPath,
+        box64PresetEnv = box64PresetEnv,
+        fexcorePresetEnv = fexcorePresetEnv,
+        prefs = prefs,
+        appLocale = appLocale,
+        compatEnvOverrides = compatEnvOverrides,
+        guestCommandArgs = guestCommandArgs,
+    )
+
+    @Test
+    fun ldPreloadPlacesFuseDirCacheStrictlyBeforeFakeInputAndDeduplicates() {
+        val cfg = ContainerConfig(
+            id = 1,
+            env = linkedMapOf(
+                "LD_PRELOAD" to "/custom/user.so:/system/lib64/libjpeg.so",
+                "MANGOHUD" to "1",
+                "MANGOHUD_CONFIG" to "fps",
+            ),
+        )
+        val spec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot())
+
+        val preload = spec.env.getValue("LD_PRELOAD").split(':')
+        val sysvIdx = preload.indexOf("/data/user/0/com.winlator.prism/files/imagefs/usr/lib/libandroid-sysvshm.so")
+        val fuseIdx = preload.indexOf("/data/user/0/com.winlator.prism/files/imagefs/usr/lib/libfusedircache.so")
+        val fakeIdx = preload.indexOf("/data/user/0/com.winlator.prism/files/imagefs/usr/lib/libfakeinput.so")
+        val jpegIdx = preload.indexOf("/system/lib64/libjpeg.so")
+        val cryptoIdx = preload.indexOf("/system_ext/lib64/libcrypto.so")
+        val userIdx = preload.indexOf("/custom/user.so")
+
+        assertTrue("sysvshm must be first", sysvIdx == 0)
+        assertTrue("libfusedircache must strictly precede libfakeinput", fuseIdx in 1 until fakeIdx)
+        assertTrue("libjpeg after libfakeinput", fakeIdx < jpegIdx)
+        assertTrue("libcrypto after libjpeg", jpegIdx < cryptoIdx)
+        assertTrue("user LD_PRELOAD appended last", cryptoIdx < userIdx)
+        assertEquals("duplicate libjpeg must be deduplicated", preload.size, preload.distinct().size)
+
+        // MANGOHUD* must be stripped.
+        assertFalse(spec.env.containsKey("MANGOHUD"))
+        assertFalse(spec.env.containsKey("MANGOHUD_CONFIG"))
+
+        // Preload staging plan copies both fusedircache and fakeinput atomically.
+        assertEquals(2, spec.preloadStaging.size)
+        assertEquals("libfusedircache.so", spec.preloadStaging[0].destination.name)
+        assertTrue(spec.preloadStaging[0].atomic)
+        assertEquals("libfakeinput.so", spec.preloadStaging[1].destination.name)
+    }
+
+    @Test
+    fun prismFuseDirCacheZeroOmitsFuseDirCacheFromPreloadAndStaging() {
+        val cfg = ContainerConfig(
+            id = 1,
+            env = mapOf("PRISM_FUSE_DIRCACHE" to "0"),
+        )
+        val spec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot())
+
+        val preload = spec.env.getValue("LD_PRELOAD")
+        assertFalse(preload.contains("libfusedircache.so"))
+        assertTrue(preload.contains("libfakeinput.so"))
+        assertEquals(listOf("libfakeinput.so"), spec.preloadStaging.map { it.destination.name })
+    }
+
+    @Test
+    fun maliForcesBox64Mmap32ZeroAndNonArm64Mmap32SetsDisablePlaced() {
+        val cfg = ContainerConfig(id = 1)
+
+        val maliSpec = RuntimeLaunchSpecBuilder.build(
+            cfg,
+            baseSnapshot(
+                isArm64EC = false,
+                gpuRendererString = "Mali-G78",
+                box64PresetEnv = mapOf("BOX64_MMAP32" to "1"),
+            ),
+        )
+        assertEquals("0", maliSpec.env["BOX64_MMAP32"])
+        assertNull(maliSpec.env["WRAPPER_DISABLE_PLACED"])
+
+        val adrenoNonArm64Spec = RuntimeLaunchSpecBuilder.build(
+            cfg,
+            baseSnapshot(
+                isArm64EC = false,
+                gpuRendererString = "Adreno (TM) 650",
+                box64PresetEnv = mapOf("BOX64_MMAP32" to "1"),
+            ),
+        )
+        assertEquals("1", adrenoNonArm64Spec.env["BOX64_MMAP32"])
+        assertEquals("1", adrenoNonArm64Spec.env["WRAPPER_DISABLE_PLACED"])
+        // Non-ARM64EC launches through box64 with structured argv preserving spaces in exe path.
+        assertEquals("/data/app/lib/arm64/libsubreaper.so", adrenoNonArm64Spec.argv[0])
+        assertEquals("/data/user/0/com.winlator.prism/files/imagefs/usr/bin/box64", adrenoNonArm64Spec.argv[1])
+        assertEquals("C:\\My Games\\Nine Sols.exe", adrenoNonArm64Spec.argv.last())
+    }
+
+    @Test
+    fun arm64ecSetsHoDllForceSsbsAndProtonOffscreenCheckWithoutLdd() {
+        val fexCfg = ContainerConfig(
+            id = 1,
+            emulator = EmulatorConfig(emulator = "FEXCore", forceSsbs = true),
+            env = mapOf("WINE_FORCE_SSBS" to "0"), // saved compat flag must win
+        )
+        val fexSpec = RuntimeLaunchSpecBuilder.build(fexCfg, baseSnapshot(isArm64EC = true, isProton = true))
+        assertEquals("libwow64fex.dll", fexSpec.env["HODLL"])
+        assertEquals("1", fexSpec.env["WINE_FORCE_SSBS"])
+        assertEquals("100", fexSpec.env["WINE_OFFSCREEN_CHECK_MS"])
+        assertEquals("1", fexSpec.env["BOX64_NOBANNER"])
+        assertEquals("zh_CN.UTF-8", fexSpec.env["LC_ALL"])
+        assertEquals("zh_CN.UTF-8", fexSpec.env["LANG"])
+        assertEquals(
+            listOf(
+                "/data/app/lib/arm64/libsubreaper.so",
+                "/data/user/0/com.winlator.prism/files/imagefs/opt/proton-11.0-7-arm64ec/bin/wine",
+                "explorer",
+                "/desktop=shell,1280x720",
+                "C:\\My Games\\Nine Sols.exe",
+            ),
+            fexSpec.argv,
+        )
+        // Confirm zero ldd / checkDependencies spawn anywhere in argv or env.
+        assertFalse(fexSpec.argv.any { it.contains("ldd") })
+
+        val boxCfg = ContainerConfig(
+            id = 1,
+            emulator = EmulatorConfig(emulator = "Box64", forceSsbs = false),
+            env = mapOf("WINE_OFFSCREEN_CHECK_MS" to "250"),
+        )
+        val boxSpec = RuntimeLaunchSpecBuilder.build(boxCfg, baseSnapshot(isArm64EC = true, isProton = true))
+        assertEquals("wowbox64.dll", boxSpec.env["HODLL"])
+        assertEquals("0", boxSpec.env["WINE_FORCE_SSBS"])
+        assertEquals("250", boxSpec.env["WINE_OFFSCREEN_CHECK_MS"])
+    }
+
+    @Test
+    fun displayXEnvSetsAndStripsVulkanLayersCleanly() {
+        val enabledCfg = ContainerConfig(
+            id = 1,
+            display = DisplayConfig(
+                useDisplayX = true,
+                trueDisplayX = true,
+                surfaceFormat = SurfaceFormat.RGBA8,
+                displayXPresentMode = "mailbox",
+                displayXDynamicRange = "hdr",
+            ),
+        )
+        val enabledSpec = RuntimeLaunchSpecBuilder.build(enabledCfg, baseSnapshot())
+        assertEquals("rgba8", enabledSpec.env["WRAPPER_SURFACE_FORMAT"])
+        assertEquals("rgba8", enabledSpec.env["DISPLAYX_SURFACE_FORMAT"])
+        assertEquals("mailbox", enabledSpec.env["DISPLAYX_PRESENT_MODE"])
+        assertEquals(RuntimeLaunchSpecBuilder.DISPLAYX_VK_LAYER, enabledSpec.env["VK_INSTANCE_LAYERS"])
+        assertEquals("1", enabledSpec.env["DXVK_HDR"])
+
+        val disabledCfg = ContainerConfig(
+            id = 1,
+            display = DisplayConfig(
+                useDisplayX = false,
+                trueDisplayX = false,
+                surfaceFormat = SurfaceFormat.BGRA8,
+            ),
+            env = mapOf(
+                "VK_INSTANCE_LAYERS" to "VK_LAYER_OTHER:${RuntimeLaunchSpecBuilder.DISPLAYX_VK_LAYER}:VK_LAYER_SECOND",
+            ),
+        )
+        val disabledSpec = RuntimeLaunchSpecBuilder.build(disabledCfg, baseSnapshot())
+        assertEquals("bgra8", disabledSpec.env["WRAPPER_SURFACE_FORMAT"])
+        assertNull(disabledSpec.env["DISPLAYX_SURFACE_FORMAT"])
+        assertNull(disabledSpec.env["DISPLAYX_PRESENT_MODE"])
+        assertEquals("VK_LAYER_OTHER:VK_LAYER_SECOND", disabledSpec.env["VK_INSTANCE_LAYERS"])
+        assertNull(disabledSpec.env["DXVK_HDR"])
+    }
+
+    @Test
+    fun videoAudioAndBatchedRegistryMutationsApplyCorrectly() {
+        val cfg = ContainerConfig(
+            id = 1,
+            display = DisplayConfig(displayServer = DisplayServer.NATIVE_X11),
+            audio = AudioConfig(
+                driver = AudioConfig.PULSE_DRIVER,
+                pulseLatencyMs = "45",
+            ),
+            video = VideoConfig(
+                builtinDecoder = "ffmpeg",
+                softwareDecoding = true,
+            ),
+            wine = WineConfig(lcAll = "ja_JP.UTF-8"),
+            drives = listOf(DriveMapping('D', "/storage/emulated/0/Download")),
+        )
+        val spec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot(isXrandrCapable = true))
+        assertEquals("1", spec.env["WINE_USE_DMO"])
+        assertEquals("1", spec.env["WINE_DO_NOT_CREATE_DXGI_DEVICE_MANAGER"])
+        assertEquals("45", spec.env["PULSE_LATENCY_MSEC"])
+        assertTrue(spec.env.getValue("PULSE_SERVER").endsWith("/usr/tmp/.sound/PS0"))
+        assertEquals("ja_JP.UTF-8", spec.env["LC_ALL"])
+        assertEquals(listOf("/storage/emulated/0/Download"), spec.bindingPaths)
+
+        assertEquals(
+            listOf(
+                RegistryMutation.SetString(RuntimeLaunchSpecBuilder.WINE_DRIVERS_KEY, "Audio", "pulse"),
+                RegistryMutation.SetString(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "EmulateModelist", "Y"),
+                RegistryMutation.SetString(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "EmulateModeset", "Y"),
+                RegistryMutation.SetString(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "ClientSideWithRender", "N"),
+            ),
+            spec.registryOps,
+        )
+
+        // Verify batched registry application writes all mutations in a single open/close pass.
+        val recorded = ArrayList<String>()
+        var closedCount = 0
+        val sink = object : RuntimeLaunchSpecBuilder.RegistryEditorSink {
+            override fun setStringValue(key: String, name: String, value: String) {
+                recorded.add("SET:$key:$name=$value")
+            }
+
+            override fun removeValue(key: String, name: String) {
+                recorded.add("DEL:$key:$name")
+            }
+
+            override fun close() {
+                closedCount++
+            }
+        }
+        RuntimeLaunchSpecBuilder.applyRegistryMutations(sink, spec.registryOps)
+        assertEquals(1, closedCount)
+        assertEquals(
+            listOf(
+                "SET:${RuntimeLaunchSpecBuilder.WINE_DRIVERS_KEY}:Audio=pulse",
+                "SET:${RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY}:EmulateModelist=Y",
+                "SET:${RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY}:EmulateModeset=Y",
+                "SET:${RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY}:ClientSideWithRender=N",
+            ),
+            recorded,
+        )
+
+        // Non-XRandR + ALSA removes EmulateModelist/EmulateModeset and sets Audio=alsa.
+        val alsaCfg = cfg.copy(
+            audio = AudioConfig(
+                driver = AudioConfig.DEFAULT_DRIVER,
+                alsaAudioApi = AudioOutputSettings.OPENSL_ES,
+                alsaBufferSize = "2048",
+            ),
+            video = VideoConfig(builtinDecoder = "gstreamer", softwareDecoding = false),
+        )
+        val alsaSpec = RuntimeLaunchSpecBuilder.build(alsaCfg, baseSnapshot(isXrandrCapable = false))
+        assertEquals("1", alsaSpec.env["ALSA_USE_SLES"])
+        assertEquals("2048", alsaSpec.env["ALSA_BUFFER_SIZE"])
+        assertNull(alsaSpec.env["WINE_USE_DMO"])
+        assertNull(alsaSpec.env["WINE_DO_NOT_CREATE_DXGI_DEVICE_MANAGER"])
+        assertTrue(alsaSpec.registryOps.contains(RegistryMutation.SetString(RuntimeLaunchSpecBuilder.WINE_DRIVERS_KEY, "Audio", "alsa")))
+        assertTrue(alsaSpec.registryOps.contains(RegistryMutation.RemoveValue(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "EmulateModelist")))
+        assertTrue(alsaSpec.registryOps.contains(RegistryMutation.RemoveValue(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "EmulateModeset")))
+    }
+}
