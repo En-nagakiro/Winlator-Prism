@@ -25,6 +25,12 @@ public class KeyValueSet implements Iterable<String[]> {
 
         while (start < end) {
             int index = data.indexOf("=", start);
+            if (index == -1 || index >= end) {
+                start = end + 1;
+                end = data.indexOf(",", start);
+                if (end == -1) end = data.length();
+                continue;
+            }
             String currKey = data.substring(start, index);
             if (currKey.equals(key)) return new int[]{start, end};
             start = end + 1;
@@ -86,6 +92,7 @@ public class KeyValueSet implements Iterable<String[]> {
     public Iterator<String[]> iterator() {
         final int[] start = {0};
         final int[] end = {data.indexOf(",")};
+        if (end[0] == -1) end[0] = data.length();
         final String[] item = new String[2];
         return new Iterator<String[]>() {
             @Override
@@ -96,8 +103,13 @@ public class KeyValueSet implements Iterable<String[]> {
             @Override
             public String[] next() {
                 int index = data.indexOf("=", start[0]);
-                item[0] = data.substring(start[0], index);
-                item[1] = data.substring(index + 1, end[0]);
+                if (index == -1 || index >= end[0]) {
+                    item[0] = data.substring(start[0], end[0]);
+                    item[1] = "";
+                } else {
+                    item[0] = data.substring(start[0], index);
+                    item[1] = data.substring(index + 1, end[0]);
+                }
                 start[0] = end[0] + 1;
                 end[0] = data.indexOf(",", start[0]);
                 if (end[0] == -1) end[0] = data.length();

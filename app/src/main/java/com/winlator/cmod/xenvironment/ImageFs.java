@@ -54,7 +54,15 @@ public class ImageFs {
 
     public int getVersion() {
         File imgVersionFile = getImgVersionFile();
-        return imgVersionFile.exists() ? Integer.parseInt(FileUtils.readLines(imgVersionFile).get(0)) : 0;
+        if (!imgVersionFile.exists()) return 0;
+        java.util.ArrayList<String> lines = FileUtils.readLines(imgVersionFile);
+        if (lines.isEmpty()) return 0;
+        try {
+            return Integer.parseInt(lines.get(0).trim());
+        }
+        catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     public String getFormattedVersion() {

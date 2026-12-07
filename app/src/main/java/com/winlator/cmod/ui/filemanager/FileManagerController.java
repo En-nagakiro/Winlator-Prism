@@ -744,27 +744,32 @@ public class FileManagerController {
             String winePrefix = getContainerWineHome(container) + "/.wine";
             File shortcutsDir = container.getDesktopDir();
             if (!shortcutsDir.exists()) shortcutsDir.mkdirs();
-            File desktopFile = new File(shortcutsDir, displayName + ".desktop");
+            File desktopFile = getUniqueDestination(shortcutsDir, displayName + ".desktop");
+            String entryName = desktopFile.getName();
+            if (entryName.endsWith(".desktop")) {
+                entryName = entryName.substring(0, entryName.length() - ".desktop".length());
+            }
 
-            try (PrintWriter writer = new PrintWriter(new FileWriter(desktopFile))) {
-                writer.println("[Desktop Entry]");
-                writer.println("Name=" + displayName);
-                writer.println("Exec=env WINEPREFIX=\"" + winePrefix + "\" wine \"" + unixPath + "\"");
-                writer.println("Type=Application");
-                writer.println("Icon=" + displayName);
-                writer.println("container_id:" + container.id);
+            String desktopContent = "[Desktop Entry]\n"
+                    + "Name=" + entryName + "\n"
+                    + "Exec=env WINEPREFIX=\"" + winePrefix + "\" wine \"" + unixPath + "\"\n"
+                    + "Type=Application\n"
+                    + "Icon=" + entryName + "\n"
+                    + "container_id:" + container.id + "\n";
+            if (!FileUtils.writeString(desktopFile, desktopContent)) {
+                throw new IOException("Failed to write shortcut file: " + desktopFile.getAbsolutePath());
             }
             WinToast.show(activity, UiStrings.get(R.string.ui_game_added_to_library), Toast.LENGTH_SHORT);
 
             File iconDir64 = container.getIconsDir(64);
             if (!iconDir64.exists()) iconDir64.mkdirs();
-            File iconDest = new File(iconDir64, displayName + ".png");
+            File iconDest = new File(iconDir64, entryName + ".png");
             boolean iconExtracted = ExeIconExtractor.extractIcon(file, iconDest);
 
             File iconsDir = new File(Environment.getExternalStorageDirectory(), "Winlator/icons");
             if (!iconsDir.exists()) iconsDir.mkdirs();
             if (iconExtracted) {
-                File userIcon = new File(iconsDir, displayName + ".png");
+                File userIcon = new File(iconsDir, entryName + ".png");
                 if (!userIcon.exists()) {
                     try {
                         FileUtils.copy(iconDest, userIcon);
@@ -774,13 +779,13 @@ public class FileManagerController {
 
             File coversDir = new File(Environment.getExternalStorageDirectory(), "Winlator/covers");
             if (!coversDir.exists()) coversDir.mkdirs();
-            File autoCover = new File(coversDir, displayName + ".png");
+            File autoCover = new File(coversDir, entryName + ".png");
             if (autoCover.exists()) autoCover.delete();
             // A new library entry starts with clean artwork state: no stale banner from an earlier
             // game of the same name, and no remembered "not found" from before.
-            File staleBanner = new File(new File(Environment.getExternalStorageDirectory(), "Winlator/banners"), displayName + ".png");
+            File staleBanner = new File(new File(Environment.getExternalStorageDirectory(), "Winlator/banners"), entryName + ".png");
             if (staleBanner.exists()) staleBanner.delete();
-            File staleGenerated = new File(coversDir, displayName + ".gen.png");
+            File staleGenerated = new File(coversDir, entryName + ".gen.png");
             if (staleGenerated.exists()) staleGenerated.delete();
             // Preserve Ludashi artwork handling; no generated icon/blur fallback.
         } catch (Exception e) {
@@ -802,10 +807,30 @@ public class FileManagerController {
         }
 
         final File source = clipboardFile;
+        if (FileUtils.isSymlink(source)) {
+            WinToast.show(activity, "Cannot paste symbolic links", Toast.LENGTH_SHORT);
+            return;
+        }
         File dest = new File(currentDir, source.getName());
+        if (source.isDirectory() && isWithinRoot(currentDir, source)) {
+            WinToast.show(activity, "Cannot paste a folder into itself", Toast.LENGTH_SHORT);
+            return;
+        }
+        if (samePath(source, dest)) {
+            if (isCutOperation) {
+                WinToast.show(activity, "Source and destination are the same", Toast.LENGTH_SHORT);
+                return;
+            }
+            executePaste(source, getUniqueDestination(currentDir, source.getName()));
+            return;
+        }
         if (dest.exists()) {
             List<ThemedAlertHost.Option> options = new ArrayList<>();
             options.add(new ThemedAlertHost.Option("Replace", () -> {
+                if (samePath(source, dest) || (source.isDirectory() && isWithinRoot(dest, source))) {
+                    WinToast.show(activity, "Cannot replace source with itself", Toast.LENGTH_SHORT);
+                    return;
+                }
                 deleteRecursive(dest);
                 executePaste(source, dest);
             }, true));
@@ -853,7 +878,7 @@ public class FileManagerController {
                 if (isCutOperation && !isOperationCancelled) {
                     long srcSize = getFolderSize(source);
                     long dstSize = getFolderSize(dest);
-                    if (srcSize > 0 && srcSize == dstSize && source.canRead()) deleteRecursive(source);
+                    if (dest.exists() && srcSize >= 0 && srcSize == dstSize && source.canRead()) deleteRecursive(source);
                     else throw new IOException("Safety Stop: Sizes mismatch (" + srcSize + " vs " + dstSize + ") or source unreadable.");
                 }
                 new Handler(Looper.getMainLooper()).post(() -> {
@@ -902,6 +927,7 @@ public class FileManagerController {
     }
 
     private long getFolderSize(File file) {
+        if (file == null || FileUtils.isSymlink(file)) return 0;
         long size = 0;
         if (file.isDirectory()) {
             File[] files = file.listFiles();
@@ -913,7 +939,7 @@ public class FileManagerController {
     }
 
     private void copyRecursiveWithProgress(File src, File dst, long totalBytes, AtomicLong copiedBytes) throws IOException {
-        if (isOperationCancelled) return;
+        if (isOperationCancelled || src == null || FileUtils.isSymlink(src)) return;
         if (src.isDirectory()) {
             if (!dst.exists() && !dst.mkdirs()) throw new IOException("Failed to create dir: " + dst.getName());
             String[] children = src.list();
@@ -953,6 +979,8 @@ public class FileManagerController {
     }
 
     private boolean deleteRecursive(File fileOrDirectory) {
+        if (fileOrDirectory == null) return false;
+        if (FileUtils.isSymlink(fileOrDirectory)) return fileOrDirectory.delete();
         boolean allDeleted = true;
         if (fileOrDirectory.isDirectory()) {
             File[] children = fileOrDirectory.listFiles();
@@ -1005,11 +1033,12 @@ public class FileManagerController {
                 "speed", "update", "patch", "loader", "client", "app", "main", "boot", "play",
                 "application", "shipping", "x64", "x86", "win64", "win32", "binaries"
         );
-        boolean isModOrGeneric = false;
-        if (lowerName.contains("mod") || lowerName.contains("fix") || lowerName.contains("crack") || lowerName.contains("patch")) {
+        boolean isModOrGeneric = filename.isEmpty();
+        if (!isModOrGeneric && (lowerName.contains("mod") || lowerName.contains("fix") || lowerName.contains("crack") || lowerName.contains("patch"))) {
             isModOrGeneric = true;
         }
-        if (!isModOrGeneric && filename.length() < 4) isModOrGeneric = true;
+        boolean isAsciiOnly = filename.matches("[\\p{ASCII}]+");
+        if (!isModOrGeneric && (isAsciiOnly ? filename.length() < 4 : filename.length() < 2)) isModOrGeneric = true;
         if (!isModOrGeneric) {
             for (String gen : genericNames) {
                 if (lowerName.equals(gen) || lowerName.startsWith(gen + " ")) {
@@ -1018,6 +1047,7 @@ public class FileManagerController {
                 }
             }
         }
+        String candidate = filename;
         if (isModOrGeneric) {
             File parent = file.getParentFile();
             if (parent != null) {
@@ -1025,21 +1055,33 @@ public class FileManagerController {
                 List<String> genericFolders = Arrays.asList("bin", "bin32", "bin64", "system", "release", "retail", "win64");
                 if (genericFolders.contains(parentName.toLowerCase(Locale.ENGLISH))) {
                     File grandParent = parent.getParentFile();
-                    if (grandParent != null) return cleanGameName(grandParent.getName());
+                    if (grandParent != null) {
+                        String grandParentName = cleanGameName(grandParent.getName());
+                        if (!grandParentName.isEmpty()) candidate = grandParentName;
+                    }
+                } else if (!parentName.isEmpty()) {
+                    candidate = parentName;
                 }
-                return parentName;
             }
         }
-        return filename;
+        if (candidate.isEmpty()) {
+            String raw = file.getName();
+            int dot = raw.lastIndexOf('.');
+            if (dot > 0) raw = raw.substring(0, dot);
+            candidate = raw.replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]", "").replaceAll("\\s+", " ").trim();
+            while (candidate.startsWith(".")) candidate = candidate.substring(1).trim();
+        }
+        return candidate.isEmpty() ? "Game" : candidate;
     }
 
     private String cleanGameName(String filename) {
+        if (filename == null) return "";
         String name = filename;
         int pos = name.lastIndexOf('.');
         if (pos > 0) name = name.substring(0, pos);
         name = name.replace("_", " ").replace(".", " ").replace("-", " ");
         name = name.replaceAll("(?i)\\b(v\\d+|repack|setup|installer|portable|goty|edition)\\b", "");
-        name = name.replaceAll("[^a-zA-Z0-9 ]", "");
+        name = name.replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]", "");
         name = name.replaceAll("\\s+", " ").trim();
         return name;
     }

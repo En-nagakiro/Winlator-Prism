@@ -52,6 +52,20 @@ public class NotificationService extends Service {
             Log.w(TAG, "POST_NOTIFICATIONS permission not granted on API " + Build.VERSION.SDK_INT
                     + "; stopping NotificationService instead of starting foreground keep-alive. "
                     + "Grant notification permission so OEM/Android background policies do not kill running games.");
+            // Satisfy the startForegroundService() contract before stopping so Android
+            // does not throw ForegroundServiceDidNotStartInTimeException.
+            try {
+                ensureNotificationChannel();
+                Notification stub = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
+                        .setSmallIcon(R.drawable.winlator_mark)
+                        .setContentTitle(getString(R.string.app_name))
+                        .setPriority(NotificationCompat.PRIORITY_LOW)
+                        .build();
+                startForegroundCompat(stub);
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } catch (SecurityException | IllegalStateException e) {
+                Log.w(TAG, "Unable to complete foreground handshake before stopping", e);
+            }
             isRunning = false;
             stopSelf();
             return START_NOT_STICKY;
@@ -78,15 +92,7 @@ public class NotificationService extends Service {
                 .build();
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                        MainActivity.NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                );
-            } else {
-                startForeground(MainActivity.NOTIFICATION_ID, notification);
-            }
+            startForegroundCompat(notification);
             isRunning = true;
         } catch (SecurityException | IllegalStateException e) {
             Log.e(TAG, "Failed to start foreground notification service on API " + Build.VERSION.SDK_INT, e);
@@ -94,6 +100,18 @@ public class NotificationService extends Service {
             stopSelf();
         }
         return START_NOT_STICKY;
+    }
+
+    private void startForegroundCompat(Notification notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                    MainActivity.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            );
+        } else {
+            startForeground(MainActivity.NOTIFICATION_ID, notification);
+        }
     }
 
     private void ensureNotificationChannel() {

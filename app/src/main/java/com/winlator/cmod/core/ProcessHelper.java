@@ -140,6 +140,7 @@ public abstract class ProcessHelper {
         EnvironmentManager.setEnvVars(envp);
 
         int pid = -1;
+        boolean waitThreadStarted = false;
         try {
             Log.d("ProcessHelper", "Splitting command: " + command);
             String[] splitCommand = wrapWithSubreaper(splitCommand(command));
@@ -168,11 +169,17 @@ public abstract class ProcessHelper {
                 createDebugThread(process.getErrorStream());
             }
 
-            if (terminationCallback != null) createWaitForThread(process, terminationCallback);
+            if (terminationCallback != null) {
+                createWaitForThread(process, terminationCallback);
+                waitThreadStarted = true;
+            }
 
         }
         catch (Exception e) {
             Log.e("ProcessHelper", "Error executing command: " + command, e);
+            if (terminationCallback != null && !waitThreadStarted) {
+                terminationCallback.call(-1);
+            }
         }
         return pid;
     }

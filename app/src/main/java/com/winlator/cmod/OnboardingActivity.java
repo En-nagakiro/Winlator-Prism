@@ -76,6 +76,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private static final String PREF_INITIAL_WINE = "winz_initial_wine_version";
     private static final String PREF_ASKED_NOTIFICATIONS = "prism_onboarding_asked_notifications";
+    private static final String PREF_ASKED_LEGACY_STORAGE = "prism_onboarding_asked_legacy_storage";
     private static final String BUNDLED_RUNTIME_ID = "bundled:" + ProtonPackageManager.DEFAULT_IDENTIFIER;
     private static final String BUNDLED_RUNTIME_NAME =
             ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER) != null
@@ -89,6 +90,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final int REQUEST_NOTIFICATIONS_ONLY = 825;
     private static final int REQUEST_BATTERY_OPTIMIZATION = 826;
     private static final int REQUEST_NOTIFICATION_SETTINGS = 827;
+    private static final int REQUEST_LEGACY_STORAGE = 828;
 
     private final OkHttpClient http = new OkHttpClient();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -916,12 +918,16 @@ public class OnboardingActivity extends AppCompatActivity {
         }
     }
 
+    private boolean hasLegacyStoragePermissions() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private boolean hasStoragePermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return Environment.isExternalStorageManager();
         }
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        return hasLegacyStoragePermissions();
     }
 
     private boolean hasNotificationPermission() {
@@ -1043,6 +1049,16 @@ public class OnboardingActivity extends AppCompatActivity {
             }
             return;
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && getApplicationInfo().targetSdkVersion < Build.VERSION_CODES.R
+                && !hasLegacyStoragePermissions()
+                && !preferences.getBoolean(PREF_ASKED_LEGACY_STORAGE, false)) {
+            preferences.edit().putBoolean(PREF_ASKED_LEGACY_STORAGE, true).apply();
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE},
+                    REQUEST_LEGACY_STORAGE);
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
             boolean askedBefore = preferences.getBoolean(PREF_ASKED_NOTIFICATIONS, false);
             if (!askedBefore || ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS)) {
@@ -1061,6 +1077,8 @@ public class OnboardingActivity extends AppCompatActivity {
         if (requestCode == REQUEST_STORAGE) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) continuePermissionFlow();
             else Toast.makeText(this, "Storage access is required to manage games.", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQUEST_LEGACY_STORAGE) {
+            continuePermissionFlow();
         } else if (requestCode == REQUEST_NOTIFICATIONS_ONLY) {
             if (!hasNotificationPermission()) {
                 Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();

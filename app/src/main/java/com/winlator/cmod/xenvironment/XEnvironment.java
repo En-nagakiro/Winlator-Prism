@@ -3,6 +3,7 @@ package com.winlator.cmod.xenvironment;
 import android.content.Context;
 
 import com.winlator.cmod.core.FileUtils;
+import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent;
 
 import java.io.File;
@@ -63,11 +64,13 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
     }
 
     public void onPause() {
+        if (ProcessHelper.isSubreaperAvailable()) return;
         GuestProgramLauncherComponent guestProgramLauncherComponent = getComponent(GuestProgramLauncherComponent.class);
         if (guestProgramLauncherComponent != null) guestProgramLauncherComponent.suspendProcess();
     }
 
     public void onResume() {
+        if (ProcessHelper.isSubreaperAvailable()) return;
         GuestProgramLauncherComponent guestProgramLauncherComponent = getComponent(GuestProgramLauncherComponent.class);
         if (guestProgramLauncherComponent != null) guestProgramLauncherComponent.resumeProcess();
     }

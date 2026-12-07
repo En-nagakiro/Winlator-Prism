@@ -150,7 +150,10 @@ public class Container {
     public String getRendererDriverId() { return rendererDriverId; }
     public void setRendererDriverId(String v) { this.rendererDriverId = v != null ? v : ""; }
     public int getRendererFilterMode() { return rendererFilterMode; }
-    public void setRendererFilterMode(int v) { this.rendererFilterMode = v; }
+    public void setRendererFilterMode(int v) {
+        this.rendererFilterMode = v;
+        putExtra("graphicsFilterMode", null);
+    }
     public boolean getRendererSwapRB() { return rendererSwapRB; }
     public void setRendererSwapRB(boolean v) { this.rendererSwapRB = v; }
 
@@ -444,15 +447,15 @@ public class Container {
         this.rootDir = rootDir;
     }
 
-    public void setExtraData(JSONObject extraData) {
+    public synchronized void setExtraData(JSONObject extraData) {
         this.extraData = extraData;
     }
 
-    public String getExtra(String name) {
+    public synchronized String getExtra(String name) {
         return getExtra(name, "");
     }
 
-    public String getExtra(String name, String fallback) {
+    public synchronized String getExtra(String name, String fallback) {
         try {
             return extraData != null && extraData.has(name) ? extraData.getString(name) : fallback;
         }
@@ -461,7 +464,7 @@ public class Container {
         }
     }
 
-    public void putExtra(String name, Object value) {
+    public synchronized void putExtra(String name, Object value) {
         if (extraData == null) extraData = new JSONObject();
         try {
             if (value != null) {
@@ -558,7 +561,7 @@ public class Container {
         };
     }
 
-    public void saveData() {
+    public synchronized void saveData() {
         try {
             JSONObject data = new JSONObject();
             data.put("id", id);
@@ -604,7 +607,7 @@ public class Container {
     }
 
 
-    public void loadData(JSONObject data) throws JSONException {
+    public synchronized void loadData(JSONObject data) throws JSONException {
         wineVersion = WineInfo.MAIN_WINE_VERSION.identifier();
         dxwrapperConfig = "";
         VideoDecoderSettings.migrateLegacy(data, true);

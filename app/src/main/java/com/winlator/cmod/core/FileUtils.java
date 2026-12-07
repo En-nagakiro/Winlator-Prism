@@ -33,6 +33,7 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -102,13 +103,42 @@ public abstract class FileUtils {
     }
 
     public static boolean writeString(File file, String data) {
-        try (BufferedWriter bw = new BufferedWriter(new FileWriter(file))) {
-            bw.write(data);
-            bw.flush();
-            return true;
+        if (file == null) return false;
+        String safeData = data != null ? data : "";
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) return false;
+
+        File tmp = new File(parent != null ? parent : new File("."),
+                "." + file.getName() + "." + UUID.randomUUID().toString() + ".tmp");
+        try {
+            byte[] bytes = safeData.getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(bytes);
+                fos.flush();
+                try {
+                    fos.getFD().sync();
+                } catch (IOException ignored) {}
+            }
+
+            try {
+                Files.move(tmp.toPath(), file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+                return true;
+            } catch (IOException atomicEx) {
+                try {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    return true;
+                } catch (IOException moveEx) {
+                    if (tmp.renameTo(file)) return true;
+                    if (file.exists() && file.delete() && tmp.renameTo(file)) return true;
+                    throw moveEx;
+                }
+            }
         }
         catch (IOException e) {
             e.printStackTrace();
+            tmp.delete();
         }
         return false;
     }
@@ -126,7 +156,7 @@ public abstract class FileUtils {
     }
 
     public static boolean isSymlink(File file) {
-        return Files.isSymbolicLink(file.toPath());
+        return file != null && Files.isSymbolicLink(file.toPath());
     }
 
     public static boolean delete(File targetFile) {
@@ -163,70 +193,67 @@ public abstract class FileUtils {
         return copy(srcFile, dstFile, null);
     }
 
+    private static boolean copyFileFully(File srcFile, File dstFile) {
+        File parent = dstFile.getParentFile();
+        if (!srcFile.exists() || (parent != null && !parent.exists() && !parent.mkdirs())) return false;
+
+        long copiedTotal = 0;
+        try (FileInputStream fis = new FileInputStream(srcFile);
+             FileOutputStream fos = new FileOutputStream(dstFile);
+             FileChannel inChannel = fis.getChannel();
+             FileChannel outChannel = fos.getChannel()) {
+            long size = inChannel.size();
+            while (copiedTotal < size) {
+                long transferred = inChannel.transferTo(copiedTotal, size - copiedTotal, outChannel);
+                if (transferred <= 0) {
+                    inChannel.position(copiedTotal);
+                    outChannel.position(copiedTotal);
+                    byte[] buffer = new byte[65536];
+                    int read;
+                    while ((read = fis.read(buffer)) != -1) {
+                        fos.write(buffer, 0, read);
+                        copiedTotal += read;
+                    }
+                    break;
+                }
+                copiedTotal += transferred;
+            }
+            fos.flush();
+            return dstFile.exists() && copiedTotal == size && dstFile.length() == size;
+        } catch (IOException e) {
+            e.printStackTrace();
+            Log.e(TAG, "Failed to copy file: " + srcFile.getAbsolutePath() + " to " + dstFile.getAbsolutePath(), e);
+            dstFile.delete();
+            return false;
+        }
+    }
+
     public static boolean copy(File srcFile, File dstFile, Callback<File> callback) {
+        if (srcFile == null || dstFile == null) return false;
         if (isSymlink(srcFile)) return true;
         if (srcFile.isDirectory()) {
             if (!dstFile.exists() && !dstFile.mkdirs()) return false;
             if (callback != null) callback.call(dstFile);
 
             String[] filenames = srcFile.list();
-            if (filenames != null) {
-                for (String filename : filenames) {
-                    if (!copy(new File(srcFile, filename), new File(dstFile, filename), callback)) {
-                        Log.e(TAG, "Failed to copy directory: " + srcFile.getAbsolutePath());
-                    }
+            if (filenames == null) return false;
+            for (String filename : filenames) {
+                if (!copy(new File(srcFile, filename), new File(dstFile, filename), callback)) {
+                    Log.e(TAG, "Failed to copy entry: " + new File(srcFile, filename).getAbsolutePath());
+                    return false;
                 }
             }
+            return true;
         } else {
-            File parent = dstFile.getParentFile();
-            if (!srcFile.exists() || (parent != null && !parent.exists() && !parent.mkdirs())) return false;
-
-            try (FileChannel inChannel = (new FileInputStream(srcFile)).getChannel();
-                 FileChannel outChannel = (new FileOutputStream(dstFile)).getChannel()) {
-                inChannel.transferTo(0, inChannel.size(), outChannel);
-
-                if (callback != null) callback.call(dstFile);
-                return dstFile.exists();
-            } catch (IOException e) {
-                e.printStackTrace();
-                Log.e(TAG, "Failed to copy file: " + srcFile.getAbsolutePath() + " to " + dstFile.getAbsolutePath(), e);
-                return true;
-            }
+            if (!copyFileFully(srcFile, dstFile)) return false;
+            if (callback != null) callback.call(dstFile);
+            return true;
         }
-        return true;
     }
 
     public static boolean copy(Context context, Object src, File dstFile, Callback<File> callback) {
         if (src instanceof File) {
-            File sourceFile = (File) src;
-            if (isSymlink(sourceFile)) return true;
-            if (sourceFile.isDirectory()) {
-                if (!dstFile.exists() && !dstFile.mkdirs()) return false;
-                if (callback != null) callback.call(dstFile);
-
-                String[] filenames = sourceFile.list();
-                if (filenames != null) {
-                    for (String filename : filenames) {
-                        if (!copy(context, new File(sourceFile, filename), new File(dstFile, filename), callback)) {
-                            return false;
-                        }
-                    }
-                }
-            } else {
-                File parent = dstFile.getParentFile();
-                if (!sourceFile.exists() || (parent != null && !parent.exists() && !parent.mkdirs())) return false;
-
-                try (FileChannel inChannel = (new FileInputStream(sourceFile)).getChannel();
-                     FileChannel outChannel = (new FileOutputStream(dstFile)).getChannel()) {
-                    inChannel.transferTo(0, inChannel.size(), outChannel);
-
-                    if (callback != null) callback.call(dstFile);
-                    return dstFile.exists();
-                } catch (IOException e) {
-                    e.printStackTrace();
-                    return false;
-                }
-            }
+            return copy((File) src, dstFile, callback);
         } else if (src instanceof Uri) {
             if (context == null) {
                 throw new IllegalArgumentException("Context is required for Uri to File copying");
@@ -234,6 +261,7 @@ public abstract class FileUtils {
             Uri srcUri = (Uri) src;
             try (InputStream inputStream = context.getContentResolver().openInputStream(srcUri);
                  OutputStream outputStream = new FileOutputStream(dstFile)) {
+                if (inputStream == null) return false;
                 byte[] buffer = new byte[1024];
                 int length;
 

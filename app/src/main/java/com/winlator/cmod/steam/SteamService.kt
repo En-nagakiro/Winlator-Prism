@@ -14,14 +14,34 @@ class SteamService : Service() {
     override fun onBind(intent: Intent?) = null
     override fun onCreate() {
         super.onCreate()
-        if (!SteamSettings.enabled(this)) { stopSelf(); return }
-        val manager = getSystemService(NotificationManager::class.java)
+        val enabled = SteamSettings.enabled(this)
         com.winlator.cmod.stores.DownloadNotifications.channel(this, "steam")
         val open = PendingIntent.getActivity(this, 0, Intent(this, SteamActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(NOTIFICATION_ID, Notification.Builder(this, "steam").setSmallIcon(R.drawable.ic_steam)
-            .setContentTitle("Ludashi · Steam").setContentText(com.winlator.cmod.ui.uiStr(R.string.ludashi_steam_session)).setContentIntent(open).build())
+        val notification = Notification.Builder(this, "steam").setSmallIcon(R.drawable.ic_steam)
+            .setContentTitle("Ludashi · Steam")
+            .setContentText(com.winlator.cmod.ui.uiStr(R.string.ludashi_steam_session))
+            .setContentIntent(open)
+            .build()
+        try {
+            startForeground(NOTIFICATION_ID, notification)
+        } catch (e: RuntimeException) {
+            android.util.Log.e("SteamService", "Failed to start Steam foreground service", e)
+            stopSelf()
+            return
+        }
+        if (!enabled) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            stopSelf()
+        }
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!SteamSettings.enabled(this)) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         SteamSession.open(applicationContext)
         return START_NOT_STICKY
     }

@@ -137,6 +137,7 @@ object PrismCrashRecovery {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun recordIfEarlyCrash(
         context: Context?,
         shortcutPath: String?,
@@ -144,9 +145,11 @@ object PrismCrashRecovery {
         gameName: String?,
         exitCode: Int,
         runtimeMs: Long,
-        userInitiatedExit: Boolean
+        userInitiatedExit: Boolean,
+        hasMappedGameWindow: Boolean = false
     ) {
         if (userInitiatedExit || shortcutPath.isNullOrBlank() || containerId <= 0) return
+        if (exitCode == 0 && hasMappedGameWindow) return
         if (runtimeMs <= 0L || runtimeMs >= EARLY_EXIT_THRESHOLD_MS) return
         save(
             context,

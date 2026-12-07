@@ -92,6 +92,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private boolean syncingBottomNavigation;
     private boolean detailMode;
     private boolean orientationLocked;
+    private boolean legacyStoragePermissionPrompted;
     private String orientationMode = ORIENTATION_MODE_AUTO;
     private static final String PREF_ORIENTATION_LOCKED = "library_orientation_locked";
     private static final String PREF_ORIENTATION_MODE = "library_orientation_mode";
@@ -272,7 +273,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             selectBottomDestination(menuItemId);
 
             if (!ImageFsInstaller.installIfNeeded(this, () -> requestAppPermissions())) {
-                if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+                if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                     startForegroundService(notificationService);
             }
         }
@@ -315,7 +316,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED)
                 startForegroundService(notificationService);
         } else if (requestCode == PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            boolean hasManageAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    && Environment.isExternalStorageManager();
+            if (granted || hasManageAllFiles)
                 requestAppPermissions();
             else
                 finish();
@@ -343,10 +347,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void requestAppPermissions() {
         boolean hasWritePermission = ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
         boolean hasReadPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-        boolean hasManageStoragePermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager();
+        boolean hasManageAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager();
+        boolean hasManageStoragePermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hasManageAllFiles;
         boolean hasPostNotificationPermission = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
 
-        if (!hasWritePermission || !hasReadPermission) {
+        if ((!hasWritePermission || !hasReadPermission)
+                && (!hasManageAllFiles || !legacyStoragePermissionPrompted)) {
+            legacyStoragePermissionPrompted = true;
             String[] permissions = new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE};
             ActivityCompat.requestPermissions(this, permissions, PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE);
             return;

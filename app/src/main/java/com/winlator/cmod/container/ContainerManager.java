@@ -56,29 +56,24 @@ public class ContainerManager {
         containers.clear();
         maxContainerId = 0;
 
-        try {
-            File[] files = homeDir.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (file.isDirectory()) {
-                        if (file.getName().startsWith(ImageFs.USER + "-")) {
-                            Container container = new Container(
-                                    Integer.parseInt(file.getName().replace(ImageFs.USER + "-", "")), this
-                            );
+        File[] files = homeDir.listFiles();
+        if (files == null) return;
 
-                            container.setRootDir(new File(homeDir, ImageFs.USER + "-" + container.id));
-                            File configFile = container.getConfigFile();
-                            if (!configFile.isFile() || configFile.length() == 0) continue;
-                            JSONObject data = new JSONObject(FileUtils.readString(configFile));
-                            container.loadData(data);
-                            containers.add(container);
-                            maxContainerId = Math.max(maxContainerId, container.id);
-                        }
-                    }
-                }
+        for (File file : files) {
+            if (!file.isDirectory() || !file.getName().startsWith(ImageFs.USER + "-")) continue;
+            try {
+                int id = Integer.parseInt(file.getName().replace(ImageFs.USER + "-", ""));
+                Container container = new Container(id, this);
+                container.setRootDir(new File(homeDir, ImageFs.USER + "-" + container.id));
+                File configFile = container.getConfigFile();
+                if (!configFile.isFile() || configFile.length() == 0) continue;
+                JSONObject data = new JSONObject(FileUtils.readString(configFile));
+                container.loadData(data);
+                containers.add(container);
+                maxContainerId = Math.max(maxContainerId, container.id);
+            } catch (Exception e) {
+                Log.e("ContainerManager", "Error loading container from " + file.getName(), e);
             }
-        } catch (JSONException | NullPointerException e) {
-            Log.e("ContainerManager", "Error loading containers", e);
         }
     }
 
@@ -194,22 +189,60 @@ public class ContainerManager {
 
         Container dstContainer = new Container(id, this);
         dstContainer.setRootDir(dstDir);
-        dstContainer.setName(srcContainer.getName() + " (" + context.getString(R.string._copy) + ")");
-        dstContainer.setScreenSize(srcContainer.getScreenSize());
-        dstContainer.setEnvVars(srcContainer.getEnvVars());
-        dstContainer.setCPUList(srcContainer.getCPUList());
-        dstContainer.setCPUListWoW64(srcContainer.getCPUListWoW64());
-        dstContainer.setGraphicsDriver(srcContainer.getGraphicsDriver());
-        dstContainer.setDXWrapper(srcContainer.getDXWrapper());
-        dstContainer.setDXWrapperConfig(srcContainer.getDXWrapperConfig());
-        dstContainer.setAudioDriver(srcContainer.getAudioDriver());
-        dstContainer.setWinComponents(srcContainer.getWinComponents());
-        dstContainer.setDrives(srcContainer.getDrives());
-        dstContainer.setShowFPS(srcContainer.isShowFPS());
-        dstContainer.setStartupSelection(srcContainer.getStartupSelection());
-        dstContainer.setBox64Preset(srcContainer.getBox64Preset());
-        dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
-        dstContainer.setWineVersion(srcContainer.getWineVersion());
+        String copyName = srcContainer.getName() + " (" + context.getString(R.string._copy) + ")";
+        boolean loadedFromJson = false;
+        File srcConfigFile = srcContainer.getConfigFile();
+        if (srcConfigFile.isFile() && srcConfigFile.length() > 0) {
+            try {
+                JSONObject data = new JSONObject(FileUtils.readString(srcConfigFile));
+                data.put("id", id);
+                data.put("name", copyName);
+                JSONObject extra = data.optJSONObject("extraData");
+                if (extra != null) {
+                    extra.remove("imgVersion");
+                }
+                dstContainer.loadData(data);
+                loadedFromJson = true;
+            } catch (JSONException e) {
+                Log.w("ContainerManager", "Failed to clone container JSON, falling back to field copy", e);
+            }
+        }
+        if (!loadedFromJson) {
+            dstContainer.setName(copyName);
+            dstContainer.setScreenSize(srcContainer.getScreenSize());
+            dstContainer.setEnvVars(srcContainer.getEnvVars());
+            dstContainer.setCPUList(srcContainer.getCPUList());
+            dstContainer.setCPUListWoW64(srcContainer.getCPUListWoW64());
+            dstContainer.setSyncCpuTopology(srcContainer.isSyncCpuTopology());
+            dstContainer.setGraphicsDriver(srcContainer.getGraphicsDriver());
+            dstContainer.setGraphicsDriverConfig(srcContainer.getGraphicsDriverConfig());
+            dstContainer.setRendererNative(srcContainer.getRendererNative());
+            dstContainer.setRendererPresentMode(srcContainer.getRendererPresentMode());
+            dstContainer.setRendererDriverId(srcContainer.getRendererDriverId());
+            dstContainer.setRendererFilterMode(srcContainer.getRendererFilterMode());
+            dstContainer.setRendererSwapRB(srcContainer.getRendererSwapRB());
+            dstContainer.setEmulator(srcContainer.getEmulator());
+            dstContainer.setDXWrapper(srcContainer.getDXWrapper());
+            dstContainer.setDXWrapperConfig(srcContainer.getDXWrapperConfig());
+            dstContainer.setAudioDriver(srcContainer.getAudioDriver());
+            dstContainer.setWinComponents(srcContainer.getWinComponents());
+            dstContainer.setDrives(srcContainer.getDrives());
+            dstContainer.setShowFPS(srcContainer.isShowFPS());
+            dstContainer.setFullscreenStretched(srcContainer.isFullscreenStretched());
+            dstContainer.setInputType(srcContainer.getInputType());
+            dstContainer.setStartupSelection(srcContainer.getStartupSelection());
+            dstContainer.setBox64Version(srcContainer.getBox64Version());
+            dstContainer.setBox64Preset(srcContainer.getBox64Preset());
+            dstContainer.setFEXCoreVersion(srcContainer.getFEXCoreVersion());
+            dstContainer.setFEXCorePreset(srcContainer.getFEXCorePreset());
+            dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
+            dstContainer.setMidiSoundFont(srcContainer.getMIDISoundFont());
+            dstContainer.setLC_ALL(srcContainer.getLC_ALL());
+            dstContainer.setPrimaryController(srcContainer.getPrimaryController());
+            dstContainer.setExclusiveXInput(srcContainer.isExclusiveXInput());
+            dstContainer.setForceSsbs(srcContainer.isForceSsbs());
+            dstContainer.setWineVersion(srcContainer.getWineVersion());
+        }
         dstContainer.saveData();
 
         maxContainerId = Math.max(maxContainerId, id);
@@ -226,8 +259,10 @@ public class ContainerManager {
         for (Container container : containers) {
             File desktopDir = container.getDesktopDir();
             ArrayList<File> files = new ArrayList<>();
-            if (desktopDir.exists())
-                files.addAll(Arrays.asList(desktopDir.listFiles()));
+            if (desktopDir.exists()) {
+                File[] listed = desktopDir.listFiles();
+                if (listed != null) files.addAll(Arrays.asList(listed));
+            }
             if (files != null) {
                 for (File file : files) {
                     String fileName = file.getName();

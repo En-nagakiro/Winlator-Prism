@@ -385,7 +385,13 @@ object PrismGameCompatEngine {
                 shortcut.putExtra("frameGen", "0")
                 shortcut.putExtra("screenSize", "1280x720")
                 shortcut.putExtra("fullscreenStretched", "0")
-                val cfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig))
+                val rawDxConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
+                val cfg = KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG)
+                if (!rawDxConfig.isNullOrBlank()) {
+                    for (entry in KeyValueSet(rawDxConfig)) {
+                        if (entry[0].isNotEmpty()) cfg.put(entry[0], entry[1])
+                    }
+                }
                 cfg.put("ddrawrapper", "cnc-ddraw")
                 shortcut.putExtra("dxwrapperConfig", cfg.toString())
                 shortcut.putExtra("wincomponents", "direct3d=1,directsound=0,directmusic=1,directshow=1,directplay=0,xaudio=0,vcrun2010=1")

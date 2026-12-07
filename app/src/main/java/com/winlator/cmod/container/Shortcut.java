@@ -32,6 +32,8 @@ public class Shortcut {
     public File iconFile;
     public final String wmClass;
     private final JSONObject extraData = new JSONObject();
+    private final List<String> desktopEntryLines = new ArrayList<>();
+    private String cachedContainerIdLine;
     private Bitmap coverArt;
     private String customCoverArtPath;
 
@@ -51,13 +53,20 @@ public class Shortcut {
         String section = "";
 
         int index;
-        for (String line : FileUtils.readLines(file)) {
-            line = line.trim();
+        for (String rawLine : FileUtils.readLines(file)) {
+            if (rawLine.startsWith("container_id:")) {
+                if (cachedContainerIdLine == null) cachedContainerIdLine = rawLine;
+            }
+            String line = rawLine.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
             if (line.startsWith("[")) {
-                section = line.substring(1, line.indexOf("]"));
+                int endIdx = line.indexOf("]");
+                if (endIdx > 1) section = line.substring(1, endIdx);
             }
             else {
+                if (section.equals("Desktop Entry") && !rawLine.startsWith("container_id:")) {
+                    desktopEntryLines.add(rawLine);
+                }
                 index = line.indexOf("=");
                 if (index == -1) continue;
                 String key = line.substring(0, index);
@@ -135,7 +144,7 @@ public class Shortcut {
 
     private static String flag(boolean value) { return value ? "1" : "0"; }
 
-    private void keepSetting(String key, String value) {
+    private synchronized void keepSetting(String key, String value) {
         if (!extraData.has(key) && value != null) putExtra(key, value);
     }
 
@@ -169,7 +178,7 @@ public class Shortcut {
         return merged.toString();
     }
 
-    public void preserveGameSettings() {
+    public synchronized void preserveGameSettings() {
         if ("1".equals(getExtra(SETTINGS_SNAPSHOT)) || !file.isFile()
                 || !file.getName().endsWith(".desktop") || path.isEmpty()) return;
         String environment = getEffectiveEnvVars();
@@ -292,14 +301,14 @@ public class Shortcut {
                 : Container.normalizeAudioDriver(value);
     }
 
-    public String getExtra(String name) { return getExtra(name, ""); }
+    public synchronized String getExtra(String name) { return getExtra(name, ""); }
 
-    public String getExtra(String name, String fallback) {
+    public synchronized String getExtra(String name, String fallback) {
         try { return extraData.has(name) ? extraData.getString(name) : fallback; }
         catch (JSONException e) { return fallback; }
     }
 
-    public void putExtra(String name, String value) {
+    public synchronized void putExtra(String name, String value) {
         try {
             if (value != null) {
                 extraData.put(name, value);
@@ -309,20 +318,46 @@ public class Shortcut {
         catch (JSONException e) {}
     }
 
-    public void saveData() {
+    public synchronized void saveData() {
         if (!file.getName().endsWith(".desktop")) return;
 
-        StringBuilder content = new StringBuilder("[Desktop Entry]\n");
+        List<String> headerLines = new ArrayList<>();
         String containerIdLine = null;
         boolean extraSection = false;
+        boolean hasExecOrName = false;
         for (String line : FileUtils.readLines(file)) {
             if (line.startsWith("container_id:")) {
                 if (containerIdLine == null) containerIdLine = line;
             } else if (line.contains("[Extra Data]")) {
                 extraSection = true;
             } else if (!extraSection && !line.contains("[Desktop Entry]") && !line.isEmpty()) {
-                content.append(line).append('\n');
+                headerLines.add(line);
+                String trimmed = line.trim();
+                if (trimmed.startsWith("Exec=") || trimmed.startsWith("Name=")) {
+                    hasExecOrName = true;
+                }
             }
+        }
+
+        if (!hasExecOrName) {
+            if (!desktopEntryLines.isEmpty()) {
+                Log.w("Shortcut", "Detected empty/corrupted [Desktop Entry] on disk, restoring cached entry for " + file.getName());
+                headerLines.clear();
+                headerLines.addAll(desktopEntryLines);
+                if (containerIdLine == null) containerIdLine = cachedContainerIdLine;
+            } else if (path != null && !path.isEmpty()) {
+                Log.w("Shortcut", "Refusing to overwrite shortcut without Exec=/Name=: " + file.getName());
+                return;
+            }
+        } else {
+            desktopEntryLines.clear();
+            desktopEntryLines.addAll(headerLines);
+            if (containerIdLine != null) cachedContainerIdLine = containerIdLine;
+        }
+
+        StringBuilder content = new StringBuilder("[Desktop Entry]\n");
+        for (String line : headerLines) {
+            content.append(line).append('\n');
         }
 
         if (extraData.length() > 0) {

@@ -19,8 +19,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -64,6 +67,14 @@ public final class GameSaveManager {
             "AppData/Roaming/FLT",
             "AppData/Roaming/GSE Saves/settings"
     };
+
+    private static final Set<String> GENERIC_TOKENS = new HashSet<>(Arrays.asList(
+            "game", "games", "main", "start", "launcher", "client", "app", "application",
+            "bin", "bin32", "bin64", "data", "setup", "installer", "install", "update", "updater",
+            "patch", "loader", "boot", "play", "run", "shipping", "win32", "win64", "x64", "x86",
+            "binaries", "release", "retail", "system", "wine", "steam", "default", "saves", "save",
+            "saved", "config", "settings", "profiles", "profile", "user", "users", "local", "roaming"
+    ));
 
     private GameSaveManager() {}
 
@@ -208,17 +219,44 @@ public final class GameSaveManager {
                 return new BackupResult(false, null, 0, wholeProfile, "No save files to back up");
             }
 
-            if (out.exists() && !out.delete()) {
-                tmp.delete();
-                return new BackupResult(false, null, count, wholeProfile, "Could not replace previous backup");
+            File bak = new File(gameDir, out.getName() + ".bak");
+            boolean hadPrev = out.exists();
+            boolean movedToBak = false;
+            if (hadPrev) {
+                if (bak.exists()) bak.delete();
+                movedToBak = out.renameTo(bak);
+                if (!movedToBak) {
+                    if (!FileUtils.copy(out, bak)) {
+                        tmp.delete();
+                        bak.delete();
+                        return new BackupResult(false, null, count, wholeProfile, "Could not preserve previous backup");
+                    }
+                    if (!out.delete()) {
+                        tmp.delete();
+                        bak.delete();
+                        return new BackupResult(false, null, count, wholeProfile, "Could not replace previous backup");
+                    }
+                    movedToBak = true;
+                }
             }
-            if (!tmp.renameTo(out)) {
-                FileUtils.copy(tmp, out);
-                tmp.delete();
+
+            boolean replaced = tmp.renameTo(out);
+            if (!replaced) {
+                replaced = FileUtils.copy(tmp, out);
+                if (replaced) tmp.delete();
             }
-            if (!out.isFile()) {
+
+            if (!replaced || !out.isFile() || out.length() == 0) {
+                out.delete();
+                tmp.delete();
+                if (movedToBak && bak.isFile()) {
+                    if (!bak.renameTo(out)) {
+                        if (FileUtils.copy(bak, out)) bak.delete();
+                    }
+                }
                 return new BackupResult(false, null, count, wholeProfile, "Could not finish backup");
             }
+            if (movedToBak && bak.exists()) bak.delete();
 
             return new BackupResult(true, out.getAbsolutePath(), count, wholeProfile, null);
         } catch (Exception e) {
@@ -229,8 +267,16 @@ public final class GameSaveManager {
     }
 
     public static RestoreResult restoreLatest(Shortcut shortcut) {
+        if (shortcut == null || shortcut.container == null) {
+            return new RestoreResult(false, 0, "Invalid shortcut");
+        }
         File archive = getLatestBackup(shortcut);
         if (archive == null) return new RestoreResult(false, 0, "No backup found");
+
+        int containerId = shortcut.container.id;
+        if (!ContainerSessionGate.edit(containerId)) {
+            return new RestoreResult(false, 0, "Container is busy; close the running game before restoring saves");
+        }
 
         try {
             File profile = profileDir(shortcut);
@@ -266,10 +312,38 @@ public final class GameSaveManager {
                         }
                         File parent = out.getParentFile();
                         if (parent != null) parent.mkdirs();
-                        try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(out))) {
-                            byte[] buffer = new byte[64 * 1024];
-                            int read;
-                            while ((read = zis.read(buffer)) != -1) bos.write(buffer, 0, read);
+                        File tmpOut = new File(parent != null ? parent : canonicalProfile,
+                                "." + out.getName() + "." + UUID.randomUUID().toString() + ".tmp");
+                        try {
+                            try (FileOutputStream fos = new FileOutputStream(tmpOut);
+                                 BufferedOutputStream bos = new BufferedOutputStream(fos)) {
+                                byte[] buffer = new byte[64 * 1024];
+                                int read;
+                                while ((read = zis.read(buffer)) != -1) bos.write(buffer, 0, read);
+                                bos.flush();
+                                try {
+                                    fos.getFD().sync();
+                                } catch (IOException ignored) {}
+                            }
+                            try {
+                                Files.move(tmpOut.toPath(), out.toPath(),
+                                        StandardCopyOption.REPLACE_EXISTING,
+                                        StandardCopyOption.ATOMIC_MOVE);
+                            } catch (IOException atomicEx) {
+                                try {
+                                    Files.move(tmpOut.toPath(), out.toPath(),
+                                            StandardCopyOption.REPLACE_EXISTING);
+                                } catch (IOException moveEx) {
+                                    if (!tmpOut.renameTo(out)) {
+                                        if (!(out.delete() && tmpOut.renameTo(out))) {
+                                            throw moveEx;
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (IOException e) {
+                            tmpOut.delete();
+                            throw e;
                         }
                         written++;
                     }
@@ -281,6 +355,8 @@ public final class GameSaveManager {
             Log.e(TAG, "Restore failed", e);
             return new RestoreResult(false, 0,
                     e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        } finally {
+            ContainerSessionGate.edited(containerId);
         }
     }
 
@@ -401,9 +477,12 @@ public final class GameSaveManager {
         }
 
         List<Candidate> ranked = new ArrayList<>(hits.values());
+        if (ranked.isEmpty()) return Collections.emptyList();
         ranked.sort((a, b) -> Integer.compare(b.score, a.score));
+        int topScore = ranked.get(0).score;
         List<String> kept = new ArrayList<>();
         for (Candidate candidate : ranked) {
+            if (candidate.score < topScore) break;
             boolean nested = false;
             for (String parent : kept) {
                 if (candidate.relPath.equals(parent) || candidate.relPath.startsWith(parent + "/")) {
@@ -411,7 +490,10 @@ public final class GameSaveManager {
                     break;
                 }
             }
-            if (!nested) kept.add(candidate.relPath);
+            if (!nested) {
+                kept.add(candidate.relPath);
+                if (topScore < 100) break;
+            }
         }
         return kept;
     }
@@ -431,7 +513,10 @@ public final class GameSaveManager {
 
     private static void addIdentifier(List<String> out, String raw) {
         String n = normalize(raw);
-        if (!n.isEmpty() && !out.contains(n)) out.add(n);
+        if (n.isEmpty() || GENERIC_TOKENS.contains(n)) return;
+        boolean asciiOnly = n.matches("[\\p{ASCII}]+");
+        if (asciiOnly && n.length() < 3) return;
+        if (!out.contains(n)) out.add(n);
     }
 
     private static String normalize(String value) {
@@ -448,11 +533,15 @@ public final class GameSaveManager {
 
     private static int score(String a, String b) {
         if (a.isEmpty() || b.isEmpty()) return 0;
+        if (GENERIC_TOKENS.contains(a) || GENERIC_TOKENS.contains(b)) return 0;
         if (a.equals(b)) return 100;
-        if (a.contains(b) || b.contains(a)) return 70;
+        int minLen = Math.min(a.length(), b.length());
+        String shorter = a.length() <= b.length() ? a : b;
+        int minSubstrLen = shorter.matches("[\\p{ASCII}]+") ? 5 : 2;
+        if (minLen >= minSubstrLen && (a.contains(b) || b.contains(a))) return 70;
 
         int max = Math.max(a.length(), b.length());
-        if (max > 0) {
+        if (max >= 4) {
             double ratio = 1.0 - (double) levenshtein(a, b) / max;
             if (ratio >= 0.85) return 50;
         }
