@@ -5,8 +5,6 @@ import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.util.Log;
 
-import com.winlator.cmod.contents.D7VKManager;
-
 import org.apache.commons.compress.archivers.ArchiveInputStream;
 import org.apache.commons.compress.archivers.ArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -160,9 +158,21 @@ public abstract class TarCompressorUtils {
         return extract(type, context, assetFile, destination, null);
     }
 
+    public interface AssetExtractInterceptor {
+        Boolean tryExtract(Type type, Context context, String assetFile, File destination);
+    }
+
+    private static volatile AssetExtractInterceptor assetExtractInterceptor;
+
+    public static void setAssetExtractInterceptor(AssetExtractInterceptor interceptor) {
+        assetExtractInterceptor = interceptor;
+    }
+
     public static boolean extract(Type type, Context context, String assetFile, File destination, OnExtractFileListener onExtractFileListener) {
-        if (type == Type.ZSTD && D7VKManager.isD7VKAssetRequest(assetFile)) {
-            return D7VKManager.applyInstalled(context, D7VKManager.selectionFromAssetRequest(assetFile), destination);
+        AssetExtractInterceptor interceptor = assetExtractInterceptor;
+        if (interceptor != null) {
+            Boolean handled = interceptor.tryExtract(type, context, assetFile, destination);
+            if (handled != null) return handled;
         }
         try {
             return extract(type, context.getAssets().open(assetFile), destination, onExtractFileListener);

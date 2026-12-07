@@ -1,9 +1,9 @@
 package com.winlator.cmod.xconnector;
 
-import com.winlator.cmod.xserver.XServer;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.locks.ReentrantLock;
 import dalvik.annotation.optimization.CriticalNative;
 import dalvik.annotation.optimization.FastNative;
@@ -32,7 +32,7 @@ public class XOutputStream implements XStreamLock {
         writeInt((int)integral); writeInt((int)(long)((value - integral) * (1L << 32)));
     }
     public void writeString8(String value) {
-        byte[] data = value.getBytes(XServer.LATIN1_CHARSET); write(data);
+        byte[] data = value.getBytes(StandardCharsets.ISO_8859_1); write(data);
         int padding = -data.length & 3; if (padding > 0) writePad(padding);
     }
     public void write(byte[] data) { write(data, 0, data.length); }

@@ -1,9 +1,9 @@
 package com.winlator.cmod.xconnector;
 
-import com.winlator.cmod.xserver.XServer;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import dalvik.annotation.optimization.CriticalNative;
 import dalvik.annotation.optimization.FastNative;
 
@@ -50,7 +50,7 @@ public class XInputStream {
     public String readString8(int length) {
         byte[] data = new byte[length]; read(data);
         int pad = -length & 3; if (pad > 0) skip(pad);
-        return new String(data, XServer.LATIN1_CHARSET);
+        return new String(data, StandardCharsets.ISO_8859_1);
     }
     public void skip(int length) { consume(length); skip(nativePtr, length); }
     public void destroy() {

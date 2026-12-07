@@ -72,7 +72,8 @@ object GitHubMirrorManager {
     private val unhealthyUntilMs = ConcurrentHashMap<String, Long>()
 
     @Volatile
-    internal var clockMs: () -> Long = { System.currentTimeMillis() }
+    @androidx.annotation.VisibleForTesting
+    var clockMs: () -> Long = { System.currentTimeMillis() }
 
     private val watchdogExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "PrismMirrorWatchdog").apply { isDaemon = true }
@@ -128,7 +129,8 @@ object GitHubMirrorManager {
         return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
     }
 
-    internal fun nodeHealthKey(candidateUrl: String, originalUrl: String): String? {
+    @androidx.annotation.VisibleForTesting
+    fun nodeHealthKey(candidateUrl: String, originalUrl: String): String? {
         if (candidateUrl == originalUrl) return null
         for (node in BUILTIN_NODES) {
             if (candidateUrl.startsWith(node.prefix)) return node.prefix
@@ -265,7 +267,8 @@ object GitHubMirrorManager {
         return first + rest
     }
 
-    internal fun looksLikeMirrorHtmlError(originalUrl: String, contentType: String?): Boolean {
+    @androidx.annotation.VisibleForTesting
+    fun looksLikeMirrorHtmlError(originalUrl: String, contentType: String?): Boolean {
         if (contentType == null) return false
         val ct = contentType.lowercase(Locale.US)
         if (!ct.contains("text/html")) return false
@@ -273,7 +276,8 @@ object GitHubMirrorManager {
         return !(lower.endsWith(".html") || lower.endsWith(".htm"))
     }
 
-    internal fun looksLikeHtmlInterceptionBody(originalUrl: String, buffer: ByteArray, length: Int): Boolean {
+    @androidx.annotation.VisibleForTesting
+    fun looksLikeHtmlInterceptionBody(originalUrl: String, buffer: ByteArray, length: Int): Boolean {
         if (length <= 0) return false
         val lowerUrl = originalUrl.lowercase(Locale.US)
         if (lowerUrl.endsWith(".html") || lowerUrl.endsWith(".htm")) return false
@@ -486,7 +490,8 @@ object GitHubMirrorManager {
         )
     }
 
-    internal fun downloadCandidatesToBytes(
+    @androidx.annotation.VisibleForTesting
+    fun downloadCandidatesToBytes(
         originalUrl: String,
         candidates: List<String>,
         stallTimeoutMs: Long = DEFAULT_STALL_TIMEOUT_MS,
@@ -572,7 +577,8 @@ object GitHubMirrorManager {
         return null
     }
 
-    internal fun downloadCandidatesToFile(
+    @androidx.annotation.VisibleForTesting
+    fun downloadCandidatesToFile(
         originalUrl: String,
         candidates: List<String>,
         destination: File,

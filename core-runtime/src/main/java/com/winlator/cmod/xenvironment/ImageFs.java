@@ -5,13 +5,13 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 
 import com.winlator.cmod.core.FileUtils;
-import com.winlator.cmod.core.WineInfo;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
 
 public class ImageFs {
+    public static final String MAIN_WINE_IDENTIFIER = "proton-11.0-7-arm64ec";
     public static final String USER = "xuser";
     public static final String HOME_PATH = "/home/"+USER;
     public static final String CACHE_PATH = HOME_PATH+"/.cache";
@@ -26,7 +26,7 @@ public class ImageFs {
 
     private ImageFs(File rootDir) {
         this.rootDir = rootDir;
-        winePath = rootDir + "/opt/" + WineInfo.MAIN_WINE_VERSION.identifier();
+        winePath = rootDir + "/opt/" + MAIN_WINE_IDENTIFIER;
         home_path = rootDir + HOME_PATH;
         cache_path = rootDir + CACHE_PATH;
         config_path = rootDir + CONFIG_PATH;

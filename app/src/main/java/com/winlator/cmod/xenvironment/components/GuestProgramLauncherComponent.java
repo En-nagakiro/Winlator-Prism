@@ -32,6 +32,7 @@ import com.winlator.cmod.fexcore.FEXCorePresetManager;
 import com.winlator.cmod.xconnector.UnixSocketConfig;
 import com.winlator.cmod.xenvironment.EnvironmentComponent;
 import com.winlator.cmod.xenvironment.ImageFs;
+import com.winlator.cmod.xenvironment.SuspendableComponent;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -51,7 +52,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-public class GuestProgramLauncherComponent extends EnvironmentComponent {
+public class GuestProgramLauncherComponent extends EnvironmentComponent implements SuspendableComponent {
     private String guestExecutable;
     private static int pid = -1;
     private String[] bindingPaths;

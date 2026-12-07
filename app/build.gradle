@@ -275,6 +275,7 @@ android {
 dependencies {
     implementation project(':core-offline-catalog')
     implementation project(':core-model')
+    implementation project(':core-runtime')
     implementation 'com.jakewharton.timber:timber:5.0.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
@@ -299,7 +300,6 @@ dependencies {
     implementation 'org.apache.commons:commons-compress:1.20'
     implementation 'androidx.activity:activity-ktx:1.4.0'
     implementation 'androidx.fragment:fragment-ktx:1.4.0'
-    implementation files('libs/MidiSynth/MidiSynth.jar')
     implementation 'androidx.recyclerview:recyclerview:1.2.0'
     implementation 'com.squareup.retrofit2:retrofit:2.9.0'
     implementation 'com.squareup.retrofit2:converter-gson:2.9.0'

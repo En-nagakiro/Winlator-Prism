@@ -23,3 +23,4 @@ rootProject.name = "Winlator"
 include ':app'
 include ':core-offline-catalog'
 include ':core-model'
+include ':core-runtime'

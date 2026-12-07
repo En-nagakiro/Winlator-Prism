@@ -1,0 +1,51 @@
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+}
+
+android {
+    namespace 'com.winlator.prism.runtime'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 28
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+}
+
+dependencies {
+    api project(':core-model')
+    api files('../app/libs/MidiSynth/MidiSynth.jar')
+
+    implementation 'androidx.annotation:annotation:1.8.1'
+    implementation 'androidx.core:core:1.0.1'
+    implementation 'androidx.preference:preference:1.2.1'
+    implementation 'com.github.luben:zstd-jni:1.5.2-3@aar'
+    implementation 'org.tukaani:xz:1.7'
+    implementation 'org.apache.commons:commons-compress:1.20'
+    implementation 'com.squareup.okhttp3:okhttp:4.9.3'
+
+    testImplementation libs.junit
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testRuntimeOnly 'com.github.luben:zstd-jni:1.5.2-3@jar'
+}
+
+tasks.withType(Test).configureEach {
+    systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
