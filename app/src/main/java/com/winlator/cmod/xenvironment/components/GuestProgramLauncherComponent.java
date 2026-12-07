@@ -365,8 +365,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
         );
         final SubreaperSessionHandle[] handleRef = new SubreaperSessionHandle[1];
         SubreaperSessionHandle launched = launcher.launch(spec, status -> {
-            SubreaperSessionHandle finished = handleRef[0];
+            SubreaperSessionHandle finished;
             synchronized (sessionLock) {
+                finished = handleRef[0];
                 if (sessionHandle == finished) {
                     sessionHandle = null;
                 }
