@@ -11,13 +11,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.Executors;
+import java.util.Map;
 
 public abstract class ProcessHelper {
-    public static final boolean PRINT_DEBUG = true; // FIXME change to false
+    public static volatile boolean PRINT_DEBUG = false;
     private static final ArrayList<Callback<String>> debugCallbacks = new ArrayList<>();
     private static volatile String nativeLibDir = null;
     private static final byte SIGCONT = 18;
@@ -134,49 +137,47 @@ public abstract class ProcessHelper {
     }
 
     public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback) {
-        Log.d("ProcessHelper", "cmd: " + command);
-
-        // Store env vars for future use
-        EnvironmentManager.setEnvVars(envp);
+        logD("cmd: " + command);
 
         int pid = -1;
         boolean waitThreadStarted = false;
         try {
-            Log.d("ProcessHelper", "Splitting command: " + command);
             String[] splitCommand = wrapWithSubreaper(splitCommand(command));
-            Log.d("ProcessHelper", "Split command result: " + Arrays.toString(splitCommand));
-            Log.d("ProcessHelper", "Starting process...");
             ProcessBuilder pb = new ProcessBuilder(splitCommand);
-            pb.directory(workingDir);
-            pb.environment().putAll(EnvironmentManager.getEnvVars());
-            if (debugCallbacks.isEmpty()) {
-                File null_file = new File("/dev/null");
-                pb.redirectError(null_file);
-                pb.redirectOutput(null_file);
+            if (workingDir != null) pb.directory(workingDir);
+            if (envp != null && envp.length > 0) {
+                Map<String, String> localEnv = new LinkedHashMap<>(envp.length);
+                for (String entry : envp) {
+                    if (entry == null) continue;
+                    int eq = entry.indexOf('=');
+                    if (eq > 0) {
+                        localEnv.put(entry.substring(0, eq), entry.substring(eq + 1));
+                    }
+                }
+                pb.environment().putAll(localEnv);
+            }
+            boolean captureDebug = hasDebugCallbacks();
+            if (!captureDebug) {
+                File nullFile = new File(File.separatorChar == '\\' ? "NUL" : "/dev/null");
+                pb.redirectError(nullFile);
+                pb.redirectOutput(nullFile);
             }
             java.lang.Process process = pb.start();
+            pid = extractProcessPid(process);
+            logD("Process started with pid: " + pid);
 
-            // Accessing hidden field
-            Log.d("ProcessHelper", "Accessing hidden field to get PID");
-            Field pidField = process.getClass().getDeclaredField("pid");
-            pidField.setAccessible(true);
-            pid = pidField.getInt(process);
-            pidField.setAccessible(false);
-            Log.d("ProcessHelper", "Process started with pid: " + pid);
-
-            if (!debugCallbacks.isEmpty()) {
-                createDebugThread(process.getInputStream());
-                createDebugThread(process.getErrorStream());
+            if (captureDebug) {
+                createDebugThread(pid, "stdout", process.getInputStream());
+                createDebugThread(pid, "stderr", process.getErrorStream());
             }
 
             if (terminationCallback != null) {
-                createWaitForThread(process, terminationCallback);
+                createWaitForThread(pid, process, terminationCallback);
                 waitThreadStarted = true;
             }
-
         }
         catch (Exception e) {
-            Log.e("ProcessHelper", "Error executing command: " + command, e);
+            logE("Error executing command: " + command, e);
             if (terminationCallback != null && !waitThreadStarted) {
                 terminationCallback.call(-1);
             }
@@ -184,58 +185,103 @@ public abstract class ProcessHelper {
         return pid;
     }
 
-    private static void createDebugThread(final InputStream inputStream) {
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
+    private static int extractProcessPid(java.lang.Process process) {
+        try {
+            Method pidMethod = java.lang.Process.class.getMethod("pid");
+            Object value = pidMethod.invoke(process);
+            if (value instanceof Number) {
+                int p = ((Number) value).intValue();
+                if (p > 0) return p;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Field pidField = process.getClass().getDeclaredField("pid");
+            pidField.setAccessible(true);
+            int p = pidField.getInt(process);
+            pidField.setAccessible(false);
+            return p;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static void createDebugThread(int pid, String streamName, final InputStream inputStream) {
+        Thread thread = new Thread(() -> {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    if (PRINT_DEBUG) System.out.println(line);
-                    synchronized (debugCallbacks) {
-                        if (!debugCallbacks.isEmpty()) {
-                            for (Callback<String> callback : debugCallbacks) callback.call(line);
-                        }
-                    }
+                    dispatchDebugLine(line);
                 }
             }
             catch (IOException e) {
-                Log.e("ProcessHelper", "Error in debug thread", e);
+                logE("Error in debug thread", e);
             }
-        });
+        }, "prism-proc-" + streamName + "-" + pid);
+        thread.setDaemon(true);
+        thread.start();
     }
 
-    private static void createWaitForThread(java.lang.Process process, final Callback<Integer> terminationCallback) {
-        Executors.newSingleThreadExecutor().execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    int status = process.waitFor();
-                    terminationCallback.call(status);
-                }
-                catch (InterruptedException e) {
-                    Log.e("ProcessHelper", "Error waiting for process termination", e);
-                }
+    private static void createWaitForThread(int pid, java.lang.Process process, final Callback<Integer> terminationCallback) {
+        Thread thread = new Thread(() -> {
+            try {
+                int status = process.waitFor();
+                terminationCallback.call(status);
             }
-        });
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                logE("Error waiting for process termination", e);
+            }
+        }, "prism-proc-wait-" + pid);
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    public static boolean hasDebugCallbacks() {
+        synchronized (debugCallbacks) {
+            return !debugCallbacks.isEmpty();
+        }
+    }
+
+    public static void dispatchDebugLine(String line) {
+        if (PRINT_DEBUG) System.out.println(line);
+        ArrayList<Callback<String>> snapshot;
+        synchronized (debugCallbacks) {
+            if (debugCallbacks.isEmpty()) return;
+            snapshot = new ArrayList<>(debugCallbacks);
+        }
+        for (Callback<String> callback : snapshot) {
+            callback.call(line);
+        }
+    }
+
+    private static void logD(String message) {
+        try { Log.d("ProcessHelper", message); }
+        catch (RuntimeException ignored) {}
+    }
+
+    private static void logE(String message, Throwable error) {
+        try { Log.e("ProcessHelper", message, error); }
+        catch (RuntimeException ignored) {}
     }
 
     public static void removeAllDebugCallbacks() {
         synchronized (debugCallbacks) {
             debugCallbacks.clear();
-            Log.d("ProcessHelper", "All debug callbacks removed");
+            logD("All debug callbacks removed");
         }
     }
 
     public static void addDebugCallback(Callback<String> callback) {
         synchronized (debugCallbacks) {
             if (!debugCallbacks.contains(callback)) debugCallbacks.add(callback);
-            Log.d("ProcessHelper", "Added debug callback: " + callback.toString());
+            logD("Added debug callback: " + callback.toString());
         }
     }
 
     public static void removeDebugCallback(Callback<String> callback) {
         synchronized (debugCallbacks) {
             debugCallbacks.remove(callback);
-            Log.d("ProcessHelper", "Removed debug callback: " + callback.toString());
+            logD("Removed debug callback: " + callback.toString());
         }
     }
 

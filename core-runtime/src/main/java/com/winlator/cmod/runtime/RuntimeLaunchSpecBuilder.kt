@@ -59,7 +59,7 @@ object RuntimeLaunchSpecBuilder {
         }
 
         // 2. Core imagefs & Wine runtime environment.
-        execEnv.put("HOME", ImageFs.HOME_PATH)
+        execEnv.put("HOME", rootUnix + ImageFs.HOME_PATH)
         execEnv.put("USER", ImageFs.USER)
         execEnv.put("TMPDIR", "$rootUnix/usr/tmp")
         execEnv.put("XDG_DATA_DIRS", "$rootUnix/usr/share")
@@ -310,7 +310,8 @@ object RuntimeLaunchSpecBuilder {
         }
     }
 
-    private fun configureDisplayXEnvironment(execEnv: EnvVars, config: ContainerConfig) {
+    @JvmStatic
+    fun configureDisplayXEnvironment(execEnv: EnvVars, config: ContainerConfig) {
         val display = config.display
         val surfaceFormat = display.surfaceFormat.wireValue
         execEnv.put("WRAPPER_SURFACE_FORMAT", surfaceFormat)

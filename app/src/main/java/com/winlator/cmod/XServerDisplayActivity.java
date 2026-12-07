@@ -715,9 +715,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                             return;
                         }
                         if (exiting.get()) return;
-                        changeWineAudioDriver();
-                        applyGameRefreshRateUnlock();
-                        if (exiting.get()) return;
                         if (preloaderDialog != null) preloaderDialog.setStage(PreloaderDialog.STAGE_START_WINDOW);
                         try {
                             setupXEnvironment();
@@ -1445,10 +1442,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             }
             guestProgramLauncherComponent.setContainer(this.container);
             guestProgramLauncherComponent.setWineInfo(this.wineInfo);
+            guestProgramLauncherComponent.setXrandrCapable(isSelectedWineXrandrCapable());
+            guestProgramLauncherComponent.setWineCpuTopology(wineCpuTopologyValue);
 
-            String guestExecutable = "wine explorer /desktop=shell," + inputSink.getScreenInfo() + " " + getWineStartCommand();
-
-            guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
+            ArrayList<String> guestArgs = buildWineCommandArgs();
+            guestProgramLauncherComponent.setGuestCommandArgs(guestArgs);
+            guestProgramLauncherComponent.setGuestExecutable(String.join(" ", guestArgs));
 
             com.winlator.cmod.core.OpenGLDriverDefaults.migrateAutomaticMesaOverride(container);
             if (shortcut != null)
@@ -3844,18 +3843,19 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         }
     }
 
-    private String getWineStartCommand() {
+    private ArrayList<String> buildWineCommandArgs() {
+        ArrayList<String> args = new ArrayList<>();
+        args.add("wine");
+        args.add("explorer");
+        args.add("/desktop=shell," + inputSink.getScreenInfo());
+        args.add("winhandler.exe");
 
-        EnvVars envVars = getOverrideEnvVars();
-
-        String args = "";
-
+        EnvVars overrideVars = getOverrideEnvVars();
         if (shortcut != null) {
             String execArgs = com.winlator.cmod.steam.SteamLaunch.launcherArguments(shortcut);
-            execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
-
             if (shortcut.path.endsWith(".lnk")) {
-                args += "\"" + shortcut.path + "\"" + execArgs;
+                args.add(shortcut.path);
+                if (!execArgs.isEmpty()) args.addAll(EnvVars.tokenizeEnvString(execArgs));
             } else {
                 String fullPath = shortcut.path.replace("\"", "");
                 String exeDir;
@@ -3877,27 +3877,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
                 int dotIndex = filename.lastIndexOf(".");
                 int spaceIndex = (dotIndex != -1) ? filename.indexOf(" ", dotIndex) : -1;
-
+                String inlineArgs = "";
                 if (spaceIndex != -1) {
-                    execArgs = filename.substring(spaceIndex + 1) + execArgs;
+                    inlineArgs = filename.substring(spaceIndex + 1);
                     filename = filename.substring(0, spaceIndex);
                 }
 
-                args += "/dir " + StringUtils.escapeDOSPath(exeDir) + " \"" + filename + "\"" + execArgs;
+                args.add("/dir");
+                args.add(exeDir);
+                args.add(filename);
+                if (!inlineArgs.isEmpty()) args.addAll(EnvVars.tokenizeEnvString(inlineArgs));
+                if (!execArgs.isEmpty()) args.addAll(EnvVars.tokenizeEnvString(execArgs));
             }
         } else {
-
-            if (envVars.has("EXTRA_EXEC_ARGS")) {
-                args += " " + envVars.get("EXTRA_EXEC_ARGS");
-                envVars.remove("EXTRA_EXEC_ARGS");
+            if (overrideVars.has("EXTRA_EXEC_ARGS")) {
+                String extra = overrideVars.get("EXTRA_EXEC_ARGS");
+                overrideVars.remove("EXTRA_EXEC_ARGS");
+                if (!extra.isEmpty()) args.addAll(EnvVars.tokenizeEnvString(extra));
             } else {
-                args += "\"wfm.exe\"";
+                args.add("wfm.exe");
             }
         }
-
-        String command = "winhandler.exe " + args;
-
-        return command;
+        return args;
     }
 
     private String getExecutable() {
@@ -3945,44 +3946,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             overrideEnvVars = new EnvVars();
         }
         return overrideEnvVars;
-    }
-
-    private void changeWineAudioDriver() {
-        if (!audioDriver.equals(container.getExtra("audioDriver"))) {
-            File rootDir = imageFs.getRootDir();
-            File userRegFile = new File(rootDir, ImageFs.WINEPREFIX + "/user.reg");
-            try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
-                if (audioDriver.equals("alsa-oboe")) {
-                    registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "alsa");
-                } else if (audioDriver.equals("pulse-audio-gn")) {
-                    registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "pulse");
-                }
-            }
-            container.putExtra("audioDriver", audioDriver);
-            container.saveData();
-        }
-    }
-
-
-    private void applyGameRefreshRateUnlock() {
-        final String x11DriverKey = "Software\\Wine\\X11 Driver";
-        final boolean xrandrCapable = isSelectedWineXrandrCapable();
-        File userRegFile = new File(imageFs.getRootDir(), ImageFs.WINEPREFIX + "/user.reg");
-
-        try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
-            if (xrandrCapable) {
-                registryEditor.setStringValue(x11DriverKey, "EmulateModelist", "Y");
-                registryEditor.setStringValue(x11DriverKey, "EmulateModeset", "Y");
-            } else {
-                registryEditor.removeValue(x11DriverKey, "EmulateModelist");
-                registryEditor.removeValue(x11DriverKey, "EmulateModeset");
-            }
-            // Keep Wine GDI on its existing core drawing path.
-            registryEditor.setStringValue(x11DriverKey, "ClientSideWithRender", "N");
-        }
-
-        Log.d("XServerDisplayActivity", "RandR Wine mode emulation: "
-                + (xrandrCapable ? "disabled" : "unchanged (layer has no XRandR)"));
     }
 
     private boolean isSelectedWineXrandrCapable() {

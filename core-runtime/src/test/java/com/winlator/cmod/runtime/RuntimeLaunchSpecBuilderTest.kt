@@ -155,6 +155,7 @@ class RuntimeLaunchSpecBuilderTest {
         assertEquals("1", fexSpec.env["WINE_FORCE_SSBS"])
         assertEquals("100", fexSpec.env["WINE_OFFSCREEN_CHECK_MS"])
         assertEquals("1", fexSpec.env["BOX64_NOBANNER"])
+        assertEquals("/data/user/0/com.winlator.prism/files/imagefs/home/xuser", fexSpec.env["HOME"])
         assertEquals("zh_CN.UTF-8", fexSpec.env["LC_ALL"])
         assertEquals("zh_CN.UTF-8", fexSpec.env["LANG"])
         assertEquals(
