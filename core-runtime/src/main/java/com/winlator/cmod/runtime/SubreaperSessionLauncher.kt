@@ -10,7 +10,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Instance-scoped guest process launcher executing structured [RuntimeLaunchSpec] commands.
@@ -54,18 +53,20 @@ class SubreaperSessionLauncher @JvmOverloads constructor(
         private val outputListener: ((String) -> Unit)?,
     ) : SubreaperSessionHandle {
 
-        private val exitCodeRef = AtomicReference<Int?>(null)
+        private val exitLock = Any()
+        @Volatile
+        private var exitCodeValue: Int? = null
         private val closed = AtomicBoolean(false)
-        private val listeners = CopyOnWriteArrayList<(Int) -> Unit>()
+        private val listeners = ArrayList<(Int) -> Unit>()
         private val workerThreads = CopyOnWriteArrayList<Thread>()
 
         override val exitFuture: CompletableFuture<Int> = CompletableFuture()
 
         override val isAlive: Boolean
-            get() = exitCodeRef.get() == null && runCatching { process.isAlive }.getOrDefault(false)
+            get() = exitCodeValue == null && runCatching { process.isAlive }.getOrDefault(false)
 
         override val exitCode: Int?
-            get() = exitCodeRef.get()
+            get() = exitCodeValue
 
         fun startWatchers() {
             val listener = outputListener
@@ -113,33 +114,43 @@ class SubreaperSessionLauncher @JvmOverloads constructor(
         }
 
         private fun publishExit(code: Int) {
-            if (exitCodeRef.compareAndSet(null, code)) {
-                exitFuture.complete(code)
-                for (listener in listeners) {
-                    runCatching { listener(code) }
-                }
+            val toNotify: List<(Int) -> Unit>
+            synchronized(exitLock) {
+                if (exitCodeValue != null) return
+                exitCodeValue = code
+                toNotify = ArrayList(listeners)
+                listeners.clear()
+            }
+            exitFuture.complete(code)
+            for (listener in toNotify) {
+                runCatching { listener(code) }
             }
         }
 
         override fun addExitListener(listener: (Int) -> Unit) {
-            listeners.add(listener)
-            val alreadyExited = exitCodeRef.get()
-            if (alreadyExited != null && listeners.remove(listener)) {
+            val alreadyExited: Int?
+            synchronized(exitLock) {
+                alreadyExited = exitCodeValue
+                if (alreadyExited == null) {
+                    listeners.add(listener)
+                }
+            }
+            if (alreadyExited != null) {
                 runCatching { listener(alreadyExited) }
             }
         }
 
         override fun awaitExit(timeoutMs: Long): Int? {
-            if (timeoutMs <= 0L) return exitCodeRef.get()
+            if (timeoutMs <= 0L) return exitCodeValue
             return try {
                 exitFuture.get(timeoutMs, TimeUnit.MILLISECONDS)
             } catch (_: TimeoutException) {
                 null
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
-                exitCodeRef.get()
+                exitCodeValue
             } catch (_: Exception) {
-                exitCodeRef.get()
+                exitCodeValue
             }
         }
 
@@ -156,7 +167,7 @@ class SubreaperSessionLauncher @JvmOverloads constructor(
         }
 
         override fun terminateGracefully(timeoutMs: Long): Int? {
-            if (!isAlive) return exitCodeRef.get()
+            if (!isAlive) return exitCodeValue
             if (pid > 0) {
                 runCatching { signaler.sendSignal(pid, ProcessSignaler.SIGTERM) }
             }

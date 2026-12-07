@@ -224,7 +224,8 @@ data class DxWrapperConfig(
 
 data class EmulatorConfig(
     val emulator: String = DEFAULT_EMULATOR,
-    val box64Version: String = DEFAULT_BOX64_VERSION,
+    /** Empty string means runtime-resolved (`DefaultVersion.WOWBOX64` on ARM64EC, `DefaultVersion.BOX64` otherwise). */
+    val box64Version: String = "",
     val box64Preset: String = "COMPATIBILITY",
     val fexcoreVersion: String = DEFAULT_FEXCORE_VERSION,
     val fexcorePreset: String = "INTERMEDIATE",
@@ -236,6 +237,7 @@ data class EmulatorConfig(
     companion object {
         const val DEFAULT_EMULATOR = "FEXCore"
         const val DEFAULT_BOX64_VERSION = "0.4.5"
+        const val DEFAULT_WOWBOX64_VERSION = "0.4.2"
         const val DEFAULT_FEXCORE_VERSION = "2611"
     }
 }

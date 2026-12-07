@@ -209,4 +209,56 @@ class SubreaperSessionLauncherTest {
         assertTrue(lines.contains("s1-line"))
         assertTrue(lines.contains("s2-line"))
     }
+
+    @Test
+    fun addExitListenerFiresExactlyOnceUnderConcurrentExitRace() {
+        val iterations = 150
+        val listenersPerRound = 6
+        for (round in 0 until iterations) {
+            val fake = FakeProcess(fakePid = 5000 + round)
+            val launcher = SubreaperSessionLauncher(
+                signaler = RecordingSignaler(),
+                outputListener = null,
+                processFactory = { fake },
+            )
+            val handle = launcher.launch(testSpec(listOf("/usr/bin/wine", "race.exe")))
+
+            val startGate = CountDownLatch(1)
+            val allDelivered = CountDownLatch(listenersPerRound)
+            val counts = Array(listenersPerRound) { AtomicInteger(0) }
+            val receivedCodes = Array(listenersPerRound) { AtomicInteger(-1) }
+            val threads = ArrayList<Thread>(listenersPerRound + 1)
+
+            for (i in 0 until listenersPerRound) {
+                val t = Thread({
+                    startGate.await()
+                    handle.addExitListener { code ->
+                        counts[i].incrementAndGet()
+                        receivedCodes[i].set(code)
+                        allDelivered.countDown()
+                    }
+                }, "test-race-reg-$round-$i")
+                threads.add(t)
+                t.start()
+            }
+
+            val completer = Thread({
+                startGate.await()
+                fake.completeWith(42)
+            }, "test-race-exit-$round")
+            threads.add(completer)
+            completer.start()
+
+            startGate.countDown()
+            for (t in threads) t.join(5_000L)
+            assertTrue("All listeners should deliver in round $round", allDelivered.await(5, TimeUnit.SECONDS))
+            assertEquals(42, handle.awaitExit(5_000L))
+            handle.close()
+
+            for (i in 0 until listenersPerRound) {
+                assertEquals("Listener $i in round $round must fire exactly once", 1, counts[i].get())
+                assertEquals(42, receivedCodes[i].get())
+            }
+        }
+    }
 }

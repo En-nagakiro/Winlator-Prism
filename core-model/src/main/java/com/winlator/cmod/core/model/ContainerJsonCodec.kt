@@ -185,7 +185,7 @@ object ContainerJsonCodec {
 
         val emulator = EmulatorConfig(
             emulator = root.optString("emulator")?.ifBlank { null } ?: EmulatorConfig.DEFAULT_EMULATOR,
-            box64Version = root.optString("box64Version") ?: EmulatorConfig.DEFAULT_BOX64_VERSION,
+            box64Version = root.optString("box64Version") ?: "",
             box64Preset = root.optString("box64Preset", "COMPATIBILITY"),
             fexcoreVersion = root.optString("fexcoreVersion") ?: EmulatorConfig.DEFAULT_FEXCORE_VERSION,
             fexcorePreset = root.optString("fexcorePreset", "INTERMEDIATE"),
@@ -264,7 +264,7 @@ object ContainerJsonCodec {
         root.addProperty("id", config.id)
         root.addProperty("name", config.name)
         root.addProperty("screenSize", config.display.screenSize.toString())
-        root.addProperty("envVars", EnvVars(config.env).toString())
+        root.addProperty("envVars", EnvVars(config.env).toEscapedString())
         if (config.emulator.cpuList.isNotEmpty()) root.addProperty("cpuList", config.emulator.cpuList)
         if (config.emulator.cpuListWoW64.isNotEmpty()) root.addProperty("cpuListWoW64", config.emulator.cpuListWoW64)
         if (config.emulator.syncCpuTopology) root.addProperty("syncCpuTopology", true)
@@ -293,7 +293,9 @@ object ContainerJsonCodec {
         root.addProperty("fullscreenStretched", config.display.fullscreenStretched)
         root.addProperty("inputType", config.input.inputType)
         root.addProperty("startupSelection", config.wine.startupSelection.toInt())
-        root.addProperty("box64Version", config.emulator.box64Version)
+        if (config.emulator.box64Version.isNotEmpty()) {
+            root.addProperty("box64Version", config.emulator.box64Version)
+        }
         root.addProperty("fexcorePreset", config.emulator.fexcorePreset)
         root.addProperty("fexcoreVersion", config.emulator.fexcoreVersion)
         root.addProperty("box64Preset", config.emulator.box64Preset)
@@ -336,12 +338,13 @@ object ContainerJsonCodec {
         if (config.display.colorMode != 0) {
             extra.addProperty("graphicsColorMode", config.display.colorMode.toString())
         }
-        if (config.display.frameGen.enabled || config.display.frameGen.engine != "wfg") {
-            extra.addProperty("frameGenEngine", config.display.frameGen.engine)
-            extra.addProperty("frameGen", flag(config.display.frameGen.enabled))
-            extra.addProperty("frameGenMultiplier", config.display.frameGen.multiplier.toString())
-            extra.addProperty("frameGenTargetRate", config.display.frameGen.targetRate.toString())
-            extra.addProperty("frameGenFlowScale", config.display.frameGen.flowScale.toString())
+        val fg = config.display.frameGen
+        if (fg.enabled || fg.engine != "wfg" || fg.multiplier != 2 || fg.targetRate != -1 || fg.flowScale != 70) {
+            extra.addProperty("frameGenEngine", fg.engine)
+            extra.addProperty("frameGen", flag(fg.enabled))
+            extra.addProperty("frameGenMultiplier", fg.multiplier.toString())
+            extra.addProperty("frameGenTargetRate", fg.targetRate.toString())
+            extra.addProperty("frameGenFlowScale", fg.flowScale.toString())
         }
         if (config.display.fpsLimit > 0) {
             extra.addProperty("nativeFpsLimit", config.display.fpsLimit.toString())

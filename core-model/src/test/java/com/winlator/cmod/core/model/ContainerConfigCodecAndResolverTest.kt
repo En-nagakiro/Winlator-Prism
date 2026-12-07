@@ -285,4 +285,48 @@ class ContainerConfigCodecAndResolverTest {
         assertNotNull(EffectiveLaunchConfigResolver.resolve(container, null))
         assertEquals(container, EffectiveLaunchConfigResolver.resolve(container, null))
     }
+
+    @Test
+    fun containerJsonCodecPreservesSpaceContainingEnvOmittedBox64AndDisabledFrameGenSliders() {
+        val original = ContainerConfig(
+            id = 7,
+            name = "EdgeCases",
+            display = DisplayConfig(
+                frameGen = FrameGenConfig(
+                    engine = "wfg",
+                    enabled = false,
+                    multiplier = 3,
+                    targetRate = 120,
+                    flowScale = 85,
+                ),
+            ),
+            emulator = EmulatorConfig(), // box64Version defaults to "" (runtime-resolved)
+            env = linkedMapOf(
+                "WINEESYNC" to "1",
+                "GAME_TITLE" to "Nine Sols",
+                "SAVE_DIR" to "/storage/emulated/0/My Games/Nine Sols",
+            ),
+        )
+
+        assertEquals("", original.emulator.box64Version)
+
+        val encoded = ContainerJsonCodec.encode(original)
+        assertFalse("Omitted box64Version should not be serialized as a hardcoded version", encoded.contains("\"box64Version\""))
+        assertTrue("Spaces in envVars must be escaped on encode", encoded.contains("Nine\\\\ Sols"))
+
+        val decoded = ContainerJsonCodec.decode(encoded)
+        assertEquals("", decoded.emulator.box64Version)
+        assertEquals(original.env, decoded.env)
+        assertEquals("Nine Sols", decoded.env["GAME_TITLE"])
+        assertEquals("/storage/emulated/0/My Games/Nine Sols", decoded.env["SAVE_DIR"])
+        assertEquals(original.display.frameGen, decoded.display.frameGen)
+        assertFalse(decoded.display.frameGen.enabled)
+        assertEquals(3, decoded.display.frameGen.multiplier)
+        assertEquals(120, decoded.display.frameGen.targetRate)
+        assertEquals(85, decoded.display.frameGen.flowScale)
+
+        // JSON explicitly omitting box64Version also decodes to "" (runtime-resolved).
+        val minimal = ContainerJsonCodec.decode("""{"id": 8, "name": "Minimal"}""")
+        assertEquals("", minimal.emulator.box64Version)
+    }
 }

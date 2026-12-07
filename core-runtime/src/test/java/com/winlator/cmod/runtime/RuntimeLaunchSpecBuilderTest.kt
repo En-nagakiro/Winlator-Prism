@@ -1,8 +1,10 @@
 package com.winlator.cmod.runtime
 
 import com.winlator.cmod.core.AudioOutputSettings
+import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.model.AudioConfig
 import com.winlator.cmod.core.model.ContainerConfig
+import com.winlator.cmod.core.model.ContainerJsonCodec
 import com.winlator.cmod.core.model.DisplayConfig
 import com.winlator.cmod.core.model.DisplayServer
 import com.winlator.cmod.core.model.DriveMapping
@@ -296,5 +298,39 @@ class RuntimeLaunchSpecBuilderTest {
         assertTrue(alsaSpec.registryOps.contains(RegistryMutation.SetString(RuntimeLaunchSpecBuilder.WINE_DRIVERS_KEY, "Audio", "alsa")))
         assertTrue(alsaSpec.registryOps.contains(RegistryMutation.RemoveValue(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "EmulateModelist")))
         assertTrue(alsaSpec.registryOps.contains(RegistryMutation.RemoveValue(RuntimeLaunchSpecBuilder.WINE_X11_DRIVER_KEY, "EmulateModeset")))
+    }
+
+    @Test
+    fun omittedBox64VersionResolvesToWowBox64OnArm64ECAndBox64OnNonArm64EC() {
+        val decodedOmitted = ContainerJsonCodec.decode("""{"id": 2, "name": "OmittedBox64", "emulator": "FEXCore"}""")
+        assertEquals("", decodedOmitted.emulator.box64Version)
+
+        // ARM64EC: omitted box64Version must resolve to DefaultVersion.WOWBOX64 (0.4.2), NOT 0.4.5.
+        val arm64Spec = RuntimeLaunchSpecBuilder.build(decodedOmitted, baseSnapshot(isArm64EC = true))
+        val wowboxOp = arm64Spec.runtimeArchives.first { it.kind == RuntimeAssetOp.Kind.WOWBOX64 }
+        assertEquals(DefaultVersion.WOWBOX64, wowboxOp.version)
+        assertEquals("wowbox64/wowbox64-${DefaultVersion.WOWBOX64}.tzst", wowboxOp.bundledAsset)
+        assertTrue(wowboxOp.destination.path.replace('\\', '/').endsWith("/drive_c/windows/system32"))
+
+        val fexOp = arm64Spec.runtimeArchives.first { it.kind == RuntimeAssetOp.Kind.FEXCORE }
+        assertEquals("2611", fexOp.version)
+        assertEquals("fexcore/fexcore-2611.tzst", fexOp.bundledAsset)
+        assertEquals(baseSnapshot().imageFsRoot, fexOp.destination)
+
+        // Non-ARM64EC: omitted box64Version must resolve to DefaultVersion.BOX64 (0.4.5).
+        val nonArm64Spec = RuntimeLaunchSpecBuilder.build(decodedOmitted, baseSnapshot(isArm64EC = false))
+        assertEquals(1, nonArm64Spec.runtimeArchives.size)
+        val boxOp = nonArm64Spec.runtimeArchives.single()
+        assertEquals(RuntimeAssetOp.Kind.BOX64, boxOp.kind)
+        assertEquals(DefaultVersion.BOX64, boxOp.version)
+        assertEquals("box64/box64-${DefaultVersion.BOX64}.tzst", boxOp.bundledAsset)
+        assertEquals(baseSnapshot().imageFsRoot, boxOp.destination)
+
+        // Default ContainerConfig() behaves identically to omitted JSON.
+        val defaultArm64Spec = RuntimeLaunchSpecBuilder.build(ContainerConfig(id = 3), baseSnapshot(isArm64EC = true))
+        assertEquals(
+            "wowbox64/wowbox64-${DefaultVersion.WOWBOX64}.tzst",
+            defaultArm64Spec.runtimeArchives.first { it.kind == RuntimeAssetOp.Kind.WOWBOX64 }.bundledAsset,
+        )
     }
 }
