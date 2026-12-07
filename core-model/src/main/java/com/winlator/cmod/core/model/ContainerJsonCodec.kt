@@ -65,6 +65,9 @@ object ContainerJsonCodec {
     )
 
     @JvmStatic
+    fun isKnownExtraKey(key: String): Boolean = key in KNOWN_EXTRA_KEYS
+
+    @JvmStatic
     fun decode(json: String): ContainerConfig {
         val root = JsonParser.parseString(json).asJsonObject
         val id = root.optInt("id", 1)

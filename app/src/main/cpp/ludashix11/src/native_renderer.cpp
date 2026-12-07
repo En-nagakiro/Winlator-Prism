@@ -276,7 +276,7 @@ private:
         float offsetY = baseY - magnifierPan.y * baseSy;
         if (imeOffsetY && zoom <= 1.f && !fullscreen) {
             const float halfH = height * .5f;
-            offsetY -= std::clamp(float(lastCursorY) - halfH * .5f, 0.f, halfH);
+            offsetY -= std::clamp(float(lastCursorY) - halfH * .5f, 0.f, halfH) * baseSy;
         }
         context->setTransform(baseX - magnifierPan.x * baseSx,
                               offsetY,

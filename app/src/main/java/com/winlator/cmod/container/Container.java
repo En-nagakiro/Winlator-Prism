@@ -3,21 +3,41 @@ package com.winlator.cmod.container;
 import android.os.Environment;
 
 import com.winlator.cmod.box64.Box64Preset;
+import com.winlator.cmod.core.AudioOutputSettings;
 import com.winlator.cmod.core.DefaultVersion;
+import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.WineInfo;
 import com.winlator.cmod.core.VideoDecoderSettings;
 import com.winlator.cmod.core.WineThemeManager;
+import com.winlator.cmod.core.model.AudioConfig;
+import com.winlator.cmod.core.model.ContainerConfig;
+import com.winlator.cmod.core.model.ContainerJsonCodec;
+import com.winlator.cmod.core.model.DisplayConfig;
+import com.winlator.cmod.core.model.DisplayServer;
+import com.winlator.cmod.core.model.DriveMapping;
+import com.winlator.cmod.core.model.DxWrapperConfig;
+import com.winlator.cmod.core.model.EmulatorConfig;
+import com.winlator.cmod.core.model.FrameGenConfig;
+import com.winlator.cmod.core.model.GraphicsConfig;
+import com.winlator.cmod.core.model.InputConfig;
+import com.winlator.cmod.core.model.RendererBackend;
+import com.winlator.cmod.core.model.SurfaceFormat;
+import com.winlator.cmod.core.model.VideoConfig;
+import com.winlator.cmod.core.model.WineConfig;
 import com.winlator.cmod.fexcore.FEXCorePreset;
 import com.winlator.cmod.winhandler.WinHandler;
 import com.winlator.cmod.xenvironment.ImageFs;
+import com.winlator.cmod.xserver.ScreenInfo;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class Container {
     public static final String DEFAULT_DISPLAY_DRIVER = "egl";
@@ -75,6 +95,9 @@ public class Container {
     private String emulator;
     private boolean exclusiveXInput = true;
     private boolean forceSsbs = true;
+    private Integer primaryController;
+    private String controllerMapping;
+    private final LinkedHashMap<String, String> unknownTopLevel = new LinkedHashMap<>();
     private ContainerManager containerManager;
 
 
@@ -537,163 +560,215 @@ public class Container {
         };
     }
 
-    public synchronized void saveData() {
-        try {
-            JSONObject data = new JSONObject();
-            data.put("id", id);
-            data.put("name", name);
-            data.put("screenSize", screenSize);
-            data.put("envVars", envVars);
-            data.put("cpuList", cpuList);
-            data.put("cpuListWoW64", cpuListWoW64);
-            if (syncCpuTopology) data.put("syncCpuTopology", true);
-            data.put("graphicsDriver", graphicsDriver);
-            data.put("graphicsDriverConfig", getGraphicsDriverConfig());
-            data.put("rendererNative", rendererNative);
-            data.put("rendererPresentMode", rendererPresentMode);
-            if (!rendererDriverId.isEmpty()) data.put("rendererDriverId", rendererDriverId);
-            if (rendererFilterMode != 0) data.put("rendererFilterMode", rendererFilterMode);
-            if (rendererSwapRB) data.put("rendererSwapRB", true);
-            data.put("emulator", emulator);
-            data.put("dxwrapper", dxwrapper);
-            data.put("dxwrapperConfig", getDXWrapperConfig());
-            data.put("audioDriver", audioDriver);
-            data.put("wincomponents", wincomponents);
-            data.put("drives", drives);
-            data.put("showFPS", showFPS);
-            data.put("fullscreenStretched", fullscreenStretched);
-            data.put("inputType", inputType);
-            data.put("startupSelection", startupSelection);
-            data.put("box64Version", box64Version);
-            data.put("fexcorePreset", fexcorePreset);
-            data.put("fexcoreVersion", fexcoreVersion);
-            data.put("box64Preset", box64Preset);
-            data.put("desktopTheme", desktopTheme);
-            data.put("extraData", extraData);
-            data.put("midiSoundFont", midiSoundFont);
-            data.put("lc_all", lc_all);
-            data.put("exclusiveXInput", exclusiveXInput);
-            data.put("forceSsbs", forceSsbs);
-            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);
-            FileUtils.writeString(getConfigFile(), data.toString());
+    public synchronized ContainerConfig toConfig() {
+        Map<String, String> unknownExtras = new LinkedHashMap<>();
+        if (extraData != null) {
+            for (Iterator<String> it = extraData.keys(); it.hasNext(); ) {
+                String key = it.next();
+                if (!ContainerJsonCodec.isKnownExtraKey(key)) {
+                    String val = extraData.optString(key, null);
+                    if (val != null) unknownExtras.put(key, val);
+                }
+            }
+            if (extraData.has("displayXBackPressure") && !extraData.has("displayXPresentMode")) {
+                String bp = extraData.optString("displayXBackPressure", null);
+                if (bp != null) unknownExtras.put("displayXBackPressure", bp);
+            }
         }
-        catch (JSONException e) {}
+
+        boolean useDisplayX = getUseDisplayX();
+        int effectiveFilterMode = rendererFilterMode;
+        String gfxFilterExtra = getExtra("graphicsFilterMode", null);
+        if (gfxFilterExtra != null && !gfxFilterExtra.isEmpty()) {
+            try { effectiveFilterMode = Integer.parseInt(gfxFilterExtra); }
+            catch (NumberFormatException ignored) {}
+        }
+
+        int hudMode = parseIntOrDefault(getExtra("hudMode", null), showFPS ? 2 : 0);
+        String fpsEnabledRaw = getExtra("nativeFpsLimiterEnabled", null);
+        Boolean fpsLimiterEnabled = fpsEnabledRaw != null ? "1".equals(fpsEnabledRaw) : null;
+
+        FrameGenConfig frameGen = new FrameGenConfig(
+                nonBlankOrDefault(getExtra("frameGenEngine", null), "wfg"),
+                "1".equals(getExtra("frameGen", "0")),
+                parseIntOrDefault(getExtra("frameGenMultiplier", null), 2),
+                parseIntOrDefault(getExtra("frameGenTargetRate", null), -1),
+                parseIntOrDefault(getExtra("frameGenFlowScale", null), 70)
+        );
+
+        DisplayConfig display = new DisplayConfig(
+                new ScreenInfo(screenSize != null && !screenSize.isEmpty() ? screenSize : DEFAULT_SCREEN_SIZE),
+                DisplayServer.fromWire(getExtra("displayServer", null)),
+                RendererBackend.fromFlags(useDisplayX, rendererNative),
+                rendererNative,
+                useDisplayX,
+                SurfaceFormat.fromWire(getSurfaceFormat(), useDisplayX ? SurfaceFormat.RGBA8 : SurfaceFormat.BGRA8),
+                rendererPresentMode != null ? rendererPresentMode : "fifo",
+                rendererDriverId != null ? rendererDriverId : "system",
+                effectiveFilterMode,
+                rendererSwapRB,
+                fullscreenStretched,
+                "1".equals(getExtra("simTouchScreen", "0")),
+                getTrueDisplayX(),
+                getDisplayXPerformanceMode(),
+                getDisplayXPresentAtRefreshRate(),
+                getDisplayXPresentMode(),
+                getDisplayXDynamicRange(),
+                getDisplayXPrecisePresentation(),
+                frameGen,
+                parseIntOrDefault(getExtra("graphicsPostFXMode", null), 0),
+                parseIntOrDefault(getExtra("graphicsColorMode", null), 0),
+                parseIntOrDefault(getExtra("graphicsSharpness", null), 50),
+                parseIntOrDefault(getExtra("nativeFpsLimit", null), 0),
+                fpsLimiterEnabled,
+                parseIntOrDefault(getExtra("graphicsFpsPreset", null), 0),
+                hudMode,
+                showFPS
+        );
+
+        GraphicsConfig graphics = ContainerJsonCodec.parseGraphicsConfig(
+                GraphicsConfig.normalizeLegacyDriver(graphicsDriver),
+                graphicsDriverConfig != null ? graphicsDriverConfig : "",
+                nonBlankOrDefault(getExtra("freedrenoVersion", null), "Bundled")
+        );
+
+        DxWrapperConfig dxWrapperCfg = ContainerJsonCodec.parseDxWrapperConfig(
+                DxWrapperConfig.normalizeLegacyWrapper(dxwrapper),
+                dxwrapperConfig != null ? dxwrapperConfig : ""
+        );
+
+        EmulatorConfig emulatorCfg = new EmulatorConfig(
+                nonBlankOrDefault(emulator, EmulatorConfig.DEFAULT_EMULATOR),
+                box64Version != null ? box64Version : "",
+                box64Preset != null ? box64Preset : Box64Preset.COMPATIBILITY,
+                fexcoreVersion != null ? fexcoreVersion : EmulatorConfig.DEFAULT_FEXCORE_VERSION,
+                fexcorePreset != null ? fexcorePreset : FEXCorePreset.INTERMEDIATE,
+                forceSsbs,
+                cpuList != null ? cpuList : "",
+                cpuListWoW64 != null ? cpuListWoW64 : "",
+                syncCpuTopology
+        );
+
+        AudioConfig audioCfg = new AudioConfig(
+                AudioConfig.normalizeDriver(audioDriver),
+                nonBlankOrDefault(getExtra(AudioOutputSettings.API, null), AudioOutputSettings.AUTO),
+                nonBlankOrDefault(getExtra(AudioOutputSettings.BUFFER, null), AudioOutputSettings.AUTO),
+                nonBlankOrDefault(getExtra(AudioOutputSettings.LATENCY, null), AudioOutputSettings.AUTO),
+                midiSoundFont != null ? midiSoundFont : ""
+        );
+
+        VideoConfig videoCfg = new VideoConfig(getBuiltinDecoder(), getSoftwareDecoding());
+
+        InputConfig inputCfg = new InputConfig(
+                inputType,
+                exclusiveXInput,
+                primaryController,
+                controllerMapping,
+                getExtra("mouseWarpOverride", null)
+        );
+
+        WineConfig wineCfg = new WineConfig(
+                nonBlankOrDefault(wineVersion, WineConfig.MAIN_WINE_VERSION),
+                startupSelection,
+                lc_all != null ? lc_all : "",
+                desktopTheme != null ? desktopTheme : WineConfig.DEFAULT_DESKTOP_THEME
+        );
+
+        return new ContainerConfig(
+                id,
+                name != null ? name : ("Container-" + id),
+                ContainerConfig.CURRENT_SCHEMA_VERSION,
+                display,
+                graphics,
+                dxWrapperCfg,
+                emulatorCfg,
+                audioCfg,
+                videoCfg,
+                inputCfg,
+                wineCfg,
+                DriveMapping.parseAll(drives),
+                new EnvVars(envVars).toMap(),
+                ContainerJsonCodec.parseWinComponents(wincomponents),
+                unknownExtras,
+                new LinkedHashMap<>(unknownTopLevel)
+        );
+    }
+
+    private static int parseIntOrDefault(String value, int fallback) {
+        if (value == null || value.isEmpty()) return fallback;
+        try { return Integer.parseInt(value.trim()); }
+        catch (NumberFormatException e) { return fallback; }
+    }
+
+    private static String nonBlankOrDefault(String value, String fallback) {
+        return (value != null && !value.trim().isEmpty()) ? value : fallback;
+    }
+
+    public synchronized void saveData() {
+        FileUtils.writeString(getConfigFile(), ContainerJsonCodec.encode(toConfig()));
     }
 
 
     public synchronized void loadData(JSONObject data) throws JSONException {
         wineVersion = WineInfo.MAIN_WINE_VERSION.identifier();
         dxwrapperConfig = "";
-        VideoDecoderSettings.migrateLegacy(data, true);
-        checkObsoleteOrMissingProperties(data);
+        ContainerConfig config = ContainerJsonCodec.decode(data.toString());
 
-        for (Iterator<String> it = data.keys(); it.hasNext(); ) {
-            String key = it.next();
-            switch (key) {
-                case "name" :
-                    setName(data.getString(key));
-                    break;
-                case "screenSize" :
-                    setScreenSize(data.getString(key));
-                    break;
-                case "envVars" :
-                    setEnvVars(data.getString(key));
-                    break;
-                case "cpuList" :
-                    setCPUList(data.getString(key));
-                    break;
-                case "cpuListWoW64" :
-                    setCPUListWoW64(data.getString(key));
-                    break;
-                case "syncCpuTopology" :
-                    setSyncCpuTopology(data.getBoolean(key));
-                    break;
-                case "graphicsDriver" :
-                    setGraphicsDriver(data.getString(key));
-                    break;
-                case "graphicsDriverConfig" :
-                    setGraphicsDriverConfig(data.getString(key));
-                    break;
-                case "rendererNative" :
-                    rendererNative = data.getBoolean(key);
-                    break;
-                case "rendererPresentMode" :
-                    rendererPresentMode = data.getString(key);
-                    break;
-                case "rendererDriverId":
-                    rendererDriverId = data.getString(key);
-                    break;
-                case "rendererFilterMode" :
-                    rendererFilterMode = data.getInt(key);
-                    break;
-                case "rendererSwapRB":
-                    rendererSwapRB = data.getBoolean(key);
-                    break;
-                case "emulator":
-                    setEmulator(data.getString(key));
-                    break;
-                case "wincomponents" :
-                    setWinComponents(data.getString(key));
-                    break;
-                case "dxwrapper" :
-                    setDXWrapper(data.getString(key));
-                    break;
-                case "dxwrapperConfig" :
-                    setDXWrapperConfig(data.getString(key));
-                    break;
-                case "drives" :
-                    setDrives(data.getString(key));
-                    break;
-                case "showFPS" :
-                    setShowFPS(data.getBoolean(key));
-                    break;
-                case "fullscreenStretched" :
-                    setFullscreenStretched(data.getBoolean(key));
-                    break;
-                case "inputType" :
-                    setInputType(data.getInt(key));
-                    break;
-                case "startupSelection" :
-                    setStartupSelection((byte)data.getInt(key));
-                    break;
-                case "extraData" : {
-                    setExtraData(data.getJSONObject(key));
-                    break;
-                }
-                case "wineVersion" :
-                    setWineVersion(data.getString(key));
-                    break;
-                case "box64Version":
-                    setBox64Version(data.getString(key));
-                    break;
-                case "fexcoreVersion":
-                    setFEXCoreVersion(data.getString(key));
-                    break;
-                case "fexcorePreset":
-                    setFEXCorePreset(data.getString(key));
-                    break;
-                case "box64Preset" :
-                    setBox64Preset(data.getString(key));
-                    break;
-                case "audioDriver" :
-                    setAudioDriver(data.getString(key));
-                    break;
-                case "desktopTheme" :
-                    setDesktopTheme(data.getString(key));
-                    break;
-                case "midiSoundFont" :
-                    setMidiSoundFont(data.getString(key));
-                    break;
-                case "lc_all" :
-                    setLC_ALL(data.getString(key));
-                    break;
-                case "exclusiveXInput" :
-                    setExclusiveXInput(data.getBoolean(key));
-                    break;
-                case "forceSsbs":
-                    setForceSsbs(data.getBoolean(key));
-                    break;
-            }
+        if (data.has("name")) setName(config.getName());
+        if (data.has("screenSize")) setScreenSize(config.getDisplay().getScreenSize().toString());
+        if (data.has("envVars")) setEnvVars(new EnvVars(config.getEnv()).toEscapedString());
+        if (data.has("cpuList")) setCPUList(config.getEmulator().getCpuList());
+        if (data.has("cpuListWoW64")) setCPUListWoW64(config.getEmulator().getCpuListWoW64());
+        if (data.has("syncCpuTopology")) setSyncCpuTopology(config.getEmulator().getSyncCpuTopology());
+        if (data.has("graphicsDriver")) setGraphicsDriver(config.getGraphics().getDriver());
+        if (data.has("graphicsDriverConfig")) {
+            setGraphicsDriverConfig(ContainerJsonCodec.formatGraphicsConfig(config.getGraphics()));
+        }
+        if (data.has("rendererNative")) rendererNative = config.getDisplay().getRendererNative();
+        if (data.has("rendererPresentMode")) rendererPresentMode = config.getDisplay().getPresentMode();
+        if (data.has("rendererDriverId")) rendererDriverId = config.getDisplay().getRendererDriverId();
+        if (data.has("rendererFilterMode")) rendererFilterMode = config.getDisplay().getFilterMode();
+        if (data.has("rendererSwapRB")) rendererSwapRB = config.getDisplay().getSwapRB();
+        if (data.has("emulator")) setEmulator(config.getEmulator().getEmulator());
+        if (data.has("wincomponents") || data.has("dxcomponents")) {
+            setWinComponents(ContainerJsonCodec.formatWinComponents(config.getWinComponents()));
+        }
+        if (data.has("dxwrapper")) setDXWrapper(config.getDxWrapper().getWrapper());
+        if (data.has("dxwrapperConfig")) {
+            String rawDx = data.optString("dxwrapperConfig", "");
+            setDXWrapperConfig(rawDx.isEmpty() ? "" : ContainerJsonCodec.formatDxWrapperConfig(config.getDxWrapper()));
+        }
+        if (data.has("drives")) setDrives(DriveMapping.formatAll(config.getDrives()));
+        if (data.has("showFPS")) setShowFPS(config.getDisplay().getShowFPS());
+        if (data.has("fullscreenStretched")) setFullscreenStretched(config.getDisplay().getFullscreenStretched());
+        if (data.has("inputType")) setInputType(config.getInput().getInputType());
+        if (data.has("startupSelection")) setStartupSelection(config.getWine().getStartupSelection());
+        if (data.has("wineVersion")) setWineVersion(config.getWine().getWineVersion());
+        if (data.has("box64Version")) setBox64Version(config.getEmulator().getBox64Version());
+        if (data.has("fexcoreVersion")) setFEXCoreVersion(config.getEmulator().getFexcoreVersion());
+        if (data.has("fexcorePreset")) setFEXCorePreset(config.getEmulator().getFexcorePreset());
+        if (data.has("box64Preset")) setBox64Preset(config.getEmulator().getBox64Preset());
+        if (data.has("audioDriver")) setAudioDriver(config.getAudio().getDriver());
+        if (data.has("desktopTheme")) setDesktopTheme(config.getWine().getDesktopTheme());
+        if (data.has("midiSoundFont")) setMidiSoundFont(config.getAudio().getMidiSoundFont());
+        if (data.has("lc_all")) setLC_ALL(config.getWine().getLcAll());
+        if (data.has("exclusiveXInput")) setExclusiveXInput(config.getInput().getExclusiveXInput());
+        if (data.has("forceSsbs")) setForceSsbs(config.getEmulator().getForceSsbs());
+
+        primaryController = config.getInput().getPrimaryController();
+        controllerMapping = config.getInput().getControllerMapping();
+        unknownTopLevel.clear();
+        unknownTopLevel.putAll(config.getUnknownTopLevel());
+
+        if (data.has("extraData")) {
+            setExtraData(data.getJSONObject("extraData"));
+        }
+        if (!VideoConfig.DEFAULT_DECODER.equals(config.getVideo().getBuiltinDecoder())
+                && getExtra("builtinDecoder", null) == null) {
+            putExtra("builtinDecoder", config.getVideo().getBuiltinDecoder());
+        }
+        if (config.getVideo().getSoftwareDecoding() && getExtra("softwareDecoding", null) == null) {
+            putExtra("softwareDecoding", "1");
         }
     }
 
@@ -704,34 +779,15 @@ public class Container {
                 data.remove("dxcomponents");
             }
             if (data.has("dxwrapper")) {
-                String dxwrapper = data.getString("dxwrapper");
-                if (dxwrapper.equals("original-wined3d")) {
-                    data.put("dxwrapper", DEFAULT_DXWRAPPER);
-                }
-                else if (dxwrapper.startsWith("d8vk-") || dxwrapper.startsWith("dxvk-")) {
-                    data.put("dxwrapper", dxwrapper);
-                }
+                data.put("dxwrapper", DxWrapperConfig.normalizeLegacyWrapper(data.getString("dxwrapper")));
             }
             if (data.has("graphicsDriver")) {
-                String graphicsDriver = data.getString("graphicsDriver");
-                if (graphicsDriver.equals("wrapper") || graphicsDriver.equals("turnip-zink") || graphicsDriver.equals("turnip") || graphicsDriver.equals("llvmpipe")) {
-                    data.put("graphicsDriver", DEFAULT_GRAPHICS_DRIVER);
-                }
+                data.put("graphicsDriver", GraphicsConfig.normalizeLegacyDriver(data.getString("graphicsDriver")));
             }
-            KeyValueSet wincomponents1 = new KeyValueSet(DEFAULT_WINCOMPONENTS);
-            KeyValueSet wincomponents2 = new KeyValueSet(data.getString("wincomponents"));
-            String result = "";
-            for (String[] wincomponent1 : wincomponents1) {
-                String value = wincomponent1[1];
-                for (String[] wincomponent2 : wincomponents2) {
-                    if (wincomponent1[0].equals(wincomponent2[0])) {
-                        value = wincomponent2[1];
-                        break;
-                    }
-                }
-                result += (!result.isEmpty() ? "," : "")+wincomponent1[0]+"="+value;
+            if (data.has("wincomponents")) {
+                data.put("wincomponents", ContainerJsonCodec.formatWinComponents(
+                        ContainerJsonCodec.parseWinComponents(data.getString("wincomponents"))));
             }
-            data.put("wincomponents", result);
         }
         catch (JSONException e) {}
     }
@@ -758,16 +814,9 @@ public class Container {
         return cpuList.toString();
     }
 
-    // Check if a specific environment variable exists
+    // Space-aware environment variable check (fixes legacy comma-split bug).
     public boolean hasEnvVar(String keyValue) {
-        if (envVars == null || envVars.isEmpty()) return false;
-        String[] vars = envVars.split(",");
-        for (String var : vars) {
-            if (var.trim().equalsIgnoreCase(keyValue.trim())) {
-                return true; // Found the variable
-            }
-        }
-        return false;
+        return EnvVars.hasEnvVar(envVars, keyValue);
     }
 
 }
