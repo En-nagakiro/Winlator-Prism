@@ -49,8 +49,17 @@ public final class WineD3DConfigParser {
     }
 
     public static void setEnvVars(String gpuCardsJson, KeyValueSet config, EnvVars vars) {
-        String deviceID = getDeviceIdFromGPUName(gpuCardsJson, config.get("gpuName"));
-        String vendorID = getVendorIdFromGPUName(gpuCardsJson, config.get("vendorID"));
+        String gpuName = config.get("gpuName");
+        String deviceID = getDeviceIdFromGPUName(gpuCardsJson, gpuName);
+        String explicitVendor = config.get("vendorID");
+        String vendorID = "";
+        if (!explicitVendor.isEmpty()) {
+            vendorID = getVendorIdFromGPUName(gpuCardsJson, explicitVendor);
+            if (vendorID.isEmpty()) vendorID = explicitVendor;
+        }
+        if (vendorID.isEmpty()) {
+            vendorID = getVendorIdFromGPUName(gpuCardsJson, gpuName);
+        }
         String wined3dConfig = "csmt=0x" + config.get("csmt")
                 + ",strict_shader_math=0x" + config.get("strict_shader_math")
                 + ",OffscreenRenderingMode=" + config.get("OffscreenRenderingMode")
