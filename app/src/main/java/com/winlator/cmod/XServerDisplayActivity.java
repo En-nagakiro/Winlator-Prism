@@ -104,6 +104,8 @@ import com.winlator.cmod.midi.MidiManager;
 import com.winlator.cmod.session.BootStage;
 import com.winlator.cmod.session.DisplaySurfaceBinder;
 import com.winlator.cmod.session.ExitReason;
+import com.winlator.cmod.session.SessionHudAndSidebarCoordinator;
+import com.winlator.cmod.session.SessionInputCoordinator;
 import com.winlator.cmod.session.SessionLifecycleAndCrashHandler;
 import com.winlator.cmod.widget.FrameRating;
 import com.winlator.cmod.widget.SeekBar;
@@ -156,7 +158,6 @@ import cn.sherlock.com.sun.media.sound.SF2Soundbank;
 
 public class XServerDisplayActivity extends AppCompatActivity implements com.winlator.cmod.container.ContainerHost {
 
-    private static final boolean DISABLE_TOUCHSCREEN_AUTO_HIDE = true;
     private static final HashMap<String, Boolean> WINE_XRANDR_SUPPORT_CACHE = new HashMap<>();
     private final Object startupLock = new Object();
 
@@ -164,34 +165,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     public static int NOTIFICATION_ID = SessionLifecycleAndCrashHandler.NOTIFICATION_ID;
     private final SessionLifecycleAndCrashHandler lifecycleHandler = new SessionLifecycleAndCrashHandler(this);
     private final DisplaySurfaceBinder displayBinder = new DisplaySurfaceBinder(this);
-    private InputControlsView inputControlsView;
-    private com.winlator.cmod.widget.PrismLiveEditToolbar liveEditToolbar;
-    private TouchpadView touchpadView;
-    private PrismImeBridgeView imeBridgeView;
-    private boolean softKeyboardVisible;
+    private final SessionHudAndSidebarCoordinator hudSidebarCoordinator =
+            new SessionHudAndSidebarCoordinator(this, lifecycleHandler, displayBinder);
+    private final SessionInputCoordinator inputCoordinator =
+            new SessionInputCoordinator(this, lifecycleHandler, displayBinder);
+
     private XEnvironment environment;
-    private DrawerLayout drawerLayout;
     private ContainerManager containerManager;
     protected Container container;
-    private InputControlsManager inputControlsManager;
     private ImageFs imageFs;
-    private FrameRating classicHud = null;
-    private WinlatorHUD modernHud = null;
-    private com.winlator.cmod.ui.report.PrismSessionRecorder prismSessionRecorder = null;
-    private boolean prismTelemetrySaved = false;
-    private long prismLastFallbackFrames = -1L;
-    private long prismLastFallbackGenFrames = -1L;
-    private long prismLastFallbackTs = 0L;
-    private final Runnable prismFallbackTick = new Runnable() {
-        @Override
-        public void run() {
-            if (BuildConfig.IS_LITE || prismSessionRecorder == null || lifecycleHandler.isStopping()) return;
-            sampleFallbackTelemetry();
-            handler.postDelayed(this, 1000L);
-        }
-    };
     private boolean graphicsControlsReady;
-    private Runnable editInputControlsCallback;
     private Shortcut shortcut;
     private String graphicsDriver = Container.DEFAULT_GRAPHICS_DRIVER;
     private HashMap<String, String> graphicsDriverConfig;
@@ -206,59 +189,30 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     private SharedPreferences preferences;
     private OnExtractFileListener onExtractFileListener;
     private WinHandler winHandler;
-    private View llSubTaskManager;
-    private TaskManagerSidebar taskManagerSidebar;
-    private com.winlator.cmod.ui.ModernSidebarController modernSidebar;
     private WineRequestHandler wineRequestHandler;
-    private float globalCursorSpeed = 1.0f;
-    private volatile com.winlator.cmod.core.RuntimeBackendProbe.FexMode runtimeFexMode = com.winlator.cmod.core.RuntimeBackendProbe.FexMode.NA;
-    private volatile boolean runtimeStatusProbeRunning;
-    private volatile boolean runtimeStatusProbeStopped;
-    private Thread runtimeStatusProbeThread;
-    private DebugDialog debugDialog;
-    private WinlatorLogcatLogger winlatorLogcatLogger;
     private short taskAffinityMask = 0;
     private short taskAffinityMaskWoW64 = 0;
     private String wineCpuTopologyValue = "";
-    private boolean cursorLock;
-    private final float[] xform = XForm.getInstance();
     private ContentsManager contentsManager;
     private MidiHandler midiHandler;
     private String midiSoundFont = "";
     private String lc_all = "";
     private String vkbasaltConfig = "";
-    private android.os.LocaleList sidebarLocales;
-    private boolean isRelativeMouseMovement = false;
-    private boolean isMouseDisabled = false;
-    private boolean simulateTouchScreen = false;
-    private com.winlator.cmod.widget.PrismTouchAssistPill touchAssistPill;
-    private View directTouchHintPill;
-    private Runnable dismissDirectTouchHintRunnable;
-    private boolean virtualControlsAutoHiddenByGamepad = false;
-    private boolean userManuallyShowedControlsWithGamepad = false;
-    private boolean syncingShowControlsSwitch = false;
-    private boolean syncingMouseSwitches = false;
-
     private Handler handler;
-    public void markSteamSessionPaused() { lifecycleHandler.markSteamSessionPaused(); }
-
-    private Handler timeoutHandler = new Handler(Looper.getMainLooper());
-    private Runnable hideControlsRunnable;
-
     private boolean isDarkMode;
-
     private GuestProgramLauncherComponent guestProgramLauncherComponent;
     private EnvVars overrideEnvVars;
+
+    public void markSteamSessionPaused() { lifecycleHandler.markSteamSessionPaused(); }
+
+    public boolean isGraphicsControlsReady() { return graphicsControlsReady; }
+
+    public void setGraphicsControlsReady(boolean ready) { graphicsControlsReady = ready; }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (sidebarLocales != null && !sidebarLocales.equals(newConfig.getLocales())) {
-            sidebarLocales = newConfig.getLocales();
-            com.winlator.cmod.ui.UiStrings.invalidate();
-            com.winlator.cmod.ui.SidebarLocalization.refresh(findViewById(R.id.IngameSidebarRoot));
-            if (modernSidebar != null) modernSidebar.onLocaleChanged();
-        }
+        hudSidebarCoordinator.onConfigurationChanged(newConfig);
         displayBinder.onConfigurationChanged(handler);
     }
 
@@ -269,65 +223,35 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         AppUtils.keepScreenOn(this);
 
         setContentView(R.layout.xserver_display_activity);
-        sidebarLocales = getResources().getConfiguration().getLocales();
 
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
         displayBinder.configureWindowRefreshRate(preferences);
-
-        cursorLock = preferences.getBoolean("cursor_lock", true);
         isDarkMode = preferences.getBoolean("dark_mode", false);
 
         boolean xinputDisabledFromShortcut = false;
 
         handler = new Handler(Looper.getMainLooper());
         lifecycleHandler.initOnCreate(handler, new PreloaderDialog(this));
-        // onResume owns the single playtime schedule.
-
-        hideControlsRunnable = () -> {
-            if (DISABLE_TOUCHSCREEN_AUTO_HIDE) {
-                return;
-            }
-
-            if (preferences.getBoolean("touchscreen_timeout_enabled", false)
-                    && inputControlsView != null
-                    && inputControlsView.getProfile() != null) {
-                inputControlsView.setVisibility(View.GONE);
-                Log.d("XServerDisplayActivity", "Touchscreen controls hidden after timeout.");
-            }
-        };
+        inputCoordinator.initOnCreate(handler, preferences);
 
         contentsManager = new ContentsManager(this);
         contentsManager.syncContents();
-
-        drawerLayout = findViewById(R.id.DrawerLayout);
-        drawerLayout.setOnApplyWindowInsetsListener((view, windowInsets) -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                return WindowInsets.CONSUMED;
-            }
-            return windowInsets.replaceSystemWindowInsets(0, 0, 0, 0);
-        });
-        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
-        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override
-            public void onDrawerOpened(View drawerView) {
-                if (modernSidebar != null) modernSidebar.onOpened(lifecycleHandler.isPaused());
-                else openSidebarPanel(activeSidebarItemId, activeSidebarPanelId);
-            }
-
-            @Override
-            public void onDrawerClosed(View drawerView) {
-                if (modernSidebar != null) modernSidebar.onClosed();
-                hideAllSidebarPanels();
-            }
-        });
 
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false)
                 || preferences.getBoolean("enable_box64_logs", false);
         boolean enableWinlatorLogs = preferences.getBoolean("enable_winlator_logs", false);
 
-        llSubTaskManager = findViewById(R.id.LLSubTaskManager);
-        wireSidebarListeners(enableLogs);
-        modernSidebar = com.winlator.cmod.ui.ModernSidebarHost.attach(this);
+        hudSidebarCoordinator.initDrawerAndSidebar(handler, enableLogs, new SessionHudAndSidebarCoordinator.SidebarActionCallbacks() {
+            @Override public void onSetupSidebarInputControls() { setupSidebarInputControls(); }
+            @Override public void onOpenKeyboardFromSidebar() { inputCoordinator.openSoftKeyboard(true); }
+            @Override public void onShowVibrationDialog() { inputCoordinator.showVibrationDialog(winHandler); }
+            @Override public void onBindSidebarMouseSwitches() { inputCoordinator.bindSidebarMouseSwitches(); }
+            @Override public TouchpadView getTouchpadView() { return inputCoordinator.getTouchpadView(); }
+            @Override public void onExitClicked() {
+                lifecycleHandler.recordBlackScreenExitIfNeeded(container, shortcut);
+                exit(ExitReason.USER_EXIT, null);
+            }
+        });
 
         imageFs = ImageFs.find(this);
 
@@ -435,16 +359,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
         imageFs.setWinePath(wineInfo.path);
 
-        ProcessHelper.removeAllDebugCallbacks();
-        if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
-        if (enableLogs) {
-            ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
-        }
-        if (enableWinlatorLogs) {
-            winlatorLogcatLogger = new WinlatorLogcatLogger(LogView.getWinlatorLogFile(this));
-            winlatorLogcatLogger.start();
-            ProcessHelper.addDebugCallback(winlatorLogcatLogger);
-        }
+        hudSidebarCoordinator.initDebugLogging(enableLogs, enableWinlatorLogs, getExecutable());
 
         graphicsDriver = container.getGraphicsDriver();
         String graphicsDriverConfig = container.getGraphicsDriverConfig();
@@ -489,16 +404,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                         + sharpnessDenoise / 100 + ";" + "enableOnLaunch=True";
             }
             Log.d("XServerDisplayActivity", "XInput Disabled from Shortcut: " + xinputDisabledFromShortcut);
-
-            simulateTouchScreen = shortcut.getExtra("simTouchScreen",
-                    container != null ? container.getExtra("simTouchScreen", "0") : "0").equals("1");
-            displayBinder.setCursorHidden(shortcut.getExtra("hideCursor").equals("1"));
-            isRelativeMouseMovement = !simulateTouchScreen && shortcut.getExtra("enableRelativeMouse").equals("1");
-            isMouseDisabled = shortcut.getExtra("disableMouse").equals("1");
-        } else if (container != null) {
-            simulateTouchScreen = container.getExtra("simTouchScreen", "0").equals("1");
         }
-        syncSidebarMouseSwitches();
+        inputCoordinator.applyInitialPointerSettings(container, shortcut);
 
         this.graphicsDriverConfig = GraphicsDriverConfigParser.parseGraphicsDriverConfig(graphicsDriverConfig);
         this.dxwrapperConfig = DxvkConfigParser.parseConfig(dxwrapperConfig, DefaultVersion.DXVK, DefaultVersion.VKD3D);
@@ -514,8 +421,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
         lifecycleHandler.configureLaunchPreloader(() -> exit(ExitReason.CANCELLED, null));
 
-        inputControlsManager = new InputControlsManager(this);
-        displayBinder.initDisplayConfig(container, shortcut, screenSize, winHandler, isRelativeMouseMovement);
+        displayBinder.initDisplayConfig(
+                container, shortcut, screenSize, winHandler, inputCoordinator.isRelativeMouseMovement());
 
         if (!midiSoundFont.equals("")) {
             try {
@@ -561,8 +468,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
             setupUI();
             setupSidebarInputControls();
             if (controlsProfile.isEmpty()) {
-
-                simulateConfirmInputControlsDialog();
+                inputCoordinator.simulateConfirmInputControlsDialog(winHandler);
             }
             Executors.newSingleThreadExecutor().execute(() -> {
                 synchronized (startupLock) {
@@ -643,79 +549,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         return containerId;
     }
 
-    private void handleCapturedPointer(MotionEvent event) {
-        AndroidDisplayInputSink inputSink = displayBinder.getInputSink();
-        if (inputSink == null) return;
-        switch (event.getAction()) {
-            case MotionEvent.ACTION_BUTTON_PRESS: {
-                int button = event.getActionButton();
-                if (button == MotionEvent.BUTTON_PRIMARY) {
-                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.LEFTDOWN, 0, 0, 0);
-                    else inputSink.injectPointerButtonPress(PointerButton.BUTTON_LEFT);
-                } else if (button == MotionEvent.BUTTON_SECONDARY) {
-                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.RIGHTDOWN, 0, 0, 0);
-                    else inputSink.injectPointerButtonPress(PointerButton.BUTTON_RIGHT);
-                } else if (button == MotionEvent.BUTTON_TERTIARY) {
-                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.MIDDLEDOWN, 0, 0, 0);
-                    else inputSink.injectPointerButtonPress(PointerButton.BUTTON_MIDDLE);
-                }
-                break;
-            }
-            case MotionEvent.ACTION_BUTTON_RELEASE: {
-                int button = event.getActionButton();
-                if (button == MotionEvent.BUTTON_PRIMARY) {
-                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.LEFTUP, 0, 0, 0);
-                    else inputSink.injectPointerButtonRelease(PointerButton.BUTTON_LEFT);
-                } else if (button == MotionEvent.BUTTON_SECONDARY) {
-                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
-                    else inputSink.injectPointerButtonRelease(PointerButton.BUTTON_RIGHT);
-                } else if (button == MotionEvent.BUTTON_TERTIARY) {
-                    if (inputSink.isRelativeMouseMovement()) winHandler.mouseEvent(MouseEventFlags.MIDDLEUP, 0, 0, 0);
-                    else inputSink.injectPointerButtonRelease(PointerButton.BUTTON_MIDDLE);
-                }
-                break;
-            }
-            case MotionEvent.ACTION_MOVE:
-            case MotionEvent.ACTION_HOVER_MOVE: {
-                float[] p = XForm.transformPoint(xform, event.getX(), event.getY());
-                int dx = (int) p[0];
-                int dy = (int) p[1];
-                if (inputSink.isRelativeMouseMovement())
-                    winHandler.mouseEvent(MouseEventFlags.MOVE, dx, dy, 0);
-                else
-                    inputSink.injectPointerMoveDelta(dx, dy);
-                break;
-            }
-            case MotionEvent.ACTION_SCROLL: {
-                float scrollY = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-                if (scrollY <= -1.0f) {
-                    if (inputSink.isRelativeMouseMovement()) {
-                        winHandler.mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int) scrollY * 270);
-                    } else {
-                        inputSink.injectPointerButtonPress(PointerButton.BUTTON_SCROLL_DOWN);
-                        inputSink.injectPointerButtonRelease(PointerButton.BUTTON_SCROLL_DOWN);
-                    }
-                } else if (scrollY >= 1.0f) {
-                    if (inputSink.isRelativeMouseMovement()) {
-                        winHandler.mouseEvent(MouseEventFlags.WHEEL, 0, 0, (int) scrollY * 270);
-                    } else {
-                        inputSink.injectPointerButtonPress(PointerButton.BUTTON_SCROLL_UP);
-                        inputSink.injectPointerButtonRelease(PointerButton.BUTTON_SCROLL_UP);
-                    }
-                }
-                break;
-            }
-        }
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE && resultCode == Activity.RESULT_OK) {
-            if (editInputControlsCallback != null) {
-                editInputControlsCallback.run();
-                editInputControlsCallback = null;
-            }
+            inputCoordinator.onControlsEditorReturned();
         }
     }
 
@@ -728,18 +566,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         super.onResume();
         boolean inPip = isInPictureInPictureMode();
         lifecycleHandler.handleOnResume(inPip, shortcut, environment, () -> {
-            if (!isImeOpen()) {
+            if (!inputCoordinator.isImeOpen()) {
                 applyImmersiveDisplayBounds();
             }
-            displayBinder.onResume(inPip, handler, lifecycleHandler, touchpadView);
-            if (modernHud != null) modernHud.onHostResume();
-            if (!BuildConfig.IS_LITE && prismSessionRecorder != null) {
-                prismSessionRecorder.setPaused(false);
-                if (handler != null) {
-                    handler.removeCallbacks(prismFallbackTick);
-                    handler.postDelayed(prismFallbackTick, 1000L);
-                }
-            }
+            displayBinder.onResume(inPip, handler, lifecycleHandler, inputCoordinator.getTouchpadView());
+            hudSidebarCoordinator.onResume();
         });
     }
 
@@ -747,19 +578,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     public void onPause() {
         lifecycleHandler.handleOnPauseBeforeSuper(() -> {
             displayBinder.onPauseBeforeSuper(handler);
-            if (handler != null && dismissDirectTouchHintRunnable != null) {
-                handler.removeCallbacks(dismissDirectTouchHintRunnable);
-                dismissDirectTouchHintRunnable = null;
-            }
-            dismissDirectTouchHintImmediate();
-            if (isImeOpen()) closeSoftKeyboard();
-            if (taskManagerSidebar != null) taskManagerSidebar.stop();
-            if (touchAssistPill != null) touchAssistPill.releaseHeldKeys();
-            if (modernHud != null) modernHud.onHostPause();
-            if (!BuildConfig.IS_LITE && prismSessionRecorder != null) {
-                prismSessionRecorder.setPaused(true);
-                if (handler != null) handler.removeCallbacks(prismFallbackTick);
-            }
+            inputCoordinator.onPause();
+            hudSidebarCoordinator.onPause();
         });
         super.onPause();
         lifecycleHandler.handleOnPauseAfterSuper(
@@ -768,10 +588,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                 shortcut,
                 environment,
                 displayBinder::onPauseDisplay);
-    }
-
-    private void enterPipMode() {
-        displayBinder.enterPipMode();
     }
 
     @Override
@@ -796,15 +612,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                 startupLock,
                 shortcut,
                 () -> {
-                    if (touchAssistPill != null) touchAssistPill.releaseHeldKeys();
+                    inputCoordinator.releaseHeldKeys();
                     saveSidebarGraphicsState();
-                    persistPrismSessionTelemetryOnce();
+                    hudSidebarCoordinator.getTelemetryTracker().persistOnce();
                 },
                 this::stopRuntimeComponents);
     }
 
     private void stopRuntimeComponents() {
-        try { if (imeBridgeView != null) imeBridgeView.release(); } catch (Throwable ignored) {}
+        inputCoordinator.releaseIme();
         displayBinder.forceCleanup();
         try { if (midiHandler != null) midiHandler.stop(); } catch (Throwable ignored) {}
         try { if (environment != null) environment.stopEnvironmentComponents(); } catch (Throwable ignored) {}
@@ -818,21 +634,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                 shortcut,
                 () -> {
                     displayBinder.onDestroy(handler);
-                    if (handler != null && dismissDirectTouchHintRunnable != null) {
-                        handler.removeCallbacks(dismissDirectTouchHintRunnable);
-                        dismissDirectTouchHintRunnable = null;
-                    }
-                    dismissDirectTouchHintImmediate();
-                    if (imeBridgeView != null) imeBridgeView.release();
-                    runtimeStatusProbeStopped = true;
-                    if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
-                    if (winlatorLogcatLogger != null) {
-                        ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
-                        winlatorLogcatLogger.stop();
-                        winlatorLogcatLogger = null;
-                    }
-                    if (taskManagerSidebar != null) taskManagerSidebar.stop();
-                    persistPrismSessionTelemetryOnce();
+                    inputCoordinator.onDestroy();
+                    hudSidebarCoordinator.onDestroy();
                 },
                 this::stopRuntimeComponents);
         super.onDestroy();
@@ -846,19 +649,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
     @Override
     public void onBackPressed() {
-        if (liveEditToolbar != null) {
-            liveEditToolbar.finishEditing();
-            return;
-        }
-        if (isImeOpen()) {
-            closeSoftKeyboard();
-            return;
-        }
+        if (inputCoordinator.handleBackPressed()) return;
         if (environment != null) {
-            if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                drawerLayout.openDrawer(GravityCompat.START);
-            } else
-                drawerLayout.closeDrawers();
+            hudSidebarCoordinator.toggleDrawer();
         }
     }
 
@@ -867,99 +660,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     public void onRendererSurfaceChanged() {
-        displayBinder.onRendererSurfaceChanged(touchpadView);
-    }
-
-    private boolean isImeOpen() {
-        return softKeyboardVisible || (imeBridgeView != null && imeBridgeView.isImeActive());
-    }
-
-    private void openSoftKeyboard(boolean delayForDrawer) {
-        if (imeBridgeView == null) {
-            AppUtils.showKeyboard(this);
-            return;
-        }
-        if (touchpadView != null) {
-            touchpadView.releasePointerCapture();
-        }
-        Runnable showAction = () -> {
-            if (lifecycleHandler.isStopping() || isFinishing() || isDestroyed() || imeBridgeView == null) return;
-            imeBridgeView.openIme();
-        };
-        if (delayForDrawer && handler != null) {
-            handler.postDelayed(showAction, 140L);
-        } else {
-            showAction.run();
-        }
-    }
-
-    private void closeSoftKeyboard() {
-        softKeyboardVisible = false;
-        if (imeBridgeView != null) {
-            imeBridgeView.closeIme();
-        } else {
-            restoreDisplayFocusAfterIme();
-        }
-    }
-
-    private void toggleSoftKeyboard() {
-        if (isImeOpen()) {
-            closeSoftKeyboard();
-        } else {
-            openSoftKeyboard(false);
-        }
-    }
-
-    private void restoreDisplayFocusAfterIme() {
-        if (!lifecycleHandler.isActivityResumed() || lifecycleHandler.isStopping() || isFinishing() || isDestroyed()) return;
-        applyImmersiveDisplayBounds();
-        if (touchpadView != null) {
-            touchpadView.requestFocus();
-            if (cursorLock && hasWindowFocus()) {
-                touchpadView.requestPointerCapture();
-            }
-            touchpadView.updateTransformNow();
-        }
-    }
-
-    private void showVibrationDialog() {
-        if (winHandler == null)
-            return;
-
-        Context context = this;
-        int maxControllers = winHandler.getMaxControllers();
-        boolean[] checkedItems = new boolean[maxControllers];
-        String[] items = new String[maxControllers];
-
-        for (int i = 0; i < maxControllers; i++) {
-            items[i] = getString(R.string.vibration_slot, i + 1);
-            checkedItems[i] = winHandler.isVibrationEnabledForSlot(i);
-        }
-
-        new androidx.appcompat.app.AlertDialog.Builder(context)
-                .setTitle(R.string.vibration)
-                .setMultiChoiceItems(items, checkedItems, (dialog, which, isChecked) -> {
-                    winHandler.setVibrationEnabledForSlot(which, isChecked);
-                })
-                .setPositiveButton(R.string.ok, null)
-                .show();
+        displayBinder.onRendererSurfaceChanged(inputCoordinator.getTouchpadView());
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-
-        if (hasFocus) {
-            if (!isImeOpen()) {
-                applyImmersiveDisplayBounds();
-                if (touchpadView != null && cursorLock) {
-                    touchpadView.requestPointerCapture();
-                    touchpadView.requestFocus();
-                }
-            }
-        } else if (touchpadView != null) {
-            touchpadView.releasePointerCapture();
-        }
+        inputCoordinator.onWindowFocusChanged(hasFocus);
     }
 
     private void setupWineSystemFiles() {
@@ -1229,121 +936,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
                 () -> {
                     lifecycleHandler.closePreloaderOnUiThread();
                     lifecycleHandler.getStateMachine().onRunning(lifecycleHandler.hasMappedGameWindow());
-                    applyCursorVisibility();
-                    runOnUiThread(this::maybeShowDirectTouchGestureHint);
+                    displayBinder.applyCursorVisibility(inputCoordinator.isSimulateTouchScreen());
+                    runOnUiThread(inputCoordinator::maybeShowDirectTouchGestureHint);
                 });
-        final AndroidDisplayInputSink inputSink = displayBinder.getInputSink();
 
-        boolean shareAndroidClipboard = preferences == null
-                || preferences.getBoolean("share_android_clipboard", true);
-        imeBridgeView = new PrismImeBridgeView(this, inputSink, shareAndroidClipboard);
-        imeBridgeView.setFocusReturnCallback(this::restoreDisplayFocusAfterIme);
-        rootView.addView(imeBridgeView);
-
-        globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
-        touchpadView = new TouchpadView(this, inputSink, timeoutHandler, hideControlsRunnable);
-        touchpadView.setImeBridgeView(imeBridgeView);
-        touchpadView.setSensitivity(globalCursorSpeed);
-        touchpadView.setMouseEnabled(!isMouseDisabled);
-        touchpadView.setFourFingersTapCallback(() -> {
-            if (!drawerLayout.isDrawerOpen(GravityCompat.START))
-                drawerLayout.openDrawer(GravityCompat.START);
-        });
-
-        touchpadView.setOnCapturedPointerListener(cursorLock ? new View.OnCapturedPointerListener() {
-            @Override
-            public boolean onCapturedPointer(View view, MotionEvent event) {
-                handleCapturedPointer(event);
-                return true;
-            }
-        } : null);
-        touchpadView.setFocusable(true);
-        touchpadView.setFocusableInTouchMode(true);
-        rootView.addView(touchpadView);
-        touchpadView.requestFocus();
-
-        inputControlsView = new InputControlsView(this, timeoutHandler, hideControlsRunnable);
-        inputControlsView
-                .setOverlayOpacity(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY));
-        inputControlsView.setTouchpadView(touchpadView);
-        inputControlsView.setInputSink(inputSink);
-        inputControlsView.setVisibility(View.GONE);
-        rootView.addView(inputControlsView);
-
-        touchAssistPill = new com.winlator.cmod.widget.PrismTouchAssistPill(
-                this, inputSink, this::toggleSoftKeyboard);
-        rootView.addView(touchAssistPill);
-        updateTouchAssistPillVisibility();
-        if (simulateTouchScreen && PreferenceManager.getDefaultSharedPreferences(this)
-                .getBoolean("remove_loading_bar_when_booting_games", false)) {
-            maybeShowDirectTouchGestureHint();
-        }
-
-        boolean isTimeoutEnabled = preferences.getBoolean("touchscreen_timeout_enabled", false);
-        if (isTimeoutEnabled) {
-            startTouchscreenTimeout();
-        }
-
-        if (container != null) {
-            int hudMode = getHudMode();
-
-            if (hudMode == 1) {
-
-                classicHud = new FrameRating(this, graphicsDriverConfig);
-                classicHud.setVisibility(View.GONE);
-                rootView.addView(classicHud);
-                renderer.setFrameRating(classicHud);
-                classicHud.enableByUser();
-            } else if (hudMode == 2) {
-
-                modernHud = new WinlatorHUD(this);
-                modernHud.setVisibility(View.GONE);
-                rootView.addView(modernHud);
-                modernHud.enableByUser();
-                renderer.setFrameRating(modernHud);
-            }
-        }
-        if (!BuildConfig.IS_LITE) initPrismSessionTelemetry();
-
-        displayBinder.applyInitialStretchMode(container, shortcut, touchpadView);
-
-        if (shortcut != null) {
-            String controlsProfile = shortcut.getExtra("controlsProfile");
-            if (!controlsProfile.isEmpty()) {
-                ControlsProfile profile = inputControlsManager.getProfile(Integer.parseInt(controlsProfile));
-                if (profile != null)
-                    showInputControls(profile);
-            }
-        }
-
-        if (touchpadView != null) {
-            touchpadView.setSimTouchScreen(simulateTouchScreen);
-        }
-        applyCursorVisibility();
-        updateTouchAssistPillVisibility();
-
-        AppUtils.observeSoftKeyboardVisibility(drawerLayout, visible -> {
-            softKeyboardVisible = Boolean.TRUE.equals(visible);
-            renderer.setScreenOffsetYRelativeToCursor(softKeyboardVisible);
-            if (imeBridgeView != null) {
-                imeBridgeView.onImeVisibilityChanged(softKeyboardVisible);
-            } else if (!softKeyboardVisible) {
-                restoreDisplayFocusAfterIme();
-            }
-        });
+        inputCoordinator.attachInputViews(
+                rootView,
+                renderer,
+                hudSidebarCoordinator.getDrawerLayout(),
+                hudSidebarCoordinator::openDrawer,
+                winHandler);
+        hudSidebarCoordinator.setupInitialHud(rootView, renderer, graphicsDriverConfig);
+        displayBinder.applyInitialStretchMode(container, shortcut, inputCoordinator.getTouchpadView());
+        inputCoordinator.finishInputSetupAfterStretch(shortcut, winHandler);
 
         setupSidebarHudControls();
-        setupSidebarGraphicsControls();
+        hudSidebarCoordinator.getGraphicsBinder().setupControls();
     }
 
-    private ActivityResultLauncher<Intent> controlsEditorActivityResultLauncher = registerForActivityResult(
+    private final ActivityResultLauncher<Intent> controlsEditorActivityResultLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (editInputControlsCallback != null) {
-                    editInputControlsCallback.run();
-                    editInputControlsCallback = null;
-                }
-            });
+            result -> inputCoordinator.onControlsEditorReturned());
 
     private String parseShortcutNameFromDesktopFile(File desktopFile) {
         String shortcutName = "";
@@ -1363,190 +976,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         return shortcutName;
     }
 
-    private void setTextColorForDialog(ViewGroup viewGroup, int color) {
-        for (int i = 0; i < viewGroup.getChildCount(); i++) {
-            View child = viewGroup.getChildAt(i);
-            if (child instanceof ViewGroup) {
-
-                setTextColorForDialog((ViewGroup) child, color);
-            } else if (child instanceof TextView) {
-
-                ((TextView) child).setTextColor(color);
-            }
-        }
-    }
-
-    private void wireSidebarListeners(boolean enableLogs) {
-
-        View btItemLogs = findViewById(R.id.BTItemLogs);
-        if (btItemLogs != null)
-            btItemLogs.setVisibility(enableLogs ? View.VISIBLE : View.GONE);
-
-        toggleOnClick(R.id.BTItemInput, R.id.LLSubInput);
-        toggleOnClick(R.id.BTItemMouse, R.id.LLSubMouse);
-        toggleOnClick(R.id.BTItemFPS, R.id.LLSubFPS);
-        toggleOnClick(R.id.BTItemGraphics, R.id.LLSubGraphics);
-        toggleOnClick(R.id.BTItemScreen, R.id.LLSubScreen);
-        openSidebarPanel(R.id.BTItemFPS, R.id.LLSubFPS);
-
-        ViewGroup btItemPause = (ViewGroup) findViewById(R.id.BTItemPause);
-        if (btItemPause != null) {
-            ImageView pauseIcon = (ImageView) btItemPause.getChildAt(0);
-            btItemPause.setOnClickListener(v -> {
-                lifecycleHandler.toggleManualPause(pauseIcon);
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        View btSubKeyboard = findViewById(R.id.BTSubKeyboard);
-        if (btSubKeyboard != null) {
-            btSubKeyboard.setOnClickListener(v -> {
-                drawerLayout.closeDrawers();
-                openSoftKeyboard(true);
-            });
-        }
-
-        setupSidebarInputControls();
-
-        View btSubVibration = findViewById(R.id.BTSubVibration);
-        if (btSubVibration != null) {
-            btSubVibration.setOnClickListener(v -> {
-                showVibrationDialog();
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        Switch swRelativeMouse = findViewById(R.id.SWRelativeMouse);
-        if (swRelativeMouse != null) {
-            swRelativeMouse.setChecked(isRelativeMouseMovement);
-            swRelativeMouse.setOnCheckedChangeListener((btn, checked) -> {
-                if (syncingMouseSwitches) return;
-                isRelativeMouseMovement = checked;
-                AndroidDisplayInputSink sink = displayBinder.getInputSink();
-                if (sink != null)
-                    sink.setRelativeMouseMovement(isRelativeMouseMovement);
-            });
-        }
-
-        Switch swHideCursor = findViewById(R.id.SWHideCursor);
-        if (swHideCursor != null) {
-            swHideCursor.setChecked(displayBinder.isCursorHidden());
-            swHideCursor.setOnCheckedChangeListener((btn, checked) -> {
-                if (syncingMouseSwitches) return;
-                displayBinder.setCursorHidden(checked);
-                applyCursorVisibility();
-                if (shortcut != null) {
-                    shortcut.putExtra("hideCursor", checked ? "1" : null);
-                    shortcut.saveData();
-                }
-            });
-        }
-
-        Switch swDisableMouse = findViewById(R.id.SWDisableMouse);
-        if (swDisableMouse != null) {
-            swDisableMouse.setChecked(isMouseDisabled);
-            swDisableMouse.setOnCheckedChangeListener((btn, checked) -> {
-                if (syncingMouseSwitches) return;
-                isMouseDisabled = checked;
-                if (touchpadView != null)
-                    touchpadView.setMouseEnabled(!isMouseDisabled);
-            });
-        }
-
-        View btItemPipMode = findViewById(R.id.BTItemPipMode);
-        if (btItemPipMode != null) {
-            btItemPipMode.setOnClickListener(v -> {
-                enterPipMode();
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        View btItemToggleFullscreen = findViewById(R.id.BTItemToggleFullscreen);
-        if (btItemToggleFullscreen != null) {
-            btItemToggleFullscreen.setOnClickListener(v -> {
-                displayBinder.toggleFullscreen(touchpadView);
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        View btItemMagnifier = findViewById(R.id.BTItemMagnifier);
-        if (btItemMagnifier != null) {
-            btItemMagnifier.setOnClickListener(v -> {
-                displayBinder.openMagnifier();
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        View btItemSoftStretch = findViewById(R.id.BTItemSoftStretch);
-        if (btItemSoftStretch != null) {
-            btItemSoftStretch.setOnClickListener(v -> {
-                if (isSidebarSoftStretchSupported())
-                    setSidebarDisplayMode(displayBinder.isSoftStretchEnabled() ? 1 : 2);
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        View btItemTaskManager = findViewById(R.id.BTItemTaskManager);
-        if (btItemTaskManager != null) {
-            btItemTaskManager.setOnClickListener(v -> {
-                openSidebarPanel(R.id.BTItemTaskManager, R.id.LLSubTaskManager);
-                View taskPanel = llSubTaskManager != null ? llSubTaskManager : findViewById(R.id.LLSubTaskManager);
-                if (taskPanel != null) {
-                    if (taskManagerSidebar == null)
-                        taskManagerSidebar = new TaskManagerSidebar(this, taskPanel);
-                    taskManagerSidebar.start();
-                }
-            });
-        }
-
-        if (btItemLogs != null) {
-            btItemLogs.setOnClickListener(v -> {
-                if (debugDialog != null)
-                    debugDialog.show();
-                drawerLayout.closeDrawers();
-            });
-        }
-
-        View btItemExit = findViewById(R.id.BTItemExit);
-        if (btItemExit != null) {
-            btItemExit.setOnClickListener(v -> {
-                drawerLayout.closeDrawers();
-                lifecycleHandler.recordBlackScreenExitIfNeeded(container, shortcut);
-                exit(ExitReason.USER_EXIT, null);
-            });
-        }
-    }
-
-    // Read-only diagnostics adapted from squalle0nhart's Ludashi Plus.
-    // The bounded probe runs away from the UI thread and stops with the Activity.
     public void cancelSidebarRuntimeStatus() {
-        if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
+        hudSidebarCoordinator.cancelSidebarRuntimeStatus();
     }
 
     public void requestSidebarRuntimeStatus() {
-        if (runtimeStatusProbeRunning || runtimeStatusProbeStopped || container == null) return;
-        runtimeStatusProbeRunning = true;
-        final java.io.File root = container.getRootDir();
-        runtimeStatusProbeThread = new Thread(() -> {
-            try {
-                for (int i = 0; i < 15 && !runtimeStatusProbeStopped; i++) {
-                    runtimeFexMode = com.winlator.cmod.core.RuntimeBackendProbe.detect(root);
-                    runOnUiThread(() -> {
-                        if (!isFinishing() && !isDestroyed() && modernSidebar != null) modernSidebar.onRuntimeStatusChanged();
-                    });
-                    if (wineInfo == null || !wineInfo.isArm64EC()
-                            || !"fexcore".equalsIgnoreCase(emulator)
-                            || runtimeFexMode != com.winlator.cmod.core.RuntimeBackendProbe.FexMode.NA) break;
-                    Thread.sleep(1000L);
-                }
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            } finally {
-                runtimeStatusProbeRunning = false;
-            }
-        }, "runtime-status-probe");
-        runtimeStatusProbeThread.setDaemon(true);
-        runtimeStatusProbeThread.start();
+        hudSidebarCoordinator.requestSidebarRuntimeStatus(wineInfo, emulator);
     }
 
     public String getActiveRendererName() {
@@ -1554,25 +989,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     public String[][] getSidebarRuntimeStatusRows() {
-        String renderer = getActiveRendererName();
-        XServerRendererView xServerView = displayBinder.getXServerView();
-        Switch upscaler = findViewById(R.id.SWEnableFSR);
-        Spinner mode = findViewById(R.id.SPUpscalerMode);
-        boolean upscalerAvailable = supportsVulkanRendererEffects();
-        boolean upscalerActive = upscalerAvailable && upscaler != null && upscaler.isChecked();
-        boolean arm64ec = wineInfo != null && wineInfo.isArm64EC();
-        boolean fex = arm64ec && "fexcore".equalsIgnoreCase(emulator);
-        String version = container == null ? "" : shortcut != null
-                ? shortcut.getExtra("fexcoreVersion", container.getFEXCoreVersion()) : container.getFEXCoreVersion();
-        boolean detected = runtimeFexMode != com.winlator.cmod.core.RuntimeBackendProbe.FexMode.NA;
-        boolean unixlibs = runtimeFexMode == com.winlator.cmod.core.RuntimeBackendProbe.FexMode.UNIXLIB;
-        return new String[][] {
-                {getString(R.string.ui_renderer), xServerView == null ? getString(R.string.sidebar_starting) : renderer, xServerView == null ? "off" : "active"},
-                {getString(R.string.sidebar_upscaler), !upscalerAvailable ? getString(R.string.sidebar_unavailable) : upscalerActive && mode != null ? getString(R.string.sidebar_1_s_active, mode.getSelectedItem()) : getString(R.string.ui_off), upscalerActive ? "active" : "off"},
-                {"FEXCore", !arm64ec ? getString(R.string.sidebar_not_applicable) : !fex ? getString(R.string.sidebar_off_1_s, emulator)
-                        : (version == null ? "" : version + " ") + (detected ? getString(R.string.sidebar_active) : getString(R.string.sidebar_not_detected)), fex ? detected ? "active" : "warning" : "off"},
-                {"Unixlibs", !fex ? getString(R.string.sidebar_not_applicable) : unixlibs ? getString(R.string.sidebar_active) : detected ? getString(R.string.sidebar_off_dll_mode) : getString(R.string.sidebar_not_detected), unixlibs ? "active" : fex && !detected ? "warning" : "off"}
-        };
+        return hudSidebarCoordinator.getSidebarRuntimeStatusRows(wineInfo, emulator);
     }
 
     public boolean isSidebarFullscreenStretched() {
@@ -1588,1296 +1005,50 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     public void setSidebarFullscreenStretched(boolean stretch) {
-        displayBinder.setSidebarFullscreenStretched(stretch, touchpadView);
+        displayBinder.setSidebarFullscreenStretched(stretch, inputCoordinator.getTouchpadView());
     }
 
     public void setSidebarDisplayMode(int mode) {
-        displayBinder.setSidebarDisplayMode(mode, touchpadView);
-    }
-
-    private int activeSidebarItemId = R.id.BTItemFPS;
-    private int activeSidebarPanelId = R.id.LLSubFPS;
-
-    private final int[] sidebarPanelIds = {
-        R.id.LLSubInput,
-        R.id.LLSubMouse,
-        R.id.LLSubFPS,
-        R.id.LLSubGraphics,
-        R.id.LLSubScreen,
-        R.id.LLSubTaskManager
-    };
-
-    private final int[] sidebarItemIds = {
-        R.id.BTItemInput,
-        R.id.BTItemMouse,
-        R.id.BTItemFPS,
-        R.id.BTItemGraphics,
-        R.id.BTItemScreen,
-        R.id.BTItemTaskManager
-    };
-
-    private void hideAllSidebarPanels() {
-        if (taskManagerSidebar != null) taskManagerSidebar.stop();
-        for (int panelId : sidebarPanelIds) {
-            View panel = findViewById(panelId);
-            if (panel != null) panel.setVisibility(View.GONE);
-        }
-    }
-
-    private void setSidebarActiveItem(int activeId) {
-        float density = getResources().getDisplayMetrics().density;
-        for (int itemId : sidebarItemIds) {
-            View item = findViewById(itemId);
-            if (item == null) continue;
-            if (itemId == activeId) {
-                GradientDrawable background = new GradientDrawable();
-                background.setColor(Color.parseColor("#0F2D42"));
-                background.setStroke((int) (1.1f * density), Color.parseColor("#0288D1"));
-                background.setCornerRadius(density * 15);
-                item.setBackground(background);
-                item.animate().scaleX(1.025f).scaleY(1.025f).setDuration(105).start();
-            } else {
-                TypedValue outValue = new TypedValue();
-                getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
-                item.setBackgroundResource(outValue.resourceId);
-                item.animate().scaleX(1.0f).scaleY(1.0f).setDuration(90).start();
-            }
-        }
-    }
-
-    private void syncSidebarMouseSwitches() {
-        syncingMouseSwitches = true;
-        try {
-            Switch swRelativeMouse = findViewById(R.id.SWRelativeMouse);
-            if (swRelativeMouse != null) swRelativeMouse.setChecked(isRelativeMouseMovement);
-            Switch swHideCursor = findViewById(R.id.SWHideCursor);
-            if (swHideCursor != null) swHideCursor.setChecked(displayBinder.isCursorHidden());
-            Switch swDisableMouse = findViewById(R.id.SWDisableMouse);
-            if (swDisableMouse != null) swDisableMouse.setChecked(isMouseDisabled);
-        } finally {
-            syncingMouseSwitches = false;
-        }
-    }
-
-    private void openSidebarPanel(int parentId, int subId) {
-        hideAllSidebarPanels();
-        View sub = subId == R.id.LLSubTaskManager && llSubTaskManager != null
-                ? llSubTaskManager : findViewById(subId);
-        if (sub != null) {
-            sub.setVisibility(View.VISIBLE);
-            if (modernSidebar != null) {
-                // The old sidebar is only a binding tree under Compose. Avoid
-                // invisible animations and drawing invalidations on its panels.
-                sub.animate().cancel();
-                sub.setAlpha(1.0f);
-                sub.setTranslationX(0.0f);
-            } else {
-                float density = getResources().getDisplayMetrics().density;
-                sub.setAlpha(0.0f);
-                sub.setTranslationX(-8.0f * density);
-                sub.animate().alpha(1.0f).translationX(0.0f).setDuration(130).start();
-            }
-        }
-        // This updates hidden old rail buttons; Compose owns its own rail.
-        if (modernSidebar == null) setSidebarActiveItem(parentId);
-        if (parentId != R.id.BTItemMouse && parentId != R.id.BTItemPause) {
-            activeSidebarItemId = parentId;
-            activeSidebarPanelId = subId;
-        }
-    }
-
-    private void toggleOnClick(int parentId, int subId) {
-        View parent = findViewById(parentId);
-        View sub = findViewById(subId);
-        if (parent != null && sub != null) {
-            parent.setOnClickListener(v -> openSidebarPanel(parentId, subId));
-        }
-    }
-
-    private ArrayAdapter<String> createSidebarSpinnerAdapter(String[] items) {
-        return createSidebarSpinnerAdapter(items, null);
-    }
-
-    private ArrayAdapter<String> createSidebarSpinnerAdapter(String[] items, int[] labels) {
-        return new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
-            @Nullable
-            @Override
-            public String getItem(int position) {
-                return labels != null && labels[position] != 0
-                        ? getString(labels[position]) : super.getItem(position);
-            }
-
-            @NonNull
-            @Override
-            public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-                TextView view = (TextView) super.getView(position, convertView, parent);
-                view.setTextColor(Color.parseColor("#EEF7FF"));
-                view.setTextSize(14);
-                view.setSingleLine(true);
-                return view;
-            }
-
-            @Override
-            public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
-                view.setTextColor(Color.parseColor("#EEF7FF"));
-                view.setBackgroundColor(Color.parseColor("#0E2231"));
-                view.setTextSize(14);
-                return view;
-            }
-        };
+        displayBinder.setSidebarDisplayMode(mode, inputCoordinator.getTouchpadView());
     }
 
     public void refreshSidebarControls() {
-        if (modernSidebar != null) modernSidebar.onRuntimeStatusChanged();
+        hudSidebarCoordinator.refreshSidebarControls();
     }
 
     private void setupSidebarHudControls() {
-        Switch       swHudMaster     = findViewById(R.id.SWHudMaster);
-        Spinner      spHudStyle      = findViewById(R.id.SPHudStyle);
-        LinearLayout llHudStyleRow   = findViewById(R.id.LLHudStyleRow);
-        LinearLayout llModernOptions = findViewById(R.id.LLModernHudOptions);
-        CheckBox     cbFps           = findViewById(R.id.CBHudFps);
-        CheckBox     cbGpu           = findViewById(R.id.CBHudGpu);
-        CheckBox     cbCpuRam        = findViewById(R.id.CBHudCpuRam);
-        CheckBox     cbRam           = findViewById(R.id.CBHudRam);
-        CheckBox     cbBattTemp      = findViewById(R.id.CBHudBattTemp);
-        CheckBox     cbRenderer      = findViewById(R.id.CBHudRenderer);
-        SeekBar      sbScale         = findViewById(R.id.SBHudScale);
-        SeekBar      sbAlpha         = findViewById(R.id.SBHudAlpha);
-        View         btPerfReport    = findViewById(R.id.BTPerformanceReport);
-        View         btResetHud      = findViewById(R.id.BTResetHud);
-        if (btPerfReport != null) {
-            if (BuildConfig.IS_LITE) {
-                btPerfReport.setVisibility(View.GONE);
-            } else {
-                btPerfReport.setOnClickListener(v -> {
-                    if (drawerLayout != null) drawerLayout.closeDrawers();
-                    openPrismPerformanceReport();
-                });
-            }
-        }
-
-        int currentMode = getHudMode();
-        boolean hudOn = currentMode != 0;
-        // An off HUD has no selected style yet; the first activation uses Modern.
-        boolean isModern = currentMode != 1;
-
-        if (spHudStyle != null) {
-            ArrayAdapter<String> styleAdapter = createSidebarSpinnerAdapter(new String[]{"Classic", "Modern"}, new int[]{R.string.ui_classic, R.string.ui_modern});
-            styleAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spHudStyle.setAdapter(styleAdapter);
-            spHudStyle.setSelection(isModern ? 1 : 0, false);
-        }
-        if (llHudStyleRow  != null) llHudStyleRow.setVisibility(hudOn ? View.VISIBLE : View.GONE);
-        if (llModernOptions != null) llModernOptions.setVisibility(hudOn && isModern ? View.VISIBLE : View.GONE);
-
-        if (modernHud != null) {
-            syncModernHudSidebarUI(cbFps, cbGpu, cbCpuRam, cbRam, cbBattTemp, cbRenderer, sbScale, sbAlpha);
-        }
-        if (sbScale != null) sbScale.setOnValueChangeListener((sb, v, isFinal) -> {
-            if (modernHud != null) modernHud.setHudScale(1f + (v - 50f) / 50f, isFinal);
-        });
-        if (sbAlpha != null) sbAlpha.setOnValueChangeListener((sb, v, isFinal) -> {
-            if (modernHud != null) modernHud.setHudAlpha(v / 100f, isFinal);
-        });
-        if (btResetHud != null) btResetHud.setOnClickListener(v -> {
-            if (swHudMaster != null && swHudMaster.isChecked() && spHudStyle != null && spHudStyle.getSelectedItemPosition() == 1) {
-                if (modernHud != null) {
-                    modernHud.forceReset();
-                    syncModernHudSidebarUI(cbFps, cbGpu, cbCpuRam, cbRam, cbBattTemp, cbRenderer, sbScale, sbAlpha);
-                }
-            }
-        });
-
-        if (swHudMaster != null) {
-            swHudMaster.setChecked(hudOn);
-            swHudMaster.setOnCheckedChangeListener((btn, checked) -> {
-                int style = resolveSelectedStyle(spHudStyle);
-                if (checked) {
-                    enableHudLazily(style);
-                    if (llHudStyleRow  != null) llHudStyleRow.setVisibility(View.VISIBLE);
-                    if (llModernOptions != null)
-                        llModernOptions.setVisibility(style == 2 ? View.VISIBLE : View.GONE);
-                    if (style == 2 && modernHud != null) {
-                        syncModernHudSidebarUI(cbFps, cbGpu, cbCpuRam, cbRam, cbBattTemp, cbRenderer, sbScale, sbAlpha);
-                    }
-                    saveHudModeToContainer(style);
-                } else {
-                    if (classicHud != null) classicHud.disableByUser();
-                    if (modernHud  != null) modernHud.disableByUser();
-                    if (llHudStyleRow  != null) llHudStyleRow.setVisibility(View.GONE);
-                    if (llModernOptions != null) llModernOptions.setVisibility(View.GONE);
-                    saveHudModeToContainer(0);
-                }
-            });
-        }
-
-        if (spHudStyle != null) {
-            spHudStyle.post(() -> spHudStyle.setOnItemSelectedListener(
-                new AdapterView.OnItemSelectedListener() {
-                    @Override
-                    public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                        if (swHudMaster == null || !swHudMaster.isChecked()) return;
-                        int newStyle = (pos == 1) ? 2 : 1;
-                        if (classicHud != null) classicHud.disableByUser(false);
-                        if (modernHud  != null) modernHud.disableByUser(false);
-                        enableHudLazily(newStyle);
-                        if (llModernOptions != null)
-                            llModernOptions.setVisibility(newStyle == 2 ? View.VISIBLE : View.GONE);
-                        if (newStyle == 2 && modernHud != null) {
-                            syncModernHudSidebarUI(cbFps, cbGpu, cbCpuRam, cbRam, cbBattTemp, cbRenderer, sbScale, sbAlpha);
-                        }
-                        saveHudModeToContainer(newStyle);
-                    }
-                    @Override public void onNothingSelected(AdapterView<?> p) {}
-                }
-            ));
-        }
-    }
-
-    private void syncModernHudSidebarUI(CheckBox cbFps, CheckBox cbGpu, CheckBox cbCpuRam,
-                                        CheckBox cbRam, CheckBox cbBattTemp,
-                                        CheckBox cbRenderer, SeekBar sbScale, SeekBar sbAlpha) {
-        if (modernHud == null) return;
-        // Detach legacy listeners before reflecting preferences into the controls.
-        for (CheckBox box : new CheckBox[]{cbFps, cbGpu, cbCpuRam, cbRam, cbBattTemp, cbRenderer}) {
-            if (box != null) box.setOnCheckedChangeListener(null);
-        }
-        modernHud.syncCheckboxes(cbFps, cbGpu, cbCpuRam, cbBattTemp, cbRenderer, cbRam);
-        bindModernHudCheckboxes(cbFps, cbGpu, cbCpuRam, cbRam, cbBattTemp, cbRenderer);
-        if (sbScale != null) sbScale.setValue((modernHud.getHudScale() - 1f) * 50f + 50f);
-        if (sbAlpha != null) sbAlpha.setValue(modernHud.getHudAlpha() * 100f);
-    }
-
-    private void enableHudLazily(int style) {
-        FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
-        final XServerRendererView renderer = displayBinder.getXServerView();
-        if (rootView == null || renderer == null) return;
-
-        if (style == 2) {
-            if (modernHud == null) {
-                modernHud = new WinlatorHUD(this);
-                modernHud.setVisibility(View.GONE);
-                rootView.addView(modernHud);
-            }
-            renderer.setFrameRating(modernHud);
-            modernHud.enableByUser();
-            attachPrismTelemetryListenerToModernHud();
-        } else {
-            if (classicHud == null) {
-                classicHud = new FrameRating(this, graphicsDriverConfig);
-                classicHud.setVisibility(View.GONE);
-                rootView.addView(classicHud);
-            }
-            renderer.setFrameRating(classicHud);
-            classicHud.enableByUser();
-        }
-    }
-
-    private void bindModernHudCheckboxes(CheckBox cbFps, CheckBox cbGpu, CheckBox cbCpuRam,
-            CheckBox cbRam, CheckBox cbBattTemp, CheckBox cbRenderer) {
-        if (modernHud == null) return;
-        if (cbFps      != null) cbFps.setOnCheckedChangeListener((b, v) -> modernHud.toggleElement(0, v));
-        if (cbGpu      != null) cbGpu.setOnCheckedChangeListener((b, v) -> modernHud.toggleElement(2, v));
-        if (cbCpuRam   != null) cbCpuRam.setOnCheckedChangeListener((b, v) -> modernHud.toggleElement(3, v));
-        if (cbRam      != null) cbRam.setOnCheckedChangeListener((b, v) -> modernHud.toggleElement(7, v));
-        if (cbBattTemp != null) cbBattTemp.setOnCheckedChangeListener((b, v) -> modernHud.toggleElement(4, v));
-        if (cbRenderer != null) cbRenderer.setOnCheckedChangeListener((b, v) -> modernHud.toggleElement(6, v));
-    }
-
-    private int resolveSelectedStyle(Spinner spHudStyle) {
-        if (spHudStyle == null) return 2;
-        return spHudStyle.getSelectedItemPosition() == 1 ? 2 : 1;
-    }
-
-    private void saveHudModeToContainer(int mode) {
-        if (container == null) return;
-        if (shortcut != null) {
-            shortcut.putExtra("hudMode", String.valueOf(mode));
-            shortcut.saveData();
-        } else {
-            container.putExtra("hudMode", String.valueOf(mode));
-            container.setShowFPS(mode != 0);
-            container.saveData();
-        }
-        XServerRendererView xServerView = displayBinder.getXServerView();
-        if (xServerView instanceof NativeX11View) {
-            ((NativeX11View) xServerView).setHudMode(mode);
-        }
+        hudSidebarCoordinator.setupSidebarHudControls(graphicsDriverConfig);
     }
 
     private String getGraphicsPreference(String key) {
-        if ("graphicsFilterMode".equals(key) && shortcut != null)
-            return String.valueOf(shortcut.getRendererFilterMode());
-        String fallback = container != null ? container.getExtra(key) : "";
-        return shortcut != null ? shortcut.getExtra(key, fallback) : fallback;
-    }
-
-    private void putActiveGameExtra(String key, String value) {
-        if (shortcut != null) shortcut.putExtra(key, value);
-        else if (container != null) container.putExtra(key, value);
+        return hudSidebarCoordinator.getGraphicsBinder().getGraphicsPreference(key);
     }
 
     private void saveSidebarFrameGeneration(boolean enabled) {
-        String value = enabled ? "1" : "0";
-        if (shortcut != null) {
-            shortcut.putExtra("frameGen", value);
-            shortcut.saveData();
-        } else if (container != null) {
-            container.putExtra("frameGen", value);
-            container.saveData();
-        }
+        hudSidebarCoordinator.getGraphicsBinder().saveSidebarFrameGeneration(enabled);
     }
 
     private void saveSidebarFrameGenerationSettings(int multiplier, int targetRate, int flowScale) {
-        String[][] values = {
-            {"frameGenMultiplier", String.valueOf(multiplier)},
-            {"frameGenTargetRate", String.valueOf(targetRate)},
-            {"frameGenFlowScale", String.valueOf(flowScale)}
-        };
-        if (shortcut != null) {
-            for (String[] value : values) shortcut.putExtra(value[0], value[1]);
-            shortcut.saveData();
-        } else if (container != null) {
-            for (String[] value : values) container.putExtra(value[0], value[1]);
-            container.saveData();
-        }
-    }
-
-    private int getBaseFilterMode() {
-        String shortcutBase = shortcut != null ? shortcut.getExtra("rendererFilterMode", null) : null;
-        if (shortcutBase != null && !shortcutBase.isEmpty()) {
-            return safeParseInt(shortcutBase) == 1 ? 1 : 0;
-        }
-        if (shortcut != null) {
-            String shortcutGfx = shortcut.getExtra("graphicsFilterMode", null);
-            if ("1".equals(shortcutGfx)) return 1;
-            if ("0".equals(shortcutGfx)) return 0;
-        }
-        if (container != null) {
-            if (container.getRendererFilterMode() == 1) return 1;
-            String containerGfx = container.getExtra("graphicsFilterMode", null);
-            if ("1".equals(containerGfx)) return 1;
-        }
-        return 0;
+        hudSidebarCoordinator.getGraphicsBinder().saveSidebarFrameGenerationSettings(multiplier, targetRate, flowScale);
     }
 
     private void saveSidebarGraphicsState() {
-        if (!graphicsControlsReady || container == null) return;
-        Switch enabled = findViewById(R.id.SWEnableFSR);
-        Spinner upscaler = findViewById(R.id.SPUpscalerMode);
-        Spinner postFx = findViewById(R.id.SPPostFXMode);
-        Spinner fps = findViewById(R.id.SPNativeFPS);
-        SeekBar sharpness = findViewById(R.id.SBSharpness);
-        if (enabled == null || upscaler == null || postFx == null || sharpness == null) return;
-        String[][] values = {
-            {"graphicsFilterMode", enabled.isChecked()
-                ? String.valueOf(Math.max(0, upscaler.getSelectedItemPosition()) + 2)
-                : String.valueOf(getBaseFilterMode())},
-            {"graphicsPostFXMode", String.valueOf(Math.max(0, postFx.getSelectedItemPosition()))},
-            {"graphicsSharpness", String.valueOf(sharpness.getValue())},
-            {"graphicsColorMode", "0"}
-        };
-        // The modern FPS control owns nativeFpsLimit. Its replacement spinner
-        // is absent, so do not create an "Off" override of the container preset.
-        if (fps != null) {
-            String preset = String.valueOf(Math.max(0, fps.getSelectedItemPosition()));
-            if (shortcut != null) shortcut.putExtra("graphicsFpsPreset", preset);
-            else container.putExtra("graphicsFpsPreset", preset);
-        }
-        for (String[] value : values) {
-            if (shortcut != null) shortcut.putExtra(value[0], value[1]);
-            else container.putExtra(value[0], value[1]);
-        }
-        if (shortcut != null) shortcut.saveData();
-        else container.saveData();
+        hudSidebarCoordinator.getGraphicsBinder().saveSidebarGraphicsState();
     }
 
-    private boolean supportsVulkanRendererEffects() {
-        return displayBinder.supportsVulkanRendererEffects();
-    }
-
-    private void setupSidebarGraphicsControls() {
-        final boolean isVulkanRenderer = supportsVulkanRendererEffects();
-
-        View reshadePanel = findViewById(R.id.LLSubReshade);
-        View postFxDivider = findViewById(R.id.VPostFXDivider);
-        View postFxOptions = findViewById(R.id.LLPostFXOptions);
-
-        if (reshadePanel != null) {
-            reshadePanel.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-        }
-        if (postFxDivider != null) {
-            postFxDivider.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-        }
-        if (postFxOptions != null) {
-            postFxOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-        }
-
-        final XServerRendererView renderer = displayBinder.getXServerView();
-        final VulkanRendererControls vkRenderer = renderer instanceof VulkanRendererControls ? (VulkanRendererControls) renderer : null;
-
-        Spinner spNativeFPS        = findViewById(R.id.SPNativeFPS);
-        View    llStandardOptions  = findViewById(R.id.LLStandardOptions);
-        Switch  swEnableFSR        = findViewById(R.id.SWEnableFSR);
-        Spinner spUpscalerMode     = findViewById(R.id.SPUpscalerMode);
-        View    lblSharpnessHeader = findViewById(R.id.LBLSharpnessHeader);
-        SeekBar sbSharpness        = findViewById(R.id.SBSharpness);
-        Spinner spPostFXMode       = findViewById(R.id.SPPostFXMode);
-        Spinner spColorMode        = findViewById(R.id.SPColorMode);
-        View    btSaveGraphicsPreset = findViewById(R.id.BTSaveGraphicsPreset);
-        View    llFrameGenOptions  = findViewById(R.id.LLFrameGenOptions);
-        Switch  swEnableFrameGen   = findViewById(R.id.SWEnableFrameGen);
-        if (swEnableFrameGen != null && vkRenderer != null) {
-            swEnableFrameGen.setTag(null);
-            swEnableFrameGen.setText("wfg".equals(vkRenderer.getFrameGenerationEngine())
-                ? "WFG Frame Generation" : getString(R.string.sidebar_lsfg_frame_generation));
-        }
-        View    llFrameGenSettings = findViewById(R.id.LLFrameGenSettings);
-        View    llFrameGenMultiplierSettings = findViewById(R.id.LLFrameGenMultiplierSettings);
-        Spinner spFrameGenMode = findViewById(R.id.SPFrameGenMode);
-        Spinner spFrameGenMultiplier = findViewById(R.id.SPFrameGenMultiplier);
-        Spinner spFrameGenQuality = findViewById(R.id.SPFrameGenQuality);
-
-        if (llFrameGenOptions != null)
-            llFrameGenOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-        if (spColorMode    != null) spColorMode.setVisibility(View.GONE);
-        if (llStandardOptions != null) llStandardOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-        if (btSaveGraphicsPreset != null) btSaveGraphicsPreset.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-
-        final int[]    fpsValues = {0, 30, 60, 90, 120};
-        final String[] fpsLabels = {getString(R.string.ui_off), "30 FPS", "60 FPS", "90 FPS", "120 FPS"};
-        final int[] frameGenTargetValues = {-1, 0, 60, 90, 120, 144, 165};
-        final String[] frameGenModeLabels = {
-            getString(R.string.sidebar_automatic_display), getString(R.string.ui_fixed_multiplier), getString(R.string.sidebar_adaptive_1_d_fps, 60),
-            getString(R.string.sidebar_adaptive_1_d_fps, 90), getString(R.string.sidebar_adaptive_1_d_fps, 120), getString(R.string.sidebar_adaptive_1_d_fps, 144),
-            getString(R.string.sidebar_adaptive_1_d_fps, 165)
-        };
-        final int[] frameGenMultiplierValues = {2, 3, 4};
-        final String[] frameGenMultiplierLabels = {"2x", "3x", "4x"};
-        final int[] frameGenQualityValues = {40, 50, 70, 100};
-        final String[] frameGenQualityLabels = {
-            getString(R.string.ui_ultra_performance), getString(R.string.performance), getString(R.string.profile_balanced), getString(R.string.ui_quality)
-        };
-
-        if (spNativeFPS != null) {
-            ArrayAdapter<String> a = createSidebarSpinnerAdapter(fpsLabels, new int[]{R.string.ui_off, 0, 0, 0, 0});
-            a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spNativeFPS.setAdapter(a);
-            String savedFps = getGraphicsPreference("graphicsFpsPreset");
-            int savedFpsPos = safeParseInt(savedFps);
-            if (savedFpsPos < 0 || savedFpsPos >= fpsLabels.length) savedFpsPos = 0;
-            spNativeFPS.setSelection(savedFpsPos);
-            int initialFpsLimit = savedFpsPos < fpsValues.length ? fpsValues[savedFpsPos] : 0;
-            if (renderer != null) renderer.setFpsLimit(initialFpsLimit);
-            spNativeFPS.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                    if (llStandardOptions != null) llStandardOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-                    if (llFrameGenOptions != null)
-                        llFrameGenOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
-                    int fpsLimit = pos < fpsValues.length ? fpsValues[pos] : 0;
-                    if (renderer != null) renderer.setFpsLimit(fpsLimit);
-                    saveSidebarGraphicsState();
-                    if (!isVulkanRenderer && container != null) {
-                        if (shortcut != null) {
-                            shortcut.putExtra("graphicsFpsPreset", String.valueOf(pos)); shortcut.saveData();
-                        } else {
-                            container.putExtra("graphicsFpsPreset", String.valueOf(pos)); container.saveData();
-                        }
-                    }
-                }
-                @Override public void onNothingSelected(AdapterView<?> p) {}
-            });
-        }
-
-        if (btSaveGraphicsPreset != null) {
-            btSaveGraphicsPreset.setOnClickListener(v -> {
-                if (container == null) return;
-                if (spNativeFPS != null) {
-                    putActiveGameExtra("graphicsFpsPreset",
-                        String.valueOf(Math.max(0, spNativeFPS.getSelectedItemPosition())));
-                }
-                if (vkRenderer != null) {
-                    putActiveGameExtra("graphicsFilterMode",
-                        String.valueOf(swEnableFSR != null && swEnableFSR.isChecked()
-                            ? (spUpscalerMode != null ? spUpscalerMode.getSelectedItemPosition() + 2 : 2)
-                            : getBaseFilterMode()));
-                    putActiveGameExtra("graphicsSharpness",
-                        String.valueOf(sbSharpness != null ? sbSharpness.getValue() : 50f));
-                    putActiveGameExtra("graphicsPostFXMode",
-                        String.valueOf(spPostFXMode != null ? spPostFXMode.getSelectedItemPosition() : 0));
-                    putActiveGameExtra("graphicsColorMode", "0");
-                    int modePos = spFrameGenMode != null
-                        ? spFrameGenMode.getSelectedItemPosition() : 1;
-                    int multiplierPos = spFrameGenMultiplier != null
-                        ? spFrameGenMultiplier.getSelectedItemPosition() : 0;
-                    int qualityPos = spFrameGenQuality != null
-                        ? spFrameGenQuality.getSelectedItemPosition() : 2;
-                    modePos = Math.max(0, Math.min(frameGenTargetValues.length - 1, modePos));
-                    multiplierPos = Math.max(0,
-                        Math.min(frameGenMultiplierValues.length - 1, multiplierPos));
-                    qualityPos = Math.max(0,
-                        Math.min(frameGenQualityValues.length - 1, qualityPos));
-                    String frameGenEnabledValue =
-                        vkRenderer.isFrameGenerationRequested() ? "1" : "0";
-                    String frameGenMultiplierValue =
-                        String.valueOf(frameGenMultiplierValues[multiplierPos]);
-                    String frameGenTargetValue =
-                        String.valueOf(frameGenTargetValues[modePos]);
-                    String frameGenQualityValue =
-                        String.valueOf(frameGenQualityValues[qualityPos]);
-                    putActiveGameExtra("frameGen", frameGenEnabledValue);
-                    putActiveGameExtra("frameGenEngine", vkRenderer.getFrameGenerationEngine());
-                    putActiveGameExtra("frameGenMultiplier", frameGenMultiplierValue);
-                    putActiveGameExtra("frameGenTargetRate", frameGenTargetValue);
-                    putActiveGameExtra("frameGenFlowScale", frameGenQualityValue);
-                }
-                if (shortcut != null) shortcut.saveData();
-                else container.saveData();
-                Toast.makeText(this, getString(R.string.sidebar_preset_saved), Toast.LENGTH_SHORT).show();
-            });
-        }
-
-        if (vkRenderer == null || !isVulkanRenderer) return;
-
-        if (spFrameGenMode != null) {
-            ArrayAdapter<String> adapter = createSidebarSpinnerAdapter(frameGenModeLabels, new int[]{R.string.sidebar_automatic_display, R.string.ui_fixed_multiplier, R.string.sidebar_adaptive_60_fps, R.string.sidebar_adaptive_90_fps, R.string.sidebar_adaptive_120_fps, R.string.sidebar_adaptive_144_fps, R.string.sidebar_adaptive_165_fps});
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spFrameGenMode.setAdapter(adapter);
-            int selected = 1;
-            int targetRate = vkRenderer.getFrameGenerationTargetRate();
-            for (int i = 0; i < frameGenTargetValues.length; i++) {
-                if (frameGenTargetValues[i] == targetRate) {
-                    selected = i;
-                    break;
-                }
-            }
-            spFrameGenMode.setSelection(selected, false);
-        }
-        if (spFrameGenMultiplier != null) {
-            ArrayAdapter<String> adapter = createSidebarSpinnerAdapter(frameGenMultiplierLabels);
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spFrameGenMultiplier.setAdapter(adapter);
-            int multiplier = Math.max(2, Math.min(4,
-                vkRenderer.getFrameGenerationMultiplier()));
-            spFrameGenMultiplier.setSelection(multiplier - 2, false);
-        }
-        if (spFrameGenQuality != null) {
-            ArrayAdapter<String> adapter = createSidebarSpinnerAdapter(frameGenQualityLabels, new int[]{R.string.ui_ultra_performance, R.string.performance, R.string.profile_balanced, R.string.ui_quality});
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spFrameGenQuality.setAdapter(adapter);
-            int flowScale = vkRenderer.getFrameGenerationFlowScale();
-            int selected = 2;
-            int smallestDistance = Integer.MAX_VALUE;
-            for (int i = 0; i < frameGenQualityValues.length; i++) {
-                int distance = Math.abs(frameGenQualityValues[i] - flowScale);
-                if (distance < smallestDistance) {
-                    selected = i;
-                    smallestDistance = distance;
-                }
-            }
-            spFrameGenQuality.setSelection(selected, false);
-        }
-
-        Runnable updateFrameGenVisibility = () -> {
-            boolean enabled = swEnableFrameGen != null && swEnableFrameGen.isChecked();
-            if (llFrameGenSettings != null)
-                llFrameGenSettings.setVisibility(enabled ? View.VISIBLE : View.GONE);
-            int modePos = spFrameGenMode != null
-                ? spFrameGenMode.getSelectedItemPosition() : 1;
-            boolean fixedMultiplier = modePos >= 0 &&
-                frameGenTargetValues[Math.min(modePos, frameGenTargetValues.length - 1)] == 0;
-            if (llFrameGenMultiplierSettings != null)
-                llFrameGenMultiplierSettings.setVisibility(
-                    enabled && fixedMultiplier ? View.VISIBLE : View.GONE);
-        };
-        Runnable applyFrameGenSettings = () -> {
-            if (swEnableFrameGen == null || !swEnableFrameGen.isChecked()) return;
-            int modePos = spFrameGenMode != null
-                ? spFrameGenMode.getSelectedItemPosition() : 1;
-            int multiplierPos = spFrameGenMultiplier != null
-                ? spFrameGenMultiplier.getSelectedItemPosition() : 0;
-            int qualityPos = spFrameGenQuality != null
-                ? spFrameGenQuality.getSelectedItemPosition() : 2;
-            modePos = Math.max(0, Math.min(frameGenTargetValues.length - 1, modePos));
-            multiplierPos = Math.max(0,
-                Math.min(frameGenMultiplierValues.length - 1, multiplierPos));
-            qualityPos = Math.max(0,
-                Math.min(frameGenQualityValues.length - 1, qualityPos));
-            vkRenderer.setFrameGenerationSettings(
-                frameGenMultiplierValues[multiplierPos], frameGenTargetValues[modePos],
-                frameGenQualityValues[qualityPos]);
-        };
-
-        // Opening the sidebar must not overwrite inherited or saved preferences.
-        final int[] previousFrameGenSelections = {
-            spFrameGenMode != null ? spFrameGenMode.getSelectedItemPosition() : -1,
-            spFrameGenMultiplier != null ? spFrameGenMultiplier.getSelectedItemPosition() : -1,
-            spFrameGenQuality != null ? spFrameGenQuality.getSelectedItemPosition() : -1
-        };
-        Runnable onFrameGenSelectionChanged = () -> {
-            int mode = spFrameGenMode != null ? spFrameGenMode.getSelectedItemPosition() : -1;
-            int multiplier = spFrameGenMultiplier != null ? spFrameGenMultiplier.getSelectedItemPosition() : -1;
-            int quality = spFrameGenQuality != null ? spFrameGenQuality.getSelectedItemPosition() : -1;
-            if (mode == previousFrameGenSelections[0] &&
-                multiplier == previousFrameGenSelections[1] &&
-                quality == previousFrameGenSelections[2]) return;
-            previousFrameGenSelections[0] = mode;
-            previousFrameGenSelections[1] = multiplier;
-            previousFrameGenSelections[2] = quality;
-            if (swEnableFrameGen != null && swEnableFrameGen.isChecked()) {
-                applyFrameGenSettings.run();
-                saveSidebarFrameGenerationSettings(
-                    vkRenderer.getFrameGenerationMultiplier(),
-                    vkRenderer.getFrameGenerationTargetRate(),
-                    vkRenderer.getFrameGenerationFlowScale());
-            }
-        };
-
-        if (spFrameGenMode != null) {
-            spFrameGenMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                    updateFrameGenVisibility.run();
-                    onFrameGenSelectionChanged.run();
-                }
-                @Override public void onNothingSelected(AdapterView<?> p) {}
-            });
-        }
-        AdapterView.OnItemSelectedListener applyFrameGenSelection =
-            new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                    onFrameGenSelectionChanged.run();
-                }
-                @Override public void onNothingSelected(AdapterView<?> p) {}
-            };
-        if (spFrameGenMultiplier != null)
-            spFrameGenMultiplier.setOnItemSelectedListener(applyFrameGenSelection);
-        if (spFrameGenQuality != null)
-            spFrameGenQuality.setOnItemSelectedListener(applyFrameGenSelection);
-
-        if (swEnableFrameGen != null) {
-            final boolean[] updatingFrameGenSwitch = {false};
-            swEnableFrameGen.setOnCheckedChangeListener((button, checked) -> {
-                if (updatingFrameGenSwitch[0]) return;
-                if (checked && !"wfg".equals(vkRenderer.getFrameGenerationEngine()) && LosslessScaling.getStatus(this, true) !=
-                        LosslessScaling.STATUS_OK) {
-                    updatingFrameGenSwitch[0] = true;
-                    swEnableFrameGen.setChecked(false);
-                    updatingFrameGenSwitch[0] = false;
-                    updateFrameGenVisibility.run();
-                    Toast.makeText(this,
-                        "Import a valid Lossless.dll in the container settings first.",
-                        Toast.LENGTH_LONG).show();
-                    return;
-                }
-                if (!vkRenderer.setFrameGenerationEnabled(checked)) {
-                    updatingFrameGenSwitch[0] = true;
-                    swEnableFrameGen.setChecked(false);
-                    updatingFrameGenSwitch[0] = false;
-                    updateFrameGenVisibility.run();
-                    Toast.makeText(this,
-                        "Frame generation could not be enabled with the current Vulkan driver or surface.",
-                        Toast.LENGTH_LONG).show();
-                    return;
-                }
-                updateFrameGenVisibility.run();
-                if (checked) applyFrameGenSettings.run();
-                saveSidebarFrameGeneration(checked);
-                Log.i("XServerDisplayActivity",
-                    "LSFG runtime toggle: " + (checked ? "enabled" : "disabled"));
-            });
-            vkRenderer.setOnFrameGenerationStateChangedListener(() -> {
-                updatingFrameGenSwitch[0] = true;
-                swEnableFrameGen.setChecked(vkRenderer.isFrameGenerationRequested());
-                updatingFrameGenSwitch[0] = false;
-                updateFrameGenVisibility.run();
-                if (modernSidebar != null) modernSidebar.onRuntimeStatusChanged();
-            });
-            updatingFrameGenSwitch[0] = true;
-            swEnableFrameGen.setChecked(vkRenderer.isFrameGenerationRequested());
-            updatingFrameGenSwitch[0] = false;
-        }
-        updateFrameGenVisibility.run();
-
-        final int baseFilterMode = getBaseFilterMode();
-        String savedFilter = getGraphicsPreference("graphicsFilterMode");
-        int initialFilter = savedFilter.isEmpty()
-                ? (shortcut != null ? shortcut.getRendererFilterMode()
-                    : container != null ? container.getRendererFilterMode() : 0)
-                : safeParseInt(savedFilter);
-        boolean fsrOn = initialFilter >= 2 && initialFilter <= 5;
-        final String[] upscalerLabels = {"SGSR", "FSR", "Lanczos 2", getString(R.string.ui_color_boost)};
-        if (spUpscalerMode != null) {
-            ArrayAdapter<String> a = createSidebarSpinnerAdapter(upscalerLabels, new int[]{0, 0, 0, R.string.ui_color_boost});
-            a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spUpscalerMode.setAdapter(a);
-            spUpscalerMode.setSelection(fsrOn ? initialFilter - 2 : 0, false);
-            spUpscalerMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                    if (swEnableFSR != null && swEnableFSR.isChecked())
-                        vkRenderer.setFilterMode(pos + 2);
-                    saveSidebarGraphicsState();
-                }
-                @Override public void onNothingSelected(AdapterView<?> p) {}
-            });
-        }
-
-        String savedSharp = getGraphicsPreference("graphicsSharpness");
-        float initSharp = 50f;
-        try {
-            float value = Float.parseFloat(savedSharp);
-            if (Float.isFinite(value)) initSharp = Math.max(0f, Math.min(100f, value));
-        } catch (NumberFormatException ignored) {}
-        if (sbSharpness != null) {
-            sbSharpness.setValue(initSharp);
-            vkRenderer.setSharpness(initSharp / 100f);
-            sbSharpness.setOnValueChangeListener((sb, v, isFinal) -> {
-                vkRenderer.setSharpness(v / 100f);
-                if (isFinal) saveSidebarGraphicsState();
-            });
-        }
-
-        Runnable updateSharpnessVis = () -> {
-            boolean upscalerChecked = swEnableFSR != null && swEnableFSR.isChecked();
-            boolean dlsOn = spPostFXMode != null && spPostFXMode.getSelectedItemPosition() == 1;
-            int vis = (upscalerChecked || dlsOn) ? View.VISIBLE : View.GONE;
-            if (lblSharpnessHeader != null) lblSharpnessHeader.setVisibility(vis);
-            if (sbSharpness        != null) sbSharpness.setVisibility(vis);
-        };
-
-        if (swEnableFSR != null) {
-            swEnableFSR.setChecked(fsrOn);
-            if (spUpscalerMode != null)
-                spUpscalerMode.setVisibility(fsrOn ? View.VISIBLE : View.GONE);
-            vkRenderer.setFilterMode(fsrOn
-                    ? (spUpscalerMode != null ? spUpscalerMode.getSelectedItemPosition() + 2 : 2)
-                    : baseFilterMode);
-            swEnableFSR.setOnCheckedChangeListener((btn, checked) -> {
-                if (spUpscalerMode != null)
-                    spUpscalerMode.setVisibility(checked ? View.VISIBLE : View.GONE);
-                vkRenderer.setFilterMode(checked
-                    ? (spUpscalerMode != null ? spUpscalerMode.getSelectedItemPosition() + 2 : 2)
-                    : baseFilterMode);
-                updateSharpnessVis.run();
-                saveSidebarGraphicsState();
-            });
-        }
-
-        final String[] pfxLabels = {getString(R.string.none), "DLS", "CRT", "HDR", "Natural"};
-        if (spPostFXMode != null) {
-            ArrayAdapter<String> a = createSidebarSpinnerAdapter(pfxLabels, new int[]{R.string.none, 0, 0, 0, 0});
-            a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spPostFXMode.setAdapter(a);
-
-            String savedPFX = getGraphicsPreference("graphicsPostFXMode");
-            int initPFX = safeParseInt(savedPFX);
-            if (initPFX < 0 || initPFX >= pfxLabels.length) initPFX = 0;
-
-            spPostFXMode.setSelection(initPFX, false);
-            vkRenderer.setPostFXMode(initPFX);
-
-            spPostFXMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                    vkRenderer.setPostFXMode(pos);
-                    updateSharpnessVis.run();
-                    saveSidebarGraphicsState();
-                }
-                @Override public void onNothingSelected(AdapterView<?> p) {}
-            });
-        }
-
-        String savedPFXInit = getGraphicsPreference("graphicsPostFXMode");
-        boolean dlsRestored = safeParseInt(savedPFXInit) == 1;
-        int sharpVis = (fsrOn || dlsRestored) ? View.VISIBLE : View.GONE;
-        if (lblSharpnessHeader != null) lblSharpnessHeader.setVisibility(sharpVis);
-        if (sbSharpness        != null) sbSharpness.setVisibility(sharpVis);
-        graphicsControlsReady = true;
-
-    }
-
-        private void setupSidebarInputControls() {
-        if (inputControlsView == null || inputControlsManager == null) return;
-
-        Spinner spInputControlsProfile = findViewById(R.id.SPInputControlsProfile);
-        Spinner spControlsStyle = findViewById(R.id.SPControlsStyle);
-        View btQuickEditControls = findViewById(R.id.BTQuickEditControls);
-        Switch swShowTouchscreenControls = findViewById(R.id.SWShowTouchscreenControls);
-        Switch swControlsIdleFade = findViewById(R.id.SWControlsIdleFade);
-        Switch swControlsSlideAcross = findViewById(R.id.SWControlsSlideAcross);
-        Switch swEnableTimeout = findViewById(R.id.SWEnableTouchscreenTimeout);
-        Switch swEnableHaptics = findViewById(R.id.SWEnableTouchscreenHaptics);
-        View btInputControlsSettings = findViewById(R.id.BTInputControlsSettings);
-        SeekBar sbControlsOpacity = findViewById(R.id.SBControlsOpacity);
-
-        if (spInputControlsProfile == null)
-            return;
-
-        Runnable loadProfileSpinner = () -> {
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
-            ArrayList<String> profileItems = new ArrayList<>();
-            int selectedPosition = 0;
-            profileItems.add("-- " + getString(R.string.disabled) + " --");
-            for (int i = 0; i < profiles.size(); i++) {
-                ControlsProfile profile = profiles.get(i);
-                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id)
-                    selectedPosition = i + 1;
-                profileItems.add(profile.getName());
-            }
-
-            int[] profileLabels = new int[profileItems.size()];
-            profileLabels[0] = R.string.sidebar_disabled_profile;
-            ArrayAdapter<String> adapter = createSidebarSpinnerAdapter(profileItems.toArray(new String[0]), profileLabels);
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spInputControlsProfile.setAdapter(adapter);
-            spInputControlsProfile.setSelection(selectedPosition, false);
-        };
-        loadProfileSpinner.run();
-
-        if (spControlsStyle != null) {
-            String[] styleNames = new String[] {
-                    getString(R.string.prism_controls_style_glass),
-                    getString(R.string.prism_controls_style_minimal),
-                    getString(R.string.prism_controls_style_classic)
-            };
-            int[] styleLabelIds = new int[] {
-                    R.string.prism_controls_style_glass,
-                    R.string.prism_controls_style_minimal,
-                    R.string.prism_controls_style_classic
-            };
-            ArrayAdapter<String> styleAdapter = createSidebarSpinnerAdapter(styleNames, styleLabelIds);
-            styleAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spControlsStyle.setAdapter(styleAdapter);
-            spControlsStyle.setSelection(PrismControlsConfig.getStyle(preferences), false);
-            spControlsStyle.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override
-                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                    inputControlsView.setControlsStyle(position);
-                }
-                @Override
-                public void onNothingSelected(AdapterView<?> parent) {}
-            });
-        }
-
-        if (swShowTouchscreenControls != null)
-            swShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
-        if (swControlsIdleFade != null)
-            swControlsIdleFade.setChecked(PrismControlsConfig.isIdleFadeEnabled(preferences));
-        if (swControlsSlideAcross != null)
-            swControlsSlideAcross.setChecked(PrismControlsConfig.isSlideAcrossEnabled(preferences));
-        if (swEnableTimeout != null)
-            swEnableTimeout.setChecked(preferences.getBoolean("touchscreen_timeout_enabled", false));
-        if (swEnableHaptics != null)
-            swEnableHaptics.setChecked(PrismControlsConfig.isHapticsEnabled(preferences));
-
-        if (sbControlsOpacity != null) {
-            sbControlsOpacity.setValue(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY) * 100f);
-            sbControlsOpacity.setOnValueChangeListener((sb, v, isFinal) -> {
-                float opacity = v / 100f;
-                if (isFinal) preferences.edit().putFloat("overlay_opacity", opacity).apply();
-                inputControlsView.setOverlayOpacity(opacity);
-                inputControlsView.invalidate();
-            });
-        }
-
-        Runnable applySidebarInputControls = () -> {
-            if (swShowTouchscreenControls != null) {
-                boolean showControls = swShowTouchscreenControls.isChecked();
-                inputControlsView.setShowTouchscreenControls(showControls);
-                preferences.edit().putBoolean("show_touchscreen_controls_enabled", showControls).apply();
-            }
-
-            boolean isTimeoutEnabled = swEnableTimeout != null && swEnableTimeout.isChecked();
-            boolean isHapticsEnabled = swEnableHaptics != null && swEnableHaptics.isChecked();
-            boolean isIdleFadeEnabled = swControlsIdleFade == null || swControlsIdleFade.isChecked();
-            boolean isSlideAcrossEnabled = swControlsSlideAcross == null || swControlsSlideAcross.isChecked();
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
-            editor.putBoolean(PrismControlsConfig.KEY_HAPTICS_ENABLED, isHapticsEnabled);
-            editor.putBoolean(PrismControlsConfig.KEY_IDLE_FADE, isIdleFadeEnabled);
-            editor.putBoolean(PrismControlsConfig.KEY_SLIDE_ACROSS, isSlideAcrossEnabled);
-            editor.putInt("selected_profile_index", spInputControlsProfile.getSelectedItemPosition() - 1);
-            editor.apply();
-
-            int position = spInputControlsProfile.getSelectedItemPosition();
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
-            if (position > 0 && position - 1 < profiles.size()) {
-                showInputControls(profiles.get(position - 1));
-            } else {
-                hideInputControls();
-            }
-            inputControlsView.refreshPrismPreferences();
-
-            if (isTimeoutEnabled && inputControlsView.getVisibility() == View.VISIBLE) {
-                startTouchscreenTimeout();
-            } else if (touchpadView != null) {
-                touchpadView.setOnTouchListener(null);
-            }
-        };
-
-        spInputControlsProfile.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                applySidebarInputControls.run();
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
-
-        if (swShowTouchscreenControls != null)
-            swShowTouchscreenControls.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (syncingShowControlsSwitch) return;
-                if (isChecked && winHandler != null && winHandler.hasConnectedPhysicalController()) {
-                    userManuallyShowedControlsWithGamepad = true;
-                    virtualControlsAutoHiddenByGamepad = false;
-                } else if (!isChecked) {
-                    userManuallyShowedControlsWithGamepad = false;
-                }
-                applySidebarInputControls.run();
-            });
-        if (swControlsIdleFade != null)
-            swControlsIdleFade.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
-        if (swControlsSlideAcross != null)
-            swControlsSlideAcross.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
-        if (swEnableTimeout != null)
-            swEnableTimeout.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
-        if (swEnableHaptics != null)
-            swEnableHaptics.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
-
-        if (btQuickEditControls != null) {
-            btQuickEditControls.setOnClickListener(v -> enterLiveControlsEditMode());
-        }
-
-        if (btInputControlsSettings != null) {
-            btInputControlsSettings.setOnClickListener(v -> {
-                int position = spInputControlsProfile.getSelectedItemPosition();
-                Intent intent = new Intent(this, MainActivity.class);
-                intent.putExtra("edit_input_controls", true);
-                intent.putExtra("selected_profile_id",
-                        position > 0 ? inputControlsManager.getProfiles(true).get(position - 1).id : 0);
-                editInputControlsCallback = () -> {
-                    hideInputControls();
-                    inputControlsManager.loadProfiles(true);
-                    loadProfileSpinner.run();
-                    applySidebarInputControls.run();
-                };
-                controlsEditorActivityResultLauncher.launch(intent);
-            });
-        }
-    }
-
-    private void enterLiveControlsEditMode() {
-        if (inputControlsView == null) return;
-        ControlsProfile activeProfile = inputControlsView.getProfile();
-        if (activeProfile == null) {
-            AppUtils.showToast(this, R.string.prism_live_edit_select_profile_first);
-            return;
-        }
-        if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
-            drawerLayout.closeDrawers();
-        }
-        exitLiveControlsEditMode();
-
-        inputControlsView.setShowTouchscreenControls(true);
-        inputControlsView.setVisibility(View.VISIBLE);
-        if (!activeProfile.isElementsLoaded() && inputControlsView.getMaxWidth() > 0) {
-            activeProfile.loadElements(inputControlsView);
-        }
-        inputControlsView.setLiveOverlayEditMode(true);
-
-        ViewGroup parent = (ViewGroup) inputControlsView.getParent();
-        if (parent != null) {
-            liveEditToolbar = new com.winlator.cmod.widget.PrismLiveEditToolbar(
-                    this, inputControlsView, this::exitLiveControlsEditMode);
-            inputControlsView.setOnEditSelectionChangedListener(() -> {
-                if (liveEditToolbar != null) liveEditToolbar.refreshState();
-            });
-            parent.addView(liveEditToolbar);
-        }
-    }
-
-    private void exitLiveControlsEditMode() {
-        if (inputControlsView != null) {
-            inputControlsView.setOnEditSelectionChangedListener(null);
-            if (inputControlsView.isLiveOverlayEditMode()) {
-                inputControlsView.setLiveOverlayEditMode(false);
-            }
-        }
-        if (liveEditToolbar != null) {
-            ViewGroup parent = (ViewGroup) liveEditToolbar.getParent();
-            if (parent != null) parent.removeView(liveEditToolbar);
-            liveEditToolbar = null;
-        }
-        Spinner spControlsStyle = findViewById(R.id.SPControlsStyle);
-        if (spControlsStyle != null && preferences != null) {
-            int style = PrismControlsConfig.getStyle(preferences);
-            if (spControlsStyle.getSelectedItemPosition() != style) {
-                spControlsStyle.setSelection(style, false);
-            }
-        }
-    }
-
-    private void showInputControlsDialog() {
-        final ContentDialog dialog = new ContentDialog(this, R.layout.input_controls_dialog);
-        dialog.setTitle(R.string.input_controls);
-        dialog.setIcon(R.drawable.icon_input_controls);
-
-        final Spinner sProfile = dialog.findViewById(R.id.SProfile);
-
-        dialog.getWindow().setBackgroundDrawableResource(
-                isDarkMode ? R.drawable.content_dialog_background_dark : R.drawable.content_dialog_background);
-        sProfile.setPopupBackgroundResource(
-                isDarkMode ? R.drawable.content_dialog_background_dark : R.drawable.content_dialog_background);
-
-        int textColor = ContextCompat.getColor(this, isDarkMode ? R.color.white : R.color.black);
-        ViewGroup dialogViewGroup = (ViewGroup) dialog.getWindow().getDecorView().findViewById(android.R.id.content);
-        setTextColorForDialog(dialogViewGroup, textColor);
-
-        Runnable loadProfileSpinner = () -> {
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
-            ArrayList<String> profileItems = new ArrayList<>();
-            int selectedPosition = 0;
-            profileItems.add("-- " + getString(R.string.disabled) + " --");
-            for (int i = 0; i < profiles.size(); i++) {
-                ControlsProfile profile = profiles.get(i);
-                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id)
-                    selectedPosition = i + 1;
-                profileItems.add(profile.getName());
-            }
-
-            sProfile.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, profileItems));
-            sProfile.setSelection(selectedPosition);
-        };
-        loadProfileSpinner.run();
-
-        final CheckBox cbShowTouchscreenControls = dialog.findViewById(R.id.CBShowTouchscreenControls);
-        cbShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
-
-        final CheckBox cbEnableTimeout = dialog.findViewById(R.id.CBEnableTimeout);
-        cbEnableTimeout.setChecked(preferences.getBoolean("touchscreen_timeout_enabled", false));
-
-        final CheckBox cbEnableHaptics = dialog.findViewById(R.id.CBEnableHaptics);
-        cbEnableHaptics.setChecked(preferences.getBoolean("touchscreen_haptics_enabled", false));
-
-        final Runnable updateProfile = () -> {
-            int position = sProfile.getSelectedItemPosition();
-            if (position > 0) {
-                showInputControls(inputControlsManager.getProfiles().get(position - 1));
-            } else
-                hideInputControls();
-        };
-
-        dialog.findViewById(R.id.BTSettings).setOnClickListener((v) -> {
-            int position = sProfile.getSelectedItemPosition();
-            Intent intent = new Intent(this, MainActivity.class);
-            intent.putExtra("edit_input_controls", true);
-            intent.putExtra("selected_profile_id",
-                    position > 0 ? inputControlsManager.getProfiles().get(position - 1).id : 0);
-            editInputControlsCallback = () -> {
-                hideInputControls();
-                inputControlsManager.loadProfiles(true);
-                loadProfileSpinner.run();
-                updateProfile.run();
-            };
-            controlsEditorActivityResultLauncher.launch(intent);
-        });
-
-        dialog.setOnConfirmCallback(() -> {
-            inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());
-            boolean isTimeoutEnabled = cbEnableTimeout.isChecked();
-            boolean isHapticsEnabled = cbEnableHaptics.isChecked();
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
-            editor.putBoolean("touchscreen_haptics_enabled", isHapticsEnabled);
-            editor.apply();
-
-            if (isTimeoutEnabled) {
-                startTouchscreenTimeout();
-            } else {
-                touchpadView.setOnTouchListener(null);
-            }
-            int position = sProfile.getSelectedItemPosition();
-            if (position > 0) {
-                showInputControls(inputControlsManager.getProfiles().get(position - 1));
-            } else
-                hideInputControls();
-            updateProfile.run();
-        });
-
-        dialog.setOnCancelCallback(updateProfile::run);
-
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.show();
-    }
-
-    private void simulateConfirmInputControlsDialog() {
-
-        boolean isShowTouchscreenControls = preferences.getBoolean("show_touchscreen_controls_enabled", false);
-
-        inputControlsView.setShowTouchscreenControls(isShowTouchscreenControls);
-
-        boolean isTimeoutEnabled = preferences.getBoolean("touchscreen_timeout_enabled", false);
-        boolean isHapticsEnabled = preferences.getBoolean("touchscreen_haptics_enabled", false);
-
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
-        editor.putBoolean("touchscreen_haptics_enabled", isHapticsEnabled);
-        editor.apply();
-
-        int selectedProfileIndex = preferences.getInt("selected_profile_index", -1);
-
-        if (selectedProfileIndex >= 0 && selectedProfileIndex < inputControlsManager.getProfiles().size()) {
-
-            ControlsProfile profile = inputControlsManager.getProfiles().get(selectedProfileIndex);
-            showInputControls(profile);
-        } else {
-
-            hideInputControls();
-        }
-
-        if (isTimeoutEnabled && inputControlsView.getVisibility() == View.VISIBLE) {
-            startTouchscreenTimeout();
-        } else {
-            touchpadView.setOnTouchListener(null);
-        }
-
-        Log.d("XServerDisplayActivity", "Input controls simulated confirmation executed.");
-    }
-
-    private void startTouchscreenTimeout() {
-        if (timeoutHandler != null && hideControlsRunnable != null) {
-            timeoutHandler.removeCallbacks(hideControlsRunnable);
-        }
-
-        if (DISABLE_TOUCHSCREEN_AUTO_HIDE) {
-            Log.d("XServerDisplayActivity", "Touchscreen auto-hide disabled; controls remain visible.");
-            if (touchpadView != null) {
-                touchpadView.setOnTouchListener(null);
-            }
-            if (inputControlsView != null && inputControlsView.getProfile() != null) {
-                inputControlsView.setVisibility(View.VISIBLE);
-            }
-            return;
-        }
-
-        boolean isTimeoutEnabled = preferences.getBoolean("touchscreen_timeout_enabled", false);
-
-        if (isTimeoutEnabled) {
-            if (inputControlsView != null && inputControlsView.getProfile() != null) {
-                inputControlsView.setVisibility(View.VISIBLE);
-            }
-            Log.d("XServerDisplayActivity", "Timeout is enabled, setting up timeout logic.");
-
-            touchpadView.setOnTouchListener((v, event) -> {
-                int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
-                    if (inputControlsView != null && inputControlsView.getProfile() != null) {
-                        inputControlsView.setVisibility(View.VISIBLE);
-                    }
-
-                    timeoutHandler.removeCallbacks(hideControlsRunnable);
-                    timeoutHandler.postDelayed(hideControlsRunnable, 5000);
-                }
-
-                return false;
-            });
-
-            timeoutHandler.postDelayed(hideControlsRunnable, 5000);
-        } else {
-            Log.d("XServerDisplayActivity", "Timeout is disabled, controls will stay visible.");
-
-            if (inputControlsView != null && inputControlsView.getProfile() != null) {
-                inputControlsView.setVisibility(View.VISIBLE);
-            }
-            timeoutHandler.removeCallbacks(hideControlsRunnable);
-            touchpadView.setOnTouchListener(null);
-        }
-    }
-
-    private void showInputControls(ControlsProfile profile) {
-        if (timeoutHandler != null && hideControlsRunnable != null) {
-            timeoutHandler.removeCallbacks(hideControlsRunnable);
-        }
-
-        inputControlsView.setProfile(profile);
-        if (winHandler != null && winHandler.hasConnectedPhysicalController() && !userManuallyShowedControlsWithGamepad) {
-            virtualControlsAutoHiddenByGamepad = true;
-            inputControlsView.setShowTouchscreenControls(false);
-            syncSidebarShowControlsSwitch(false);
-        }
-        inputControlsView.setVisibility(View.VISIBLE);
-        inputControlsView.requestFocus();
-
-        touchpadView.setSensitivity(profile.getCursorSpeed() * globalCursorSpeed);
-        touchpadView.setPointerButtonRightEnabled(false);
-
-        inputControlsView.invalidate();
-        if (winHandler != null) winHandler.sendGamepadState();
+    private void setupSidebarInputControls() {
+        inputCoordinator.setupSidebarInputControls(
+                winHandler,
+                hudSidebarCoordinator::closeDrawers,
+                controlsEditorActivityResultLauncher::launch);
     }
 
     public void onPhysicalControllerConnectionChanged(boolean hasPhysicalController) {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed() || inputControlsView == null) return;
-            ControlsProfile activeProfile = inputControlsView.getProfile();
-            if (hasPhysicalController) {
-                if (activeProfile != null && liveEditToolbar == null
-                        && !userManuallyShowedControlsWithGamepad
-                        && inputControlsView.isShowTouchscreenControls()) {
-                    virtualControlsAutoHiddenByGamepad = true;
-                    inputControlsView.setShowTouchscreenControls(false);
-                    syncSidebarShowControlsSwitch(false);
-                    inputControlsView.invalidate();
-                }
-                if (winHandler != null) winHandler.sendGamepadState();
-            } else {
-                userManuallyShowedControlsWithGamepad = false;
-                if (activeProfile != null && virtualControlsAutoHiddenByGamepad) {
-                    virtualControlsAutoHiddenByGamepad = false;
-                    inputControlsView.setShowTouchscreenControls(true);
-                    syncSidebarShowControlsSwitch(true);
-                    inputControlsView.invalidate();
-                }
-                if (winHandler != null) winHandler.sendGamepadState();
-            }
-        });
-    }
-
-    private void syncSidebarShowControlsSwitch(boolean checked) {
-        Switch sw = findViewById(R.id.SWShowTouchscreenControls);
-        if (sw == null || sw.isChecked() == checked) return;
-        syncingShowControlsSwitch = true;
-        try {
-            sw.setChecked(checked);
-        } finally {
-            syncingShowControlsSwitch = false;
-        }
-    }
-
-    private void hideInputControls() {
-        exitLiveControlsEditMode();
-        virtualControlsAutoHiddenByGamepad = false;
-        if (timeoutHandler != null && hideControlsRunnable != null) {
-            timeoutHandler.removeCallbacks(hideControlsRunnable);
-        }
-
-        inputControlsView.setShowTouchscreenControls(true);
-        inputControlsView.setVisibility(View.GONE);
-        inputControlsView.setProfile(null);
-
-        touchpadView.setSensitivity(globalCursorSpeed);
-        touchpadView.setPointerButtonLeftEnabled(true);
-        touchpadView.setPointerButtonRightEnabled(true);
-
-        inputControlsView.invalidate();
-        winHandler.sendGamepadState();
+        inputCoordinator.onPhysicalControllerConnectionChanged(hasPhysicalController, winHandler);
     }
 
     public String getHudGraphicsFallback() {
-        String backend = getActiveRendererName();
-        if ("DisplayX".equals(backend) || "DisplayX+".equals(backend)) return backend;
-        return "freedreno".equalsIgnoreCase(graphicsDriver) ? "freedreno" : backend;
+        return hudSidebarCoordinator.getHudGraphicsFallback(graphicsDriver);
     }
 
     private String openGlLibraryPath;
@@ -3061,40 +1232,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        if (lifecycleHandler.isPaused() && (drawerLayout == null || !drawerLayout.isDrawerOpen(GravityCompat.START))
-                && !com.winlator.cmod.ui.ThemedAlertHost.isShowing()
-                && (debugDialog == null || !debugDialog.isShowing())) return true;
+        if (inputCoordinator.shouldSwallowTouchEvent(
+                hudSidebarCoordinator.isDrawerOpen(),
+                hudSidebarCoordinator.isDebugDialogShowing())) {
+            return true;
+        }
         return super.dispatchTouchEvent(event);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        boolean handledByWinHandler = false;
-        boolean handledByTouchpadView = false;
-
-        if (winHandler != null) {
-            handledByWinHandler = winHandler.onGenericMotionEvent(event);
-            if (handledByWinHandler) {
-
-            }
-        }
-
-        if (touchpadView != null) {
-            handledByTouchpadView = touchpadView.onExternalMouseEvent(event);
-            if (handledByTouchpadView) {
-
-            }
-        }
-
+        boolean handledBySession = inputCoordinator.dispatchGenericMotionEvent(event, winHandler);
         boolean handledBySuper = super.dispatchGenericMotionEvent(event);
-        if (!handledBySuper) {
-
-        }
-
-        return handledByWinHandler || handledByTouchpadView || handledBySuper;
+        return handledBySession || handledBySuper;
     }
-
-    private static final int RECAPTURE_DELAY_MS = 10000;
 
     static String formatWrapperVulkanVersion(String configuredVersion, String actualVersion) {
         String base = configuredVersion == null || configuredVersion.isEmpty() ? "1.3" : configuredVersion;
@@ -3106,31 +1257,17 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     static boolean isSidebarKey(KeyEvent event) {
-        int code = event.getKeyCode();
-        if (code == KeyEvent.KEYCODE_BUTTON_MODE) return true;
-        if (code == KeyEvent.KEYCODE_HOME) return ExternalController.isControllerKeyEvent(event);
-        return code == KeyEvent.KEYCODE_BACK && (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0
-                && ExternalController.isControllerKeyEvent(event);
+        return SessionInputCoordinator.isSidebarKey(event);
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (isSidebarKey(event)) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
-                onBackPressed();
-            return true;
-        }
-
-        if (inputControlsView != null && inputControlsView.onKeyEvent(event)) return true;
-        if (winHandler != null && winHandler.onKeyEvent(event)) return true;
-        if (imeBridgeView != null && imeBridgeView.onActivityKeyEvent(event)) return true;
-        AndroidDisplayInputSink inputSink = displayBinder.getInputSink();
-        if (inputSink != null && inputSink.dispatchAndroidKeyEvent(event)) return true;
+        if (inputCoordinator.dispatchKeyEventBeforeSuper(event, winHandler)) return true;
         return !ExternalController.isControllerKeyEvent(event) && super.dispatchKeyEvent(event);
     }
 
     public InputControlsView getInputControlsView() {
-        return inputControlsView;
+        return inputCoordinator.getInputControlsView();
     }
 
     private static final String TAG = "DXWrapperExtraction";
@@ -3505,97 +1642,43 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     private int getHudMode() {
-        if (container == null) return 0;
-        String base = container.getExtra("hudMode");
-        String mode = shortcut != null ? shortcut.getExtra("hudMode", base) : base;
-        if (mode.isEmpty()) return container.isShowFPS() ? 2 : 0;
-        int parsed = safeParseInt(mode);
-        return parsed == 1 || parsed == 2 ? parsed : 0;
+        return hudSidebarCoordinator.getHudMode();
     }
 
     public boolean isShowFPS() {
-        return getHudMode() != 0;
-    }
-
-    private void applyCursorVisibility() {
-        displayBinder.applyCursorVisibility(simulateTouchScreen);
-    }
-
-    private void updateTouchAssistPillVisibility() {
-        if (touchAssistPill == null) return;
-        boolean show = simulateTouchScreen
-                && com.winlator.cmod.inputcontrols.PrismTouchConfig.isAssistPillEnabled(preferences);
-        if (!show) touchAssistPill.releaseHeldKeys();
-        touchAssistPill.setVisibility(show ? View.VISIBLE : View.GONE);
+        return hudSidebarCoordinator.isShowFPS();
     }
 
     public int getSidebarPointerMode() {
-        if (simulateTouchScreen) return com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH;
-        if (isRelativeMouseMovement) return com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_RELATIVE_MOUSE;
-        return com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_TOUCHPAD;
+        return inputCoordinator.getSidebarPointerMode();
     }
 
     public void setSidebarPointerMode(int mode) {
-        boolean directTouch = mode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH;
-        boolean relativeMouse = mode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_RELATIVE_MOUSE;
-        simulateTouchScreen = directTouch;
-        isRelativeMouseMovement = relativeMouse;
-
-        AndroidDisplayInputSink inputSink = displayBinder.getInputSink();
-        if (inputSink != null) {
-            inputSink.setRelativeMouseMovement(relativeMouse);
-        }
-        if (touchpadView != null) {
-            touchpadView.setSimTouchScreen(directTouch);
-            touchpadView.refreshPrismTouchPreferences();
-        }
-        Switch swRelativeMouse = findViewById(R.id.SWRelativeMouse);
-        if (swRelativeMouse != null && swRelativeMouse.isChecked() != relativeMouse) {
-            swRelativeMouse.setChecked(relativeMouse);
-        }
-        applyCursorVisibility();
-        updateTouchAssistPillVisibility();
-        if (directTouch) {
-            maybeShowDirectTouchGestureHint();
-        } else {
-            dismissDirectTouchHintImmediate();
-        }
-
-        if (shortcut != null) {
-            shortcut.putExtra("simTouchScreen", directTouch ? "1" : "0");
-            shortcut.putExtra("enableRelativeMouse", relativeMouse ? "1" : "0");
-            shortcut.saveData();
-        } else if (container != null) {
-            container.putExtra("simTouchScreen", directTouch ? "1" : "0");
-            container.saveData();
-        }
+        inputCoordinator.setSidebarPointerMode(mode);
     }
 
     public boolean isTouchAssistPillEnabled() {
-        return com.winlator.cmod.inputcontrols.PrismTouchConfig.isAssistPillEnabled(preferences);
+        return inputCoordinator.isTouchAssistPillEnabled();
     }
 
     public void setTouchAssistPillEnabled(boolean enabled) {
-        com.winlator.cmod.inputcontrols.PrismTouchConfig.setAssistPillEnabled(preferences, enabled);
-        updateTouchAssistPillVisibility();
+        inputCoordinator.setTouchAssistPillEnabled(enabled);
     }
 
     public boolean isTouchLongPressRightClickEnabled() {
-        return com.winlator.cmod.inputcontrols.PrismTouchConfig.isLongPressRightClickEnabled(preferences);
+        return inputCoordinator.isTouchLongPressRightClickEnabled();
     }
 
     public void setTouchLongPressRightClickEnabled(boolean enabled) {
-        com.winlator.cmod.inputcontrols.PrismTouchConfig.setLongPressRightClickEnabled(preferences, enabled);
-        if (touchpadView != null) touchpadView.refreshPrismTouchPreferences();
+        inputCoordinator.setTouchLongPressRightClickEnabled(enabled);
     }
 
     public boolean isTouchVisualRippleEnabled() {
-        return com.winlator.cmod.inputcontrols.PrismTouchConfig.isTouchRippleEnabled(preferences);
+        return inputCoordinator.isTouchVisualRippleEnabled();
     }
 
     public void setTouchVisualRippleEnabled(boolean enabled) {
-        com.winlator.cmod.inputcontrols.PrismTouchConfig.setTouchRippleEnabled(preferences, enabled);
-        if (touchpadView != null) touchpadView.refreshPrismTouchPreferences();
+        inputCoordinator.setTouchVisualRippleEnabled(enabled);
     }
 
     public boolean isShortcutSession() {
@@ -3603,7 +1686,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
     }
 
     public void triggerSidebarCrashRescue() {
-        if (drawerLayout != null) drawerLayout.closeDrawers();
+        hudSidebarCoordinator.closeDrawers();
         lifecycleHandler.recordManualCrashRescue(container, shortcut);
         exit(ExitReason.CRASH_RESCUE, null);
     }
@@ -3625,257 +1708,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements com.win
         }
     }
 
-    private void initPrismSessionTelemetry() {
-        if (BuildConfig.IS_LITE || container == null) return;
-        String title = shortcut != null && shortcut.name != null && !shortcut.name.isEmpty()
-                ? shortcut.name
-                : (container.getName() != null ? container.getName() : "Winlator Prism");
-        String screen = shortcut != null
-                ? shortcut.getExtra("screenSize", container.getScreenSize())
-                : container.getScreenSize();
-        String runtimeTitle = "";
-        if (container.getWineVersion() != null) {
-            com.winlator.cmod.core.ProtonPackageManager.PackageInfo pkg =
-                    com.winlator.cmod.core.ProtonPackageManager.getPackage(container.getWineVersion());
-            runtimeTitle = pkg != null ? pkg.title : container.getWineVersion();
-        }
-        String backendTag = "X++";
-        String configCode = shortcut != null
-                ? com.winlator.cmod.ui.report.PrismConfigCode.encodeFromShortcut(shortcut)
-                : com.winlator.cmod.ui.report.PrismConfigCode.encodeFromContainer(container, title);
-        String fgEngine = shortcut != null
-                ? shortcut.getExtra("frameGenEngine", container.getExtra("frameGenEngine", "wfg"))
-                : container.getExtra("frameGenEngine", "wfg");
-        int fgMult = safeParseInt(shortcut != null
-                ? shortcut.getExtra("frameGenMultiplier", container.getExtra("frameGenMultiplier", "2"))
-                : container.getExtra("frameGenMultiplier", "2"));
-        if (fgMult < 2 || fgMult > 4) fgMult = 2;
-
-        prismSessionRecorder = new com.winlator.cmod.ui.report.PrismSessionRecorder(
-                getApplicationContext(), title, screen, runtimeTitle, backendTag, configCode, fgEngine, fgMult
-        );
-        prismTelemetrySaved = false;
-        prismLastFallbackFrames = -1L;
-        prismLastFallbackGenFrames = -1L;
-        prismLastFallbackTs = 0L;
-        XServerRendererView xServerView = displayBinder.getXServerView();
-        if (xServerView instanceof NativeX11View) {
-            ((NativeX11View) xServerView).setSilentTelemetryEnabled(true);
-        }
-        attachPrismTelemetryListenerToModernHud();
-        handler.removeCallbacks(prismFallbackTick);
-        handler.postDelayed(prismFallbackTick, 1000L);
-    }
-
-    private void attachPrismTelemetryListenerToModernHud() {
-        if (BuildConfig.IS_LITE || modernHud == null || prismSessionRecorder == null) return;
-        modernHud.setTelemetryListener((nativeFps, outputFps, onePctLow, powerW, tempC, fgActive, fgTag, gpuName, rendererName) -> {
-            if (prismSessionRecorder != null) {
-                prismSessionRecorder.recordFromHud(nativeFps, outputFps, onePctLow, powerW, tempC,
-                        fgActive, fgTag, gpuName, rendererName);
-            }
-        });
-    }
-
-    private void sampleFallbackTelemetry() {
-        XServerRendererView xServerView = displayBinder.getXServerView();
-        if (BuildConfig.IS_LITE || prismSessionRecorder == null || xServerView == null) return;
-        long now = android.os.SystemClock.elapsedRealtime();
-        long curFrames = -1L;
-        String gpu = null;
-        String rend = null;
-
-        if (xServerView instanceof NativeX11View) {
-            String[] snap = ((NativeX11View) xServerView).sampleHudSnapshot();
-            if (snap != null && snap.length == 4) {
-                long win = 0L;
-                try { win = Long.parseLong(snap[0]); } catch (Exception ignored) {}
-                if (win != 0L) {
-                    try { curFrames = Long.parseLong(snap[1]); } catch (Exception ignored) {}
-                    rend = snap[2];
-                    gpu = snap[3];
-                }
-            }
-        }
-
-        boolean fgActive = false;
-        String fgTag = "WFG";
-        long curGen = 0L;
-        if (xServerView instanceof com.winlator.cmod.widget.VulkanRendererControls) {
-            com.winlator.cmod.widget.VulkanRendererControls ctrl = (com.winlator.cmod.widget.VulkanRendererControls) xServerView;
-            fgActive = ctrl.isFrameGenerationEnabled();
-            fgTag = "lsfg".equalsIgnoreCase(ctrl.getFrameGenerationEngine()) ? "LSFG" : "WFG";
-            curGen = ctrl.getGeneratedFrameCount();
-        }
-
-        if (curFrames >= 0L) {
-            if (prismLastFallbackFrames >= 0L && prismLastFallbackTs > 0L && now > prismLastFallbackTs && curFrames >= prismLastFallbackFrames) {
-                float dtSec = (now - prismLastFallbackTs) / 1000f;
-                if (dtSec >= 0.4f) {
-                    long df = curFrames - prismLastFallbackFrames;
-                    long dg = (fgActive && prismLastFallbackGenFrames >= 0L && curGen >= prismLastFallbackGenFrames)
-                            ? (curGen - prismLastFallbackGenFrames) : 0L;
-                    float nativeFps = df / dtSec;
-                    float outputFps = fgActive ? ((df + dg) / dtSec) : nativeFps;
-                    prismSessionRecorder.recordFallbackSample(nativeFps, outputFps, fgActive, fgTag, gpu,
-                            (rend != null && !rend.isEmpty()) ? rend : getHudGraphicsFallback());
-                }
-            }
-            prismLastFallbackFrames = curFrames;
-            prismLastFallbackGenFrames = curGen;
-            prismLastFallbackTs = now;
-        }
-    }
-
-    private void openPrismPerformanceReport() {
-        if (BuildConfig.IS_LITE) return;
-        if (prismSessionRecorder == null) initPrismSessionTelemetry();
-        if (prismSessionRecorder == null) return;
-        final com.winlator.cmod.ui.report.PrismReportSnapshot snapshot = prismSessionRecorder.buildSnapshot(null);
-
-        XServerRendererView xServerView = displayBinder.getXServerView();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && xServerView != null
-                && xServerView.getWidth() > 0 && xServerView.getHeight() > 0
-                && xServerView.getHolder() != null && xServerView.getHolder().getSurface() != null
-                && xServerView.getHolder().getSurface().isValid()) {
-            int capW = Math.min(1280, xServerView.getWidth());
-            int capH = Math.max(1, Math.round(capW * (xServerView.getHeight() / (float) xServerView.getWidth())));
-            final android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(capW, capH, android.graphics.Bitmap.Config.ARGB_8888);
-            try {
-                android.view.PixelCopy.request(xServerView, bmp, copyResult -> runOnUiThread(() -> {
-                    android.graphics.Bitmap finalShot = (copyResult == android.view.PixelCopy.SUCCESS) ? bmp : loadShortcutCoverFallback();
-                    if (finalShot != bmp) bmp.recycle();
-                    if (finalShot != null) {
-                        String path = com.winlator.cmod.ui.report.PrismReportStore.saveCachedScreenshot(getApplicationContext(), finalShot);
-                        com.winlator.cmod.ui.report.PrismReportSnapshot savedSnap = prismSessionRecorder.buildSnapshot(path);
-                        com.winlator.cmod.ui.report.PrismReportStore.saveLastReport(getApplicationContext(), savedSnap);
-                        com.winlator.cmod.ui.report.PrismReportDialogHost.show(this, savedSnap, finalShot, null);
-                    } else {
-                        com.winlator.cmod.ui.report.PrismReportDialogHost.show(this, snapshot, null, null);
-                    }
-                }), handler);
-                return;
-            } catch (Throwable ignored) {
-                bmp.recycle();
-            }
-        }
-        android.graphics.Bitmap fallback = loadShortcutCoverFallback();
-        com.winlator.cmod.ui.report.PrismReportDialogHost.show(this, snapshot, fallback, null);
-    }
-
-    private android.graphics.Bitmap loadShortcutCoverFallback() {
-        if (shortcut == null || shortcut.file == null) return null;
-        try {
-            File dir = shortcut.file.getParentFile();
-            if (dir != null) {
-                String base = com.winlator.cmod.core.FileUtils.getBasename(shortcut.file.getPath());
-                File banner = new File(dir, base + ".banner.png");
-                if (banner.isFile()) return android.graphics.BitmapFactory.decodeFile(banner.getAbsolutePath());
-                File cover = new File(dir, base + ".cover.png");
-                if (cover.isFile()) return android.graphics.BitmapFactory.decodeFile(cover.getAbsolutePath());
-            }
-            return shortcut.icon;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     public com.winlator.cmod.ui.report.PrismLiveTelemetrySnapshot getSidebarLiveTelemetrySnapshot() {
-        if (prismSessionRecorder == null) {
-            return new com.winlator.cmod.ui.report.PrismLiveTelemetrySnapshot();
-        }
-        return prismSessionRecorder.snapshotRecentTelemetry(18);
-    }
-
-    private void maybeShowDirectTouchGestureHint() {
-        if (!simulateTouchScreen || lifecycleHandler.isStopping() || isFinishing() || isDestroyed()) return;
-        if (preferences == null) preferences = PreferenceManager.getDefaultSharedPreferences(this);
-        if (preferences.getBoolean("prism_direct_touch_hint_shown", false)) return;
-        FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
-        if (rootView == null) return;
-
-        preferences.edit().putBoolean("prism_direct_touch_hint_shown", true).apply();
-        dismissDirectTouchHintImmediate();
-
-        float density = getResources().getDisplayMetrics().density;
-        boolean light = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.isLight(this);
-        boolean proTitanium = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.isProTitanium(this);
-        TextView pill = new TextView(this);
-        pill.setText(com.winlator.cmod.ui.UiStrings.get(R.string.prism_direct_touch_onetime_hint));
-        pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
-        pill.setTextColor(proTitanium
-                ? (light ? Color.rgb(29, 29, 31) : Color.rgb(245, 245, 247))
-                : (light ? Color.rgb(28, 27, 24) : Color.rgb(246, 243, 236)));
-        pill.setGravity(android.view.Gravity.CENTER);
-        pill.setPadding(Math.round(16 * density), Math.round(9 * density), Math.round(16 * density), Math.round(9 * density));
-        pill.setElevation(8f * density);
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(20f * density);
-        bg.setColor(proTitanium
-                ? (light ? Color.argb(236, 255, 255, 255) : Color.argb(222, 20, 20, 22))
-                : (light ? Color.argb(236, 252, 251, 248) : Color.argb(226, 20, 19, 16)));
-        bg.setStroke(Math.max(1, Math.round(1f * density)), proTitanium
-                ? (light ? Color.argb(40, 29, 29, 31) : Color.argb(46, 255, 255, 255))
-                : (light ? Color.argb(120, 140, 109, 70) : Color.argb(118, 212, 186, 139)));
-        pill.setBackground(bg);
-
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL
-        );
-        lp.bottomMargin = Math.round(22 * density);
-        lp.leftMargin = Math.round(20 * density);
-        lp.rightMargin = Math.round(20 * density);
-        pill.setAlpha(0f);
-        pill.setOnClickListener(v -> dismissDirectTouchHintAnimated());
-
-        directTouchHintPill = pill;
-        rootView.addView(pill, lp);
-        pill.animate().alpha(1f).setDuration(240L).start();
-
-        dismissDirectTouchHintRunnable = this::dismissDirectTouchHintAnimated;
-        if (handler != null) {
-            handler.postDelayed(dismissDirectTouchHintRunnable, 4000L);
-        }
-    }
-
-    private void dismissDirectTouchHintAnimated() {
-        if (handler != null && dismissDirectTouchHintRunnable != null) {
-            handler.removeCallbacks(dismissDirectTouchHintRunnable);
-            dismissDirectTouchHintRunnable = null;
-        }
-        final View pill = directTouchHintPill;
-        if (pill == null) return;
-        directTouchHintPill = null;
-        pill.animate().alpha(0f).setDuration(220L).withEndAction(() -> {
-            ViewGroup parent = (ViewGroup) pill.getParent();
-            if (parent != null) parent.removeView(pill);
-        }).start();
-    }
-
-    private void dismissDirectTouchHintImmediate() {
-        if (handler != null && dismissDirectTouchHintRunnable != null) {
-            handler.removeCallbacks(dismissDirectTouchHintRunnable);
-            dismissDirectTouchHintRunnable = null;
-        }
-        View pill = directTouchHintPill;
-        directTouchHintPill = null;
-        if (pill != null) {
-            pill.animate().cancel();
-            ViewGroup parent = (ViewGroup) pill.getParent();
-            if (parent != null) parent.removeView(pill);
-        }
-    }
-
-    private void persistPrismSessionTelemetryOnce() {
-        if (BuildConfig.IS_LITE || prismTelemetrySaved || prismSessionRecorder == null) return;
-        prismTelemetrySaved = true;
-        handler.removeCallbacks(prismFallbackTick);
-        try {
-            prismSessionRecorder.saveIfQualified(loadShortcutCoverFallback());
-        } catch (Throwable ignored) {}
+        return hudSidebarCoordinator.getSidebarLiveTelemetrySnapshot();
     }
 
 }

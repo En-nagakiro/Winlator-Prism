@@ -8,8 +8,9 @@ import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[1] / 'java/com/winlator/cmod'
-activity = (root / 'XServerDisplayActivity.java').read_text()
-control = (root / 'ui/FpsLimiterControl.java').read_text()
+activity = (root / 'XServerDisplayActivity.java').read_text(encoding='utf-8')
+graphics_binder = (root / 'session/SidebarGraphicsBinder.java').read_text(encoding='utf-8')
+control = (root / 'ui/FpsLimiterControl.java').read_text(encoding='utf-8')
 
 def method(source, signature):
     start = source.index(signature)
@@ -49,6 +50,7 @@ public class SidebarFpsPersistenceTest {
     } }
     static class XServerRendererView { int limit; void setFpsLimit(int value) { limit=value; } }
     static class XServerDisplayActivity {
+        XServerDisplayActivity activity = this;
         boolean graphicsControlsReady=true;
         Container container=new Container(); Shortcut shortcut=new Shortcut();
         XServerRendererView renderer=new XServerRendererView();
@@ -57,6 +59,8 @@ public class SidebarFpsPersistenceTest {
             views.put(1,new Switch()); views.put(2,new Spinner()); views.put(3,new Spinner()); views.put(5,new SeekBar());
         }
         @SuppressWarnings("unchecked") <T> T findViewById(int id) { return (T)views.get(id); }
+        boolean isGraphicsControlsReady() { return graphicsControlsReady; }
+        int getBaseFilterMode() { return 0; }
         Container getContainer() { return container; }
         XServerRendererView getXServerView() { return renderer; }
         ACTIVITY_METHODS
@@ -107,8 +111,10 @@ public class SidebarFpsPersistenceTest {
     }
 }
 '''
-fixture = fixture.replace('ACTIVITY_METHODS', '\n'.join(method(activity, s) for s in [
-    'private void saveSidebarGraphicsState()', 'public Shortcut getShortcut()']))
+fixture = fixture.replace('ACTIVITY_METHODS', '\n'.join([
+    method(graphics_binder, 'public void saveSidebarGraphicsState()'),
+    method(activity, 'public Shortcut getShortcut()'),
+]))
 fixture = fixture.replace('CONTROL_METHODS', '\n'.join(method(control, s) for s in [
     'private void loadState(', 'private void saveAndApply()', 'private int getChosenLimit()', 'private int parsePositiveOrZero(']))
 with tempfile.TemporaryDirectory(prefix='ludashi-fps-') as folder:
