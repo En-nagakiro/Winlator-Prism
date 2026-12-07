@@ -24,6 +24,8 @@ import java.util.Map;
 
 public class ContentsManager {
     public static final String PROFILE_NAME = "profile.json";
+    private static final String PREF_REMOTE_URL_PREFIX = "remote_url_entry_";
+    private static final String PREF_REMOTE_DRIVER_PREFIX = "remote_driver_url_";
     public static final String REMOTE_PROFILES = "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json";
     public static final String[] DXVK_TRUST_FILES = {"${system32}/d3d8.dll", "${system32}/d3d9.dll", "${system32}/d3d10.dll", "${system32}/d3d10_1.dll",
             "${system32}/d3d10core.dll", "${system32}/d3d11.dll", "${system32}/dxgi.dll", "${syswow64}/d3d8.dll", "${syswow64}/d3d9.dll", "${syswow64}/d3d10.dll",
@@ -87,6 +89,163 @@ public class ContentsManager {
 
     public void setGraphicsDriverInstalled(String driverVersion, boolean installed) {
         preferences.edit().putBoolean("graphics_driver_installed_" + driverVersion, installed).apply();
+    }
+
+    public void recordRemoteInstall(String remoteUrl, ContentProfile installed) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty() || installed == null) return;
+        recordRemoteInstallByEntryName(remoteUrl, getEntryName(installed));
+    }
+
+    public void recordRemoteInstallByEntryName(String remoteUrl, String entryName) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty() || entryName == null || entryName.trim().isEmpty()) return;
+        preferences.edit().putString(PREF_REMOTE_URL_PREFIX + remoteUrl.trim(), entryName.trim()).commit();
+    }
+
+    public String getRecordedEntryForRemoteUrl(String remoteUrl) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty()) return null;
+        return preferences.getString(PREF_REMOTE_URL_PREFIX + remoteUrl.trim(), null);
+    }
+
+    public void clearRecordedInstallsForEntry(String entryName) {
+        if (entryName == null || entryName.trim().isEmpty()) return;
+        Map<String, ?> all = preferences.getAll();
+        if (all == null || all.isEmpty()) return;
+        SharedPreferences.Editor editor = preferences.edit();
+        boolean changed = false;
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            if (entry.getKey().startsWith(PREF_REMOTE_URL_PREFIX) && entryName.equals(entry.getValue())) {
+                editor.remove(entry.getKey());
+                changed = true;
+            }
+        }
+        if (changed) editor.apply();
+    }
+
+    public void recordRemoteDriverInstall(String remoteUrl, String driverId) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty() || driverId == null || driverId.trim().isEmpty()) return;
+        preferences.edit().putString(PREF_REMOTE_DRIVER_PREFIX + remoteUrl.trim(), driverId.trim()).commit();
+    }
+
+    public String getRecordedDriverForRemoteUrl(String remoteUrl) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty()) return null;
+        return preferences.getString(PREF_REMOTE_DRIVER_PREFIX + remoteUrl.trim(), null);
+    }
+
+    public void clearRecordedDriverInstall(String driverId) {
+        if (driverId == null || driverId.trim().isEmpty()) return;
+        Map<String, ?> all = preferences.getAll();
+        if (all == null || all.isEmpty()) return;
+        SharedPreferences.Editor editor = preferences.edit();
+        boolean changed = false;
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            if (entry.getKey().startsWith(PREF_REMOTE_DRIVER_PREFIX) && driverId.equals(entry.getValue())) {
+                editor.remove(entry.getKey());
+                changed = true;
+            }
+        }
+        if (changed) editor.apply();
+    }
+
+    public void pruneStaleRecordedDrivers(java.util.Collection<String> installedDriverIds) {
+        Map<String, ?> all = preferences.getAll();
+        if (all == null || all.isEmpty()) return;
+        java.util.HashSet<String> valid = new java.util.HashSet<>();
+        if (installedDriverIds != null) valid.addAll(installedDriverIds);
+        SharedPreferences.Editor editor = preferences.edit();
+        boolean changed = false;
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            if (entry.getKey().startsWith(PREF_REMOTE_DRIVER_PREFIX)) {
+                Object val = entry.getValue();
+                if (!(val instanceof String) || !valid.contains(val)) {
+                    editor.remove(entry.getKey());
+                    changed = true;
+                }
+            }
+        }
+        if (changed) editor.apply();
+    }
+
+    /**
+     * Normalizes remote/local component version strings so upstream catalog typos
+     * (e.g. "proton-3.0a.wcp", "3.0.1-gamesir" vs "3.0.1-Gamesir", leading "vkd3d-"/"dxvk-" prefixes,
+     * or verCode 0 vs 1 drift) still match the locally installed package.
+     */
+    public static String normalizeVersionKey(String rawVerName, ContentProfile.ContentType type) {
+        if (rawVerName == null) return "";
+        String s = rawVerName.trim().toLowerCase(java.util.Locale.ROOT);
+        while (s.endsWith(".wcp") || s.endsWith(".xz") || s.endsWith(".zst") || s.endsWith(".tar") || s.endsWith(".zip")) {
+            s = s.substring(0, s.lastIndexOf('.'));
+        }
+        if (type != null) {
+            String typePrefix = type.toString().toLowerCase(java.util.Locale.ROOT);
+            if (s.startsWith(typePrefix + "-") || s.startsWith(typePrefix + "_")) {
+                s = s.substring(typePrefix.length() + 1);
+            }
+        }
+        s = s.replaceAll("[_\\s]+", "-").replaceAll("-{2,}", "-");
+        while (s.startsWith("-")) s = s.substring(1);
+        while (s.endsWith("-")) s = s.substring(0, s.length() - 1);
+        return s;
+    }
+
+    public static String normalizeDriverMatchKey(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.endsWith(".zip")) s = s.substring(0, s.length() - 4);
+        return s.replaceAll("[^a-z0-9]+", "");
+    }
+
+    public static boolean isSameOrCompatibleType(ContentProfile.ContentType a, ContentProfile.ContentType b) {
+        if (a == b) return true;
+        return (a == ContentProfile.ContentType.CONTENT_TYPE_WINE && b == ContentProfile.ContentType.CONTENT_TYPE_PROTON)
+                || (a == ContentProfile.ContentType.CONTENT_TYPE_PROTON && b == ContentProfile.ContentType.CONTENT_TYPE_WINE);
+    }
+
+    public static boolean matchesInstalledProfile(
+            ContentProfile local,
+            ContentProfile candidate,
+            String recordedEntryNameForCandidateUrl
+    ) {
+        if (local == null || candidate == null || local.remoteUrl != null) return false;
+        if (recordedEntryNameForCandidateUrl != null && !recordedEntryNameForCandidateUrl.isEmpty()
+                && recordedEntryNameForCandidateUrl.equals(getEntryName(local))) {
+            return true;
+        }
+        if (!isSameOrCompatibleType(local.type, candidate.type)) return false;
+        if (local.type == candidate.type) {
+            if (local.verName != null && local.verName.equals(candidate.verName) && local.verCode == candidate.verCode) {
+                return true;
+            }
+            String localKey = normalizeVersionKey(local.verName, local.type);
+            String candKey = normalizeVersionKey(candidate.verName, candidate.type);
+            return !localKey.isEmpty() && localKey.equals(candKey);
+        }
+        // Cross-type Wine <-> Proton: keep any explicit "wine-"/"proton-" prefix intact so wine-9.20
+        // never collides with proton-9.20, while Wine("proton-9.0-arm64ec") matches Proton("proton-9.0-arm64ec.wcp").
+        String localKey = normalizeVersionKey(local.verName, null);
+        String candKey = normalizeVersionKey(candidate.verName, null);
+        return !localKey.isEmpty() && localKey.equals(candKey)
+                && (localKey.contains("proton") || localKey.contains("wine") || localKey.contains("arm64ec"));
+    }
+
+    public ContentProfile findInstalledMatch(ContentProfile candidate) {
+        if (candidate == null || profilesMap == null) return null;
+        String recordedEntry = candidate.remoteUrl != null ? getRecordedEntryForRemoteUrl(candidate.remoteUrl) : null;
+        // Pass 1: exact same type
+        List<ContentProfile> sameType = profilesMap.get(candidate.type);
+        if (sameType != null) {
+            for (ContentProfile local : sameType) {
+                if (matchesInstalledProfile(local, candidate, recordedEntry)) return local;
+            }
+        }
+        // Pass 2: cross-type recorded URL or Wine/Proton compatible match
+        for (List<ContentProfile> list : profilesMap.values()) {
+            if (list == null || list == sameType) continue;
+            for (ContentProfile local : list) {
+                if (matchesInstalledProfile(local, candidate, recordedEntry)) return local;
+            }
+        }
+        return null;
     }
 
     public interface OnInstallFinishedCallback {
@@ -169,7 +328,9 @@ public class ContentsManager {
     /** Display the release title for both installed and downloadable copies of the same build. */
     public String getFreedrenoDisplayName(ContentProfile profile) {
         for (ContentProfile release : freedrenoReleases) {
-            if (release.verCode == profile.verCode && release.verName.equals(profile.verName)
+            String recorded = release.remoteUrl != null ? getRecordedEntryForRemoteUrl(release.remoteUrl) : null;
+            if ((matchesInstalledProfile(profile, release, recorded)
+                    || (release.verCode == profile.verCode && release.verName.equals(profile.verName)))
                     && release.desc != null && !release.desc.trim().isEmpty()) return release.desc;
         }
         if (profile.remoteUrl != null) {
@@ -182,6 +343,9 @@ public class ContentsManager {
         profilesMap = new HashMap<>();
         for (ContentProfile.ContentType type : ContentProfile.ContentType.values()) profilesMap.put(type, new LinkedList<>());
 
+        // Phase 1: Load ALL locally installed profiles across every type first so remote deduplication
+        // can also match recorded URLs and Wine/Proton cross-type entries accurately.
+        java.util.HashSet<String> installedEntryNames = new java.util.HashSet<>();
         for (ContentProfile.ContentType type : ContentProfile.ContentType.values()) {
             List<ContentProfile> profiles = profilesMap.get(type);
             File typeFile = getContentTypeDir(context, type);
@@ -193,35 +357,44 @@ public class ContentsManager {
                         ContentProfile profile = readProfile(proFile);
                         if (profile != null) {
                             profiles.add(profile);
+                            installedEntryNames.add(getEntryName(profile));
                             Log.d("ContentsManager", "Local profile loaded: " + profile.verName);
                         } else Log.w("ContentsManager", "Invalid local profile at: " + proFile.getAbsolutePath());
                     }
                 }
             }
+        }
+
+        // Prune recorded remoteUrl -> entryName mappings whose local directory was removed.
+        Map<String, ?> allPrefs = preferences.getAll();
+        if (allPrefs != null && !allPrefs.isEmpty()) {
+            SharedPreferences.Editor editor = preferences.edit();
+            boolean pruned = false;
+            for (Map.Entry<String, ?> entry : allPrefs.entrySet()) {
+                if (entry.getKey().startsWith(PREF_REMOTE_URL_PREFIX)) {
+                    Object val = entry.getValue();
+                    if (!(val instanceof String) || !installedEntryNames.contains(val)) {
+                        editor.remove(entry.getKey());
+                        pruned = true;
+                    }
+                }
+            }
+            if (pruned) editor.apply();
+        }
+
+        // Phase 2: Merge downloadable Freedreno & remote catalog profiles, skipping anything already installed.
+        for (ContentProfile.ContentType type : ContentProfile.ContentType.values()) {
+            List<ContentProfile> profiles = profilesMap.get(type);
             if (type == ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO) {
                 for (ContentProfile remote : freedrenoReleases) {
-                    boolean installed = false;
-                    for (ContentProfile local : profiles) {
-                        if (local.verCode == remote.verCode && local.verName.equals(remote.verName)) {
-                            installed = true;
-                            break;
-                        }
-                    }
-                    if (!installed) profiles.add(remote);
+                    if (findInstalledMatch(remote) == null) profiles.add(remote);
                 }
                 continue;
             }
             if (remoteProfiles != null) {
                 for (ContentProfile remote : remoteProfiles) {
                     if (remote.type == type) {
-                        boolean exists = false;
-                        for (ContentProfile profile : profiles) {
-                            if (profile.verName.equals(remote.verName) && profile.verCode == remote.verCode) {
-                                exists = true;
-                                break;
-                            }
-                        }
-                        if (!exists) {
+                        if (findInstalledMatch(remote) == null) {
                             profiles.add(remote);
                             Log.d("ContentsManager", "Remote profile added: " + remote.verName);
                         }
@@ -457,6 +630,7 @@ public class ContentsManager {
 
     public void removeContent(ContentProfile profile) {
         if (profilesMap.get(profile.type).contains(profile)) {
+            clearRecordedInstallsForEntry(getEntryName(profile));
             FileUtils.delete(getInstallDir(context, profile));
             profilesMap.get(profile.type).remove(profile);
             syncContents();

@@ -665,13 +665,18 @@ private fun PortraitBentoDetail(
     val actions = buildBentoActions(callbacks, shortcut)
     val localCallbacks = callbacks as? LocalGameDetailCallbacks
     val bgColor = MaterialTheme.colorScheme.background
-    val isTallOrSquareArtwork = isHighResPosterBitmap(artwork) && artwork != null &&
-        artwork.width.toFloat() / artwork.height.coerceAtLeast(1).toFloat() < 1.25f
+    val artworkAspectRatio = if (artwork != null && artwork.width > 0 && artwork.height > 0) {
+        artwork.width.toFloat() / artwork.height.toFloat()
+    } else {
+        2f / 3f
+    }
+    val isTallOrSquareArtwork = isHighResPosterBitmap(artwork) && artworkAspectRatio < 1.25f
     val heroHeight = (computePortraitPosterStageHeightDp(
         screenWidthDp = configuration.screenWidthDp,
         screenHeightDp = configuration.screenHeightDp,
-        hasTallOrSquarePoster = isTallOrSquareArtwork
-    ) * if (isTallOrSquareArtwork) 0.90f else 0.86f).coerceIn(280f, 492f).dp
+        hasTallOrSquarePoster = isTallOrSquareArtwork,
+        posterAspectRatio = artworkAspectRatio
+    ) * if (isTallOrSquareArtwork) 0.94f else 0.86f).coerceIn(280f, 620f).dp
 
     Column(
         Modifier
@@ -708,11 +713,11 @@ private fun PortraitBentoDetail(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.24f),
-                                0.14f to Color.Transparent,
-                                0.64f to Color.Transparent,
-                                0.78f to bgColor.copy(alpha = 0.72f),
-                                0.90f to bgColor.copy(alpha = 0.96f),
+                                0.0f to Color.Black.copy(alpha = 0.22f),
+                                0.12f to Color.Transparent,
+                                0.74f to Color.Transparent,
+                                0.84f to bgColor.copy(alpha = 0.76f),
+                                0.94f to bgColor.copy(alpha = 0.96f),
                                 1.0f to bgColor
                             )
                         )

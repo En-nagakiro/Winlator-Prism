@@ -117,7 +117,15 @@ public final class OpenGLDriverManager {
                     .put("versionCode", 1).put("description", meta.optString("description", name)).put("files", new JSONArray());
             FileUtils.writeString(new File(stage, "profile.json"), profile.toString());
             File destination = new File(root(), id);
-            if (destination.exists() || !stage.renameTo(destination)) throw new IOException("Driver version already installed");
+            if (destination.exists()) {
+                if (new File(destination, "meta.json").isFile()
+                        && new File(destination, "profile.json").isFile()
+                        && new File(destination, "libGL.so.1").isFile()) {
+                    return id;
+                }
+                throw new IOException("Driver version already installed");
+            }
+            if (!stage.renameTo(destination)) throw new IOException("Driver version already installed");
             return id;
         } finally { FileUtils.delete(stage); }
     }

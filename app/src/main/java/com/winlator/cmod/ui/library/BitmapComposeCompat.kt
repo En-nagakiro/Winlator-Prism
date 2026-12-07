@@ -499,21 +499,25 @@ internal fun LibraryRoot(
 
 /**
  * Computes full-bleed tall poster stage height for Portrait Library (Option 2 — Apple TV+ 2:3 poster wall):
- * - For vertical/square covers, matches ~1.34x width (showing ~90% of a 2:3 cover full-bleed edge-to-edge)
- *   while capping at ~60% of screen height so the cover dock still peeks on the first screen.
+ * - For vertical/square covers, matches the native 2:3 cover height (~1.50x width) so the full poster
+ *   renders edge-to-edge without slicing faces or logos above the bottom CTA band, while keeping the
+ *   one-hand cover dock visible on the first screen on standard phones.
  * - For wide-only fallback artwork or procedural cartridges, keeps a balanced compact height.
  */
 internal fun computePortraitPosterStageHeightDp(
     screenWidthDp: Int,
     screenHeightDp: Int,
-    hasTallOrSquarePoster: Boolean
+    hasTallOrSquarePoster: Boolean,
+    posterAspectRatio: Float = 2f / 3f
 ): Float {
     if (!hasTallOrSquarePoster) {
         return (screenHeightDp * 0.43f).coerceIn(315f, 385f)
     }
-    val widthDriven = screenWidthDp * 1.34f
-    val heightCap = (screenHeightDp * 0.60f).coerceIn(400f, 548f)
-    return widthDriven.coerceIn(400f, heightCap)
+    val targetHeightRatio = (1f / posterAspectRatio.coerceIn(0.62f, 1.10f)).coerceIn(1.05f, 1.52f)
+    val widthDriven = screenWidthDp * targetHeightRatio
+    // Leave room for the top persistent header (~108dp) + bottom cover dock (~96dp) on first screen.
+    val heightCap = (screenHeightDp - 204f).coerceIn(440f, 700f)
+    return widthDriven.coerceIn(440f, heightCap)
 }
 
 /**
@@ -540,12 +544,17 @@ private fun PortraitHeroCinemaStage(
     val posterBmp = rememberLibraryPosterBitmap(posterPath, fullResolution = true)
     val iconBmp = rememberLibraryIconBitmap(item.iconPath, item.fallbackIcon)
     val hasPoster = isHighResPosterBitmap(posterBmp)
-    val isTallOrSquarePoster = hasPoster && posterBmp != null &&
-        posterBmp.width.toFloat() / posterBmp.height.coerceAtLeast(1).toFloat() < 1.25f
+    val posterAspectRatio = if (posterBmp != null && posterBmp.width > 0 && posterBmp.height > 0) {
+        posterBmp.width.toFloat() / posterBmp.height.toFloat()
+    } else {
+        2f / 3f
+    }
+    val isTallOrSquarePoster = hasPoster && posterAspectRatio < 1.25f
     val stageHeight = computePortraitPosterStageHeightDp(
         screenWidthDp = configuration.screenWidthDp,
         screenHeightDp = screenHeightDp,
-        hasTallOrSquarePoster = isTallOrSquarePoster
+        hasTallOrSquarePoster = isTallOrSquarePoster,
+        posterAspectRatio = posterAspectRatio
     ).dp
     val heroAlignment: Alignment = if (isTallOrSquarePoster) BiasAlignment(0f, -0.96f) else BiasAlignment(0f, -0.15f)
     val dominantAccent = rememberDominantAccent(
@@ -606,20 +615,20 @@ private fun PortraitHeroCinemaStage(
                 )
         )
 
-        // 3. Soft top feather + wide unobstructed middle poster window (9%..62%) + bottom dissolve behind CTA
+        // 3. Soft top feather + wide unobstructed middle poster window (8%..72%) + bottom dissolve behind CTA
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to bgColor.copy(alpha = if (isLight) 0.36f else 0.34f),
-                            0.04f to bgColor.copy(alpha = if (isLight) 0.10f else 0.12f),
-                            0.09f to Color.Transparent,
-                            0.62f to Color.Transparent,
-                            0.72f to bgColor.copy(alpha = if (isLight) 0.58f else 0.62f),
-                            0.81f to bgColor.copy(alpha = if (isLight) 0.90f else 0.92f),
-                            0.89f to bgColor,
+                            0.0f to bgColor.copy(alpha = if (isLight) 0.30f else 0.28f),
+                            0.04f to bgColor.copy(alpha = if (isLight) 0.08f else 0.10f),
+                            0.08f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            0.81f to bgColor.copy(alpha = if (isLight) 0.65f else 0.68f),
+                            0.88f to bgColor.copy(alpha = if (isLight) 0.94f else 0.95f),
+                            0.94f to bgColor,
                             1.0f to bgColor
                         )
                     )

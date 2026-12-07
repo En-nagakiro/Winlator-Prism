@@ -59,6 +59,7 @@ public class ContentsFragment extends Fragment {
     SharedPreferences sp;
     private ContentProfile.ContentType currentContentType = ContentProfile.ContentType.CONTENT_TYPE_WINE;
     private Spinner sContentType;
+    private String pendingRemoteDownloadUrl;
 
     private boolean isDarkMode;
 
@@ -238,6 +239,10 @@ public class ContentsFragment extends Fragment {
                             });
 
                         } else {
+                            if (pendingRemoteDownloadUrl != null) {
+                                manager.recordRemoteInstall(pendingRemoteDownloadUrl, profile);
+                                pendingRemoteDownloadUrl = null;
+                            }
                             if (profile.type != ContentProfile.ContentType.CONTENT_TYPE_WINE && profile.type != ContentProfile.ContentType.CONTENT_TYPE_PROTON) {
                                 manager.applyContent(profile);
                             }
@@ -349,7 +354,13 @@ public class ContentsFragment extends Fragment {
                 if (!Downloader.downloadFile(profile.remoteUrl, output,
                         progress -> activity.runOnUiThread(() -> dialog.setProgress(progress))))
                     throw new IOException("Download failed");
-                new com.winlator.cmod.contents.OpenGLDriverManager(appContext).install(Uri.fromFile(output));
+                String installedId = new com.winlator.cmod.contents.OpenGLDriverManager(appContext).install(Uri.fromFile(output));
+                if (installedId != null && !installedId.isEmpty()) {
+                    manager.recordRemoteInstallByEntryName(
+                            profile.remoteUrl,
+                            ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO.toString() + "-" + installedId
+                    );
+                }
             } catch (Exception e) {
                 error = e.getMessage() != null ? e.getMessage() : e.toString();
             } finally {
@@ -463,6 +474,7 @@ public class ContentsFragment extends Fragment {
 
                 Intent intent = new Intent();
                 intent.setData(Uri.parse(profile.remoteUrl));
+                pendingRemoteDownloadUrl = profile.remoteUrl;
                 DownloadProgressDialog downloadDialog = new DownloadProgressDialog(requireActivity());
                 downloadDialog.show(R.string.downloading_file);
                 new Thread(() -> {

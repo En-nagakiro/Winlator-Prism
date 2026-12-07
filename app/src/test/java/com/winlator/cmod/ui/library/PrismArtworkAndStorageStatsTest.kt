@@ -24,13 +24,21 @@ class PrismArtworkAndStorageStatsTest {
 
     @Test
     fun portraitTallPosterStageHeightMatchesVerticalCoverAndCapsForFirstScreenDock() {
-        // Standard 20:9 phone (412x915): tall 2:3 cover stage ~548dp so ~90% of poster shows while dock peeks below
+        // Standard 20:9 phone (412x915): true 2:3 full-bleed cover height = 412 * 1.50 = 618dp
         val standardTall = computePortraitPosterStageHeightDp(412, 915, hasTallOrSquarePoster = true)
-        assertTrue("Tall poster stage on 412x915 phone should be >= 520dp, was $standardTall", standardTall in 520f..550f)
+        assertEquals(618f, standardTall, 0.5f)
 
-        // Compact phone (360x780): capped at 60% height (~468dp) so cover dock remains visible on first screen
+        // Larger-dp tall phone (440x960): reaches full 660dp (1.50x width) while leaving 300dp for header + dock
+        val largeTall = computePortraitPosterStageHeightDp(440, 960, hasTallOrSquarePoster = true)
+        assertEquals(660f, largeTall, 0.5f)
+
+        // Compact phone (360x780): exact 2:3 = 540dp, still under (780 - 204 = 576dp) so dock stays on first screen
         val compactTall = computePortraitPosterStageHeightDp(360, 780, hasTallOrSquarePoster = true)
-        assertEquals(468f, compactTall, 0.5f)
+        assertEquals(540f, compactTall, 0.5f)
+
+        // 1:1 square cover adapts height to avoid side-cropping horizontal edges
+        val squareCover = computePortraitPosterStageHeightDp(412, 915, hasTallOrSquarePoster = true, posterAspectRatio = 1f)
+        assertTrue("Square cover stage should stay near square (~440dp), was $squareCover", squareCover in 430f..460f)
 
         // Wide-only fallback or cartridge stays compact (<= 385dp)
         val wideFallback = computePortraitPosterStageHeightDp(412, 915, hasTallOrSquarePoster = false)

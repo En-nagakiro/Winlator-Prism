@@ -363,18 +363,31 @@ private fun buildSettingsCatalogFromManager(
             driverOptions[version.lowercase()] = DriverOption(version, version, true)
         }
     }
+    val installedDriverIds = linkedSetOf<String>()
+    val installedDriverKeys = linkedSetOf<String>()
     runCatching { adreno.enumerateRendererDrivers() }.getOrNull().orEmpty().forEach { id ->
-        val label = listOf(adreno.getDriverName(id), adreno.getDriverVersion(id))
+        val name = adreno.getDriverName(id)
+        val version = adreno.getDriverVersion(id)
+        val label = listOf(name, version)
             .filter { it.isNotBlank() }
             .joinToString(" ")
             .ifBlank { id }
         rendererDrivers[id] = label
         driverOptions[id.lowercase()] = DriverOption(id, label, true)
+        installedDriverIds.add(id)
+        installedDriverKeys.add(ContentsManager.normalizeDriverMatchKey(id))
+        installedDriverKeys.add(ContentsManager.normalizeDriverMatchKey(name))
+        installedDriverKeys.add(ContentsManager.normalizeDriverMatchKey(label))
     }
+    manager.pruneStaleRecordedDrivers(installedDriverIds)
     remoteDrivers.forEach { remote ->
-        val alreadyInstalled = driverOptions.values.any {
-            it.id.equals(remote.name, ignoreCase = true) || it.label.equals(remote.name, ignoreCase = true)
-        }
+        val recordedId = manager.getRecordedDriverForRemoteUrl(remote.url)
+        val remoteKey = ContentsManager.normalizeDriverMatchKey(remote.name)
+        val alreadyInstalled = (recordedId != null && recordedId in installedDriverIds) ||
+            (remoteKey.isNotEmpty() && remoteKey in installedDriverKeys) ||
+            driverOptions.values.any {
+                it.id.equals(remote.name, ignoreCase = true) || it.label.equals(remote.name, ignoreCase = true)
+            }
         if (!alreadyInstalled) {
             driverOptions["remote:${remote.name}:${remote.url}"] =
                 DriverOption(remote.name, remote.name, false, remote.url)
@@ -542,12 +555,16 @@ internal suspend fun installRuntimeComponent(
             override fun onSucceed(extracted: ContentProfile) {
                 manager.finishInstallContent(extracted, object : ContentsManager.OnInstallFinishedCallback {
                     override fun onFailed(reason: ContentsManager.InstallFailedReason, error: Exception) {
-                        continuation.resume(
-                            if (reason == ContentsManager.InstallFailedReason.ERROR_EXIST) profile.verName else null
-                        )
+                        if (reason == ContentsManager.InstallFailedReason.ERROR_EXIST) {
+                            manager.recordRemoteInstall(profile.remoteUrl, extracted)
+                            continuation.resume(extracted.verName.ifBlank { profile.verName })
+                        } else {
+                            continuation.resume(null)
+                        }
                     }
 
                     override fun onSucceed(installed: ContentProfile) {
+                        manager.recordRemoteInstall(profile.remoteUrl, installed)
                         continuation.resume(installed.verName)
                     }
                 })
@@ -563,7 +580,9 @@ internal suspend fun installRuntimeComponent(
 internal suspend fun installAdrenoDriver(context: Context, option: DriverOption): String? =
     withContext(Dispatchers.IO) {
         if (option.remoteUrl != null) {
-            RemoteDriverCatalog.install(context, option.remoteUrl).takeIf { it.isNotBlank() }
+            RemoteDriverCatalog.install(context, option.remoteUrl).takeIf { it.isNotBlank() }?.also { installed ->
+                ContentsManager(context).recordRemoteDriverInstall(option.remoteUrl, installed)
+            }
         } else {
             option.id.takeIf { option.installed }
         }

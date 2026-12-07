@@ -306,7 +306,15 @@ public class AdrenotoolsManager {
             }
 
             File destination = new File(adrenotoolsContentDir, name);
-            if (destination.exists()) throw new IOException("Driver is already installed");
+            if (destination.exists()) {
+                String existingLib = getLibraryName(name);
+                if (new File(destination, "meta.json").isFile()
+                        && !existingLib.isEmpty()
+                        && new File(destination, existingLib).isFile()) {
+                    return name;
+                }
+                FileUtils.delete(destination);
+            }
             if (!base.renameTo(destination)) throw new IOException("Cannot finalize driver installation");
             return name;
         } catch (Exception e) {

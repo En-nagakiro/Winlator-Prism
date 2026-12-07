@@ -409,19 +409,12 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     private String installedEntryName(ContentProfile.ContentType type, ContentProfile candidate) {
-        for (ContentProfile installed : contentsManager.getInstalledProfiles(type)) {
-            if (installed.verCode == candidate.verCode && installed.verName.equals(candidate.verName)) {
-                return ContentsManager.getEntryName(installed);
-            }
-        }
-        return "";
+        ContentProfile match = contentsManager.findInstalledMatch(candidate);
+        return match != null ? ContentsManager.getEntryName(match) : "";
     }
 
     private boolean isInstalled(ContentProfile candidate) {
-        for (ContentProfile installed : contentsManager.getInstalledProfiles(candidate.type)) {
-            if (installed.verCode == candidate.verCode && installed.verName.equals(candidate.verName)) return true;
-        }
-        return false;
+        return contentsManager.findInstalledMatch(candidate) != null;
     }
 
     private String displayType(ContentProfile.ContentType type) {
@@ -472,18 +465,28 @@ public class OnboardingActivity extends AppCompatActivity {
             }
         }
 
-        Set<String> existingDrivers = new HashSet<>();
+        Set<String> installedDriverIds = new HashSet<>();
+        Set<String> existingDriverKeys = new HashSet<>();
         for (String id : adrenotoolsManager.enumarateInstalledDrivers()) {
-            String label = adrenotoolsManager.getDriverName(id) + " " + adrenotoolsManager.getDriverVersion(id);
+            installedDriverIds.add(id);
+            String driverName = adrenotoolsManager.getDriverName(id);
+            String driverVersion = adrenotoolsManager.getDriverVersion(id);
+            String label = (driverName + " " + driverVersion).trim();
             ui.add(new OnboardingComponent(
-                    "adrenotools:" + id, "AdrenoTools", label.trim(), true, false, true,
+                    "adrenotools:" + id, "AdrenoTools", label.isEmpty() ? id : label, true, false, true,
                     null, false, false
             ));
-            existingDrivers.add(label.trim().toLowerCase(Locale.ENGLISH));
+            existingDriverKeys.add(ContentsManager.normalizeDriverMatchKey(id));
+            existingDriverKeys.add(ContentsManager.normalizeDriverMatchKey(driverName));
+            existingDriverKeys.add(ContentsManager.normalizeDriverMatchKey(label));
         }
+        contentsManager.pruneStaleRecordedDrivers(installedDriverIds);
         synchronized (remoteDrivers) {
             for (RemoteDriverCatalog.Entry driver : remoteDrivers) {
-                if (existingDrivers.contains(driver.name.toLowerCase(Locale.ENGLISH))) continue;
+                String recordedId = contentsManager.getRecordedDriverForRemoteUrl(driver.url);
+                if (recordedId != null && installedDriverIds.contains(recordedId)) continue;
+                String remoteKey = ContentsManager.normalizeDriverMatchKey(driver.name);
+                if (!remoteKey.isEmpty() && existingDriverKeys.contains(remoteKey)) continue;
                 ui.add(new OnboardingComponent(
                         remoteDriverId(driver), "AdrenoTools", driver.name + " • " + driver.repository,
                         false, false, false, null, false, false
@@ -517,14 +520,20 @@ public class OnboardingActivity extends AppCompatActivity {
                 if (!download(item.url, archive, displayName)) throw new Exception("Download failed");
                 if (item.profile != null && item.profile.type == ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO) {
                     postInstallProgress("Installing " + displayName, 72);
-                    new com.winlator.cmod.contents.OpenGLDriverManager(this).install(Uri.fromFile(archive));
+                    String installedId = new com.winlator.cmod.contents.OpenGLDriverManager(this).install(Uri.fromFile(archive));
+                    if (installedId != null && !installedId.isEmpty()) {
+                        contentsManager.recordRemoteInstallByEntryName(
+                                item.url,
+                                ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO.toString() + "-" + installedId
+                        );
+                    }
                     contentsManager.syncContents();
                     rebuildCatalog();
                     postInstallProgress("Installed " + displayName, 100);
                     runOnUiThread(() -> finishInstall(id, null));
                     return;
                 }
-                installContentArchive(Uri.fromFile(archive), item.name, 72, () -> {
+                installContentArchive(Uri.fromFile(archive), item.name, item.url, 72, () -> {
                     rebuildCatalog();
                     runOnUiThread(() -> finishInstall(id, null));
                 }, error -> runOnUiThread(() -> finishInstall(id, error)));
@@ -573,7 +582,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private interface FailureCallback { void call(String error); }
 
-    private void installContentArchive(Uri uri, String displayName, int startProgress,
+    private void installContentArchive(Uri uri, String displayName, String remoteUrl, int startProgress,
                                        Runnable success, FailureCallback failure) {
         postInstallProgress("Installing " + displayName, startProgress);
         contentsManager.extraContentFile(uri, archiveProgress -> {
@@ -596,6 +605,8 @@ public class OnboardingActivity extends AppCompatActivity {
                     @Override
                     public void onFailed(ContentsManager.InstallFailedReason reason, Exception error) {
                         if (reason == ContentsManager.InstallFailedReason.ERROR_EXIST) {
+                            contentsManager.recordRemoteInstall(remoteUrl, extracted);
+                            contentsManager.syncContents();
                             postInstallProgress("Installed " + installedName, 100);
                             success.run();
                         }
@@ -604,6 +615,8 @@ public class OnboardingActivity extends AppCompatActivity {
 
                     @Override
                     public void onSucceed(ContentProfile installed) {
+                        contentsManager.recordRemoteInstall(remoteUrl, installed);
+                        contentsManager.syncContents();
                         postInstallProgress("Installed " + installedName, 100);
                         success.run();
                     }
@@ -672,11 +685,8 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private ContentProfile findInstalledProfile(String componentId) {
         ComponentItem item = findComponent(componentId);
-        if (item == null) return null;
-        for (ContentProfile profile : contentsManager.getInstalledProfiles(item.profile.type)) {
-            if (profile.verCode == item.versionCode && profile.verName.equals(item.name)) return profile;
-        }
-        return null;
+        if (item == null || item.profile == null) return null;
+        return contentsManager.findInstalledMatch(item.profile);
     }
 
     private void requestRemoveComponent(String componentId) {
@@ -751,6 +761,7 @@ public class OnboardingActivity extends AppCompatActivity {
         composeController.setInstallBusy("adrenotools:" + id, true);
         io.execute(() -> {
             adrenotoolsManager.removeDriver(id);
+            contentsManager.clearRecordedDriverInstall(id);
             runOnUiThread(() -> {
                 installBusy = false;
                 composeController.setInstallBusy(null, false);
@@ -794,6 +805,9 @@ public class OnboardingActivity extends AppCompatActivity {
         composeController.updateInstallProgress("Installing " + driver.name, -1);
         io.execute(() -> {
             String installed = RemoteDriverCatalog.install(this, driver.url);
+            if (installed != null && !installed.isEmpty()) {
+                contentsManager.recordRemoteDriverInstall(driver.url, installed);
+            }
             runOnUiThread(() -> {
                 installBusy = false;
                 composeController.setInstallBusy(null, false);
@@ -857,7 +871,7 @@ public class OnboardingActivity extends AppCompatActivity {
                     return;
                 }
 
-                installContentArchive(uri, displayName, 5, () -> {
+                installContentArchive(uri, displayName, null, 5, () -> {
                     rebuildCatalog();
                     runOnUiThread(() -> finishInstall("local", null));
                 }, error -> runOnUiThread(() -> finishInstall("local", error)));
