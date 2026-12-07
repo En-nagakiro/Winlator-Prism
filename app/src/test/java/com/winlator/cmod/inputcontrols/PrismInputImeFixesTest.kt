@@ -351,9 +351,10 @@ class PrismInputImeFixesTest {
         val conn = imeView.onCreateInputConnection(editorInfo)
         assertNotNull(conn)
         assertEquals(
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL,
             editorInfo.inputType
         )
+        assertEquals(0, editorInfo.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         assertTrue((editorInfo.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI) != 0)
         assertTrue((editorInfo.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN) != 0)
 
@@ -399,7 +400,7 @@ class PrismInputImeFixesTest {
     }
 
     @Test
-    fun imeBridgeRoutesChineseCjkToClipboardPasteAndRestoresPreviousClip() {
+    fun imeBridgeDefaultsChineseCjkToNativeX11UnicodeKeySymEvenWithClipboardEnabled() {
         val context = RuntimeEnvironment.getApplication()
         val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
         val events = mutableListOf<KeyRecord>()
@@ -407,6 +408,57 @@ class PrismInputImeFixesTest {
 
         val fakeClipboard = FakeClipboardBridge("original-user-clip")
         val imeView = PrismImeBridgeView(context, xServer, true).apply {
+            setClipboardBridge(fakeClipboard)
+        }
+
+        val conn = imeView.onCreateInputConnection(EditorInfo())
+        conn.setComposingText("nihao", 1)
+        assertTrue(conn.commitText("你好世界", 1))
+
+        // Must NOT touch Android clipboard or send Ctrl+V (games listen to WM_CHAR, not Ctrl+V).
+        assertEquals(0, fakeClipboard.writeCount)
+        assertEquals("original-user-clip", fakeClipboard.currentText)
+
+        val presses = events.filter { it.pressed }
+        assertEquals(4, presses.size)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '你'.code, presses[0].keysym)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '好'.code, presses[1].keysym)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '世'.code, presses[2].keysym)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '界'.code, presses[3].keysym)
+
+        // Android 14+ (API 34) InputConnection.replaceText must also commit Chinese via X11 Unicode KeySym.
+        events.clear()
+        assertTrue(conn.replaceText(0, 5, "中文", 1, null))
+        val replacePresses = events.filter { it.pressed }
+        assertEquals(2, replacePresses.size)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '中'.code, replacePresses[0].keysym)
+        assertEquals(PrismImeBridgeView.X11_UNICODE_KEYSYM_BASE or '文'.code, replacePresses[1].keysym)
+
+        // TouchpadView must delegate InputConnection while IME is active instead of detaching Chinese IME.
+        val touchpad = com.winlator.cmod.widget.TouchpadView(context, xServer, android.os.Handler(Looper.getMainLooper()), {})
+        touchpad.setImeBridgeView(imeView)
+        assertFalse(touchpad.onCheckIsTextEditor())
+        imeView.openIme()
+        assertTrue(touchpad.onCheckIsTextEditor())
+        val delegatedConn = touchpad.onCreateInputConnection(EditorInfo())
+        assertNotNull(delegatedConn)
+        events.clear()
+        assertTrue(delegatedConn!!.commitText("游戏", 1))
+        assertEquals(2, events.count { it.pressed })
+
+        imeView.release()
+    }
+
+    @Test
+    fun imeBridgeRoutesChineseCjkToClipboardPasteWhenExplicitlyEnabledAndRestoresPreviousClip() {
+        val context = RuntimeEnvironment.getApplication()
+        val xServer = XServer(ScreenInfo(1280, 720), "egl", null)
+        val events = mutableListOf<KeyRecord>()
+        xServer.keyboard.addOnKeyboardListener(recordingKeyboardListener(events))
+
+        val fakeClipboard = FakeClipboardBridge("original-user-clip")
+        val imeView = PrismImeBridgeView(context, xServer, true).apply {
+            setPreferClipboardPasteForCjk(true)
             setClipboardBridge(fakeClipboard)
             setPasteTimingsForTest(0L, 0L, 0L, 100L)
         }

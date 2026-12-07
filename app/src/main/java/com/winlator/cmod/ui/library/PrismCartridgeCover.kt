@@ -254,6 +254,7 @@ internal fun LibraryArtworkOrCartridge(
     forceDarkCartridge: Boolean = false,
     showCartridgeText: Boolean = false,
     applyKenBurns: Boolean = false,
+    alignment: Alignment = Alignment.Center,
     modifier: Modifier = Modifier
 ) {
     val posterPath = libraryPosterPath(item, preferBanner)
@@ -263,6 +264,7 @@ internal fun LibraryArtworkOrCartridge(
             bitmap = posterBitmap.asImageBitmap(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            alignment = alignment,
             modifier = if (applyKenBurns) modifier.kenBurns(amplitude = 0.04f, pan = 0.5f) else modifier
         )
     } else {

@@ -5,8 +5,10 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.SpannableStringBuilder;
@@ -19,10 +21,12 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.TextAttribute;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.annotation.VisibleForTesting;
 import androidx.preference.PreferenceManager;
 
@@ -54,7 +58,8 @@ public class PrismImeBridgeView extends View {
     private static final long DEFAULT_PASTE_HOLD_DELAY_MS = 45L;
     private static final long DEFAULT_PASTE_SETTLE_DELAY_MS = 55L;
     private static final long DEFAULT_CLIPBOARD_RESTORE_DELAY_MS = 650L;
-    private static final long SHOW_IME_RETRY_DELAY_MS = 120L;
+    private static final long SHOW_IME_RETRY_DELAY_MS = 140L;
+    private static final long IME_OPEN_VISIBILITY_GRACE_MS = 650L;
 
     public enum CommitRoute {
         NONE,
@@ -77,7 +82,9 @@ public class PrismImeBridgeView extends View {
 
     private ClipboardBridge clipboardBridge;
     private boolean clipboardSharingEnabled;
+    private boolean preferClipboardPasteForCjk;
     private boolean clipboardDisabledHintShown;
+    private long lastOpenImeUptimeMs;
 
     private long pasteLeadDelayMs = DEFAULT_PASTE_LEAD_DELAY_MS;
     private long pasteHoldDelayMs = DEFAULT_PASTE_HOLD_DELAY_MS;
@@ -166,6 +173,14 @@ public class PrismImeBridgeView extends View {
         return clipboardSharingEnabled;
     }
 
+    public void setPreferClipboardPasteForCjk(boolean preferClipboardPaste) {
+        this.preferClipboardPasteForCjk = preferClipboardPaste;
+    }
+
+    public boolean isPreferClipboardPasteForCjk() {
+        return preferClipboardPasteForCjk;
+    }
+
     @VisibleForTesting
     public void setClipboardBridge(@NonNull ClipboardBridge bridge) {
         this.clipboardBridge = bridge;
@@ -192,7 +207,8 @@ public class PrismImeBridgeView extends View {
 
     @Override
     public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        // Keep full Pinyin/Wubi/CJK suggestion composition enabled across Sogou, Baidu, Xiaomi, and Gboard.
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_NORMAL;
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN
                 | EditorInfo.IME_FLAG_NO_ENTER_ACTION;
@@ -211,6 +227,7 @@ public class PrismImeBridgeView extends View {
             if (released) return;
             closingIme = false;
             imeActive = true;
+            lastOpenImeUptimeMs = SystemClock.uptimeMillis();
             clearComposingBuffer();
             requestFocus();
             InputMethodManager imm = getInputMethodManager();
@@ -249,6 +266,9 @@ public class PrismImeBridgeView extends View {
         if (released) return;
         if (visible) {
             imeActive = true;
+            return;
+        }
+        if (imeActive && SystemClock.uptimeMillis() - lastOpenImeUptimeMs < IME_OPEN_VISIBILITY_GRACE_MS) {
             return;
         }
         boolean wasActive = imeActive || hasFocus();
@@ -307,20 +327,23 @@ public class PrismImeBridgeView extends View {
         return true;
     }
 
-    public static CommitRoute classifyRoute(@Nullable CharSequence text, boolean clipboardBridgeAvailable) {
+    public static CommitRoute classifyRoute(@Nullable CharSequence text, boolean useClipboardPasteForCjk) {
         if (text == null || text.length() == 0) return CommitRoute.NONE;
         if (isPureAsciiText(text)) return CommitRoute.ASCII_KEYS;
-        return clipboardBridgeAvailable ? CommitRoute.CLIPBOARD_PASTE : CommitRoute.X11_KEYSYM_FALLBACK;
+        return useClipboardPasteForCjk ? CommitRoute.CLIPBOARD_PASTE : CommitRoute.X11_KEYSYM_FALLBACK;
     }
 
     /**
      * Commits text from the Android IME into the focused Wine window.
+     * Direct X11 Unicode KeySym injection (`xServer.injectCharacter`) is the default route for
+     * CJK/non-ASCII commits because PC games listen to WM_CHAR/WM_UNICHAR rather than Ctrl+V.
      */
     public CommitRoute commitText(@Nullable CharSequence text) {
         if (released || xServer == null || text == null || text.length() == 0) {
             return CommitRoute.NONE;
         }
-        CommitRoute route = classifyRoute(text, clipboardSharingEnabled && clipboardBridge != null);
+        boolean useClipboard = preferClipboardPasteForCjk && clipboardSharingEnabled && clipboardBridge != null;
+        CommitRoute route = classifyRoute(text, useClipboard);
         if (route == CommitRoute.ASCII_KEYS) {
             dispatchAsciiText(text);
             return CommitRoute.ASCII_KEYS;
@@ -330,12 +353,13 @@ public class PrismImeBridgeView extends View {
             if (enqueueClipboardPaste(value)) {
                 return CommitRoute.CLIPBOARD_PASTE;
             }
-            // Clipboard write failed (e.g. Android security restriction): degrade gracefully.
             dispatchUnicodeKeySymFallback(value);
             return CommitRoute.X11_KEYSYM_FALLBACK;
         }
         if (route == CommitRoute.X11_KEYSYM_FALLBACK) {
-            notifyClipboardDisabledHintOnce();
+            if (preferClipboardPasteForCjk && !clipboardSharingEnabled) {
+                notifyClipboardDisabledHintOnce();
+            }
             dispatchUnicodeKeySymFallback(text);
             return CommitRoute.X11_KEYSYM_FALLBACK;
         }
@@ -542,6 +566,9 @@ public class PrismImeBridgeView extends View {
 
     private void dispatchUnicodeKeySymFallback(@NonNull CharSequence text) {
         if (xServer == null) return;
+        xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L);
+        xServer.injectKeyRelease(XKeycode.KEY_CTRL_L);
+        xServer.injectKeyRelease(XKeycode.KEY_ALT_L);
         for (int i = 0; i < text.length(); ) {
             int cp = Character.codePointAt(text, i);
             i += Character.charCount(cp);
@@ -759,9 +786,27 @@ public class PrismImeBridgeView extends View {
             return composingEditable;
         }
 
+        private void syncClearedSelectionToIme() {
+            InputMethodManager imm = getInputMethodManager();
+            if (imm != null) {
+                imm.updateSelection(PrismImeBridgeView.this, 0, 0, -1, -1);
+            }
+        }
+
         @Override
         public boolean commitText(CharSequence text, int newCursorPosition) {
             clearComposingBuffer();
+            syncClearedSelectionToIme();
+            PrismImeBridgeView.this.commitText(text);
+            return true;
+        }
+
+        @Override
+        @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        public boolean replaceText(int start, int end, @NonNull CharSequence text,
+                                   int newCursorPosition, @Nullable TextAttribute textAttribute) {
+            clearComposingBuffer();
+            syncClearedSelectionToIme();
             PrismImeBridgeView.this.commitText(text);
             return true;
         }
@@ -770,11 +815,13 @@ public class PrismImeBridgeView extends View {
         public boolean finishComposingText() {
             if (closingIme) {
                 clearComposingBuffer();
+                syncClearedSelectionToIme();
                 return true;
             }
             if (composingEditable.length() > 0) {
                 String pending = composingEditable.toString();
                 clearComposingBuffer();
+                syncClearedSelectionToIme();
                 PrismImeBridgeView.this.commitText(pending);
                 return true;
             }

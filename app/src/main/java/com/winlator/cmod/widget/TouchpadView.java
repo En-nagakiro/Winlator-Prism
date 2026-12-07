@@ -19,8 +19,11 @@ import android.view.PointerIcon;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 
+import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.R;
@@ -111,6 +114,7 @@ public class TouchpadView extends View {
     private Handler timeoutHandler;
     private Runnable hideControlsRunnable;
     private SharedPreferences preferences;
+    @Nullable private PrismImeBridgeView imeBridgeView;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
@@ -270,10 +274,29 @@ public class TouchpadView extends View {
         }
     }
 
+    public void setImeBridgeView(@Nullable PrismImeBridgeView imeBridgeView) {
+        this.imeBridgeView = imeBridgeView;
+    }
+
+    @Override
+    public boolean onCheckIsTextEditor() {
+        return imeBridgeView != null && imeBridgeView.isImeActive();
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        if (imeBridgeView != null && imeBridgeView.isImeActive()) {
+            return imeBridgeView.onCreateInputConnection(outAttrs);
+        }
+        return super.onCreateInputConnection(outAttrs);
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (!mouseEnabled) return true;
-        requestFocus();
+        if (imeBridgeView == null || !imeBridgeView.isImeActive()) {
+            requestFocus();
+        }
         resetTouchscreenTimeout();
 
         int toolType = event.getToolType(0);
