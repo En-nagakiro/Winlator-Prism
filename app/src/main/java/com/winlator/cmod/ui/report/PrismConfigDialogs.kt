@@ -61,7 +61,8 @@ fun PrismConfigImportDialog(
     targetSubtitle: String? = null,
     onDismiss: () -> Unit,
     onApply: (targetId: Int, payload: PrismConfigPayload) -> Unit,
-    onOpenPresetCatalog: (() -> Unit)? = null
+    onOpenPresetCatalog: (() -> Unit)? = null,
+    allowAutoPresetMatch: Boolean = false
 ) {
     val context = LocalContext.current
     val presetCount = remember(context) { PrismGamePresets.getCatalog(context).size }
@@ -74,9 +75,10 @@ fun PrismConfigImportDialog(
     var showInlinePresetCatalog by remember { mutableStateOf(false) }
 
     if (showInlinePresetCatalog) {
-        val matched = remember(targetSubtitle) {
-            if (targetSubtitle.isNullOrBlank()) emptyList()
+        val matched = remember(targetSubtitle, allowAutoPresetMatch) {
+            if (!allowAutoPresetMatch || targetSubtitle.isNullOrBlank()) emptyList()
             else PrismGamePresets.matchPresets(targetSubtitle, null, null, PrismGamePresets.getCatalog(context))
+                .filter { it.score >= 800 }
         }
         PrismPresetCatalogDialog(
             targetSubtitle = targetSubtitle,

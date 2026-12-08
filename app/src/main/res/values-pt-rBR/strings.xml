@@ -532,7 +532,7 @@
   <string name="adrenotools_gpu_drivers">"Drivers de GPU AdrenoTools"</string>
   <string name="install_drivers">"Instalar drivers"</string>
   <string name="install_drivers_message">"Agora você poderá selecionar um driver. Use os mesmos pacotes utilizados por outros emuladores, como Yuzu, Dolphin e Citra."</string>
-  <string name="install_drivers_warning">"Devido às limitações dos emuladores de PC atuais, os drivers Qualcomm podem precisar de modificações para funcionar em chips anteriores ao Snapdragon 8 Gen 2."</string>
+  <string name="install_drivers_warning">"Escolha o driver compatível com sua GPU: Turnip v27+ cobre Adreno 6xx–8xx; drivers proprietários Qualcomm separam A7xx (v886.x) e A8xx (v891.x) e voltam ao sistema se incompatíveis."</string>
   <string name="enable_vulkan_api_dump">"Ativar gravação de chamadas da API Vulkan em arquivo"</string>
   <string name="dll_emulator">"Emulador de 32 bits"</string>
   <string name="open_with_android_browser">"Abrir o navegador do Android pelo Wine"</string>

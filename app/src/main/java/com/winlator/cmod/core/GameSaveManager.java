@@ -73,8 +73,35 @@ public final class GameSaveManager {
             "bin", "bin32", "bin64", "data", "setup", "installer", "install", "update", "updater",
             "patch", "loader", "boot", "play", "run", "shipping", "win32", "win64", "x64", "x86",
             "binaries", "release", "retail", "system", "wine", "steam", "default", "saves", "save",
-            "saved", "config", "settings", "profiles", "profile", "user", "users", "local", "roaming"
+            "saved", "config", "settings", "profiles", "profile", "user", "users", "local", "roaming",
+            "游戏", "存档", "数据", "配置", "安装", "启动", "补丁", "系统", "默认", "工具",
+            "中文", "汉化", "用户", "设置", "目录"
     ));
+
+    private static final String[] STEAM_APPID_SAVE_PARENTS = {
+            "AppData/Roaming/GSE Saves",
+            "AppData/Roaming/Goldberg SteamEmu Saves",
+            "AppData/Roaming/SmartSteamEmu",
+            "Documents/Steam/CODEX",
+            "Documents/EMPRESS"
+    };
+
+    private static final java.util.regex.Pattern EDITION_SUFFIX_PATTERN = java.util.regex.Pattern.compile(
+            "(?i)(?:[\\s:_\\-.]*(?:remake|remastered|definitive\\s*edition|definitive|complete\\s*edition|"
+                    + "enhanced\\s*edition|special\\s*edition|directors?\\s*cut|goty|game\\s*of\\s*the\\s*year|"
+                    + "ultimate\\s*edition|edition|redux|reloaded|royal|golden|hd|dx|ee|se|vr|"
+                    + "重制版|重置版|决定版|终极版|完全版|年度版|加强版))+$"
+    );
+    private static final java.util.regex.Pattern TRAILING_ARABIC_PATTERN = java.util.regex.Pattern.compile("(?<!\\d)(\\d{1,4})$");
+    private static final java.util.regex.Pattern TRAILING_ROMAN_PATTERN = java.util.regex.Pattern.compile(
+            "(?i)(?:^|[\\s:_\\-.])(xii|xi|ix|viii|vii|vi|iv|iii|ii|v|x)$"
+    );
+    private static final java.util.regex.Pattern TRAILING_CJK_NUM_PATTERN = java.util.regex.Pattern.compile(
+            "([一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾])$"
+    );
+    private static final java.util.regex.Pattern SUBTITLE_SPLIT_PATTERN = java.util.regex.Pattern.compile(
+            "(?::|：|\\s-\\s|—|–)"
+    );
 
     private GameSaveManager() {}
 
@@ -176,8 +203,18 @@ public final class GameSaveManager {
 
     public static List<String> rediscoverSaveRoots(Shortcut shortcut) {
         List<String> roots = discover(shortcut);
-        if (!roots.isEmpty()) saveMap(shortcut, roots);
+        if (!roots.isEmpty()) {
+            saveMap(shortcut, roots);
+        } else {
+            clearMap(shortcut);
+        }
         return roots;
+    }
+
+    static boolean clearMap(Shortcut shortcut) {
+        if (shortcut == null) return false;
+        File mapFile = new File(getGameDir(shortcut), MAP_FILE);
+        return mapFile.isFile() && mapFile.delete();
     }
 
     public static BackupResult backup(Shortcut shortcut, boolean automatic) {
@@ -448,29 +485,52 @@ public final class GameSaveManager {
         File profile = profileDir(shortcut);
         if (!profile.isDirectory()) return Collections.emptyList();
 
-        List<String> identifiers = new ArrayList<>();
-        addIdentifier(identifiers, shortcut.name);
+        List<String> rawIds = new ArrayList<>();
+        if (shortcut.name != null) rawIds.add(shortcut.name);
         String exe = shortcut.path != null ? shortcut.path.replace('\\', '/') : "";
         int slash = exe.lastIndexOf('/');
         if (slash >= 0) exe = exe.substring(slash + 1);
         int dot = exe.lastIndexOf('.');
         if (dot > 0) exe = exe.substring(0, dot);
-        addIdentifier(identifiers, exe);
-        addIdentifier(identifiers, shortcut.wmClass);
-        if (identifiers.isEmpty()) return Collections.emptyList();
+        if (!exe.isEmpty()) rawIds.add(exe);
+        if (shortcut.wmClass != null) rawIds.add(shortcut.wmClass);
+
+        String steamAppId = shortcut.getExtra("steamAppId", "").trim();
+        return discoverInProfile(profile, rawIds, steamAppId);
+    }
+
+    static List<String> discoverInProfile(File profile, List<String> rawIdentifiers, String steamAppId) {
+        if (profile == null || !profile.isDirectory()) return Collections.emptyList();
 
         Map<String, Candidate> hits = new LinkedHashMap<>();
-        for (String root : SAVE_ROOTS) {
-            File rootDir = new File(profile, root);
-            File[] first = rootDir.listFiles();
-            if (first == null) continue;
-            for (File d1 : first) {
-                if (!d1.isDirectory()) continue;
-                scoreCandidate(profile, d1, identifiers, hits);
-                File[] second = d1.listFiles();
-                if (second != null) {
-                    for (File d2 : second) {
-                        if (d2.isDirectory()) scoreCandidate(profile, d2, identifiers, hits);
+        if (steamAppId != null && steamAppId.matches("[1-9][0-9]*")) {
+            for (String parentRel : STEAM_APPID_SAVE_PARENTS) {
+                File appDir = new File(profile, parentRel + "/" + steamAppId);
+                if (appDir.isDirectory()) {
+                    String rel = relative(profile, appDir);
+                    hits.put(rel, new Candidate(rel, 120));
+                }
+            }
+        }
+
+        List<String> identifiers = new ArrayList<>();
+        if (rawIdentifiers != null) {
+            for (String raw : rawIdentifiers) addIdentifier(identifiers, raw);
+        }
+
+        if (!identifiers.isEmpty()) {
+            for (String root : SAVE_ROOTS) {
+                File rootDir = new File(profile, root);
+                File[] first = rootDir.listFiles();
+                if (first == null) continue;
+                for (File d1 : first) {
+                    if (!d1.isDirectory()) continue;
+                    scoreCandidate(profile, d1, identifiers, hits);
+                    File[] second = d1.listFiles();
+                    if (second != null) {
+                        for (File d2 : second) {
+                            if (d2.isDirectory()) scoreCandidate(profile, d2, identifiers, hits);
+                        }
                     }
                 }
             }
@@ -498,12 +558,13 @@ public final class GameSaveManager {
         return kept;
     }
 
-    private static void scoreCandidate(File profile, File dir, List<String> ids,
+    private static void scoreCandidate(File profile, File dir, List<String> rawIds,
                                        Map<String, Candidate> out) {
-        String candidateName = normalize(dir.getName());
+        String candidateRaw = dir.getName();
+        String candidateName = normalize(candidateRaw);
         if (candidateName.isEmpty()) return;
         int best = 0;
-        for (String id : ids) best = Math.max(best, score(id, candidateName));
+        for (String rawId : rawIds) best = Math.max(best, scoreRaw(rawId, candidateRaw));
         if (best < KEEP_THRESHOLD) return;
 
         String rel = relative(profile, dir);
@@ -512,11 +573,17 @@ public final class GameSaveManager {
     }
 
     private static void addIdentifier(List<String> out, String raw) {
-        String n = normalize(raw);
+        if (raw == null) return;
+        String trimmed = raw.trim();
+        String n = normalize(trimmed);
         if (n.isEmpty() || GENERIC_TOKENS.contains(n)) return;
         boolean asciiOnly = n.matches("[\\p{ASCII}]+");
         if (asciiOnly && n.length() < 3) return;
-        if (!out.contains(n)) out.add(n);
+        if (!asciiOnly && n.length() < 2) return;
+        for (String existing : out) {
+            if (normalize(existing).equals(n)) return;
+        }
+        out.add(trimmed);
     }
 
     private static String normalize(String value) {
@@ -531,21 +598,130 @@ public final class GameSaveManager {
         return out.toString();
     }
 
-    private static int score(String a, String b) {
+    static int scoreRaw(String rawA, String rawB) {
+        String a = normalize(rawA);
+        String b = normalize(rawB);
         if (a.isEmpty() || b.isEmpty()) return 0;
         if (GENERIC_TOKENS.contains(a) || GENERIC_TOKENS.contains(b)) return 0;
         if (a.equals(b)) return 100;
-        int minLen = Math.min(a.length(), b.length());
-        String shorter = a.length() <= b.length() ? a : b;
-        int minSubstrLen = shorter.matches("[\\p{ASCII}]+") ? 5 : 2;
-        if (minLen >= minSubstrLen && (a.contains(b) || b.contains(a))) return 70;
+        if (hasConflictingInstallmentNumber(rawA, rawB)) return 0;
+        return scoreNormalized(a, b);
+    }
 
-        int max = Math.max(a.length(), b.length());
-        if (max >= 4) {
-            double ratio = 1.0 - (double) levenshtein(a, b) / max;
+    static int score(String a, String b) {
+        if (a == null || b == null || a.isEmpty() || b.isEmpty()) return 0;
+        if (GENERIC_TOKENS.contains(a) || GENERIC_TOKENS.contains(b)) return 0;
+        if (a.equals(b)) return 100;
+        if (hasConflictingInstallmentNumber(a, b)) return 0;
+        return scoreNormalized(a, b);
+    }
+
+    private static int scoreNormalized(String a, String b) {
+        int minLen = Math.min(a.length(), b.length());
+        int maxLen = Math.max(a.length(), b.length());
+        String shorter = a.length() <= b.length() ? a : b;
+        boolean shorterAscii = shorter.matches("[\\p{ASCII}]+");
+        double lenRatio = (double) minLen / maxLen;
+        if (a.contains(b) || b.contains(a)) {
+            if (shorterAscii) {
+                if (minLen >= 5 && lenRatio >= 0.50) return 70;
+            } else {
+                if (minLen >= 3 && lenRatio >= 0.60) return 70;
+            }
+        }
+
+        boolean bothAscii = a.matches("[\\p{ASCII}]+") && b.matches("[\\p{ASCII}]+");
+        if (bothAscii && maxLen >= 7) {
+            double ratio = 1.0 - (double) levenshtein(a, b) / maxLen;
             if (ratio >= 0.85) return 50;
         }
         return 0;
+    }
+
+    static boolean hasConflictingInstallmentNumber(String rawA, String rawB) {
+        String numA = extractInstallmentNumber(rawA);
+        String numB = extractInstallmentNumber(rawB);
+        if (numA == null && numB == null) return false;
+        if (numA != null && numB != null) return !numA.equals(numB);
+        String present = numA != null ? numA : numB;
+        return !"1".equals(present);
+    }
+
+    static String extractInstallmentNumber(String raw) {
+        String direct = extractTrailingInstallment(raw);
+        if (direct != null) return direct;
+        if (raw == null) return null;
+        java.util.regex.Matcher split = SUBTITLE_SPLIT_PATTERN.matcher(raw);
+        if (split.find()) {
+            String mainTitle = raw.substring(0, split.start()).trim();
+            if (!mainTitle.isEmpty()) {
+                return extractTrailingInstallment(mainTitle);
+            }
+        }
+        return null;
+    }
+
+    private static String extractTrailingInstallment(String raw) {
+        if (raw == null) return null;
+        String cleaned = raw.trim()
+                .replace("®", "").replace("™", "").replace("©", "");
+        if (cleaned.isEmpty()) return null;
+        cleaned = EDITION_SUFFIX_PATTERN.matcher(cleaned).replaceAll("").trim();
+        if (cleaned.isEmpty()) return null;
+
+        java.util.regex.Matcher roman = TRAILING_ROMAN_PATTERN.matcher(cleaned);
+        if (roman.find()) {
+            return romanToArabic(roman.group(1));
+        }
+
+        java.util.regex.Matcher cjkNum = TRAILING_CJK_NUM_PATTERN.matcher(cleaned);
+        if (cjkNum.find()) {
+            return cjkNumToArabic(cjkNum.group(1));
+        }
+
+        String norm = normalize(cleaned);
+        java.util.regex.Matcher arabic = TRAILING_ARABIC_PATTERN.matcher(norm);
+        if (arabic.find()) {
+            try {
+                return String.valueOf(Integer.parseInt(arabic.group(1)));
+            } catch (NumberFormatException ignored) {
+                return arabic.group(1);
+            }
+        }
+        return null;
+    }
+
+    private static String romanToArabic(String roman) {
+        switch (roman.toLowerCase(Locale.ROOT)) {
+            case "ii": return "2";
+            case "iii": return "3";
+            case "iv": return "4";
+            case "v": return "5";
+            case "vi": return "6";
+            case "vii": return "7";
+            case "viii": return "8";
+            case "ix": return "9";
+            case "x": return "10";
+            case "xi": return "11";
+            case "xii": return "12";
+            default: return null;
+        }
+    }
+
+    private static String cjkNumToArabic(String ch) {
+        switch (ch) {
+            case "一": case "壹": return "1";
+            case "二": case "贰": return "2";
+            case "三": case "叁": return "3";
+            case "四": case "肆": return "4";
+            case "五": case "伍": return "5";
+            case "六": case "陆": return "6";
+            case "七": case "柒": return "7";
+            case "八": case "捌": return "8";
+            case "九": case "玖": return "9";
+            case "十": case "拾": return "10";
+            default: return null;
+        }
     }
 
     private static int levenshtein(String a, String b) {

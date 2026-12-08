@@ -533,7 +533,7 @@
     <string name="adrenotools_gpu_drivers">Adrenotools GPU 驱动</string>
     <string name="install_drivers">安装驱动</string>
     <string name="install_drivers_message">接下来将提示您选择驱动文件。请使用与 Yuzu、Dolphin、Citra 等模拟器通用的驱动包。</string>
-    <string name="install_drivers_warning">请注意，由于当前 PC 模拟器的底层限制，高通官方驱动在低于骁龙 8 Gen 2 的芯片上可能需要打补丁才能运行。</string>
+    <string name="install_drivers_warning">请按 GPU 架构选择对应驱动：Turnip v27+ 通用 Adreno 6xx–8xx；高通专有驱动须区分 A7xx（v886.x）与 A8xx（v891.x），选错将回退系统驱动。</string>
     <string name="enable_vulkan_api_dump">启用 Vulkan API 调用转储至文件</string>
     <string name="dll_emulator">32 位模拟器</string>
     <string name="open_with_android_browser">在 Wine 中调用 Android 浏览器打开</string>

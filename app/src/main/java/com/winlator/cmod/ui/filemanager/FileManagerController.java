@@ -787,6 +787,9 @@ public class FileManagerController {
             if (staleBanner.exists()) staleBanner.delete();
             File staleGenerated = new File(coversDir, entryName + ".gen.png");
             if (staleGenerated.exists()) staleGenerated.delete();
+            com.winlator.cmod.ui.library.PrismOfficialArtworkFetcher.clearArtworkCacheForShortcut(
+                    activity, entryName, entryName, file.getName()
+            );
             // Preserve Ludashi artwork handling; no generated icon/blur fallback.
         } catch (Exception e) {
             e.printStackTrace();
@@ -1026,7 +1029,7 @@ public class FileManagerController {
     }
 
     private String getSmartDisplayName(File file) {
-        String filename = cleanGameName(file.getName());
+        String filename = cleanGameName(file.getName(), true);
         String lowerName = filename.toLowerCase(Locale.ENGLISH);
         List<String> genericNames = Arrays.asList(
                 "game", "launcher", "setup", "installer", "start", "run",
@@ -1049,19 +1052,29 @@ public class FileManagerController {
         }
         String candidate = filename;
         if (isModOrGeneric) {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                String parentName = cleanGameName(parent.getName());
-                List<String> genericFolders = Arrays.asList("bin", "bin32", "bin64", "system", "release", "retail", "win64");
-                if (genericFolders.contains(parentName.toLowerCase(Locale.ENGLISH))) {
-                    File grandParent = parent.getParentFile();
-                    if (grandParent != null) {
-                        String grandParentName = cleanGameName(grandParent.getName());
-                        if (!grandParentName.isEmpty()) candidate = grandParentName;
-                    }
-                } else if (!parentName.isEmpty()) {
-                    candidate = parentName;
+            List<String> genericFolders = Arrays.asList(
+                    "bin", "bin32", "bin64", "binaries", "system", "release", "retail",
+                    "win32", "win64", "x64", "x86", "game", "data", "app", "build", "dist",
+                    "engine", "content", "common", "steamapps", "program files", "program files (x86)", "drive_c"
+            );
+            List<String> stopFolders = Arrays.asList(
+                    "0", "emulated", "storage", "sdcard", "download", "downloads",
+                    "games", "winlator", "documents", "desktop", "xuser", "users"
+            );
+            File dir = file.getParentFile();
+            for (int depth = 0; depth < 4 && dir != null; depth++, dir = dir.getParentFile()) {
+                String rawDirName = dir.getName();
+                if (rawDirName == null || rawDirName.isEmpty()) break;
+                String rawLower = rawDirName.trim().toLowerCase(Locale.ENGLISH);
+                if (stopFolders.contains(rawLower)) break;
+                String cleanedDir = cleanGameName(rawDirName, false);
+                String cleanedLower = cleanedDir.toLowerCase(Locale.ENGLISH);
+                if (cleanedDir.isEmpty() || genericFolders.contains(rawLower) || genericFolders.contains(cleanedLower)) {
+                    continue;
                 }
+                if (stopFolders.contains(cleanedLower)) break;
+                candidate = cleanedDir;
+                break;
             }
         }
         if (candidate.isEmpty()) {
@@ -1075,10 +1088,17 @@ public class FileManagerController {
     }
 
     private String cleanGameName(String filename) {
+        return cleanGameName(filename, true);
+    }
+
+    private String cleanGameName(String filename, boolean stripExtension) {
         if (filename == null) return "";
         String name = filename;
-        int pos = name.lastIndexOf('.');
-        if (pos > 0) name = name.substring(0, pos);
+        if (stripExtension) {
+            int pos = name.lastIndexOf('.');
+            if (pos > 0) name = name.substring(0, pos);
+            name = name.replaceAll("(?i)[\\s._-]*(win64|win32|x64|x86)[\\s._-]*shipping$", "");
+        }
         name = name.replace("_", " ").replace(".", " ").replace("-", " ");
         name = name.replaceAll("(?i)\\b(v\\d+|repack|setup|installer|portable|goty|edition)\\b", "");
         name = name.replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]", "");

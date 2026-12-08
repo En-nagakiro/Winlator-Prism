@@ -79,11 +79,21 @@ object PrismGameCompatEngine {
         "d3d8", "d3d9", "d3d10", "d3d10core", "d3d11", "dxgi", "ddraw", "opengl32", "vulkan-1"
     )
 
-    private val GALGAME_PATH_KEYWORDS: List<String> = listOf(
-        "galgame", "gal", "visualnovel", "krkr", "kirikiri", "siglus", "artemis",
-        "yuris", "catsystem", "ethornell", "bgi", "renpy", "rpgmaker", "yuzusoft",
-        "视觉小说", "汉化", "千恋", "柚子社", "魔女", "白学", "夏日口袋"
+    private val GALGAME_PATH_EXACT_TOKENS: Set<String> = setOf(
+        "galgame", "galgames", "gal", "visualnovel", "krkr", "kirikiri", "siglus", "siglusengine",
+        "catsystem", "catsystem2", "ethornell", "bgi", "renpy", "rpgmaker", "yuzusoft", "yuris"
     )
+
+    private val GALGAME_PATH_PHRASES: List<String> = listOf(
+        "visual novel", "rpg maker", "yu-ris",
+        "视觉小说", "柚子社", "千恋万花", "千恋＊万花", "魔女的夜宴", "白色相簿", "夏日口袋"
+    )
+
+    private val PATH_TOKEN_SPLIT_REGEX = Regex("""[^a-z0-9]+""")
+    private val CN_PATCH_CUE_REGEX = Regex("""(?:^|[^a-z0-9])(?:chs|cht|cn)(?:[^a-z0-9]|$)""")
+    private val BGI_NUMBERED_ARC_REGEX = Regex("""^data0\d{4}\.arc$""")
+    private val KOEI_SAN_EXE_REGEX = Regex("""^san(?:9|10|11|12)(?:pk(?:tc)?|tc|cn|jp|w)?(?:[_-].*)?\.exe$""")
+    private val TAIKO5_EXE_REGEX = Regex("""^taiko5(?:dx)?(?:[_-].*)?\.exe$""")
 
     @JvmStatic
     fun hasNonAsciiPath(path: String?): Boolean {
@@ -107,10 +117,10 @@ object PrismGameCompatEngine {
             lower.contains("/storage/emulated/0/download") ||
             lower.contains("/sdcard/download")
 
-        val pathSuggestsGal = GALGAME_PATH_KEYWORDS.any { lower.contains(it) }
+        val pathSuggestsGal = pathSuggestsGalgame(normalized)
         val dirSuggestsGal = if (exeDir != null && exeDir.exists()) {
             val dir = if (exeDir.isDirectory) exeDir else exeDir.parentFile
-            val detected = detectGameProfile(dir)
+            val detected = detectGameProfile(exeDir)
             detected.profile == SceneProfile.GALGAME || hasManySmallLooseFiles(dir)
         } else {
             false
@@ -152,6 +162,43 @@ object PrismGameCompatEngine {
             }
         }
         return false
+    }
+
+    private fun pathSuggestsGalgame(normalizedPath: String): Boolean {
+        val lower = normalizedPath.lowercase(Locale.ROOT)
+        if (GALGAME_PATH_PHRASES.any { lower.contains(it) }) return true
+        for (segment in lower.split('/')) {
+            if (segment.isBlank()) continue
+            val tokens = PATH_TOKEN_SPLIT_REGEX.split(segment).filter { it.isNotEmpty() }
+            if (tokens.any { it in GALGAME_PATH_EXACT_TOKENS }) return true
+        }
+        return false
+    }
+
+    private fun isUnrealGame(dir: File?, exeLower: String): Boolean {
+        if (dir == null || !dir.isDirectory) return false
+        if (File(dir, "Engine/Binaries").isDirectory) return true
+        if (exeLower.endsWith("-win64-shipping.exe") || exeLower.endsWith("-win32-shipping.exe")) {
+            return true
+        }
+        val dirName = dir.name.lowercase(Locale.ROOT)
+        val parent = dir.parentFile
+        if ((dirName == "win64" || dirName == "win32") && parent?.name.equals("binaries", ignoreCase = true)) {
+            val gameRoot = parent?.parentFile
+            if (gameRoot != null && (
+                    File(gameRoot, "Engine/Binaries").isDirectory ||
+                    gameRoot.parentFile?.let { File(it, "Engine/Binaries").isDirectory } == true
+                )
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isSource2Game(fileNamesLower: Set<String>, exeLower: String): Boolean {
+        return "engine2.dll" in fileNamesLower ||
+            ("tier0.dll" in fileNamesLower && (exeLower == "cs2.exe" || "vstdlib.dll" in fileNamesLower))
     }
 
     private fun cleanRawPath(path: String?): String =
@@ -227,46 +274,92 @@ object PrismGameCompatEngine {
     fun detectGameProfile(exeFile: File?): GameDetectionResult {
         if (exeFile == null) return GameDetectionResult(null, null, emptyList(), false)
         val dir = if (exeFile.isDirectory) exeFile else exeFile.parentFile
-        val exeLower = exeFile.name.lowercase(Locale.ROOT)
+        val exeLower = if (exeFile.isDirectory) "" else exeFile.name.lowercase(Locale.ROOT)
         val entries = dir?.listFiles()?.toList().orEmpty()
+        val fileNamesLower = entries.asSequence()
+            .filter { it.isFile }
+            .map { it.name.lowercase(Locale.ROOT) }
+            .toSet()
+        val dirNamesLower = entries.asSequence()
+            .filter { it.isDirectory }
+            .map { it.name.lowercase(Locale.ROOT) }
+            .toSet()
         val namesLower = entries.map { it.name.lowercase(Locale.ROOT) }
-        val nameSet = namesLower.toSet()
 
         val proxyDlls = detectLocalProxyDlls(dir)
-        val hasKana = entries.any { containsJapaneseKana(it.name) } || containsJapaneseKana(exeFile.name)
+        val hasKana = entries.any { containsJapaneseKana(it.name) } ||
+            (!exeFile.isDirectory && containsJapaneseKana(exeFile.name))
         val hasCnPatchCue = namesLower.any {
-            it.contains("chs") || it.contains("_cn") || it.contains("汉化") || it.contains("中文")
+            CN_PATCH_CUE_REGEX.containsMatchIn(it) || it.contains("汉化") || it.contains("中文")
         } || proxyDlls.any { it in setOf("version", "winmm", "dinput8", "usp10", "msimg32") }
         val suggestJp = hasKana && !hasCnPatchCue
 
+        val unity = isUnityGame(dir)
+        val unreal = isUnrealGame(dir, exeLower)
+        val source2 = isSource2Game(fileNamesLower, exeLower)
+        val isModern3d = unity || unreal || source2
+        val gameDataDir = entries.firstOrNull { it.isDirectory && it.name.equals("gamedata", ignoreCase = true) }
+        val dataDir = entries.firstOrNull { it.isDirectory && it.name.equals("data", ignoreCase = true) }
+
         // 1. Visual Novel / Galgame & RPG Maker detection
         val vnEngine: String? = when {
-            namesLower.any { it.endsWith(".xp3") } || exeLower.contains("krkr") || "krkr.eXe".lowercase(Locale.ROOT) in nameSet ->
+            fileNamesLower.any { it.endsWith(".xp3") } ||
+                exeLower == "krkr.exe" ||
+                exeLower.startsWith("krkr") ||
+                "krkr.exe" in fileNamesLower ->
                 "Kirikiri"
-            exeLower == "bgi.exe" || "data01.arc" in nameSet || "sysgrp.arc" in nameSet || namesLower.any { it.endsWith(".arc") && it.startsWith("data0") } ->
+            exeLower == "bgi.exe" ||
+                "bgi.exe" in fileNamesLower ||
+                "bgi.gdb" in fileNamesLower ||
+                "sysgrp.arc" in fileNamesLower ||
+                (!isModern3d && (
+                    fileNamesLower.any { BGI_NUMBERED_ARC_REGEX.matches(it) } ||
+                    ("data01.arc" in fileNamesLower && ("data02.arc" in fileNamesLower || "bgi.ini" in fileNamesLower || "sys.arc" in fileNamesLower))
+                )) ->
                 "BGI / Ethornell"
-            exeLower.contains("siglusengine") || ("game.pck" in nameSet && "scene.pck" in nameSet) || "gameexe.dat" in nameSet ->
+            exeLower.contains("siglusengine") ||
+                ("game.pck" in fileNamesLower && "scene.pck" in fileNamesLower) ||
+                (!isModern3d && "gameexe.dat" in fileNamesLower) ->
                 "SiglusEngine"
-            namesLower.any { it.endsWith(".pfs") } ->
+            !isModern3d && fileNamesLower.any { it.endsWith(".pfs") } ->
                 "Artemis"
-            namesLower.any { it.endsWith(".ypf") } ->
+            !isModern3d && fileNamesLower.any { it.endsWith(".ypf") } ->
                 "YU-RIS"
-            "gamedata" in nameSet && namesLower.any { it.endsWith(".pack") } ->
+            !isModern3d && gameDataDir != null && (
+                fileNamesLower.any {
+                    it.endsWith(".pack") && (
+                        it.startsWith("data") || it.startsWith("bgm") || it.startsWith("voice") || it.startsWith("se")
+                    )
+                } ||
+                gameDataDir.listFiles().orEmpty().any {
+                    it.isFile && it.name.lowercase(Locale.ROOT).endsWith(".pack")
+                }
+            ) ->
                 "QLIE"
-            namesLower.any { it.endsWith(".int") } && (exeLower.contains("cs2") || "scene.int" in nameSet) ->
+            !isModern3d && fileNamesLower.any { it.endsWith(".int") } && (
+                "scene.int" in fileNamesLower ||
+                "config.int" in fileNamesLower ||
+                "update.int" in fileNamesLower ||
+                "image.int" in fileNamesLower ||
+                ((exeLower == "cs2.exe" || exeLower.startsWith("cs2_")) &&
+                    fileNamesLower.any { it.endsWith(".hg3") || it.endsWith(".fes") || it.endsWith(".cst") })
+            ) ->
                 "CatSystem2"
-            "seen.txt" in nameSet || "gameexe.ini" in nameSet || namesLower.any { it.endsWith(".g00") } ->
+            !isModern3d && ("seen.txt" in fileNamesLower || "gameexe.ini" in fileNamesLower || fileNamesLower.any { it.endsWith(".g00") }) ->
                 "RealLive"
-            "nscript.dat" in nameSet || "arc.nsa" in nameSet || "arc.sar" in nameSet ->
+            "nscript.dat" in fileNamesLower || "arc.nsa" in fileNamesLower || "arc.sar" in fileNamesLower ->
                 "NScripter"
-            namesLower.any { it.endsWith(".lsb") } || "live.dll" in nameSet ->
+            !isModern3d && (
+                fileNamesLower.any { it.endsWith(".lsb") } ||
+                ("live.dll" in fileNamesLower && (fileNamesLower.any { it.endsWith(".ext") } || "live.exe" in fileNamesLower))
+            ) ->
                 "LiveMaker"
-            "renpy" in nameSet ->
+            "renpy" in dirNamesLower ->
                 "Ren'Py"
-            "rpg_rt.exe" in nameSet || namesLower.any { it.startsWith("game.rgss") } ||
+            "rpg_rt.exe" in fileNamesLower || fileNamesLower.any { it.startsWith("game.rgss") } ||
                 File(dir, "www/js/rpg_core.js").isFile || File(dir, "js/rmmz_core.js").isFile ->
                 "RPG Maker"
-            namesLower.any { it.endsWith(".pna") || it.endsWith(".rio") } ->
+            !isModern3d && fileNamesLower.any { it.endsWith(".pna") || it.endsWith(".rio") } ->
                 "AdvHD / Visual Novel"
             else -> null
         }
@@ -275,25 +368,36 @@ object PrismGameCompatEngine {
         }
 
         // 2. Classic Strategy / SLG / 2D Retro detection
-        val strategyEngine: String? = when {
-            exeLower.startsWith("san10") || exeLower.startsWith("san11") || exeLower.startsWith("san9") || exeLower.startsWith("san12") ->
-                "KOEI Strategy"
-            exeLower.startsWith("heroes3") || exeLower.contains("h3hota") || exeLower.contains("hd_launcher") ->
-                "Heroes / Classic SLG"
-            exeLower.startsWith("taiko") || "ddraw.ini" in nameSet || "cnc-ddraw.ini" in nameSet ->
-                "Classic 2D / DDraw"
-            namesLower.any { it.endsWith(".mid") || it.endsWith(".wma") } && "binkw32.dll" in nameSet ->
-                "Classic PC Strategy"
-            else -> null
+        val hasH3Lod = dataDir?.listFiles().orEmpty().any {
+            it.isFile && it.name.equals("h3bitmap.lod", ignoreCase = true)
+        }
+        val strategyEngine: String? = if (!isModern3d) {
+            when {
+                KOEI_SAN_EXE_REGEX.matches(exeLower) ->
+                    "KOEI Strategy"
+                exeLower.startsWith("heroes3") ||
+                    exeLower.contains("h3hota") ||
+                    (exeLower.contains("hd_launcher") && (
+                        fileNamesLower.any {
+                            it.startsWith("heroes3") || it.startsWith("h3hota") || it == "h3blade.exe" || it == "h3sod.exe"
+                        } || hasH3Lod
+                    )) ->
+                    "Heroes / Classic SLG"
+                TAIKO5_EXE_REGEX.matches(exeLower) || "ddraw.ini" in fileNamesLower || "cnc-ddraw.ini" in fileNamesLower ->
+                    "Classic 2D / DDraw"
+                fileNamesLower.any { it.endsWith(".mid") || it.endsWith(".wma") } && "binkw32.dll" in fileNamesLower ->
+                    "Classic PC Strategy"
+                else -> null
+            }
+        } else {
+            null
         }
         if (strategyEngine != null) {
             return GameDetectionResult(SceneProfile.STRATEGY_RETRO, strategyEngine, proxyDlls, suggestJp)
         }
 
         // 3. Modern 3D engines
-        val unity = isUnityGame(dir)
-        val is3d = unity || File(dir, "Engine/Binaries").isDirectory
-        if (is3d) {
+        if (unity || unreal) {
             return GameDetectionResult(SceneProfile.ACTION_3D, if (unity) "Unity" else "Unreal", proxyDlls, false)
         }
 

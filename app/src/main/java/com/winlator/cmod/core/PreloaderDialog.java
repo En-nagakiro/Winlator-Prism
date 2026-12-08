@@ -50,7 +50,14 @@ public class PreloaderDialog {
     private static final String TAG = "PreloaderDialog";
     private static final String THEGAMESDB_SEARCH = "https://thegamesdb.net/search.php?name=%s&platform_id%%5B%%5D=1";
     private static final String THEGAMESDB_CDN = "https://cdn.thegamesdb.net/images/original/";
-    private static final Pattern THEGAMESDB_GAME_ID = Pattern.compile("game\\.php\\?id=(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern THEGAMESDB_ANCHOR_PATTERN = Pattern.compile(
+            "<a\\b[^>]*href=[\"'][^\"']*game\\.php\\?id=(\\d+)[^\"']*[\"'][^>]*>(.*?)</a>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern THEGAMESDB_ATTR_TITLE_PATTERN = Pattern.compile(
+            "(?:alt|title)=[\"']([^\"']+)[\"']",
+            Pattern.CASE_INSENSITIVE
+    );
     private static final ExecutorService ARTWORK_EXECUTOR = Executors.newSingleThreadExecutor();
 
     private final Activity activity;
@@ -350,8 +357,18 @@ public class PreloaderDialog {
         final android.content.Context appContext = activity.getApplicationContext();
         if (!PrismOfficialArtworkFetcher.isAutoDownloadEnabled(appContext)) return;
         final String baseName = resolveLaunchBaseName();
+        if (!TextUtils.isEmpty(baseName) && !PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                appContext,
+                PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                baseName,
+                destination,
+                getLaunchUserArtworkFile()
+        )) {
+            return;
+        }
         final Intent intent = activity.getIntent();
         final String shortcutPath = intent != null ? intent.getStringExtra("shortcut_path") : null;
+        final int containerId = intent != null ? intent.getIntExtra("container_id", 0) : 0;
         final String requestKey = destination.getAbsolutePath() + "|" + title;
         if (requestKey.equals(theGamesDbRequestKey)) return;
         theGamesDbRequestKey = requestKey;
@@ -360,18 +377,54 @@ public class PreloaderDialog {
             boolean saved = false;
             PrismOfficialArtworkFetcher.OfficialFetchOutcome officialOutcome =
                     PrismOfficialArtworkFetcher.OfficialFetchOutcome.NO_OFFICIAL_FOUND;
+            String queryTitle = title;
             try {
+                com.winlator.cmod.container.Shortcut resolvedShortcut = null;
+                File resolvedExeFile = null;
+                if (!TextUtils.isEmpty(shortcutPath)) {
+                    File desktopFile = new File(shortcutPath);
+                    if (desktopFile.isFile()) {
+                        ContainerManager cm = new ContainerManager(appContext);
+                        Container targetContainer = containerId > 0 ? cm.getContainerById(containerId) : null;
+                        if (targetContainer == null) {
+                            for (Container c : cm.getContainers()) {
+                                if (c.getDesktopDir().equals(desktopFile.getParentFile())) {
+                                    targetContainer = c;
+                                    break;
+                                }
+                            }
+                        }
+                        if (targetContainer != null) {
+                            resolvedShortcut = new com.winlator.cmod.container.Shortcut(targetContainer, desktopFile);
+                            resolvedExeFile = PrismGameCompatEngine.resolveShortcutExeFile(targetContainer, resolvedShortcut);
+                            if (!TextUtils.isEmpty(resolvedShortcut.name)) {
+                                queryTitle = resolvedShortcut.name;
+                            }
+                        }
+                    }
+                }
                 if (!TextUtils.isEmpty(baseName)) {
-                    officialOutcome = PrismOfficialArtworkFetcher.fetchOfficialArtworkByMetadata(
-                            appContext,
-                            title,
-                            shortcutPath,
-                            null,
-                            null,
-                            PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
-                            baseName,
-                            destination
-                    );
+                    if (resolvedShortcut != null) {
+                        officialOutcome = PrismOfficialArtworkFetcher.fetchOfficialArtwork(
+                                appContext,
+                                resolvedShortcut,
+                                PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                                baseName,
+                                destination,
+                                resolvedExeFile
+                        );
+                    } else {
+                        officialOutcome = PrismOfficialArtworkFetcher.fetchOfficialArtworkByMetadata(
+                                appContext,
+                                queryTitle,
+                                null,
+                                null,
+                                null,
+                                PrismOfficialArtworkFetcher.ArtworkKind.BANNER,
+                                baseName,
+                                destination
+                        );
+                    }
                     saved = officialOutcome == PrismOfficialArtworkFetcher.OfficialFetchOutcome.DOWNLOADED_OFFICIAL;
                 }
             } catch (Throwable error) {
@@ -380,7 +433,7 @@ public class PreloaderDialog {
 
             if (!saved) {
                 try {
-                    int gameId = findTheGamesDbGameId(title);
+                    int gameId = findTheGamesDbGameId(queryTitle);
                     if (gameId > 0) {
                         saved = downloadTheGamesDbHorizontalArtwork(gameId, destination);
                         if (saved && !TextUtils.isEmpty(baseName)) {
@@ -416,13 +469,52 @@ public class PreloaderDialog {
         String encoded = URLEncoder.encode(title, "UTF-8");
         String searchUrl = String.format(THEGAMESDB_SEARCH, encoded);
         String html = downloadText(searchUrl);
-        Matcher matcher = THEGAMESDB_GAME_ID.matcher(html);
-        if (!matcher.find()) return -1;
-        try {
-            return Integer.parseInt(matcher.group(1));
-        } catch (NumberFormatException ignored) {
-            return -1;
+        return parseVerifiedTheGamesDbGameId(title, html);
+    }
+
+    static int parseVerifiedTheGamesDbGameId(String queryTitle, String html) {
+        if (queryTitle == null || queryTitle.trim().isEmpty() || html == null || html.isEmpty()) return -1;
+        Matcher matcher = THEGAMESDB_ANCHOR_PATTERN.matcher(html);
+        while (matcher.find()) {
+            String idText = matcher.group(1);
+            String body = matcher.group(2);
+            if (idText == null || body == null) continue;
+            int id;
+            try {
+                id = Integer.parseInt(idText);
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (id <= 0) continue;
+
+            String plain = decodeBasicHtmlEntities(body.replaceAll("<[^>]+>", " "))
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            if (!plain.isEmpty() && PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch(queryTitle, plain)) {
+                return id;
+            }
+
+            Matcher attrMatcher = THEGAMESDB_ATTR_TITLE_PATTERN.matcher(body);
+            while (attrMatcher.find()) {
+                String attrTitle = decodeBasicHtmlEntities(attrMatcher.group(1))
+                        .replaceAll("\\s+", " ")
+                        .trim();
+                if (!attrTitle.isEmpty() && PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch(queryTitle, attrTitle)) {
+                    return id;
+                }
+            }
         }
+        return -1;
+    }
+
+    private static String decodeBasicHtmlEntities(String text) {
+        if (text == null) return "";
+        return text.replace("&amp;", "&")
+                .replace("&#039;", "'")
+                .replace("&#39;", "'")
+                .replace("&apos;", "'")
+                .replace("&quot;", "\"")
+                .replace("&nbsp;", " ");
     }
 
     private String downloadText(String urlString) throws Exception {

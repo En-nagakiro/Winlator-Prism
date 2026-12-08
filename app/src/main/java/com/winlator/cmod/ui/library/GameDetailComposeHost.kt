@@ -275,7 +275,7 @@ internal fun resolveDetailArtworkPath(
         if (!landscape && steamCover.isFile) return steamCover.path
         if (landscape && steamBanner.isFile) return steamBanner.path
     }
-    if (!artworkPath.isNullOrBlank()) return artworkPath
+    if (!artworkPath.isNullOrBlank() && File(artworkPath).isFile) return artworkPath
     if (!shortcutPath.isNullOrBlank()) {
         val baseName = FileUtils.getBasename(shortcutPath)
         if (baseName.isNotBlank()) {
