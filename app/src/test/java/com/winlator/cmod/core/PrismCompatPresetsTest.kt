@@ -7,6 +7,7 @@ import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.report.ControlStyle
+import com.winlator.cmod.ui.report.ExpertTuningSpec
 import com.winlator.cmod.ui.report.MatchReason
 import com.winlator.cmod.ui.report.PresetCategory
 import com.winlator.cmod.ui.report.PrismGamePresets
@@ -430,12 +431,21 @@ class PrismCompatPresetsTest {
         assertFalse(maliDs3.payload.frameGenEnabled)
         assertEquals("960x544", maliDs3.payload.screenSize)
 
-        // Snapdragon 8 Elite now defaults to Turnip 27 (with TU_DEBUG=noconform,sysmem) and keeps WFG enabled
+        // Snapdragon 8 Elite defaults to Turnip 27 (with TU_DEBUG=sysmem; dead noconform removed).
+        // Parry/soulslike action games (DS3) force frame-gen off to prevent parry input lag.
         val eliteDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.SNAPDRAGON_8_ELITE)
         assertEquals("turnip27.0.0", eliteDs3.driverVersion)
         assertEquals("2.3.1", eliteDs3.dxvkVersion)
-        assertTrue(eliteDs3.payload.frameGenEnabled)
-        assertTrue(eliteDs3.extraEnvVars.contains("TU_DEBUG=noconform,sysmem"))
+        assertFalse(eliteDs3.payload.frameGenEnabled)
+        assertEquals(true, eliteDs3.effectiveExpertTuning.dxvkMaxFrameLatency)
+        assertEquals("sysmem", EnvVars(eliteDs3.extraEnvVars).get("TU_DEBUG"))
+
+        // When a non-parry preset explicitly recommends WFG, Snapdragon Turnip/8 Elite preserve it while Mali/Xclipse disable it
+        val wfgFriendly = ds3.copy(frameGenRecommended = true, expertTuning = ExpertTuningSpec(frameGenMode = "on"))
+        assertTrue(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.SNAPDRAGON_TURNIP).payload.frameGenEnabled)
+        assertTrue(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.SNAPDRAGON_8_ELITE).payload.frameGenEnabled)
+        assertFalse(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.MALI_DIMENSITY).payload.frameGenEnabled)
+        assertFalse(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.XCLIPSE_RDNA).payload.frameGenEnabled)
 
         // Samsung Xclipse RDNA keeps System Vulkan 1.3 driver + DXVK 2.3.1 + 720p (not 544p / 1.10.3)
         val xclipseDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.XCLIPSE_RDNA)
@@ -465,7 +475,7 @@ class PrismCompatPresetsTest {
         )
         assertEquals("gmem", EnvVars(eliteShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
-        // Applying preset on 8 Elite when shortcut has default System fills in turnip27.0.0 & sysmem
+        // Applying preset on 8 Elite when shortcut has default System fills in turnip27.0.0 & sysmem (no dead noconform)
         val (_, eliteDefaultShortcut) = newTestShortcut(
             name = "Dark Souls 3 Default",
             execPath = "C:\\Games\\DS3\\DarkSoulsIII.exe",
@@ -483,20 +493,22 @@ class PrismCompatPresetsTest {
             "turnip27.0.0",
             GraphicsDriverConfigDialog.getVersion(eliteDefaultShortcut.getExtra("graphicsDriverConfig"))
         )
-        assertEquals("noconform,sysmem", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
+        assertEquals("sysmem", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
-        // Snapdragon Turnip keeps Turnip + recommended FrameGen & VKD3D
+        // Snapdragon Turnip keeps Turnip + VKD3D + nodxr
         val turnipElden = PrismGamePresets.resolveForSoc(eldenRing, SocTier.SNAPDRAGON_TURNIP)
         assertEquals("turnip27.0.0", turnipElden.driverVersion)
         assertEquals("dxvk+vkd3d", turnipElden.payload.dxwrapper)
         assertEquals("2.14.1", turnipElden.vkd3dVersion)
         assertTrue(turnipElden.extraEnvVars.contains("FEX_HIDEHYPERVISORBIT=1"))
+        assertTrue(turnipElden.extraEnvVars.contains("VKD3D_CONFIG=nodxr"))
 
-        // Apply Hollow Knight preset to a shortcut with existing custom Turnip driver + custom arg + custom env
+        // Apply Hollow Knight preset to a shortcut with existing custom Turnip driver + freedreno + custom arg + custom env
         val (_, shortcut) = newTestShortcut(
             name = "Hollow Knight",
             execPath = "C:\\Games\\HollowKnight\\hollow_knight.exe",
             extraLines = listOf(
+                "graphicsDriver=freedreno",
                 "execArgs=-windowed",
                 "envVars=MY_CUSTOM=42",
                 "graphicsDriverConfig=vulkanVersion=1.3;version=turnip-25.2.0-custom;maxDeviceMemory=0;gpuName=Device"
@@ -508,8 +520,9 @@ class PrismCompatPresetsTest {
             preset = hollowKnight,
             requestedTier = SocTier.SNAPDRAGON_TURNIP
         )
-        // Local path preserved
+        // Local path & freedreno driver preserved
         assertEquals("C:\\Games\\HollowKnight\\hollow_knight.exe", shortcut.path)
+        assertEquals("freedreno", shortcut.getExtra("graphicsDriver"))
         // Custom user Turnip driver preserved on Snapdragon Turnip
         assertEquals(
             "turnip-25.2.0-custom",
@@ -517,11 +530,15 @@ class PrismCompatPresetsTest {
         )
         // Custom args preserved + Unity flag appended without duplicating
         assertEquals("-windowed -force-gfx-direct", shortcut.getExtra("execArgs"))
-        // Custom env preserved + WINEDEBUG merged
+        // Custom env preserved, zero redundant WINEDEBUG=-all, real DXVK_CONFIG & controls key applied
         val env = EnvVars(shortcut.getExtra("envVars"))
         assertEquals("42", env.get("MY_CUSTOM"))
-        assertEquals("-all", env.get("WINEDEBUG"))
-        assertEquals("60", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("framerate"))
+        assertEquals("", env.get("WINEDEBUG"))
+        assertTrue(env.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=4"))
+        val hkDxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig"))
+        assertEquals("60", hkDxCfg.get("framerate"))
+        assertEquals("1", hkDxCfg.get("maxFrameLatency"))
+        assertEquals("metroidvania_2d", shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
 
         // Applying CatSystem2 (Grisaia) sets X11 displayServer, direct touch, FFmpeg, and Box64
         val (_, vnShortcut) = newTestShortcut("Grisaia", "C:\\Games\\Grisaia\\Grisaia.exe")

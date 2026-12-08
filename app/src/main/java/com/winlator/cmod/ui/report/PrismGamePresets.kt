@@ -14,6 +14,8 @@ import com.winlator.cmod.core.GitHubMirrorManager
 import com.winlator.cmod.core.KeyValueSet
 import com.winlator.cmod.core.PrismCrashRecovery
 import com.winlator.cmod.fexcore.FEXCorePreset
+import com.winlator.cmod.inputcontrols.InputControlsManager
+import com.winlator.cmod.winhandler.WinHandler
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +65,57 @@ enum class ControlStyle(val id: String) {
     }
 }
 
+enum class TuningArchetype(val id: String, val labelCn: String) {
+    PARRY_ACTION_2D("parry_action_2d", "2D 弹反动作"),
+    METROIDVANIA_PLATFORMER_2D("metroidvania_2d", "2D 类银河 / 平台跳跃"),
+    PARRY_SOULSLIKE_3D("parry_soulslike_3d", "3D 魂系弹反动作"),
+    STYLISH_ACTION_3D("stylish_action_3d", "3D 动作连招 / 开放世界"),
+    FPS_TPS_LOW_LATENCY("fps_tps_low_latency", "第一 / 第三人称射击"),
+    ISOMETRIC_ACTION_SHMUP("isometric_action_shmup", "俯视角动作 / 肉鸽弹幕"),
+    JRPG_CLASSIC_GAMEPAD("jrpg_classic_gamepad", "回合制 JRPG / 经典手柄"),
+    UNITY_SIM_STRATEGY("unity_sim_strategy", "Unity 模拟 / 策略"),
+    MODERN_DX_STRATEGY("modern_dx_strategy", "现代策略 / 建造模拟"),
+    RETRO_DDRAW_OPENGL("retro_ddraw_opengl", "复古 DDraw / OpenGL"),
+    VISUAL_NOVEL_GALGAME("visual_novel_galgame", "视觉小说 / Galgame");
+
+    companion object {
+        @JvmStatic
+        fun fromId(id: String?): TuningArchetype? =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
+    }
+}
+
+/**
+ * Verified per-game / per-archetype expert tuning overrides.
+ * Every null field means "inherit archetype baseline or leave the user's setting untouched".
+ * Strictly excludes placebo / deprecated knobs (no WINEDEBUG=-all, no stock DXVK_ASYNC,
+ * no dead TU_DEBUG=noconform, no ZINK_DESCRIPTORS, no BOX64_* on FEXCore).
+ */
+data class ExpertTuningSpec(
+    val fexEnvOverrides: Map<String, String> = emptyMap(),
+    val box64EnvOverrides: Map<String, String> = emptyMap(),
+    val dxvkMaxFrameLatency: Boolean? = null,
+    val dxvkConfigOverrides: Map<String, String> = emptyMap(),
+    val vkd3dLevel: String? = null,
+    val vkd3dConfigOverrides: Set<String> = emptySet(),
+    val wined3dCsmt: Boolean? = null,
+    val wined3dStrictShaderMath: Boolean? = null,
+    val wined3dRenderer: String? = null,
+    val wined3dOffscreenMode: String? = null,
+    val wined3dVideoMemoryMb: Int? = null,
+    val maxDeviceMemoryMb: Int? = null,
+    val rendererPresentMode: String? = null,
+    val rendererFilterMode: Int? = null,
+    val frameGenMode: String? = null,
+    val audioDriverOverride: String? = null,
+    val midiSoundFont: String? = null,
+    val syncCpuTopology: Boolean? = null,
+    val inputTypeMask: Int? = null,
+    val exclusiveXInput: Boolean? = null,
+    val hideCursor: Boolean? = null,
+    val largeAddressAware: Boolean = false
+)
+
 enum class MatchReason {
     STEAM_APP_ID,
     EXE_NAME,
@@ -105,6 +158,11 @@ data class PrismGamePreset(
     val winComponents: String = "",
     val startupSelection: Byte? = null,
     val recommendedRuntimes: List<String> = emptyList(),
+    val tuningArchetype: TuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+    val expertTuning: ExpertTuningSpec? = null,
+    val recommendedControlsKey: String? = null,
+    val recommendedRuntimePackIds: List<String> = emptyList(),
+    val recommendedRemoteComponentNote: String = "",
     val tipCn: String
 ) {
     fun resolveSteamAppIdForExe(exeName: String): Int? {
@@ -132,30 +190,58 @@ data class ResolvedPreset(
     val fpsLimit: Int,
     val extraEnvVars: String,
     val execArgs: String,
-    val socAdaptationNote: String
+    val socAdaptationNote: String,
+    val recommendedControlsKey: String? = preset.recommendedControlsKey,
+    val effectiveExpertTuning: ExpertTuningSpec = ExpertTuningSpec(),
+    val vkd3dLevel: String = "12_1"
 ) {
     fun dxSummaryLabel(): String {
         return when {
             payload.dxwrapper.equals("wined3d", ignoreCase = true) -> {
-                if (ddrawWrapper.equals("cnc-ddraw", ignoreCase = true)) "WineD3D + CNC-DDraw"
+                if (!ddrawWrapper.equals("none", ignoreCase = true)) "WineD3D + ${ddrawWrapper.uppercase(Locale.ROOT)}"
                 else "WineD3D"
             }
             payload.dxwrapper.contains("vkd3d", ignoreCase = true) && !vkd3dVersion.equals("None", ignoreCase = true) ->
                 "DXVK $dxvkVersion + VKD3D $vkd3dVersion"
             else -> {
                 val base = if (dxvkVersion.isNotBlank()) "DXVK $dxvkVersion" else "DXVK"
-                if (ddrawWrapper.equals("cnc-ddraw", ignoreCase = true)) "$base + CNC-DDraw" else base
+                if (!ddrawWrapper.equals("none", ignoreCase = true)) "$base + ${ddrawWrapper.uppercase(Locale.ROOT)}" else base
             }
         }
     }
 
+    fun recommendedControlsLabel(): String =
+        PrismGamePresets.controlsProfileLabelForKey(recommendedControlsKey)
+
+    fun expertSummaryLabel(): String {
+        val parts = ArrayList<String>()
+        val t = effectiveExpertTuning
+        if (t.dxvkMaxFrameLatency == true) parts.add("帧队列延迟=1")
+        if (t.vkd3dConfigOverrides.contains("nodxr")) parts.add("VKD3D 禁光追")
+        if (t.frameGenMode == "off") parts.add("禁用补帧")
+        if (t.fexEnvOverrides["FEX_DYNAMICL1CACHE"] == "0") parts.add("关闭动态 L1 防抖")
+        if (t.largeAddressAware) parts.add("32位 4GB 大内存")
+        if (t.syncCpuTopology == true) parts.add("CPU 拓扑同步")
+        if (!t.midiSoundFont.isNullOrBlank()) parts.add("内置 GM MIDI 音源")
+        if (t.maxDeviceMemoryMb != null && t.maxDeviceMemoryMb > 0) parts.add("显存上限 ${t.maxDeviceMemoryMb}MB")
+        val ctrlLabel = recommendedControlsLabel()
+        if (ctrlLabel.isNotBlank()) parts.add("按键: $ctrlLabel")
+        return parts.joinToString(" · ")
+    }
+
     fun flagsSummaryLabel(): String {
         val parts = ArrayList<String>()
+        val t = effectiveExpertTuning
+        if (t.dxvkMaxFrameLatency == true) parts.add("帧队列延迟=1")
         if (execArgs.contains("-force-gfx-direct", ignoreCase = true)) parts.add("Unity -force-gfx-direct")
+        if (execArgs.contains("-dx11", ignoreCase = true)) parts.add("强制 DX11")
         if (preset.hideVm) parts.add("隐藏虚拟化标识")
+        if (t.largeAddressAware) parts.add("32位 4GB 大内存")
+        if (t.vkd3dConfigOverrides.contains("nodxr")) parts.add("VKD3D 禁光追")
         if (payload.displayServer == "java") parts.add("X11 显示服务")
         if (preset.ffmpegSoftVideo) parts.add("FFmpeg 视频软解")
-        if (ddrawWrapper.equals("cnc-ddraw", ignoreCase = true)) parts.add("CNC-DDraw")
+        if (!ddrawWrapper.equals("none", ignoreCase = true)) parts.add(ddrawWrapper.uppercase(Locale.ROOT))
+        if (!t.midiSoundFont.isNullOrBlank()) parts.add("MIDI 音源")
         return parts.joinToString(" · ")
     }
 }
@@ -181,6 +267,86 @@ data class RemoteRefreshResult(
 object PrismGamePresets {
     private const val TAG = "PrismGamePresets"
     const val ACTION_OPEN_PRESETS = "prism_presets"
+    const val EXTRA_PRESET_ID = "prismPresetId"
+    const val EXTRA_PRESET_SNAPSHOT = "prismPresetSnapshot"
+    const val EXTRA_CONTROLS_PROFILE_KEY = "prismControlsProfileKey"
+
+    const val CONTROLS_KEY_PARRY_2D_NINE_SOLS = "parry_2d_nine_sols"
+    const val CONTROLS_KEY_SOULS_SEKIRO_ARPG = "souls_sekiro_arpg"
+    const val CONTROLS_KEY_FPS_TPS_TOUCH = "fps_tps_touch"
+    const val CONTROLS_KEY_TOUCH_ASSIST_MINIMAL = "touch_assist_minimal"
+    const val CONTROLS_KEY_METROIDVANIA_2D = "metroidvania_2d"
+    const val CONTROLS_KEY_HACK_SLASH_3D = "hack_slash_3d"
+    const val CONTROLS_KEY_ISOMETRIC_ACTION_SHMUP = "isometric_action_shmup"
+    const val CONTROLS_KEY_STANDARD_GAMEPAD = "standard_gamepad"
+
+    @JvmField
+    val VALID_CONTROLS_PROFILE_KEYS: Map<String, String> = linkedMapOf(
+        CONTROLS_KEY_PARRY_2D_NINE_SOLS to "2D 弹反动作（九日）",
+        CONTROLS_KEY_SOULS_SEKIRO_ARPG to "3D 魂系弹反（只狼）",
+        CONTROLS_KEY_FPS_TPS_TOUCH to "FPS / TPS 触屏射击",
+        CONTROLS_KEY_TOUCH_ASSIST_MINIMAL to "极简触屏辅助键",
+        CONTROLS_KEY_METROIDVANIA_2D to "2D 类银河 / 平台跳跃",
+        CONTROLS_KEY_HACK_SLASH_3D to "3D 动作连招",
+        CONTROLS_KEY_ISOMETRIC_ACTION_SHMUP to "俯视角动作 / 弹幕",
+        CONTROLS_KEY_STANDARD_GAMEPAD to "标准双摇杆手柄"
+    )
+
+    @JvmField
+    val VALID_RUNTIME_PACK_IDS: Set<String> = setOf(
+        "vc_dx_pack",
+        "dx11_audio_pack",
+        "bgm_video_pack",
+        "dotnet_indie_pack",
+        "galgame_vn_pack",
+        "retro_2d_pack"
+    )
+
+    private val SNAPSHOT_TRACKED_KEYS = listOf(
+        "screenSize",
+        "displayServer",
+        "useDisplayX",
+        "rendererNative",
+        "rendererPresentMode",
+        "rendererFilterMode",
+        "graphicsFilterMode",
+        "graphicsDriver",
+        "graphicsDriverConfig",
+        "dxwrapper",
+        "dxwrapperConfig",
+        "emulator",
+        "fexcorePreset",
+        "box64Preset",
+        "audioDriver",
+        "fullscreenStretched",
+        "simTouchScreen",
+        "enableRelativeMouse",
+        "controlsProfile",
+        EXTRA_CONTROLS_PROFILE_KEY,
+        "inputType",
+        "exclusiveXInput",
+        "hideCursor",
+        "midiSoundFont",
+        "syncCpuTopology",
+        "autoMesaGlVersionOverride",
+        "lc_all",
+        "builtinDecoder",
+        "softwareDecoding",
+        "wincomponents",
+        "startupSelection",
+        "autoProxyDlls",
+        "execArgs",
+        "envVars",
+        "frameGen",
+        "frameGenEngine",
+        "frameGenMultiplier",
+        "frameGenTargetRate",
+        "frameGenFlowScale"
+    )
+
+    @JvmStatic
+    fun controlsProfileLabelForKey(key: String?): String =
+        if (key.isNullOrBlank()) "" else VALID_CONTROLS_PROFILE_KEYS[key.trim()].orEmpty()
     const val DEFAULT_REMOTE_CATALOG_URL =
         "https://raw.githubusercontent.com/Winlator-Prism/winlator-prism/prism-5.0/presets/prism_game_presets.json"
     private const val CACHE_FILENAME = "prism_presets_cache.json"
@@ -278,8 +444,11 @@ object PrismGamePresets {
             emulator = "FEXCore",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_MONOHACKS" to "1")),
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 引擎经典作，已附加 -force-gfx-direct 防止读图闪退；建议连接手柄或开启极简虚拟按键。"
         ),
         PrismGamePreset(
@@ -299,8 +468,11 @@ object PrismGamePresets {
             emulator = "FEXCore",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_MONOHACKS" to "1")),
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "沿用 Unity 渲染管线，已自动添加 -force-gfx-direct 与 60 帧稳帧方案。"
         ),
         PrismGamePreset(
@@ -320,6 +492,8 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf(".NET Desktop / XNA"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            recommendedRuntimePackIds = listOf("dotnet_indie_pack", "vc_dx_pack"),
             tipCn = "支持直触屏点击操作；若装大量 SMAPI Mod 闪退，可在急救箱切 Box64 重试。"
         ),
         PrismGamePreset(
@@ -336,6 +510,9 @@ object PrismGamePresets {
             fpsLimit = 60,
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "优先使用 DirectX 启动项而非 OpenGL；60 帧锁帧可兼顾手感与低发热。"
         ),
         PrismGamePreset(
@@ -354,6 +531,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "请指向 x64/Hades.exe（DirectX 11 模式），Vulkan 模式在部分驱动下易黑屏。"
         ),
         PrismGamePreset(
@@ -371,6 +551,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "中端芯片建议保持 720p + 60 帧上限，特效拉中即可全程满帧。"
         ),
         PrismGamePreset(
@@ -389,6 +572,8 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 卡牌神作，直触屏拖牌极其跟手，WineD3D 渲染稳定且极省电。"
         ),
         PrismGamePreset(
@@ -407,6 +592,8 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "LÖVE2D 引擎，已开启直触屏模式，手机直接点选出牌毫无门槛。"
         ),
         PrismGamePreset(
@@ -425,7 +612,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_MONOHACKS" to "1")),
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 2D 动作名作，强制 -force-gfx-direct 避免过场掉帧，强烈建议外接手柄。"
         ),
         PrismGamePreset(
@@ -444,6 +634,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             recommendedRuntimes = listOf("XNA / .NET"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("dotnet_indie_pack", "vc_dx_pack"),
             tipCn = "若遇到音频无声，可在容器运行库中心一键补齐 OpenAL 与 VC++。"
         ),
         PrismGamePreset(
@@ -464,6 +657,10 @@ object PrismGamePresets {
             emulator = "Box64",
             box64Preset = Box64Preset.COMPATIBILITY,
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            expertTuning = ExpertTuningSpec(inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "32 位 GameMaker 游戏，打中文补丁后用 Box64 + WineD3D 最稳，不易弹窗闪退。"
         ),
         PrismGamePreset(
@@ -482,6 +679,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             recommendedRuntimes = listOf(".NET Framework", "XNA"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("dotnet_indie_pack", "vc_dx_pack"),
             tipCn = "PC 端 Mod 生态丰富；首次启动前请在运行库中心补全 XNA / .NET 组件。"
         ),
         PrismGamePreset(
@@ -502,8 +702,11 @@ object PrismGamePresets {
             emulator = "FEXCore",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "Unity 重度光影作品，已添加 -force-gfx-direct 并关闭调试日志防止显存溢出。"
         ),
         PrismGamePreset(
@@ -523,7 +726,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "新版已迁移至 Unity 引擎，60 帧上限可缓解后期满屏弹幕时的发热降频。"
         ),
         PrismGamePreset(
@@ -542,6 +747,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 2D 肉鸽，WineD3D 下稳定性极佳，建议关闭垂直同步以外的补帧选项。"
         ),
         PrismGamePreset(
@@ -560,6 +768,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "吃单核与内存，建议保持 720p 并在游戏内开启低画质贴图以容纳超大基地。"
         ),
         PrismGamePreset(
@@ -580,7 +791,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_MONOHACKS" to "1")),
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "直触屏点选建造非常顺手；Unity 64 位版本建议配 8GB 以上运存，少量 Mod 更流畅。"
         ),
         PrismGamePreset(
@@ -600,6 +813,8 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "优先启动 bin64/dontstarve_steam_x64.exe；直触屏与手柄均能良好适配。"
         ),
         PrismGamePreset(
@@ -620,9 +835,12 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
-            tipCn = "Unity 2D 格挡动作作，已附带 -force-gfx-direct 与 60 帧上限；弹反判定吃延迟，建议直连手柄并关闭插帧。"
+            tuningArchetype = TuningArchetype.PARRY_ACTION_2D,
+            recommendedControlsKey = "parry_2d_nine_sols",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
+            tipCn = "Unity 2D 弹反动作作，已自动挂载右拇指弹反键位、帧队列延迟=1、-force-gfx-direct 与 60 帧上限，默认关闭补帧保障格挡手感。"
         ),
         PrismGamePreset(
             id = "katana_zero",
@@ -639,6 +857,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.PARRY_ACTION_2D,
+            recommendedControlsKey = "parry_2d_nine_sols",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "GameMaker Studio 2 DX11 渲染，保持 60 帧可避免子弹时间与画面节奏错位。"
         ),
         PrismGamePreset(
@@ -659,8 +880,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_ACTION_2D,
+            recommendedControlsKey = "parry_2d_nine_sols",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 像素类银河城，已附加 -force-gfx-direct 防切图闪退，720p 60 帧负载较低。"
         ),
         PrismGamePreset(
@@ -681,8 +904,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_ACTION_2D,
+            recommendedControlsKey = "parry_2d_nine_sols",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity DX11 引擎，沿用 -force-gfx-direct 稳态参数，建议手柄操作。"
         ),
         PrismGamePreset(
@@ -703,8 +928,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 引擎生态生存动作作，已附带 -force-gfx-direct 减少雨季切换卡顿。"
         ),
         PrismGamePreset(
@@ -725,8 +952,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 3D 工厂建造，后期星系产线吃 CPU 与内存；建议 12GB+ 运存并在中后期调低戴森球渲染层级。"
         ),
         PrismGamePreset(
@@ -747,8 +976,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 国产修仙作，已启用 zh_CN 与 -force-gfx-direct；直触屏适合大地图交互，副本战斗可外接手柄。"
         ),
         PrismGamePreset(
@@ -769,8 +999,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 暗黑国风肉鸽动作作，60 帧锁帧可稳住飞剑高频特效并控制发热。"
         ),
         PrismGamePreset(
@@ -790,6 +1022,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 4 HD-2D 武侠 RPG，主程序位于 Wandering_Sword/Binaries/Win64/JH-Win64-Shipping.exe，中画质稳帧。"
         ),
         PrismGamePreset(
@@ -810,8 +1045,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 门派经营模拟，直触屏便于点选建筑与功法界面；大型存档建议预留充足运存。"
         ),
         PrismGamePreset(
@@ -832,8 +1068,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 回合制修仙 RPG，已开启 zh_CN 区域编码与直触屏；建议游戏上级目录使用纯英文路径。"
         ),
         PrismGamePreset(
@@ -854,8 +1091,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 沙盒战略动作作，主程序名为 DesertLegend.exe；团战同屏人数多时可调低特效保帧。"
         ),
         PrismGamePreset(
@@ -876,8 +1114,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 像素经营作，已配置 -force-gfx-direct 与 60 帧稳帧，手柄出餐操作顺手。"
         ),
         PrismGamePreset(
@@ -898,8 +1138,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 潜水探索 + 寿司店经营，已附加 -force-gfx-direct 防过场与场景切换崩溃。"
         ),
         PrismGamePreset(
@@ -920,8 +1162,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 双摇杆弹幕肉鸽，主程序为 EtG.exe；建议外接双摇杆手柄游玩。"
         ),
         PrismGamePreset(
@@ -941,6 +1185,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Godot 引擎 OpenGL 3 渲染，走 WineD3D 并注入 GL 4.5 覆盖参数，整局负载很低。"
         ),
         PrismGamePreset(
@@ -961,8 +1208,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity IL2CPP 暗黑武侠肉鸽衍生作，已附带 -force-gfx-direct 与 60 帧稳帧；弹幕刷怪密集时建议中低特效。"
         ),
         PrismGamePreset(
@@ -983,8 +1232,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 2D 武侠养成 RPG，主程序为 Mortal.exe；直触屏适合剧情选项与门派日程交互。"
         ),
         PrismGamePreset(
@@ -1005,6 +1255,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-dx11",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 4 开放世界沙盒武侠，已附加 -dx11 走 DXVK 2.3.1 避开 DX12 卡顿；建议 12GB+ 运存与 30 帧稳帧。"
         ),
         PrismGamePreset(
@@ -1025,8 +1277,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 经典武侠养成战棋，主程序为 wuxia.exe；已配置 zh_CN 与直触屏。"
         ),
         PrismGamePreset(
@@ -1047,7 +1300,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 2D 横版动作作，负载较轻，已附带 -force-gfx-direct 与 60 帧稳帧。"
         ),
         PrismGamePreset(
@@ -1068,8 +1323,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 横版动作肉鸽，已启用 -force-gfx-direct；连招特效密集时建议调低阴影与后处理。"
         ),
         PrismGamePreset(
@@ -1085,13 +1342,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 3D 射击肉鸽，720p 中低画质易稳 60 帧，建议外接双摇杆手柄。"
         ),
         PrismGamePreset(
@@ -1112,8 +1371,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 水墨国风俯视角动作肉鸽，已配置 -force-gfx-direct 与 60 帧稳帧。"
         ),
         PrismGamePreset(
@@ -1133,6 +1394,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 3.0 物理像素模拟肉鸽，走 WineD3D 并注入 GL 4.5 覆盖参数；魔杖法术叠加时主要吃单核 CPU。"
         ),
         PrismGamePreset(
@@ -1150,6 +1414,9 @@ object PrismGamePresets {
             fpsLimit = 60,
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "优先指向更新版 HotlineGL.exe，WineD3D 渲染稳定低延迟，支持手柄双摇杆瞄准。"
         ),
         PrismGamePreset(
@@ -1170,8 +1437,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 暗黑卡牌解谜作，已开启直触屏与 -force-gfx-direct，点选出牌和木屋解谜操作顺手。"
         ),
         PrismGamePreset(
@@ -1192,8 +1460,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 等距视角动作冒险作，已附加 -force-gfx-direct 减少读图卡顿，建议外接手柄。"
         ),
         PrismGamePreset(
@@ -1213,6 +1483,10 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            expertTuning = ExpertTuningSpec(vkd3dLevel = "12_1", vkd3dConfigOverrides = setOf("nodxr")),
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "自研 C++ DX12 引擎（需 VKD3D 支持）；包体极小但需支持 Vulkan 1.3 的驱动以运行 DX12。"
         ),
         PrismGamePreset(
@@ -1233,8 +1507,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 复古生存恐怖作，已附带 -force-gfx-direct 与 60 帧稳帧，低负载流畅。"
         ),
         PrismGamePreset(
@@ -1254,6 +1530,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("DX9"),
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "自研 C++ DX9 引擎，DXVK 1.10.3 满帧低发热，建议使用十字键手感好的手柄。"
         ),
         PrismGamePreset(
@@ -1274,7 +1553,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "新版已迁移至 Unity 引擎，直触屏可直接拖拽护照与盖章；如为早期旧版可切 WineD3D。"
         ),
         PrismGamePreset(
@@ -1290,13 +1570,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 3D 星系物理模拟，中低画质配合 30 帧稳帧可抑制黑棘星与水星场景发热；强烈建议模拟扳机手柄。"
         ),
         PrismGamePreset(
@@ -1312,12 +1594,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 1-bit 风格推理解谜作，已附加 -force-gfx-direct，保持 720p 整数比例可避免抖动摩尔纹。"
         ),
         PrismGamePreset(
@@ -1338,8 +1622,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 像素地底生存建造作，已配置 -force-gfx-direct 与 60 帧稳帧，原生支持手柄操控。"
         ),
         PrismGamePreset(
@@ -1359,6 +1645,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf(".NET Framework", "XNA"),
+            tuningArchetype = TuningArchetype.PARRY_ACTION_2D,
+            recommendedControlsKey = "parry_2d_nine_sols",
+            recommendedRuntimePackIds = listOf("dotnet_indie_pack", "vc_dx_pack"),
             tipCn = "MonoGame / XNA 框架 2D 类魂作，首次启动若提示缺失依赖请在运行库中心补齐 .NET 与 XNA。"
         ),
         PrismGamePreset(
@@ -1378,6 +1667,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            execArgs = "-dx11",
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 4 DX11 类银河城，主程序位于 EnderLilies/Binaries/Win64/EnderLiliesSteam-Win64-Shipping.exe。"
         ),
         PrismGamePreset(
@@ -1397,6 +1690,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            execArgs = "-dx11",
+            tuningArchetype = TuningArchetype.METROIDVANIA_PLATFORMER_2D,
+            recommendedControlsKey = "metroidvania_2d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 4 DX11 动作作，中低阴影与后处理可在 720p 下稳帧；请指向 Binaries/Win64 下的主程序。"
         ),
 
@@ -1422,6 +1719,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "Kirikiri Z 引擎，已配好直触屏、FFmpeg 防 OP 黑屏及 30 帧省电；游戏目录勿含中文路径。"
         ),
         PrismGamePreset(
@@ -1444,6 +1744,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "若使用民间 32 位汉化补丁，默认已选 Box64 防 FEXCore 红字报错；正版 Steam 也可直接流畅玩。"
         ),
         PrismGamePreset(
@@ -1465,6 +1767,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "Kirikiri Z 引擎，建议放在容器 C 盘纯英文目录；播片黑屏已用 FFmpeg 软解规避。"
         ),
         PrismGamePreset(
@@ -1486,6 +1791,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "直触屏单指推进对话、双指轻点右键调出菜单；开启 30 帧锁帧可连续阅读数小时不发烫。"
         ),
         PrismGamePreset(
@@ -1507,6 +1815,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "柚子社新作，自动加载本地汉化代理 DLL；若民间汉化补丁闪退请在急救箱切 Box64。"
         ),
         PrismGamePreset(
@@ -1530,6 +1841,8 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
             recommendedRuntimes = listOf("VC++ 2010/2015", "DirectShow / WMP"),
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "SiglusEngine 32 位汉化版极易在 FEXCore 报内存错，已预设 Box64 兼容模式 + FFmpeg 播片修复。"
         ),
         PrismGamePreset(
@@ -1553,6 +1866,8 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "已启用 DirectMusic/DirectShow 老游戏音频组件与 FFmpeg 软解，避免 OP 卡死及无声。"
         ),
         PrismGamePreset(
@@ -1573,6 +1888,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9", "VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "Steam 版使用 DX9 渲染，DXVK 1.10.3 + FFmpeg 可完美播放全部 OP/ED 动画。"
         ),
         PrismGamePreset(
@@ -1595,6 +1913,8 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "经典 32 位汉化作，已默认切 Box64 避开 FEXCore 汉化补丁崩溃，并保留完整目录代理 DLL 支持。"
         ),
         PrismGamePreset(
@@ -1615,6 +1935,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "Kirikiri 引擎轻量化名作，WineD3D + 30 帧直触屏零卡顿且续航极佳。"
         ),
         PrismGamePreset(
@@ -1636,6 +1959,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "BGI / Ethornell 引擎，若遇到日文原版乱码请在详情中一键切换 ja_JP.UTF-8。"
         ),
         PrismGamePreset(
@@ -1657,6 +1983,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "32 位 BGI 汉化补丁推荐 Box64 兼容档 + 放容器 C 盘纯英文路径，避免小文件读取卡顿。"
         ),
         PrismGamePreset(
@@ -1680,6 +2008,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "CatSystem2 引擎已专门预设 X11 显示服务，彻底规避 X++ 下鼠标悬停按钮卡顿问题。"
         ),
         PrismGamePreset(
@@ -1700,6 +2030,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "E-mote 动态立绘推荐保持 60 帧上限，WineD3D 下画面柔和流畅。"
         ),
         PrismGamePreset(
@@ -1721,7 +2054,9 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "高清重制版采用 Unity 引擎，已添加 -force-gfx-direct 与 FFmpeg 软解保障 OP 流畅播放。"
         ),
         PrismGamePreset(
@@ -1745,6 +2080,8 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "老牌 Nitroplus 作品，使用 Box64 + WineD3D + CNC-DDraw 兼容度最高。"
         ),
         PrismGamePreset(
@@ -1763,6 +2100,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack"),
             tipCn = "Ren'Py 引擎，直触屏操作完美适配；Plus 版若黑屏可切换 DXVK 2.3.1。"
         ),
         PrismGamePreset(
@@ -1784,6 +2124,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            expertTuning = ExpertTuningSpec(midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "小文件极多的同人 RPG 强烈建议放进容器 C 盘纯英文目录，避免 D 盘 FUSE 读取慢如幻灯片。"
         ),
         PrismGamePreset(
@@ -1806,6 +2149,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "KiriKiri 2 引擎 32 位程序（fata.exe），Box64 + WineD3D + CNC-DDraw 组合可避免翻页花屏与视频黑屏。"
         ),
         PrismGamePreset(
@@ -1827,7 +2172,9 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "Steam 重制版基于 Unity 引擎，已配置 -force-gfx-direct 与 FFmpeg 软解；支持 07th-Mod 语音补丁。"
         ),
         PrismGamePreset(
@@ -1850,6 +2197,8 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "PONscripter（SDL/OpenGL）引擎，涵盖出题篇与解题篇；Box64 + WineD3D 兼顾语音补丁与低功耗。"
         ),
         PrismGamePreset(
@@ -1871,8 +2220,10 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "Unity DX11 移植版，已启用直触屏、-force-gfx-direct 与 FFmpeg 软解，可直接点选证物与法庭选项。"
         ),
         PrismGamePreset(
@@ -1893,6 +2244,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "主程序为 DR1_us.exe，启动配置请选择 DirectX 9 渲染以配合 DXVK 1.10.3；已启用 FFmpeg 防过场黑屏。"
         ),
         PrismGamePreset(
@@ -1912,6 +2266,8 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             locale = "zh_CN.UTF-8",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack"),
             tipCn = "32 位 GameMaker Studio 引擎，走 Box64 + WineD3D 兼顾调酒直触点击与汉化补丁稳定性。"
         ),
         PrismGamePreset(
@@ -1933,8 +2289,10 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "Unity IL2CPP 国产视觉小说，已配置直触屏、-force-gfx-direct 与 FFmpeg 软解防演职员视频卡顿。"
         ),
         PrismGamePreset(
@@ -1955,8 +2313,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 多结局养成视觉小说，直触屏可单指完成行程排班与回合战斗操作。"
         ),
         PrismGamePreset(
@@ -1977,6 +2337,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "主程序为 DR2_us.exe，启动配置请选择 DirectX 9 渲染以配合 DXVK 1.10.3；已启用 FFmpeg 防过场黑屏。"
         ),
         PrismGamePreset(
@@ -1997,6 +2360,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "64 位 DX11 引擎，请优先直接启动 Dangan3Win.exe 跳过配置启动器；已开启 FFmpeg 软解。"
         ),
         PrismGamePreset(
@@ -2016,6 +2382,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "包含 999（ze1.exe）与善人死亡（ze2.exe），DX9 渲染搭配 DXVK 1.10.3 与直触屏解谜顺手。"
         ),
         PrismGamePreset(
@@ -2037,8 +2406,10 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "Unity DX11 推理解谜作，请直接指向 AI_TheSomniumFiles.exe 跳过 Launcher.exe；已配置 -force-gfx-direct。"
         ),
         PrismGamePreset(
@@ -2059,6 +2430,8 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             ffmpegSoftVideo = true,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack", "bgm_video_pack"),
             tipCn = "rUGP / AGES 引擎，使用 Box64 + WineD3D + FFmpeg 软解保障演出与视频播片稳定。"
         ),
         PrismGamePreset(
@@ -2080,8 +2453,10 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "Unity DX11 移植版，结合 AVG 剧情与 3D 战棋；已配置 -force-gfx-direct 与 FFmpeg 防 OP 黑屏。"
         ),
         PrismGamePreset(
@@ -2102,6 +2477,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "TYPE-MOON 自研高清视觉小说引擎（WoH.exe）；如个别驱动下 DXVK 异常可在设置中切回 WineD3D。"
         ),
         PrismGamePreset(
@@ -2121,6 +2499,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "MT Framework DX11 引擎（TGAAC.exe），已启用直触屏与 FFmpeg 软解。"
         ),
         PrismGamePreset(
@@ -2139,6 +2520,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "文字推理视觉小说，主程序为 ragingloop.exe；直触屏可直接翻阅事件流程图与分支。"
         ),
         PrismGamePreset(
@@ -2159,8 +2543,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 仿桌面养成作（Windose.exe），直触屏点选桌面图标顺手，已附带 -force-gfx-direct 防开机黑屏。"
         ),
         PrismGamePreset(
@@ -2179,6 +2565,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            fexCorePreset = FEXCorePreset.COMPATIBILITY,
+            tuningArchetype = TuningArchetype.VISUAL_NOVEL_GALGAME,
+            recommendedRuntimePackIds = listOf("galgame_vn_pack"),
             tipCn = "Ren'Py 视觉小说引擎，WineD3D 下画面与配音稳定流畅，直触屏即可单指阅读推进。"
         ),
 
@@ -2206,6 +2595,9 @@ object PrismGamePresets {
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
             recommendedRuntimes = listOf("DirectShow / WMP", "DX9"),
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "已预设直触屏、DirectMusic BGM 音频与 CNC-DDraw；若无背景音乐请在运行库中心补齐老游音频包。"
         ),
         PrismGamePreset(
@@ -2229,6 +2621,9 @@ object PrismGamePresets {
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
             recommendedRuntimes = listOf("DirectShow / WMP"),
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "经典 2D 武将扮演，已启用 CNC-DDraw 与 DirectMusic 解决切屏花屏和无音乐问题。"
         ),
         PrismGamePreset(
@@ -2251,6 +2646,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "直触屏点哪走哪、长按查看生物属性（右键）；HD Mod 建议渲染器选 OpenGL 或 GDI。"
         ),
         PrismGamePreset(
@@ -2272,6 +2670,9 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             locale = "zh_CN.UTF-8",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "已绑定 CNC-DDraw 彻底修复菜单黑屏和切图卡顿；若 Mod 自带 ddraw.dll 可按需开启 GPU 代理覆写。"
         ),
         PrismGamePreset(
@@ -2292,6 +2693,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9"),
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "1.24e/1.27a 经典版使用 DXVK 1.10.3 帧率最稳；如遇字体方块请确认容器已内置中文字体。"
         ),
         PrismGamePreset(
@@ -2312,6 +2716,9 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "1.16.1 经典版通过 CNC-DDraw 完美修复调色板花屏，直触屏即可快速点选建造。"
         ),
         PrismGamePreset(
@@ -2333,6 +2740,9 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             locale = "zh_CN.UTF-8",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "经典版与 HD 版在 WineD3D + CNC-DDraw 下稳定流畅；决定版（DE）建议改用 3D DXVK 2.3.1。"
         ),
         PrismGamePreset(
@@ -2353,6 +2763,9 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             execArgs = "-w",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "已预设 CNC-DDraw 与窗口化兼容参数，可搭配 PlugY 大箱子补丁流畅刷图。"
         ),
         PrismGamePreset(
@@ -2371,6 +2784,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "DX9"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "策略回合制 30 帧非常省电，直触屏可模拟平板触控版文明 5 的操作手感。"
         ),
         PrismGamePreset(
@@ -2389,6 +2805,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "推荐直接启动 Base/Binaries/Win64Steam/CivilizationVI.exe（DX11）跳过 2K 启动器。"
         ),
         PrismGamePreset(
@@ -2410,6 +2829,9 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             locale = "zh_CN.UTF-8",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "年度版与杂交版均适配直触屏收阳光/种植物；若游戏内开启 3D 加速花屏请关闭 3D 加速选项。"
         ),
         PrismGamePreset(
@@ -2432,6 +2854,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "已预设直触屏与老游戏音频组件，原版与 DX 版均可顺畅游玩。"
         ),
         PrismGamePreset(
@@ -2455,6 +2880,9 @@ object PrismGamePresets {
             ffmpegSoftVideo = true,
             winComponents = CLASSIC_BGM_WINCOMPONENTS,
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, midiSoundFont = "wt_210k_G.sf2"),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "bgm_video_pack"),
             tipCn = "已开启 GBK 中文编码与 Box64 兼容档，防止剧情字幕乱码与老式视频播片黑屏。"
         ),
         PrismGamePreset(
@@ -2477,6 +2905,10 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             locale = "ja_JP.UTF-8",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "弹幕速度强依赖 60 帧，已锁定 60 FPS；日文原版默认 ja_JP，如打汉化补丁可切 zh_CN。"
         ),
         PrismGamePreset(
@@ -2496,6 +2928,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "启动配置里建议选 DirectX 9 渲染，关闭阴影与草地密度即可畅玩百人大战场。"
         ),
         PrismGamePreset(
@@ -2517,6 +2953,9 @@ object PrismGamePresets {
             box64Preset = Box64Preset.COMPATIBILITY,
             execArgs = "-CPUCount:1 -intro:off",
             startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("retro_2d_pack", "vc_dx_pack"),
             tipCn = "已附加 -CPUCount:1 -intro:off 解决经典多核崩溃与开场动画卡死问题。"
         ),
         PrismGamePreset(
@@ -2537,8 +2976,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022", ".NET Desktop"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_MONOHACKS" to "1")),
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 沙盒策略武侠作，正式版启动时需配套拉起后台 GameData 进程；建议 12GB+ 运存并保持纯英文路径。"
         ),
         PrismGamePreset(
@@ -2559,8 +3000,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 像素开放世界武侠战棋，主程序为 Wulin.exe；直触屏可直接点格子移动与释放招式。"
         ),
         PrismGamePreset(
@@ -2581,8 +3023,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 3D 无缝开放世界战棋，主程序为 J2.exe；游戏内建议关闭抗锯齿与体积阴影，锁 30 帧稳态游玩。"
         ),
         PrismGamePreset(
@@ -2602,6 +3046,8 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "64 位 DX11 重制引擎，内存开销较大；建议 12GB+ 运存并关闭增强材质包，直触屏可直接框选操作。"
         ),
         PrismGamePreset(
@@ -2621,6 +3067,8 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 3.2 回合制地牢策略，主程序位于 _windows/Darkest.exe；WineD3D + GL 4.5 覆盖参数稳定且省电。"
         ),
         PrismGamePreset(
@@ -2641,8 +3089,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity 殖民地模拟，直触屏便于划选挖掘与管线铺设；中后期小人过多时吃 CPU 单核。"
         ),
         PrismGamePreset(
@@ -2661,6 +3110,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "请直接指向 DefEd/bin/EoCApp.exe 跳过 Larian 启动器；支持直触屏与原生手柄界面切换。"
         ),
         PrismGamePreset(
@@ -2679,6 +3132,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Liquid Engine DX11 城市生存策略，暴风雪粒子较吃 GPU；建议中低阴影配合 30 帧稳帧。"
         ),
         PrismGamePreset(
@@ -2695,6 +3151,8 @@ object PrismGamePresets {
             fpsLimit = 60,
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 2.0 轻量太空肉鸽，WineD3D 下兼容稳定，直触屏可直接点控舰员与武器充能。"
         ),
         PrismGamePreset(
@@ -2713,6 +3171,8 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 轻量回合制机甲战棋，主程序为 Breach.exe；直触屏点格落子流畅且极低功耗。"
         ),
         PrismGamePreset(
@@ -2730,6 +3190,9 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Infinity Engine OpenGL 2.0 经典 CRPG，直触屏适配暂停布阵与法术点选。"
         ),
         PrismGamePreset(
@@ -2750,6 +3213,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "优先指向 ed6_win_DX9.exe（DX9 版）以配合 DXVK 1.10.3；已启用 FFmpeg 软解避免过场动画黑屏。"
         ),
         PrismGamePreset(
@@ -2769,6 +3236,8 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Java LWJGL OpenGL 引擎，优先指向 ProjectZomboid64.exe；建议 12GB+ 运存并适度控制尸潮倍率。"
         ),
         PrismGamePreset(
@@ -2788,6 +3257,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "OGRE DX11 开放世界策略 RPG，流式加载吃存储与内存；建议关闭阴影并调低视距稳 30 帧。"
         ),
         PrismGamePreset(
@@ -2807,6 +3279,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 3.5 DX11 回合战棋，请直接指向 Binaries/Win64/XCom2.exe 跳过 2K 启动器；关闭 MSAA 稳 30 帧。"
         ),
         PrismGamePreset(
@@ -2827,6 +3302,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "优先指向 ed6_win2_DX9.exe（DX9 版）以配合 DXVK 1.10.3；已启用 FFmpeg 软解防止过场黑屏。"
         ),
         PrismGamePreset(
@@ -2847,6 +3326,10 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             ffmpegSoftVideo = true,
             recommendedRuntimes = listOf("DX9"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "bgm_video_pack"),
             tipCn = "优先指向 ed6_win3_DX9.exe（DX9 版）以配合 DXVK 1.10.3；已启用 FFmpeg 软解防止过场黑屏。"
         ),
         PrismGamePreset(
@@ -2866,6 +3349,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "请直接指向 binaries/ck3.exe 跳过 Paradox 启动器；建议 12GB+ 运存，中低地图画质稳 30 帧。"
         ),
         PrismGamePreset(
@@ -2885,6 +3371,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "请直接指向 stellaris.exe 跳过 Paradox 启动器；星系规模建议选小至中等以缓解后期卡顿。"
         ),
         PrismGamePreset(
@@ -2904,6 +3393,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "请直接指向 hoi4.exe 跳过 Paradox 启动器；直触屏适合画线与界面操作，后期吃 CPU 单核。"
         ),
         PrismGamePreset(
@@ -2923,6 +3415,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OGRE DX9 经典刷宝 ARPG，DXVK 1.10.3 满帧流畅且功耗低。"
         ),
         PrismGamePreset(
@@ -2942,6 +3437,9 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.ISOMETRIC_ACTION_SHMUP,
+            recommendedControlsKey = "isometric_action_shmup",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "优先启动 x64/Grim Dawn.exe（64 位 DX11），原生支持手柄 UI 与操作。"
         ),
         PrismGamePreset(
@@ -2961,6 +3459,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "请直接指向 bin/Win64_Shipping_Client/Bannerlord.exe 跳过启动器；建议 12GB+ 运存，战场人数上限设为 200~300。"
         ),
         PrismGamePreset(
@@ -2981,8 +3483,9 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.UNITY_SIM_STRATEGY,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "Unity DX11 叙事 CRPG（disco.exe），已配置直触屏与 -force-gfx-direct，阅读与点选对话流畅。"
         ),
         PrismGamePreset(
@@ -3001,6 +3504,8 @@ object PrismGamePresets {
             controlStyle = ControlStyle.DIRECT_TOUCH,
             emulator = "FEXCore",
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tuningArchetype = TuningArchetype.RETRO_DDRAW_OPENGL,
+            recommendedRuntimePackIds = listOf("vc_dx_pack"),
             tipCn = "OpenGL 3.3 硬核佣兵战棋，主程序位于 win32/BattleBrothers.exe；WineD3D + GL 4.5 覆盖参数稳定省电。"
         ),
 
@@ -3025,6 +3530,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             hideVm = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "推荐 720p + DX10/DX11 + 30 帧稳帧，已开启隐藏虚拟化标识提升兼容度；建议 12GB 运存机型游玩。"
         ),
         PrismGamePreset(
@@ -3044,6 +3554,12 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            execArgs = "-dx11",
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "务必指向 bin/x64/witcher3.exe（DX11 版），避免走 DX12 与 REDlauncher 启动器。"
         ),
         PrismGamePreset(
@@ -3060,10 +3576,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022", "XAudio / DirectX"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "若进游戏人物对话无声，请到运行库修复中心一键补齐 XAudio / FAudio 与 VC++。"
         ),
         PrismGamePreset(
@@ -3078,10 +3599,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "游戏内请关闭武器碎片（Weapon Debris）与灵光特效，防止波士顿市区闪退。"
         ),
         PrismGamePreset(
@@ -3101,6 +3627,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0")),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "游戏逻辑与 60 帧绑定，主流旗舰骁龙可稳跑 720p 60 帧，切勿强行锁 30 帧以免慢动作。"
         ),
         PrismGamePreset(
@@ -3119,9 +3649,13 @@ object PrismGamePresets {
             controlStyle = ControlStyle.GAMEPAD,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
-            frameGenRecommended = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
-            tipCn = "720p 低画质在旗舰骁龙上可稳 30+ 帧，配合 WFG 2x 补帧体验顺滑；非 Turnip 芯片会按安全档回落至原生稳帧。"
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0"), dxvkConfigOverrides = mapOf("dxvk.numCompilerThreads" to "2"), syncCpuTopology = true, inputTypeMask = WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt(), exclusiveXInput = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
+            tipCn = "DX11 动作大作，已自动挂载魂系右拇指攻防键位、帧队列延迟=1、关闭动态 L1 缓存防抖并禁用补帧；非 Turnip 芯片自动按安全档回落。"
         ),
         PrismGamePreset(
             id = "sekiro",
@@ -3141,7 +3675,12 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             hideVm = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
-            tipCn = "弹反手感对延迟敏感，默认关闭插帧以保持低输入延迟；建议全程外接低延迟手柄。"
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0"), dxvkConfigOverrides = mapOf("dxvk.numCompilerThreads" to "2"), syncCpuTopology = true, inputTypeMask = WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt(), exclusiveXInput = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "强烈建议在组件中心安装 dxvk-2.4.1-gplasync 减轻首次挥刀与切图卡顿",
+            tipCn = "弹反判定极吃输入延迟，已自动挂载只狼右拇指攻/弹/闪键位、帧队列延迟=1、限制着色器编译线程并禁用补帧。"
         ),
         PrismGamePreset(
             id = "elden_ring",
@@ -3162,6 +3701,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             hideVm = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0"), vkd3dLevel = "12_1", vkd3dConfigOverrides = setOf("nodxr"), syncCpuTopology = true, inputTypeMask = WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt(), exclusiveXInput = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "DX12 重度大作，必须以离线模式绕过 EAC 并指向 eldenring.exe；建议骁龙 Turnip + 16GB 运存。"
         ),
         PrismGamePreset(
@@ -3176,10 +3719,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "建议在 Steam 属性切至 dx11_non-rt 分支走 DXVK 2.3.1，显存与帧率更稳",
             tipCn = "RE 引擎优化极佳，优先选 DX11 分支版本（dx11_non-rt）在手机端帧率与画质最均衡。"
         ),
         PrismGamePreset(
@@ -3199,6 +3746,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0"), inputTypeMask = WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt(), exclusiveXInput = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "修改 dmc5config.ini 中 TargetPlatform=DirectX11 后帧率暴涨，动作连招非常流畅。"
         ),
         PrismGamePreset(
@@ -3218,6 +3769,11 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0")),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "游戏内关闭抗锯齿（开启环境光遮蔽即可）能大幅提升帧数并减少白屏闪烁。"
         ),
         PrismGamePreset(
@@ -3238,6 +3794,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             hideVm = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "风格化 3D 渲染极适合手机屏幕，已开启隐藏虚拟化标识；渲染倍率设为 75%~100% 即可稳帧。"
         ),
         PrismGamePreset(
@@ -3254,10 +3814,14 @@ object PrismGamePresets {
             dxvkVersion = "2.3.1",
             vkd3dVersion = "2.14.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(vkd3dLevel = "12_1", vkd3dConfigOverrides = setOf("nodxr"), syncCpuTopology = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "高压 DX12 测试作，请直接指向 bin/x64/Cyberpunk2077.exe 并在游戏内开启 FSR 性能模式。"
         ),
         PrismGamePreset(
@@ -3277,6 +3841,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             hideVm = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "游戏内置支持原生 Vulkan 渲染器，可在图形设置切至 Vulkan 进一步降开销",
             tipCn = "请在系统配置中将图形 API 设为 Vulkan，贴图设为中、其余低，搭配散热背夹稳 30 帧。"
         ),
         PrismGamePreset(
@@ -3298,6 +3867,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             hideVm = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(vkd3dLevel = "12_1", vkd3dConfigOverrides = setOf("nodxr"), syncCpuTopology = true, inputTypeMask = WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt(), exclusiveXInput = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "默认走 DX12(VKD3D 2.14.1 已禁光追)；显存吃紧可在启动参数追加 -dx11 改走 DXVK",
             tipCn = "虚幻 5 DX12 重载大作，仅建议旗舰骁龙 + 16GB 运存机型尝试，游戏内超采样设为 FSR 50%。"
         ),
         PrismGamePreset(
@@ -3317,6 +3891,11 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "UE5 开放世界较吃运存，建议 12GB+ 内存、960x544 低画质单机游玩，联机易触发后台回收。"
         ),
         PrismGamePreset(
@@ -3337,6 +3916,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "DX11 无加密版本，主程序位于 media/yakuza0.exe；关闭 SSAO 与动态阴影可在主流旗舰骁龙上稳跑 60 帧。"
         ),
         PrismGamePreset(
@@ -3357,6 +3940,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0"), syncCpuTopology = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "官方已移除 Denuvo；请在游戏设置中关闭 DirectX 12 API（使用 DX11）与体积雾，以显著提升帧率与稳定性。"
         ),
         PrismGamePreset(
@@ -3371,11 +3959,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "建议在 Steam 属性切至 dx11_non-rt 分支走 DXVK 2.3.1，显存与帧率更稳",
             tipCn = "RE 引擎无 Denuvo，建议在 Steam 测试版切 dx11_non-rt（DX11 非光追分支）搭配 DXVK 2.3.1 稳帧运行。"
         ),
         PrismGamePreset(
@@ -3390,11 +3982,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "建议在 Steam 属性切至 dx11_non-rt 分支走 DXVK 2.3.1，显存与帧率更稳",
             tipCn = "官方已移除 Denuvo；推荐切换 Steam dx11_non-rt 分支运行，阴影缓存设为关闭可减少室内闪烁。"
         ),
         PrismGamePreset(
@@ -3413,6 +4009,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0")),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "MT Framework DX10 动作作，对手机端负载友好，中端骁龙也可在 720p 下稳跑 60 帧。"
         ),
         PrismGamePreset(
@@ -3433,6 +4033,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "官方已移除 Denuvo，DX11 渲染；请将阴影与体积光调至中低，避免帧率超出 60 帧导致动作加速。"
         ),
         PrismGamePreset(
@@ -3452,6 +4056,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0")),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "64 位 DX11 重制版本，优化较轻，主流骁龙芯片在 720p 下容易稳住 60 帧。"
         ),
         PrismGamePreset(
@@ -3472,6 +4080,12 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "原生 DX11（Feature Level 11_1）无 Denuvo；建议 12GB+ 运存机型配合 960x544 低画质与 FSR 性能档稳 30 帧。"
         ),
         PrismGamePreset(
@@ -3487,10 +4101,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "1.10.3",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "32 位 Gamebryo DX9 经典作，使用 DXVK 1.10.3 稳帧；如打大型汉化或 4GB 补丁遇闪退可切 Box64。"
         ),
         PrismGamePreset(
@@ -3511,6 +4129,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "DX9"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Foundation 引擎 DX11 作，游戏内关闭海飞丝发质特效（TressFX）即可大幅提帧并避免闪屏。"
         ),
         PrismGamePreset(
@@ -3526,10 +4148,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "1.10.3",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 3 DX9 潜行动作作，主程序位于 Binaries/Win32/Dishonored.exe；DXVK 1.10.3 兼顾流畅度与低发热。"
         ),
         PrismGamePreset(
@@ -3549,6 +4175,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 3 无 Denuvo 经典作，主程序位于 Binaries/Win32/BatmanAC.exe；建议关闭 PhysX 与曲面细分防止卡顿。"
         ),
         PrismGamePreset(
@@ -3564,10 +4194,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "1.10.3",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 3 DX9 刷宝射击作，主程序位于 Binaries/Win32/Borderlands2.exe；游戏内请将 PhysX 效果设为低。"
         ),
         PrismGamePreset(
@@ -3583,11 +4217,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "1.10.3",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("DX9"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Source 引擎 DX9 解谜名作，对硬件要求低；如遇开场卡顿可在启动参数附加 -novid。"
         ),
         PrismGamePreset(
@@ -3608,6 +4246,9 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "PhyreEngine DX11 移植版，主程序位于 bin/Win32/ed8.exe，建议跳过配置启动器直接启动；开启 Turbo 加速模式体验流畅。"
         ),
         PrismGamePreset(
@@ -3628,6 +4269,9 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "DX11 开放世界港风动作作，主程序为 sdhdship.exe；游戏内将抗锯齿设为标准即可在 720p 流畅运行。"
         ),
         PrismGamePreset(
@@ -3643,14 +4287,16 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 3D 合作射击肉鸽，已附加 -force-gfx-direct；后期多循环弹幕多时建议调低尸体数量与阴影。"
         ),
         PrismGamePreset(
@@ -3666,14 +4312,16 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             execArgs = "-force-gfx-direct",
             isUnity = true,
-            extraEnvVars = "WINEDEBUG=-all",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "Unity 水下开放世界生存作，已配置 -force-gfx-direct；中低水体与阴影下锁 30 帧发热更低。"
         ),
         PrismGamePreset(
@@ -3689,11 +4337,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "DX11 重制版，主程序位于 Build/Final/BioshockHD.exe；负载轻，主流机型 720p 易稳 60 帧。"
         ),
         PrismGamePreset(
@@ -3709,11 +4360,15 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "DX9"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 3 DX11 引擎，主程序位于 Binaries/Win32/BioShockInfinite.exe；中画质流畅稳 60 帧。"
         ),
         PrismGamePreset(
@@ -3733,6 +4388,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "MT Framework DX9 动作 RPG，DXVK 1.10.3 兼容稳健；游戏内关闭 HDR 可减少夜间画面闪烁。"
         ),
         PrismGamePreset(
@@ -3748,11 +4407,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "4A Engine DX11 射击名作，请关闭游戏内 SSAA 与高级物理特效（PhysX）以保持 720p 流畅帧率。"
         ),
         PrismGamePreset(
@@ -3768,11 +4430,16 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "Void Engine DX11（官方已移除 Denuvo）；游戏内开启动态分辨率并设为中低画质稳 30 帧。"
         ),
         PrismGamePreset(
@@ -3788,11 +4455,16 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "CryEngine DX11 沉浸模拟作（官方已移除 Denuvo），主程序位于 Binaries/Danielle/x64/Release/Prey.exe。"
         ),
         PrismGamePreset(
@@ -3813,6 +4485,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "官方已移除 Denuvo；请在设置中关闭 DirectX 12（走 DX11 + DXVK 2.3.1）并关闭 PureHair 发质特效。"
         ),
         PrismGamePreset(
@@ -3832,6 +4509,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010", "PhysX"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "虚幻 3 DX9 经典作，主程序位于 Binaries/ShippingPC-BmGame.exe；请关闭硬件 PhysX 以避免掉帧。"
         ),
         PrismGamePreset(
@@ -3851,6 +4532,10 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(fexEnvOverrides = mapOf("FEX_DYNAMICL1CACHE" to "0"), largeAddressAware = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "DX9 高速动作名作，DXVK 1.10.3 满帧流畅；注意锁定 60 帧并保持 16:9 分辨率防界面错位。"
         ),
         PrismGamePreset(
@@ -3871,6 +4556,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "DX11 移植合集，支持直启 dmc1.exe / dmc2.exe / dmc3.exe 跳过启动器；务必锁 60 帧避免动作倍速。"
         ),
         PrismGamePreset(
@@ -3891,6 +4580,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.JRPG_CLASSIC_GAMEPAD,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "standard_gamepad",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "DX9 固定视角经典重制版（bhd.exe），DXVK 1.10.3 满帧省电；游戏内帧率选项选 60 或可变。"
         ),
         PrismGamePreset(
@@ -3907,11 +4601,15 @@ object PrismGamePresets {
             dxvkVersion = "2.3.1",
             vkd3dVersion = "2.14.1",
             fpsLimit = 30,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(vkd3dLevel = "12_1", vkd3dConfigOverrides = setOf("nodxr"), syncCpuTopology = true),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "官方已移除 Denuvo，RE 引擎纯 DX12（需 VKD3D）；建议旗舰骁龙 12GB+ 运存配合 FSR 与关闭光追稳 30 帧。"
         ),
         PrismGamePreset(
@@ -3932,6 +4630,10 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            ffmpegSoftVideo = true,
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "DX11 传承版（AppID 834530），主程序位于 media/YakuzaKiwami.exe；关闭 SSAO 易稳 60 帧（2025 新版需 DX12）。"
         ),
         PrismGamePreset(
@@ -3952,6 +4654,11 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.STYLISH_ACTION_3D,
+            expertTuning = ExpertTuningSpec(syncCpuTopology = true),
+            recommendedControlsKey = "hack_slash_3d",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
+            recommendedRemoteComponentNote = "可选在组件中心安装 dxvk-2.4.1-gplasync，进一步减轻首次着色器编译卡顿",
             tipCn = "Dragon Engine DX11 传承版（AppID 927380）；游戏内关闭 SSAO、抗锯齿设为 FXAA 配合 30 帧更稳。"
         ),
         PrismGamePreset(
@@ -3967,10 +4674,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "1.10.3",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "32 位 Gamebryo DX9 经典作，使用 DXVK 1.10.3 稳帧；如打大型汉化补丁闪退可在急救箱切 Box64。"
         ),
         PrismGamePreset(
@@ -3986,10 +4697,14 @@ object PrismGamePresets {
             dxwrapper = "dxvk",
             dxvkVersion = "1.10.3",
             fpsLimit = 60,
-            controlStyle = ControlStyle.GAMEPAD,
+            controlStyle = ControlStyle.RELATIVE_MOUSE,
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tuningArchetype = TuningArchetype.FPS_TPS_LOW_LATENCY,
+            expertTuning = ExpertTuningSpec(largeAddressAware = true, inputTypeMask = (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()), exclusiveXInput = false),
+            recommendedControlsKey = "fps_tps_touch",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack", "bgm_video_pack"),
             tipCn = "32 位 Gamebryo DX9 经典作，DXVK 1.10.3 满帧流畅；原版手柄支持有限，建议配合键鼠映射或手柄补丁。"
         ),
         PrismGamePreset(
@@ -4010,6 +4725,9 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tuningArchetype = TuningArchetype.PARRY_SOULSLIKE_3D,
+            recommendedControlsKey = "souls_sekiro_arpg",
+            recommendedRuntimePackIds = listOf("vc_dx_pack", "dx11_audio_pack"),
             tipCn = "64 位 DX11 高速动作 JRPG（ys8.exe），优化出色，主流机型 720p 下易稳 60 帧。"
         )
     )
@@ -4133,6 +4851,129 @@ object PrismGamePresets {
     }
 
     @JvmStatic
+    fun resolveEffectiveExpertTuning(preset: PrismGamePreset): ExpertTuningSpec {
+        val base = archetypeBaselineTuning(preset)
+        val over = preset.expertTuning ?: return base
+        return ExpertTuningSpec(
+            fexEnvOverrides = LinkedHashMap<String, String>(base.fexEnvOverrides).apply { putAll(over.fexEnvOverrides) },
+            box64EnvOverrides = LinkedHashMap<String, String>(base.box64EnvOverrides).apply { putAll(over.box64EnvOverrides) },
+            dxvkMaxFrameLatency = over.dxvkMaxFrameLatency ?: base.dxvkMaxFrameLatency,
+            dxvkConfigOverrides = LinkedHashMap<String, String>(base.dxvkConfigOverrides).apply { putAll(over.dxvkConfigOverrides) },
+            vkd3dLevel = over.vkd3dLevel ?: base.vkd3dLevel,
+            vkd3dConfigOverrides = LinkedHashSet<String>(base.vkd3dConfigOverrides).apply { addAll(over.vkd3dConfigOverrides) },
+            wined3dCsmt = over.wined3dCsmt ?: base.wined3dCsmt,
+            wined3dStrictShaderMath = over.wined3dStrictShaderMath ?: base.wined3dStrictShaderMath,
+            wined3dRenderer = over.wined3dRenderer ?: base.wined3dRenderer,
+            wined3dOffscreenMode = over.wined3dOffscreenMode ?: base.wined3dOffscreenMode,
+            wined3dVideoMemoryMb = over.wined3dVideoMemoryMb ?: base.wined3dVideoMemoryMb,
+            maxDeviceMemoryMb = over.maxDeviceMemoryMb ?: base.maxDeviceMemoryMb,
+            rendererPresentMode = over.rendererPresentMode ?: base.rendererPresentMode,
+            rendererFilterMode = over.rendererFilterMode ?: base.rendererFilterMode,
+            frameGenMode = over.frameGenMode ?: base.frameGenMode,
+            audioDriverOverride = over.audioDriverOverride ?: base.audioDriverOverride,
+            midiSoundFont = over.midiSoundFont ?: base.midiSoundFont,
+            syncCpuTopology = over.syncCpuTopology ?: base.syncCpuTopology,
+            inputTypeMask = over.inputTypeMask ?: base.inputTypeMask,
+            exclusiveXInput = over.exclusiveXInput ?: base.exclusiveXInput,
+            hideCursor = over.hideCursor ?: base.hideCursor,
+            largeAddressAware = over.largeAddressAware || base.largeAddressAware
+        )
+    }
+
+    private fun archetypeBaselineTuning(preset: PrismGamePreset): ExpertTuningSpec {
+        val isWineD3d = preset.dxwrapper.equals("wined3d", ignoreCase = true)
+        val isDx12 = preset.dxwrapper.contains("vkd3d", ignoreCase = true) && !preset.vkd3dVersion.equals("None", ignoreCase = true)
+        val presentByFps = if (preset.fpsLimit in 1..30) "fifo" else "mailbox"
+        val defaultDxvkCfg = if (!isWineD3d) mapOf("dxvk.numCompilerThreads" to "4") else emptyMap()
+        val defaultVkd3dCfg = if (isDx12) setOf("nodxr") else emptySet()
+        val defaultVkd3dLevel = if (isDx12) "12_1" else null
+
+        return when (preset.tuningArchetype) {
+            TuningArchetype.PARRY_ACTION_2D -> ExpertTuningSpec(
+                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+                dxvkConfigOverrides = defaultDxvkCfg,
+                maxDeviceMemoryMb = 4096,
+                rendererPresentMode = presentByFps,
+                frameGenMode = "off"
+            )
+            TuningArchetype.METROIDVANIA_PLATFORMER_2D -> ExpertTuningSpec(
+                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+                dxvkConfigOverrides = defaultDxvkCfg,
+                vkd3dLevel = defaultVkd3dLevel,
+                vkd3dConfigOverrides = defaultVkd3dCfg,
+                maxDeviceMemoryMb = 4096,
+                rendererPresentMode = presentByFps,
+                frameGenMode = "off"
+            )
+            TuningArchetype.PARRY_SOULSLIKE_3D -> ExpertTuningSpec(
+                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+                dxvkConfigOverrides = defaultDxvkCfg,
+                vkd3dLevel = defaultVkd3dLevel,
+                vkd3dConfigOverrides = defaultVkd3dCfg,
+                maxDeviceMemoryMb = 4096,
+                rendererPresentMode = presentByFps,
+                frameGenMode = "off"
+            )
+            TuningArchetype.STYLISH_ACTION_3D -> ExpertTuningSpec(
+                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+                dxvkConfigOverrides = defaultDxvkCfg,
+                vkd3dLevel = defaultVkd3dLevel,
+                vkd3dConfigOverrides = defaultVkd3dCfg,
+                maxDeviceMemoryMb = 4096,
+                rendererPresentMode = presentByFps,
+                frameGenMode = "off"
+            )
+            TuningArchetype.FPS_TPS_LOW_LATENCY -> ExpertTuningSpec(
+                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+                dxvkConfigOverrides = defaultDxvkCfg,
+                vkd3dLevel = defaultVkd3dLevel,
+                vkd3dConfigOverrides = defaultVkd3dCfg,
+                maxDeviceMemoryMb = 4096,
+                rendererPresentMode = presentByFps,
+                frameGenMode = "off",
+                hideCursor = true
+            )
+            TuningArchetype.ISOMETRIC_ACTION_SHMUP -> ExpertTuningSpec(
+                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+                dxvkConfigOverrides = defaultDxvkCfg,
+                wined3dCsmt = if (isWineD3d) true else null,
+                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
+                wined3dRenderer = if (isWineD3d) "gl" else null,
+                maxDeviceMemoryMb = if (!isWineD3d) 4096 else null,
+                rendererPresentMode = if (!isWineD3d) presentByFps else null,
+                frameGenMode = "off"
+            )
+            TuningArchetype.JRPG_CLASSIC_GAMEPAD -> ExpertTuningSpec(
+                dxvkConfigOverrides = defaultDxvkCfg,
+                wined3dCsmt = if (isWineD3d) true else null,
+                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
+                wined3dRenderer = if (isWineD3d) "gl" else null,
+                maxDeviceMemoryMb = if (preset.category == PresetCategory.POPULAR_3D_STEAM || preset.isUnity) 4096 else null
+            )
+            TuningArchetype.UNITY_SIM_STRATEGY -> ExpertTuningSpec(
+                dxvkConfigOverrides = defaultDxvkCfg,
+                maxDeviceMemoryMb = 4096
+            )
+            TuningArchetype.MODERN_DX_STRATEGY -> ExpertTuningSpec(
+                dxvkConfigOverrides = defaultDxvkCfg,
+                maxDeviceMemoryMb = 4096
+            )
+            TuningArchetype.RETRO_DDRAW_OPENGL -> ExpertTuningSpec(
+                wined3dCsmt = if (isWineD3d) true else null,
+                wined3dStrictShaderMath = if (isWineD3d) true else null,
+                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
+                wined3dRenderer = if (isWineD3d) "gl" else null
+            )
+            TuningArchetype.VISUAL_NOVEL_GALGAME -> ExpertTuningSpec(
+                wined3dCsmt = if (isWineD3d) true else null,
+                wined3dStrictShaderMath = if (isWineD3d) true else null,
+                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
+                wined3dRenderer = if (isWineD3d) "gl" else null
+            )
+        }
+    }
+
+    @JvmStatic
     @JvmOverloads
     fun resolveForSoc(
         preset: PrismGamePreset,
@@ -4150,10 +4991,16 @@ object PrismGamePresets {
         var dxwrapper = preset.dxwrapper
         var dxvkVersion = preset.dxvkVersion
         var vkd3dVersion = preset.vkd3dVersion
-        var frameGen = preset.frameGenRecommended
         var fpsLimit = preset.fpsLimit
         val driverVersion: String
         val socNote: String
+
+        val rawExpert = resolveEffectiveExpertTuning(preset)
+        var frameGen = when (rawExpert.frameGenMode) {
+            "off" -> false
+            "on" -> true
+            else -> preset.frameGenRecommended
+        }
 
         when (effective) {
             SocTier.SNAPDRAGON_TURNIP -> {
@@ -4201,35 +5048,73 @@ object PrismGamePresets {
             }
         }
 
+        // Sanitize expert tuning against final resolved wrapper & emulator (zero placebo flags)
+        val isFinalWineD3d = dxwrapper.equals("wined3d", ignoreCase = true)
+        val isFinalDx12 = dxwrapper.contains("vkd3d", ignoreCase = true) && !vkd3dVersion.equals("None", ignoreCase = true)
+        val isBox64 = preset.emulator.equals("Box64", ignoreCase = true)
+        val finalExpert = rawExpert.copy(
+            fexEnvOverrides = if (isBox64) emptyMap() else rawExpert.fexEnvOverrides,
+            box64EnvOverrides = if (isBox64) rawExpert.box64EnvOverrides else emptyMap(),
+            dxvkMaxFrameLatency = if (isFinalWineD3d) null else rawExpert.dxvkMaxFrameLatency,
+            dxvkConfigOverrides = if (isFinalWineD3d) emptyMap() else rawExpert.dxvkConfigOverrides,
+            vkd3dLevel = if (isFinalDx12) (rawExpert.vkd3dLevel ?: "12_1") else null,
+            vkd3dConfigOverrides = if (isFinalDx12) rawExpert.vkd3dConfigOverrides else emptySet(),
+            rendererPresentMode = when {
+                fpsLimit in 1..30 && rawExpert.rendererPresentMode == "mailbox" -> "fifo"
+                else -> rawExpert.rendererPresentMode
+            }
+        )
+
         val combinedEnv = EnvVars(preset.extraEnvVars).apply {
-            if (preset.hideVm) put("FEX_HIDEHYPERVISORBIT", "1")
-            if (preset.isUnity) put("WINEDEBUG", "-all")
+            // Strip any legacy redundant WINEDEBUG if supplied by external catalog JSON
+            if (get("WINEDEBUG").equals("-all", ignoreCase = true)) remove("WINEDEBUG")
+
+            if (!isBox64) {
+                if (preset.hideVm) put("FEX_HIDEHYPERVISORBIT", "1")
+                for ((k, v) in finalExpert.fexEnvOverrides) {
+                    if (k.startsWith("FEX_") && v.isNotBlank()) put(k, v)
+                }
+            } else {
+                for ((k, v) in finalExpert.box64EnvOverrides) {
+                    if (k.startsWith("BOX64_") && v.isNotBlank()) put(k, v)
+                }
+            }
+
+            if (finalExpert.dxvkConfigOverrides.isNotEmpty()) {
+                val dxvkStr = finalExpert.dxvkConfigOverrides.entries.joinToString(";") { "${it.key}=${it.value}" }
+                PrismConfigCode.putMergedEnvVar(this, "DXVK_CONFIG", dxvkStr)
+            }
+            if (finalExpert.vkd3dConfigOverrides.isNotEmpty()) {
+                PrismConfigCode.putMergedEnvVar(this, "VKD3D_CONFIG", finalExpert.vkd3dConfigOverrides.joinToString(","))
+            }
+            if (finalExpert.largeAddressAware) {
+                put("WINE_LARGE_ADDRESS_AWARE", "1")
+            }
+            // Adreno 8xx (8 Elite) requires TU_DEBUG=sysmem on Turnip 27 (noconform was removed in Turnip 27)
             if (effective == SocTier.SNAPDRAGON_8_ELITE && !has("TU_DEBUG")) {
-                put("TU_DEBUG", "noconform,sysmem")
+                put("TU_DEBUG", "sysmem")
             }
         }
 
         val safeEnvForPayload = EnvVars().apply {
-            if (combinedEnv.has("MESA_GL_VERSION_OVERRIDE")) {
-                put("MESA_GL_VERSION_OVERRIDE", combinedEnv.get("MESA_GL_VERSION_OVERRIDE"))
-            }
-            if (combinedEnv.has("WINEESYNC")) {
-                put("WINEESYNC", combinedEnv.get("WINEESYNC"))
-            }
-            if (combinedEnv.has("TU_DEBUG")) {
-                put("TU_DEBUG", combinedEnv.get("TU_DEBUG"))
+            for (k in combinedEnv) {
+                val v = combinedEnv.get(k)
+                if (v.isNotBlank()) put(k, v)
             }
         }.toString()
 
+        val shouldApplyFrameGenEnabled = finalExpert.frameGenMode != null || frameGen ||
+            effective in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END, SocTier.XCLIPSE_RDNA)
+
         val payload = PrismConfigPayload(
-            version = 1,
+            version = 2,
             label = preset.titleCn.take(48),
             screenSize = screenSize,
             displayServer = preset.displayServer,
             renderer = preset.renderer,
-            presentMode = "fifo",
-            filterMode = 0,
-            graphicsDriver = "wrapper",
+            presentMode = finalExpert.rendererPresentMode ?: "fifo",
+            filterMode = finalExpert.rendererFilterMode ?: -1,
+            graphicsDriver = "",
             dxwrapper = dxwrapper,
             frameGenEnabled = frameGen,
             frameGenEngine = "wfg",
@@ -4237,11 +5122,19 @@ object PrismGamePresets {
             frameGenTargetRate = -1,
             frameGenFlowScale = 70,
             emulator = preset.emulator,
-            fexCorePreset = preset.fexCorePreset,
-            box64Preset = preset.box64Preset,
+            fexCorePreset = if (isBox64) "" else preset.fexCorePreset,
+            box64Preset = if (isBox64) preset.box64Preset else "",
             fullscreenStretched = preset.fullscreenStretched,
-            audioDriver = preset.audioDriver,
-            safeEnvVars = safeEnvForPayload
+            audioDriver = finalExpert.audioDriverOverride ?: "",
+            safeEnvVars = safeEnvForPayload,
+            controlsProfileKey = preset.recommendedControlsKey.orEmpty(),
+            applyGraphicsDriver = false,
+            applyPresentMode = finalExpert.rendererPresentMode != null,
+            applyFilterMode = finalExpert.rendererFilterMode != null,
+            applyFrameGenEnabled = shouldApplyFrameGenEnabled,
+            applyFrameGenParams = false,
+            applyFullscreenStretched = false,
+            applyAudioDriver = finalExpert.audioDriverOverride != null
         )
 
         return ResolvedPreset(
@@ -4255,7 +5148,10 @@ object PrismGamePresets {
             fpsLimit = fpsLimit,
             extraEnvVars = combinedEnv.toString(),
             execArgs = preset.execArgs,
-            socAdaptationNote = socNote
+            socAdaptationNote = socNote,
+            recommendedControlsKey = preset.recommendedControlsKey,
+            effectiveExpertTuning = finalExpert,
+            vkd3dLevel = finalExpert.vkd3dLevel ?: "12_1"
         )
     }
 
@@ -4270,10 +5166,105 @@ object PrismGamePresets {
         }
     }
 
+    private fun seedMissingDxWrapperKeys(dxCfg: KeyValueSet) {
+        val seed = KeyValueSet(SAFE_DXWRAPPER_CONFIG_SEED)
+        for (entry in seed) {
+            val k = entry[0]
+            if (dxCfg.get(k).isEmpty()) {
+                dxCfg.put(k, entry[1])
+            }
+        }
+    }
+
+    private fun isCustomAsyncDxvkVersion(version: String): Boolean {
+        val lower = version.trim().lowercase(Locale.ROOT)
+        return lower.contains("async") || lower.contains("sarek")
+    }
+
+    /**
+     * Captures the shortcut's pre-preset values once in `prismPresetSnapshot`, or cleanly restores
+     * the previous preset's changes before applying a new preset (A -> B without leftover keys).
+     */
+    private fun prepareShortcutSnapshotForApply(shortcut: Shortcut): JSONObject {
+        val existingRaw = shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, null)
+        if (!existingRaw.isNullOrBlank()) {
+            val parsed = runCatching { JSONObject(existingRaw) }.getOrNull()
+            val extrasObj = parsed?.optJSONObject("extras")
+            if (parsed != null && extrasObj != null) {
+                // If user manually switched controlsProfile after previous preset auto-mounted one, preserve it
+                val prevAppliedCtrl = parsed.optString("appliedControlsProfile", "").trim()
+                val curCtrl = shortcut.getExtra("controlsProfile", "").trim()
+                val userChangedControlsAfterPreset = curCtrl.isNotEmpty() && curCtrl != prevAppliedCtrl
+                restoreSnapshotExtras(shortcut, extrasObj)
+                if (userChangedControlsAfterPreset) {
+                    shortcut.putExtra("controlsProfile", curCtrl)
+                    extrasObj.put("controlsProfile", curCtrl)
+                }
+                return parsed
+            }
+        }
+        val extrasObj = JSONObject()
+        for (key in SNAPSHOT_TRACKED_KEYS) {
+            val value = shortcut.getExtra(key, null)
+            if (value == null) extrasObj.put(key, JSONObject.NULL)
+            else extrasObj.put(key, value)
+        }
+        return JSONObject().apply {
+            put("v", 1)
+            put("extras", extrasObj)
+        }
+    }
+
+    private fun restoreSnapshotExtras(shortcut: Shortcut, extrasObj: JSONObject) {
+        val iter = extrasObj.keys()
+        while (iter.hasNext()) {
+            val key = iter.next()
+            if (extrasObj.isNull(key)) {
+                shortcut.putExtra(key, null)
+            } else {
+                shortcut.putExtra(key, extrasObj.optString(key, ""))
+            }
+        }
+    }
+
+    /**
+     * Non-destructively restores a shortcut to its exact pre-preset configuration using `prismPresetSnapshot`
+     * (preserving original user envVars, execArgs, custom drivers, FSR/SGSR, LSFG, and custom controls).
+     * Falls back to cleaning preset-managed keys for legacy shortcuts bound before snapshot support.
+     */
+    @JvmStatic
+    fun clearPresetBinding(shortcut: Shortcut): Boolean {
+        val hadPreset = shortcut.getExtra(EXTRA_PRESET_ID, "").isNotBlank() ||
+            shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, "").isNotBlank() ||
+            shortcut.getExtra(EXTRA_CONTROLS_PROFILE_KEY, "").isNotBlank()
+        val snapshotRaw = shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, null)
+        val parsed = if (!snapshotRaw.isNullOrBlank()) runCatching { JSONObject(snapshotRaw) }.getOrNull() else null
+        val extrasObj = parsed?.optJSONObject("extras")
+
+        if (extrasObj != null) {
+            restoreSnapshotExtras(shortcut, extrasObj)
+        } else {
+            val hadAutoControlsKey = shortcut.getExtra(EXTRA_CONTROLS_PROFILE_KEY, "").isNotBlank()
+            for (key in SNAPSHOT_TRACKED_KEYS) {
+                if (key == "controlsProfile" && !hadAutoControlsKey) continue
+                shortcut.putExtra(key, null)
+            }
+        }
+        shortcut.putExtra(EXTRA_PRESET_SNAPSHOT, null)
+        shortcut.putExtra(EXTRA_PRESET_ID, null)
+        shortcut.putExtra("prismSceneProfile", null)
+        shortcut.saveData()
+        return hadPreset
+    }
+
     /**
      * Safely applies a resolved game preset to a Shortcut.
-     * Reuses PrismConfigCode.applyToShortcut and preserves local game paths, saves,
-     * custom installed Vulkan/AdrenoTools drivers across all tiers, and existing user launch args/env vars.
+     * - Records `prismPresetSnapshot` on first apply and restores cleanly on preset switch (A -> B).
+     * - Preserves local game paths, saves, `freedreno`/custom graphics drivers, user FSR/SGSR/LSFG,
+     *   user `DXVK_HUD`, user `TU_DEBUG`, custom `gplasync` DXVK, and pre-existing user `execArgs`/`envVars`.
+     * - Default-mounts ergonomic `.icp` controls for execution-heavy action/shooter games via
+     *   `prismControlsProfileKey` + `InputControlsManager.resolveProfileIdByKey(...)` while keeping
+     *   Galgames/VNs and mouse-only games completely free of gamepad overlays.
      */
     @JvmStatic
     @JvmOverloads
@@ -4282,31 +5273,57 @@ object PrismGamePresets {
         shortcut: Shortcut,
         preset: PrismGamePreset,
         requestedTier: SocTier = SocTier.AUTO,
-        detectedTierOverride: SocTier? = null
+        detectedTierOverride: SocTier? = null,
+        applyControlsProfile: Boolean = true
     ): ResolvedPreset {
         val detected = detectedTierOverride ?: detectDeviceSocTier(context)
         val resolved = resolveForSoc(preset, requestedTier, detected)
+        val expert = resolved.effectiveExpertTuning
 
-        // Snapshot user's pre-existing TU_DEBUG before PrismConfigCode.applyToShortcut merges payload safeEnvVars
+        // 0. Snapshot original user config (or restore clean pre-preset state when switching A -> B)
+        val snapshot = prepareShortcutSnapshotForApply(shortcut)
+
+        // Snapshot user's pre-existing TU_DEBUG & controlsProfile before applying
         val preExistingTuDebug = EnvVars(
             shortcut.getExtra("envVars", shortcut.container.envVars ?: "").orEmpty()
         ).get("TU_DEBUG").trim()
+        val preExistingControlsProfile = shortcut.getExtra("controlsProfile", "").trim()
         val payloadToApply = stripTuDebugIfPreserved(resolved.payload, preExistingTuDebug)
 
-        // 1. Apply shared PrismConfigPayload fields cleanly
-        PrismConfigCode.applyToShortcut(shortcut, payloadToApply)
+        // 1. Apply shared PrismConfigPayload fields without clobbering user driver/filter/LSFG/HUD (single save at end)
+        PrismConfigCode.applyToShortcut(shortcut, payloadToApply, save = false)
 
-        // 2. Apply DX wrapper config (version, framerate cap, VKD3D, CNC-DDraw)
+        // 2. Apply DX wrapper config (complete WineD3D seed, maxFrameLatency, VKD3D level, DDraw, preserve custom async DXVK)
         val rawDx = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig ?: "").orEmpty()
         val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
-        if (!resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true) && resolved.dxvkVersion.isNotBlank()) {
+        seedMissingDxWrapperKeys(dxCfg)
+
+        val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
+        val existingDxvkVersion = dxCfg.get("version").trim()
+        val keepUserAsyncDxvk = !isWineD3d &&
+            resolved.effectiveSocTier !in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END) &&
+            isCustomAsyncDxvkVersion(existingDxvkVersion)
+        if (!isWineD3d && resolved.dxvkVersion.isNotBlank() && !keepUserAsyncDxvk) {
             dxCfg.put("version", resolved.dxvkVersion)
+            dxCfg.put("async", "0")
+            dxCfg.put("asyncCache", "0")
         }
         dxCfg.put("framerate", resolved.fpsLimit.toString())
         dxCfg.put("vkd3dVersion", resolved.vkd3dVersion)
+        if (!resolved.vkd3dVersion.equals("None", ignoreCase = true)) {
+            dxCfg.put("vkd3dLevel", resolved.vkd3dLevel)
+        }
         dxCfg.put("ddrawrapper", resolved.ddrawWrapper)
-        dxCfg.put("async", "0")
-        dxCfg.put("asyncCache", "0")
+        if (!isWineD3d && expert.dxvkMaxFrameLatency != null) {
+            dxCfg.put("maxFrameLatency", if (expert.dxvkMaxFrameLatency) "1" else "0")
+        }
+        if (isWineD3d) {
+            expert.wined3dCsmt?.let { dxCfg.put("csmt", if (it) "3" else "0") }
+            expert.wined3dStrictShaderMath?.let { dxCfg.put("strict_shader_math", if (it) "1" else "0") }
+            expert.wined3dOffscreenMode?.let { dxCfg.put("OffscreenRenderingMode", it) }
+            expert.wined3dRenderer?.let { dxCfg.put("renderer", it) }
+            expert.wined3dVideoMemoryMb?.let { if (it > 0) dxCfg.put("videoMemorySize", it.toString()) }
+        }
         shortcut.putExtra("dxwrapperConfig", dxCfg.toString())
 
         // 3. Adapt graphicsDriverConfig safely without clobbering any custom driver the user chose
@@ -4318,14 +5335,14 @@ object PrismGamePresets {
         if (shouldFillDefaultDriverVersion(resolved.effectiveSocTier, currentVersion)) {
             gfxMap["version"] = resolved.driverVersion
         }
-        if ((preset.isUnity || preset.category == PresetCategory.POPULAR_3D_STEAM) &&
-            (gfxMap["maxDeviceMemory"]?.toIntOrNull() ?: 0) <= 0
-        ) {
-            gfxMap["maxDeviceMemory"] = "4096"
+        val targetVram = expert.maxDeviceMemoryMb
+            ?: if (preset.isUnity || preset.category == PresetCategory.POPULAR_3D_STEAM) 4096 else 0
+        if (targetVram > 0 && (gfxMap["maxDeviceMemory"]?.toIntOrNull() ?: 0) <= 0) {
+            gfxMap["maxDeviceMemory"] = targetVram.toString()
         }
         shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
 
-        // 4. Control style (Direct Touch / Gamepad / Relative Mouse)
+        // 4. Control style (Direct Touch / Gamepad / Relative Mouse) + ergonomic .icp auto-mount
         when (preset.controlStyle) {
             ControlStyle.DIRECT_TOUCH -> {
                 shortcut.putExtra("simTouchScreen", "1")
@@ -4340,8 +5357,33 @@ object PrismGamePresets {
                 shortcut.putExtra("enableRelativeMouse", "1")
             }
         }
+        var appliedControlsId = ""
+        if (applyControlsProfile) {
+            val ctrlKey = resolved.recommendedControlsKey?.trim().orEmpty()
+            if (ctrlKey.isNotEmpty()) {
+                shortcut.putExtra(EXTRA_CONTROLS_PROFILE_KEY, ctrlKey)
+                val userAlreadyHasCustomProfile = preExistingControlsProfile.isNotEmpty() && preExistingControlsProfile != "0"
+                if (!userAlreadyHasCustomProfile && context != null) {
+                    val resolvedId = runCatching {
+                        InputControlsManager(context.applicationContext).resolveProfileIdByKey(ctrlKey)
+                    }.getOrDefault(0)
+                    if (resolvedId > 0) {
+                        appliedControlsId = resolvedId.toString()
+                        shortcut.putExtra("controlsProfile", appliedControlsId)
+                    }
+                }
+            } else {
+                shortcut.putExtra(EXTRA_CONTROLS_PROFILE_KEY, null)
+            }
+        }
 
-        // 5. Locale, FFmpeg software video decoding, WinComponents, StartupSelection
+        // 5. Expert input / audio / CPU / locale / video / wincomponents / startupSelection
+        expert.inputTypeMask?.let { shortcut.putExtra("inputType", it.toString()) }
+        expert.exclusiveXInput?.let { shortcut.putExtra("exclusiveXInput", if (it) "1" else "0") }
+        expert.hideCursor?.let { shortcut.putExtra("hideCursor", if (it) "1" else "0") }
+        expert.midiSoundFont?.takeIf { it.isNotBlank() }?.let { shortcut.putExtra("midiSoundFont", it) }
+        expert.syncCpuTopology?.let { shortcut.putExtra("syncCpuTopology", if (it) "1" else "0") }
+
         if (preset.locale.isNotBlank()) {
             shortcut.putExtra("lc_all", preset.locale)
         }
@@ -4368,7 +5410,7 @@ object PrismGamePresets {
             shortcut.putExtra("execArgs", mergedArgs)
         }
 
-        // 7. Merge extended envVars without dropping existing keys or overriding user's TU_DEBUG
+        // 7. Merge extended envVars cleanly (key-level merge for DXVK_CONFIG / VKD3D_CONFIG / TU_DEBUG; preserve user TU_DEBUG)
         if (resolved.extraEnvVars.isNotBlank()) {
             val env = EnvVars(shortcut.getExtra("envVars", shortcut.container.envVars ?: "").orEmpty())
             val extra = EnvVars(resolved.extraEnvVars)
@@ -4377,16 +5419,22 @@ object PrismGamePresets {
                 val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) &&
                     (preExistingTuDebug.isNotEmpty() || env.get("TU_DEBUG").isNotBlank())
                 if (value.isNotBlank() && !skipTuDebug) {
-                    env.put(key, value)
+                    PrismConfigCode.putMergedEnvVar(env, key, value)
                 }
             }
             if (preExistingTuDebug.isNotEmpty()) {
                 env.put("TU_DEBUG", preExistingTuDebug)
             }
+            if (extra.has("MESA_GL_VERSION_OVERRIDE")) {
+                shortcut.putExtra("autoMesaGlVersionOverride", "0")
+            }
             shortcut.putExtra("envVars", env.toString())
         }
 
-        shortcut.putExtra("prismPresetId", preset.id)
+        snapshot.put("presetId", preset.id)
+        snapshot.put("appliedControlsProfile", appliedControlsId)
+        shortcut.putExtra(EXTRA_PRESET_SNAPSHOT, snapshot.toString())
+        shortcut.putExtra(EXTRA_PRESET_ID, preset.id)
         shortcut.saveData()
         return resolved
     }
@@ -4405,22 +5453,43 @@ object PrismGamePresets {
     ): ResolvedPreset {
         val detected = detectedTierOverride ?: detectDeviceSocTier(context)
         val resolved = resolveForSoc(preset, requestedTier, detected)
+        val expert = resolved.effectiveExpertTuning
 
         val preExistingTuDebug = EnvVars(container.envVars.orEmpty()).get("TU_DEBUG").trim()
         val payloadToApply = stripTuDebugIfPreserved(resolved.payload, preExistingTuDebug)
 
-        PrismConfigCode.applyToContainer(container, payloadToApply)
+        PrismConfigCode.applyToContainer(container, payloadToApply, save = false)
 
         val rawDx = container.dxWrapperConfig.orEmpty()
         val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
-        if (!resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true) && resolved.dxvkVersion.isNotBlank()) {
+        seedMissingDxWrapperKeys(dxCfg)
+
+        val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
+        val existingDxvkVersion = dxCfg.get("version").trim()
+        val keepUserAsyncDxvk = !isWineD3d &&
+            resolved.effectiveSocTier !in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END) &&
+            isCustomAsyncDxvkVersion(existingDxvkVersion)
+        if (!isWineD3d && resolved.dxvkVersion.isNotBlank() && !keepUserAsyncDxvk) {
             dxCfg.put("version", resolved.dxvkVersion)
+            dxCfg.put("async", "0")
+            dxCfg.put("asyncCache", "0")
         }
         dxCfg.put("framerate", resolved.fpsLimit.toString())
         dxCfg.put("vkd3dVersion", resolved.vkd3dVersion)
+        if (!resolved.vkd3dVersion.equals("None", ignoreCase = true)) {
+            dxCfg.put("vkd3dLevel", resolved.vkd3dLevel)
+        }
         dxCfg.put("ddrawrapper", resolved.ddrawWrapper)
-        dxCfg.put("async", "0")
-        dxCfg.put("asyncCache", "0")
+        if (!isWineD3d && expert.dxvkMaxFrameLatency != null) {
+            dxCfg.put("maxFrameLatency", if (expert.dxvkMaxFrameLatency) "1" else "0")
+        }
+        if (isWineD3d) {
+            expert.wined3dCsmt?.let { dxCfg.put("csmt", if (it) "3" else "0") }
+            expert.wined3dStrictShaderMath?.let { dxCfg.put("strict_shader_math", if (it) "1" else "0") }
+            expert.wined3dOffscreenMode?.let { dxCfg.put("OffscreenRenderingMode", it) }
+            expert.wined3dRenderer?.let { dxCfg.put("renderer", it) }
+            expert.wined3dVideoMemoryMb?.let { if (it > 0) dxCfg.put("videoMemorySize", it.toString()) }
+        }
         container.setDXWrapperConfig(dxCfg.toString())
 
         val rawGfx = container.graphicsDriverConfig.orEmpty().ifBlank { SAFE_GFX_CONFIG_SEED }
@@ -4429,9 +5498,36 @@ object PrismGamePresets {
         if (shouldFillDefaultDriverVersion(resolved.effectiveSocTier, currentVersion)) {
             gfxMap["version"] = resolved.driverVersion
         }
+        val targetVram = expert.maxDeviceMemoryMb
+            ?: if (preset.isUnity || preset.category == PresetCategory.POPULAR_3D_STEAM) 4096 else 0
+        if (targetVram > 0 && (gfxMap["maxDeviceMemory"]?.toIntOrNull() ?: 0) <= 0) {
+            gfxMap["maxDeviceMemory"] = targetVram.toString()
+        }
         container.setGraphicsDriverConfig(GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
 
-        container.putExtra("simTouchScreen", if (preset.controlStyle == ControlStyle.DIRECT_TOUCH) "1" else "0")
+        when (preset.controlStyle) {
+            ControlStyle.DIRECT_TOUCH -> {
+                container.putExtra("simTouchScreen", "1")
+                container.putExtra("enableRelativeMouse", "0")
+            }
+            ControlStyle.GAMEPAD -> {
+                container.putExtra("simTouchScreen", "0")
+                container.putExtra("enableRelativeMouse", "0")
+            }
+            ControlStyle.RELATIVE_MOUSE -> {
+                container.putExtra("simTouchScreen", "0")
+                container.putExtra("enableRelativeMouse", "1")
+            }
+        }
+        expert.inputTypeMask?.let { container.setInputType(it) }
+        expert.exclusiveXInput?.let { container.setExclusiveXInput(it) }
+        expert.hideCursor?.let { container.putExtra("hideCursor", if (it) "1" else "0") }
+        expert.midiSoundFont?.takeIf { it.isNotBlank() }?.let { container.setMidiSoundFont(it) }
+        expert.syncCpuTopology?.let { container.setSyncCpuTopology(it) }
+        if (preset.category == PresetCategory.GALGAME_VN || preset.category == PresetCategory.RETRO_STRATEGY) {
+            container.putExtra("autoProxyDlls", "1")
+        }
+
         if (preset.locale.isNotBlank()) {
             container.setLC_ALL(preset.locale)
         }
@@ -4453,14 +5549,18 @@ object PrismGamePresets {
                 val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) &&
                     (preExistingTuDebug.isNotEmpty() || env.get("TU_DEBUG").isNotBlank())
                 if (value.isNotBlank() && !skipTuDebug) {
-                    env.put(key, value)
+                    PrismConfigCode.putMergedEnvVar(env, key, value)
                 }
             }
             if (preExistingTuDebug.isNotEmpty()) {
                 env.put("TU_DEBUG", preExistingTuDebug)
             }
+            if (extra.has("MESA_GL_VERSION_OVERRIDE")) {
+                container.putExtra("autoMesaGlVersionOverride", "0")
+            }
             container.setEnvVars(env.toString())
         }
+        container.putExtra(EXTRA_PRESET_ID, preset.id)
         container.saveData()
         return resolved
     }
@@ -4753,6 +5853,10 @@ object PrismGamePresets {
                     winComponents = obj.optString("winComponents", ""),
                     startupSelection = if (obj.has("startupSelection")) obj.optInt("startupSelection", 1).toByte() else null,
                     recommendedRuntimes = readStringList(obj.optJSONArray("recommendedRuntimes")),
+                    tuningArchetype = TuningArchetype.fromId(obj.optString("tuningArchetype")) ?: TuningArchetype.MODERN_DX_STRATEGY,
+                    recommendedControlsKey = obj.optString("recommendedControlsKey", "").trim().takeIf { it in VALID_CONTROLS_PROFILE_KEYS },
+                    recommendedRuntimePackIds = readStringList(obj.optJSONArray("recommendedRuntimePackIds")).filter { it in VALID_RUNTIME_PACK_IDS },
+                    recommendedRemoteComponentNote = obj.optString("recommendedRemoteComponentNote", "").trim(),
                     tipCn = tipCn
                 )
             )

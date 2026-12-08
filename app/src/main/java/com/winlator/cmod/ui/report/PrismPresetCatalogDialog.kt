@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Refresh
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.R
+import com.winlator.cmod.components.WindowsComponents
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.ui.atelierTopSpecular
 import com.winlator.cmod.ui.prismSpectralBorder
@@ -84,49 +86,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object PrismPresetCatalogHost {
-    private val PRESET_MANAGED_EXTRA_KEYS = listOf(
-        "prismPresetId",
-        "prismSceneProfile",
-        "screenSize",
-        "displayServer",
-        "rendererNative",
-        "useDisplayX",
-        "rendererPresentMode",
-        "rendererFilterMode",
-        "graphicsFilterMode",
-        "graphicsDriver",
-        "graphicsDriverConfig",
-        "dxwrapper",
-        "dxwrapperConfig",
-        "emulator",
-        "fexcorePreset",
-        "box64Preset",
-        "audioDriver",
-        "fullscreenStretched",
-        "simTouchScreen",
-        "enableRelativeMouse",
-        "lc_all",
-        "builtinDecoder",
-        "softwareDecoding",
-        "wincomponents",
-        "startupSelection",
-        "autoProxyDlls",
-        "execArgs",
-        "envVars",
-        "frameGen",
-        "frameGenEngine",
-        "frameGenMultiplier",
-        "frameGenTargetRate",
-        "frameGenFlowScale"
-    )
-
     @JvmStatic
-    fun clearPresetBinding(shortcut: Shortcut) {
-        for (key in PRESET_MANAGED_EXTRA_KEYS) {
-            shortcut.putExtra(key, null)
-        }
-        shortcut.saveData()
-    }
+    fun clearPresetBinding(shortcut: Shortcut): Boolean =
+        PrismGamePresets.clearPresetBinding(shortcut)
 
     /**
      * Opens the Game Preset Catalog dialog for a specific Shortcut,
@@ -173,6 +135,11 @@ object PrismPresetCatalogHost {
                                     onApplied?.run()
                                 }
                             } else null,
+                            onOpenRuntimePacks = shortcut.container?.let { container ->
+                                { packIds ->
+                                    WindowsComponents.show(activity, container, packIds)
+                                }
+                            },
                             onDismiss = { dialog.dismiss() },
                             onApplyPreset = { _, preset, socTier, _ ->
                                 val resolved = PrismGamePresets.applyPresetToShortcut(activity, shortcut, preset, socTier)
@@ -235,7 +202,8 @@ internal fun PrismPresetCatalogCard(
     onDismiss: () -> Unit,
     onApplyPreset: (targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit,
     appliedPresetLabel: String? = null,
-    onClearPreset: (() -> Unit)? = null
+    onClearPreset: (() -> Unit)? = null,
+    onOpenRuntimePacks: ((List<String>) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -695,8 +663,20 @@ internal fun PrismPresetCatalogCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val matchControlsLabel = bestMatchResolved.recommendedControlsLabel()
+                            val matchSub = buildString {
+                                append(bestMatchResolved.dxSummaryLabel())
+                                append(" · ")
+                                append(bestMatchResolved.payload.emulator)
+                                append(" · ")
+                                append(formatFps(bestMatchResolved.fpsLimit))
+                                if (matchControlsLabel.isNotBlank()) {
+                                    append(" · ")
+                                    append(matchControlsLabel)
+                                }
+                            }
                             Text(
-                                text = "${bestMatchResolved.dxSummaryLabel()} · ${bestMatchResolved.payload.emulator} · ${formatFps(bestMatchResolved.fpsLimit)}",
+                                text = matchSub,
                                 style = MaterialTheme.typography.labelSmall.technicalMonospace(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -755,6 +735,7 @@ internal fun PrismPresetCatalogCard(
                             onToggleExpand = {
                                 expandedPresetId = if (expanded) null else preset.id
                             },
+                            onOpenRuntimePacks = onOpenRuntimePacks,
                             onApply = {
                                 onApplyPreset(selectedTargetId, preset, selectedSocTier, resolved)
                             }
@@ -816,8 +797,15 @@ private fun PresetItemCard(
     isAutoMatched: Boolean,
     tokens: PrismVisualTokens,
     onToggleExpand: () -> Unit,
+    onOpenRuntimePacks: ((List<String>) -> Unit)? = null,
     onApply: () -> Unit
 ) {
+    val context = LocalContext.current
+    val controlsLabel = remember(resolved) { resolved.recommendedControlsLabel() }
+    val expertSummary = remember(resolved) { resolved.expertSummaryLabel() }
+    val runtimePackTitles = remember(preset.recommendedRuntimePackIds) {
+        WindowsComponents.bundleTitles(context, preset.recommendedRuntimePackIds)
+    }
     Surface(
         onClick = onToggleExpand,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
@@ -875,7 +863,10 @@ private fun PresetItemCard(
             ) {
                 PresetSpecTag(resolved.dxSummaryLabel(), tokens)
                 PresetSpecTag(formatFps(resolved.fpsLimit), tokens)
-                PresetSpecTag(controlShortLabel(preset.controlStyle), tokens)
+                PresetSpecTag(
+                    controlsLabel.ifBlank { controlShortLabel(preset.controlStyle) },
+                    tokens
+                )
                 PresetSpecTag(resolved.payload.emulator, tokens)
                 if (preset.isUnity) PresetSpecTag("Unity", tokens)
             }
@@ -892,11 +883,17 @@ private fun PresetItemCard(
                         add(uiStr(R.string.prism_config_row_res) to resolved.payload.screenSize.replace("x", "×"))
                         val displayLabel = if (resolved.payload.displayServer == "java") "X11" else "X++"
                         add(uiStr(R.string.prism_config_row_render) to "$displayLabel · ${resolved.payload.renderer}")
-                        add(uiStr(R.string.prism_config_row_driver) to "Wrapper (${resolved.driverVersion})")
+                        add(uiStr(R.string.prism_config_row_driver) to resolved.driverVersion)
                         add(uiStr(R.string.prism_config_row_dx) to resolved.dxSummaryLabel())
                         add(uiStr(R.string.prism_config_row_emu) to resolved.payload.emulator)
                         add(uiStr(R.string.prism_preset_row_fps) to formatFps(resolved.fpsLimit))
                         add(uiStr(R.string.prism_preset_row_control) to controlFullLabel(preset.controlStyle))
+                        if (controlsLabel.isNotBlank()) {
+                            add(uiStr(R.string.prism_preset_row_controls_profile) to controlsLabel)
+                        }
+                        if (expertSummary.isNotBlank()) {
+                            add(uiStr(R.string.prism_preset_row_expert) to expertSummary)
+                        }
                         if (preset.locale.isNotBlank()) {
                             add(uiStr(R.string.prism_preset_row_locale) to preset.locale)
                         }
@@ -907,8 +904,13 @@ private fun PresetItemCard(
                         if (flags.isNotBlank()) {
                             add(uiStr(R.string.prism_preset_row_flags) to flags)
                         }
-                        if (preset.recommendedRuntimes.isNotEmpty()) {
-                            add(uiStr(R.string.prism_preset_row_runtimes) to preset.recommendedRuntimes.joinToString(" / "))
+                        val runtimesDisplay = when {
+                            runtimePackTitles.isNotEmpty() -> runtimePackTitles.joinToString(" / ")
+                            preset.recommendedRuntimes.isNotEmpty() -> preset.recommendedRuntimes.joinToString(" / ")
+                            else -> ""
+                        }
+                        if (runtimesDisplay.isNotBlank()) {
+                            add(uiStr(R.string.prism_preset_row_runtimes) to runtimesDisplay)
                         }
                     }
 
@@ -979,11 +981,50 @@ private fun PresetItemCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            if (preset.recommendedRemoteComponentNote.isNotBlank()) {
+                                Text(
+                                    text = "${uiStr(R.string.prism_preset_row_remote_opt)}: ${preset.recommendedRemoteComponentNote}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(
                                 text = resolved.socAdaptationNote,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+
+                    if (onOpenRuntimePacks != null && preset.recommendedRuntimePackIds.isNotEmpty()) {
+                        Surface(
+                            onClick = { onOpenRuntimePacks(preset.recommendedRuntimePackIds) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Extension,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = uiStr(R.string.prism_preset_install_runtimes_btn),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 

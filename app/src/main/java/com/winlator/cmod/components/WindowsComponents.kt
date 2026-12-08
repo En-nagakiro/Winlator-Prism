@@ -52,14 +52,38 @@ import kotlinx.coroutines.withContext
 
 /** All entry points operate on the same container prefix, including entry from a game's editor. */
 object WindowsComponents {
-    @JvmStatic fun show(context: Context, container: Container) {
+    @JvmStatic
+    @JvmOverloads
+    fun show(
+        context: Context,
+        container: Container,
+        highlightBundleIds: List<String> = emptyList()
+    ) {
         val dialog = ComponentDialog(context)
         dialog.setContentView(ComposeView(context).apply {
-            setContent { WinZTheme { ComponentsPage(container, dialog::dismiss) } }
+            setContent {
+                WinZTheme {
+                    ComponentsPage(
+                        container = container,
+                        close = dialog::dismiss,
+                        highlightBundleIds = highlightBundleIds.toSet()
+                    )
+                }
+            }
         })
         dialog.setCanceledOnTouchOutside(false)
         dialog.show()
         dialog.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    @JvmStatic
+    fun bundleTitles(context: Context, bundleIds: List<String>): List<String> {
+        if (bundleIds.isEmpty()) return emptyList()
+        val isZh = PrismComponentMetadata.isZh(context)
+        val byId = PrismComponentMetadata.fixBundles.associateBy { it.id }
+        return bundleIds.mapNotNull { id ->
+            byId[id]?.let { if (isZh) it.titleZh else it.titleEn }
+        }
     }
 }
 
@@ -505,7 +529,11 @@ internal object PrismComponentMetadata {
 }
 
 @Composable
-private fun ComponentsPage(container: Container, close: () -> Unit) {
+private fun ComponentsPage(
+    container: Container,
+    close: () -> Unit,
+    highlightBundleIds: Set<String> = emptySet()
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val scope = rememberCoroutineScope()
@@ -517,7 +545,12 @@ private fun ComponentsPage(container: Container, close: () -> Unit) {
     var stage by remember { mutableStateOf("") }
     var progress by remember { mutableFloatStateOf(0f) }
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(PrismComponentCategory.ALL) }
+    var category by remember {
+        mutableStateOf(
+            if (highlightBundleIds.isNotEmpty()) PrismComponentCategory.BUNDLES
+            else PrismComponentCategory.ALL
+        )
+    }
     var offlineOnly by remember { mutableStateOf(false) }
     var legacyExpanded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -659,8 +692,9 @@ private fun ComponentsPage(container: Container, close: () -> Unit) {
     val installedCount = remember(catalog, installed) {
         catalog.count { !it.name.endsWith("_dll") && (it.name in installed || "${it.name}_dll" in installed) }
     }
-    val matchingBundles = remember(query, category, catalog) {
-        if (catalog.isEmpty()) emptyList() else PrismComponentMetadata.filterBundles(query, category)
+    val matchingBundles = remember(query, category, catalog, highlightBundleIds) {
+        if (catalog.isEmpty()) emptyList()
+        else PrismComponentMetadata.filterBundles(query, category).sortedByDescending { it.id in highlightBundleIds }
     }
     val filteredComponents = remember(catalog, query, category, offlineOnly, installed, byName) {
         PrismComponentMetadata.filterComponents(catalog, query, category, offlineOnly, installed, byName)
@@ -844,6 +878,7 @@ private fun ComponentsPage(container: Container, close: () -> Unit) {
                             available = available,
                             installed = installed,
                             missingCount = missingCount,
+                            highlighted = bundle.id in highlightBundleIds,
                             enabled = available.isNotEmpty() && busy == null,
                             onAction = { operateBundle(bundle) }
                         )
@@ -992,6 +1027,7 @@ private fun FixBundleCard(
     available: List<Component>,
     installed: Set<String>,
     missingCount: Int,
+    highlighted: Boolean = false,
     enabled: Boolean,
     onAction: () -> Unit
 ) {
@@ -1000,9 +1036,12 @@ private fun FixBundleCard(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            0.75.dp,
-            if (allReady) MaterialTheme.colorScheme.outlineVariant
-            else MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+            if (highlighted) 1.25.dp else 0.75.dp,
+            when {
+                highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                allReady -> MaterialTheme.colorScheme.outlineVariant
+                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+            }
         ),
         tonalElevation = 0.dp
     ) {

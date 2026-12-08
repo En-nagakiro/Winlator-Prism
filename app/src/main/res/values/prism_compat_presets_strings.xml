@@ -27,7 +27,7 @@
 
     <!-- Prism One-Tap Game Preset Catalog -->
     <string name="prism_lib_action_presets">Game Presets</string>
-    <string name="prism_preset_dialog_eyebrow">PRISM GAME PRESETS</string>
+    <string name="prism_preset_dialog_eyebrow">GAME PRESETS</string>
     <string name="prism_preset_dialog_title">Game Presets</string>
     <string name="prism_preset_dialog_entry_btn">Browse Game Presets</string>
     <string name="prism_preset_dialog_entry_sub">%1$d PC game profiles with automatic SoC driver &amp; DXVK adaptation</string>
@@ -48,13 +48,17 @@
     <string name="prism_preset_match_banner">Auto-Matched for This Game</string>
     <string name="prism_preset_apply_btn">Apply Preset</string>
     <string name="prism_preset_applied_toast">Applied "%2$s" preset to %1$s (%3$s)</string>
-    <string name="prism_preset_safe_note">Syncs graphics, DX layer, FPS cap, and controls only — preserves local game paths, saves, and installed drivers.</string>
+    <string name="prism_preset_safe_note">Applies tuned graphics, DX, emulator, and ergonomic touch layout (for action games) — preserves local game paths, saves, custom drivers, and user-edited controls; reset restores previous settings.</string>
     <string name="prism_preset_empty">No matching game presets found</string>
     <string name="prism_preset_refresh_cd">Sync online preset catalog</string>
     <string name="prism_preset_refresh_ok">Preset catalog updated (%1$d games)</string>
     <string name="prism_preset_refresh_offline">Offline — using built-in offline catalog (%1$d games)</string>
     <string name="prism_preset_row_fps">FPS Limit</string>
     <string name="prism_preset_row_control">Controls</string>
+    <string name="prism_preset_row_controls_profile">Touch Layout</string>
+    <string name="prism_preset_row_expert">Expert Tuning</string>
+    <string name="prism_preset_row_remote_opt">Optional Component</string>
+    <string name="prism_preset_install_runtimes_btn">Install Recommended Runtimes</string>
     <string name="prism_preset_row_locale">Locale</string>
     <string name="prism_preset_row_video">Video Decode</string>
     <string name="prism_preset_row_flags">Special Fixes</string>
@@ -67,7 +71,7 @@
     <string name="prism_preset_count_badge">%1$d presets</string>
     <string name="prism_preset_bound_label">Applied: %1$s</string>
     <string name="prism_preset_reset_btn">Reset Preset</string>
-    <string name="prism_preset_reset_toast">Preset cleared; restored container defaults</string>
+    <string name="prism_preset_reset_toast">Preset removed; restored previous settings</string>
     <string name="prism_artwork_menu_title">Artwork</string>
     <string name="prism_artwork_pick_custom">Choose Custom Image</string>
     <string name="prism_artwork_refetch_auto">Re-fetch Official Artwork</string>
