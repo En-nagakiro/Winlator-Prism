@@ -99,7 +99,14 @@ public final class OpenGLDriverDefaults {
         String soc = android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : "";
         String renderer = "";
         try { renderer = GPUInformation.getRenderer(null, context); } catch (Throwable ignored) {}
-        return !isAdreno825(renderer, soc);
+        return !isBundledFreedrenoUnsupported(renderer, soc);
+    }
+
+    static boolean isBundledFreedrenoUnsupported(String renderer, String soc) {
+        if (isAdreno825(renderer, soc)) return true;
+        String gpu = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
+        return gpu.contains("adreno") &&
+                java.util.regex.Pattern.compile("(?<![0-9])(812|845|850)(?![0-9])").matcher(gpu).find();
     }
 
     static boolean isAdreno825(String renderer, String soc) {
@@ -107,6 +114,12 @@ public final class OpenGLDriverDefaults {
         String model = soc == null ? "" : soc.toLowerCase(Locale.ROOT);
         return model.contains("sm8735") || (gpu.contains("adreno") &&
                 java.util.regex.Pattern.compile("(?<![0-9])825(?![0-9])").matcher(gpu).find());
+    }
+
+    public static boolean isArmMaliFamily(String renderer) {
+        if (renderer == null) return false;
+        String lower = renderer.toLowerCase(Locale.ROOT);
+        return lower.contains("mali") || lower.contains("immortalis");
     }
 
     public static boolean isTurnipDriver(String version) {

@@ -34,7 +34,7 @@
     <string name="prism_adv_hint_gl_driver">Freedreno for Snapdragon open drivers; Zink translates to Vulkan.</string>
     <string name="prism_adv_hint_freedreno_ver">OpenGL Mesa build used with Freedreno; keep Bundled by default.</string>
     <string name="prism_adv_hint_vk_extensions">Disable specific extensions when diagnosing driver crashes.</string>
-    <string name="prism_adv_hint_turnip_mode">Try Sysmem if textures or shadows glitch.</string>
+    <string name="prism_adv_hint_turnip_mode">Defaults to Sysmem for stability (needed on Adreno 830); try None or Gmem on 8 Gen 2/3 if stable.</string>
     <string name="prism_adv_hint_vk_version">Keep 1.3 for modern games; lower only for older drivers.</string>
     <string name="prism_adv_hint_gpu_name">Spoofs GPU model for games with strict checks.</string>
     <string name="prism_adv_hint_max_vram">0 = unlimited; cap at 2048–4096 if legacy games misread VRAM.</string>
@@ -107,7 +107,7 @@
     <string name="prism_comp_guide_runtime">Wine &amp; Proton layers; ARM64EC offers best speed and compatibility.</string>
     <string name="prism_comp_guide_graphics">DXVK handles DX9–11, VKD3D handles DX12; gplasync cuts shader stutter.</string>
     <string name="prism_comp_guide_emulator">ARM64EC defaults to FEXCore; try WOWBox64 for 32-bit compatibility.</string>
-    <string name="prism_comp_guide_drivers">Turnip for Snapdragon Adreno; Mali &amp; 8 Elite should use System driver.</string>
+    <string name="prism_comp_guide_drivers">Turnip v27+ for Snapdragon Adreno (incl. 8 Elite); try Qualcomm v891/v886 or System if glitches occur; Mali/Dimensity use System.</string>
     <string name="prism_comp_guide_installed">Review or remove installed runtime components and drivers.</string>
     <string name="prism_comp_empty_installed">No removable components installed yet.</string>
     <string name="prism_comp_empty_search">No components match \"%1$s\".</string>

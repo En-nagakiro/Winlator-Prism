@@ -11,7 +11,7 @@
     <string name="prism_crash_fix_unity_sub">追加 -force-gfx-direct，关闭调试日志并设置兼容 DXVK 与显存上限</string>
     <string name="prism_crash_retrying_unity">已应用 Unity 修复参数，正在重启…</string>
     <string name="prism_crash_fix_dxvk231">回退 DXVK 2.3.1 重试</string>
-    <string name="prism_crash_fix_dxvk231_sub">适用于新版 DXVK 2.6+ 贴图异常、黑屏或闪退</string>
+    <string name="prism_crash_fix_dxvk231_sub">适用于新版 DXVK（2.6+/3.x）贴图异常、黑屏或闪退</string>
     <string name="prism_crash_retrying_dxvk231">已回退至 DXVK 2.3.1，正在重新启动…</string>
     <string name="prism_crash_fix_to_x11">切换 X11 显示服务重试（当前 X++）</string>
     <string name="prism_crash_fix_to_xpp">切换 X++ 显示服务重试（当前 X11）</string>
@@ -41,7 +41,8 @@
     <string name="prism_preset_soc_override">手动芯片：%1$s</string>
     <string name="prism_preset_soc_auto">自动识别（%1$s）</string>
     <string name="prism_preset_soc_turnip">骁龙 Adreno · Turnip</string>
-    <string name="prism_preset_soc_8elite">骁龙 8 Elite · 系统驱动</string>
+    <string name="prism_preset_soc_8elite">骁龙 8 Elite · Turnip 27</string>
+    <string name="prism_preset_soc_xclipse">三星 Exynos / Xclipse RDNA</string>
     <string name="prism_preset_soc_mali">天玑 / Mali · 安全兼容</string>
     <string name="prism_preset_soc_generic">通用 / 省电兜底</string>
     <string name="prism_preset_match_banner">已匹配当前游戏</string>
@@ -64,4 +65,13 @@
     <string name="prism_preset_fps_unlimited">不限帧</string>
     <string name="prism_preset_tip_label">兼容提示</string>
     <string name="prism_preset_count_badge">%1$d 款预设</string>
+    <string name="prism_preset_bound_label">当前已套用：%1$s</string>
+    <string name="prism_preset_reset_btn">重置预设</string>
+    <string name="prism_preset_reset_toast">已清除预设并恢复跟随容器默认</string>
+    <string name="prism_artwork_menu_title">游戏封面</string>
+    <string name="prism_artwork_pick_custom">选择自定义图片</string>
+    <string name="prism_artwork_refetch_auto">清除缓存并重新匹配封面</string>
+    <string name="prism_artwork_remove_custom">移除自定义图片</string>
+    <string name="prism_artwork_refetch_started">已清除自动封面缓存，正在重新匹配…</string>
+    <string name="prism_artwork_custom_removed">已移除自定义封面</string>
 </resources>

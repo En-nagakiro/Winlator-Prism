@@ -23,6 +23,7 @@ import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
 import com.winlator.cmod.core.KeyValueSet;
+import com.winlator.cmod.core.OpenGLDriverDefaults;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.WineInfo;
@@ -377,7 +378,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         String renderer = GPUInformation.getRenderer(null, null);
 
-        if (renderer != null && renderer.contains("Mali"))
+        if (OpenGLDriverDefaults.isArmMaliFamily(renderer))
             execEnvVars.put("BOX64_MMAP32", "0");
 
         if ("1".equals(execEnvVars.get("BOX64_MMAP32")) && !wineInfo.isArm64EC()) {

@@ -11,7 +11,7 @@
     <string name="prism_crash_fix_unity_sub">Adds -force-gfx-direct, sets WINEDEBUG=-all, and applies safe DXVK &amp; memory config</string>
     <string name="prism_crash_retrying_unity">Applied Unity fix settings, relaunching…</string>
     <string name="prism_crash_fix_dxvk231">Rollback to Classic DXVK 2.3.1 &amp; Retry</string>
-    <string name="prism_crash_fix_dxvk231_sub">Fixes newer DXVK 2.6+ regressions, missing textures, or instant crash</string>
+    <string name="prism_crash_fix_dxvk231_sub">Fixes newer DXVK (2.6+/3.x) regressions, missing textures, or instant crash</string>
     <string name="prism_crash_retrying_dxvk231">Rolled back to classic DXVK 2.3.1, relaunching…</string>
     <string name="prism_crash_fix_to_x11">Switch to X11 Display Server &amp; Retry (from X++)</string>
     <string name="prism_crash_fix_to_xpp">Switch to X++ Display Server &amp; Retry (from X11)</string>
@@ -41,7 +41,8 @@
     <string name="prism_preset_soc_override">SoC Profile: %1$s</string>
     <string name="prism_preset_soc_auto">Auto (%1$s)</string>
     <string name="prism_preset_soc_turnip">Snapdragon Turnip</string>
-    <string name="prism_preset_soc_8elite">Snapdragon 8 Elite Safe</string>
+    <string name="prism_preset_soc_8elite">Snapdragon 8 Elite (Turnip 27)</string>
+    <string name="prism_preset_soc_xclipse">Exynos / Xclipse RDNA</string>
     <string name="prism_preset_soc_mali">Dimensity / Mali Safe</string>
     <string name="prism_preset_soc_generic">Generic / Low-End</string>
     <string name="prism_preset_match_banner">Auto-Matched for This Game</string>
@@ -64,4 +65,13 @@
     <string name="prism_preset_fps_unlimited">Uncapped</string>
     <string name="prism_preset_tip_label">Compatibility Tip</string>
     <string name="prism_preset_count_badge">%1$d presets</string>
+    <string name="prism_preset_bound_label">Applied: %1$s</string>
+    <string name="prism_preset_reset_btn">Reset Preset</string>
+    <string name="prism_preset_reset_toast">Preset cleared; restored container defaults</string>
+    <string name="prism_artwork_menu_title">Artwork</string>
+    <string name="prism_artwork_pick_custom">Choose Custom Image</string>
+    <string name="prism_artwork_refetch_auto">Re-fetch Official Artwork</string>
+    <string name="prism_artwork_remove_custom">Remove Custom Image</string>
+    <string name="prism_artwork_refetch_started">Artwork cache cleared; refreshing…</string>
+    <string name="prism_artwork_custom_removed">Custom artwork removed</string>
 </resources>

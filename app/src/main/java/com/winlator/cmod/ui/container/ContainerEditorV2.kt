@@ -399,7 +399,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     }
     LaunchedEffect(editing?.id, state.driverVersion) {
         if (!state.openGlDefaultInitialized) {
-            if (isTurnipDriver(state.driverVersion)) state.selectGraphicsDriver("freedreno")
+            if (OpenGLDriverDefaults.shouldUseFreedreno(context, state.driverVersion)) {
+                state.selectGraphicsDriver("freedreno")
+            }
             state.openGlDefaultInitialized = true
         }
     }

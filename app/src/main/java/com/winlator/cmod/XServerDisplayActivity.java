@@ -3630,6 +3630,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         return value != null ? value : defaultValue;
     }
 
+    private static boolean isDxvkSarekVersion(String version) {
+        return version != null && version.toLowerCase(java.util.Locale.ROOT).contains("sarek");
+    }
+
     private void extractGraphicsDriverFiles() {
         String adrenoToolsDriverId = getGraphicsDriverOption("version", "");
 
@@ -3640,7 +3644,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (dxwrapper != null && dxwrapper.contains("dxvk")) {
             DXVKConfigDialog.setEnvVars(this, dxwrapperConfig, envVars);
             String version = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
-            if ("1.11.1-sarek".equals(version)) {
+            if (isDxvkSarekVersion(version)) {
                 Log.d("GraphicsDriverExtraction", "Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass");
                 envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1");
             }
@@ -3694,7 +3698,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         String gpuName = getGraphicsDriverOption("gpuName", "Device");
         String dxvkVersion = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
-        if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !"1.11.1-sarek".equals(dxvkVersion)) {
+        if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !isDxvkSarekVersion(dxvkVersion)) {
             envVars.put("WRAPPER_DEVICE_NAME", gpuName);
             envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigDialog.getDeviceIdFromGPUName(this, gpuName));
             envVars.put("WRAPPER_VENDOR_ID", WineD3DConfigDialog.getVendorIdFromGPUName(this, gpuName));

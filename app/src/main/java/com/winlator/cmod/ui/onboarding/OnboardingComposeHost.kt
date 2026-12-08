@@ -89,7 +89,28 @@ internal data class OnboardingGpuStatus(
     val dxvkVersion: String
 )
 
-internal fun resolveOnboardingGpuStatus(renderer: String, turnipSupported: Boolean): OnboardingGpuStatus {
+private fun isVulkanAtLeast13(version: String?): Boolean {
+    if (version.isNullOrBlank()) return false
+    val match = Regex("(\\d+)\\.(\\d+)").find(version) ?: return false
+    val major = match.groupValues[1].toIntOrNull() ?: return false
+    val minor = match.groupValues[2].toIntOrNull() ?: return false
+    return major > 1 || (major == 1 && minor >= 3)
+}
+
+private fun supportsModernSystemDxvk(renderer: String, systemVulkanVersion: String): Boolean {
+    val lower = renderer.lowercase(java.util.Locale.ROOT)
+    val hasExplicitVulkan = Regex("(\\d+)\\.(\\d+)").containsMatchIn(systemVulkanVersion)
+    if (hasExplicitVulkan && !isVulkanAtLeast13(systemVulkanVersion)) return false
+    if (lower.contains("xclipse") || lower.contains("immortalis")) return true
+    if (lower.contains("adreno") && hasExplicitVulkan && isVulkanAtLeast13(systemVulkanVersion)) return true
+    return false
+}
+
+internal fun resolveOnboardingGpuStatus(
+    renderer: String,
+    turnipSupported: Boolean,
+    systemVulkanVersion: String = ""
+): OnboardingGpuStatus {
     val cleanRenderer = renderer.trim().ifBlank { "Unknown GPU" }
     return if (turnipSupported) {
         OnboardingGpuStatus(
@@ -103,7 +124,7 @@ internal fun resolveOnboardingGpuStatus(renderer: String, turnipSupported: Boole
             renderer = cleanRenderer,
             turnipSupported = false,
             driverVersion = DefaultVersion.WRAPPER,
-            dxvkVersion = "1.10.3"
+            dxvkVersion = if (supportsModernSystemDxvk(cleanRenderer, systemVulkanVersion)) "2.3.1" else "1.10.3"
         )
     }
 }
@@ -117,7 +138,8 @@ internal fun shouldPublishOnboardingGpuStatus(
 internal fun detectOnboardingGpuStatus(
     ensureDriverLibrary: (String) -> String,
     queryRenderer: () -> String,
-    queryDriverSupported: (String) -> Boolean
+    queryDriverSupported: (String) -> Boolean,
+    querySystemVulkanVersion: () -> String = { "" }
 ): OnboardingGpuStatus {
     // Guarantee the bundled Turnip driver is extracted on disk before vulkan.c probes it.
     runCatching { ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO) }
@@ -125,14 +147,16 @@ internal fun detectOnboardingGpuStatus(
     val turnipSupported = runCatching {
         queryDriverSupported(DefaultVersion.WRAPPER_ADRENO)
     }.getOrDefault(false)
-    return resolveOnboardingGpuStatus(renderer, turnipSupported)
+    val systemVulkan = if (turnipSupported) "" else runCatching { querySystemVulkanVersion() }.getOrDefault("")
+    return resolveOnboardingGpuStatus(renderer, turnipSupported, systemVulkan)
 }
 
 internal fun detectOnboardingGpuStatus(context: Context): OnboardingGpuStatus =
     detectOnboardingGpuStatus(
         ensureDriverLibrary = { driverId -> AdrenotoolsManager(context).ensureDriverLibrary(driverId) },
         queryRenderer = { GPUInformation.getRenderer(null, context).orEmpty() },
-        queryDriverSupported = { driverId -> GPUInformation.isDriverSupported(driverId, context) }
+        queryDriverSupported = { driverId -> GPUInformation.isDriverSupported(driverId, context) },
+        querySystemVulkanVersion = { GPUInformation.getVulkanVersion(DefaultVersion.WRAPPER, context).orEmpty() }
     )
 
 interface OnboardingCallbacks {

@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +40,7 @@ enum class SocTier(val id: String) {
     AUTO("auto"),
     SNAPDRAGON_TURNIP("adreno_turnip"),
     SNAPDRAGON_8_ELITE("adreno_8_elite"),
+    XCLIPSE_RDNA("xclipse_rdna"),
     MALI_DIMENSITY("mali_dimensity"),
     GENERIC_LOW_END("generic_low_end");
 
@@ -75,8 +77,10 @@ data class PrismGamePreset(
     val titleEn: String,
     val category: PresetCategory,
     val aliases: List<String> = emptyList(),
+    val searchKeywords: List<String> = emptyList(),
     val exeNames: List<String> = emptyList(),
     val steamAppIds: List<Int> = emptyList(),
+    val exeSteamAppIds: Map<String, Int> = emptyMap(),
     val screenSize: String = "1280x720",
     val displayServer: String = "native",
     val renderer: String = "Vulkan",
@@ -102,7 +106,20 @@ data class PrismGamePreset(
     val startupSelection: Byte? = null,
     val recommendedRuntimes: List<String> = emptyList(),
     val tipCn: String
-)
+) {
+    fun resolveSteamAppIdForExe(exeName: String): Int? {
+        if (exeName.isBlank()) return null
+        for ((key, appId) in exeSteamAppIds) {
+            if (key.equals(exeName, ignoreCase = true) && appId > 0) return appId
+        }
+        if (steamAppIds.size == 1) return steamAppIds.first()
+        if (exeNames.size == steamAppIds.size) {
+            val idx = exeNames.indexOfFirst { it.equals(exeName, ignoreCase = true) }
+            if (idx >= 0) return steamAppIds[idx]
+        }
+        return null
+    }
+}
 
 data class ResolvedPreset(
     val preset: PrismGamePreset,
@@ -175,10 +192,64 @@ object PrismGamePresets {
     private const val CLASSIC_BGM_WINCOMPONENTS =
         "direct3d=1,directsound=0,directmusic=1,directshow=1,directplay=0,xaudio=0,vcrun2010=1"
 
-    private val ADRENO_8XX_REGEX = Regex("""adreno\s*(?:\(tm\)\s*)?8\d{2}""", RegexOption.IGNORE_CASE)
+    // Flagship Adreno 8xx (825/829/830/840/845/850); slow mid/low-end 810/812 split out below.
+    private val ADRENO_8_FLAGSHIP_REGEX = Regex("""adreno\s*(?:\(tm\)\s*)?8[2-9]\d""", RegexOption.IGNORE_CASE)
+    private val ADRENO_8_MIDLOW_REGEX = Regex("""adreno\s*(?:\(tm\)\s*)?81\d""", RegexOption.IGNORE_CASE)
     private val ADRENO_6_7_REGEX = Regex("""adreno\s*(?:\(tm\)\s*)?[67]\d{2}""", RegexOption.IGNORE_CASE)
     private val ADRENO_LOW_REGEX = Regex("""adreno\s*(?:\(tm\)\s*)?[1-5]\d{2}""", RegexOption.IGNORE_CASE)
-    private val NORMALIZE_REGEX = Regex("""[\s\-_:：·•＊*!！?？'’"“”()（）\[\]【】.,，/\\]+""")
+    private val NORMALIZE_REGEX = Regex("""[^\p{L}\p{Nd}]+""")
+    private val DIACRITIC_REGEX = Regex("""\p{Mn}+""")
+    private val CJK_REGEX = Regex("""[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]""")
+    private val BRACKET_NOISE_REGEX = Regex(
+        """[\[\(【（][^\]\)】）]*(?:repack|fitgirl|dodi|gog|steam|build|ver\.?|v\d|portable|codex|rune|tenoke|plaza|flt|elamigos|x64|x86|win64|win32|cracked|中文|汉化|免安装|硬盘|完整|绿色|学习|破解|整合)[^\]\)】）]*[\]\)】）]""",
+        RegexOption.IGNORE_CASE
+    )
+    private val TRAILING_VERSION_REGEX = Regex(
+        """(?:\s+|^)(?:(?:ver\.?|version|build)\s*\d+(?:[._-]\d+)*[a-z]?|v\s*\d+[._-]\d+(?:[._-]\d+)*[a-z]?)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val NOISE_TOKEN_REGEX = Regex(
+        """(?i)(?:\b(?:repack|fitgirl|dodi|codex|rune|tenoke|plaza|elamigos|portable|win64|win32|x64|x86|shipping|early\s+access)\b|免安装中文版|免安装版|汉化硬盘版|简体中文版|繁体中文版|中文版|汉化版|硬盘版|完整版|绿色版|学习版|破解版|整合版)"""
+    )
+    private val GENERIC_OR_SHARED_EXES = setOf(
+        "game.exe", "launcher.exe", "start.exe", "client.exe", "main.exe", "play.exe",
+        "setup.exe", "app.exe", "run.exe", "shipping.exe",
+        "siglusengine.exe", "siglusengine_chs.exe", "bgi.exe", "reallive.exe",
+        "cs2.exe", "rpg_rt.exe", "hd_launcher.exe", "syringe.exe", "plugy.exe",
+        "baldur.exe", "metro.exe", "jh.exe", "j2.exe", "rj.exe", "b1.exe", "pal.exe",
+        "fate.exe", "saya.exe", "v3launcher.exe",
+        "falloutlauncher.exe", "oblivionlauncher.exe", "bmlauncher.exe", "clientlauncherg.exe"
+    )
+    private val GENERIC_TITLE_NORMS = setOf(
+        "game", "launcher", "start", "play", "client", "main", "setup", "app", "run",
+        "shipping", "win64", "win32", "binaries", "bin", "bin64", "bin32",
+        "游戏", "启动器", "开始游戏", "主程序"
+    )
+    private val BINARY_SUBDIRS = setOf(
+        "bin", "bin32", "bin64", "binaries", "win32", "win64", "x64", "x86",
+        "media", "defed", "release", "win64_shipping_client"
+    )
+    private val HUB_FOLDERS = setOf(
+        "bin", "bin32", "bin64", "binaries", "win32", "win64", "x64", "x86", "media",
+        "game", "games", "download", "downloads", "winlator", "desktop",
+        "program files", "program files (x86)", "drive_c", "steamapps", "common", "steamlibrary",
+        "pc游戏", "游戏", "quarkdownload", "baidunetdiskdownload", "users", "public",
+        "retro", "strategy", "indie", "galgame", "vn", "shortcuts", "favorites", "roms", "pc"
+    )
+    private val ROMAN_NUMERALS = mapOf(
+        "ii" to 2, "iii" to 3, "iv" to 4, "v" to 5, "vi" to 6, "vii" to 7, "viii" to 8,
+        "ix" to 9, "x" to 10, "xi" to 11, "xii" to 12
+    )
+    private val CJK_NUMERALS = mapOf(
+        '一' to 1, '二' to 2, '三' to 3, '四' to 4, '五' to 5,
+        '六' to 6, '七' to 7, '八' to 8, '九' to 9, '十' to 10
+    )
+    private val DISTINCT_SUBSERIES_TAGS = setOf(
+        "silksong", "ragnarok", "replicant", "automata", "kiwami", "village", "infinite",
+        "vegas", "asylum", "knight", "sc", "3rd", "gaiden",
+        "丝之歌", "诸神黄昏", "人工生命", "机械纪元", "新维加斯", "无限", "疯人院",
+        "异世劫", "异世录", "绘卷", "崛起", "暗影"
+    )
 
     @Volatile
     private var cachedRemotePresets: List<PrismGamePreset> = emptyList()
@@ -188,14 +259,15 @@ object PrismGamePresets {
 
     val BUILTIN_PRESETS: List<PrismGamePreset> = listOf(
         // =========================================================================
-        // 1. 独立游戏 / 轻度 (INDIE_LIGHT) — 34 games
+        // 1. 独立游戏 / 轻度 (INDIE_LIGHT) — 56 games
         // =========================================================================
         PrismGamePreset(
             id = "hollow_knight",
             titleCn = "空洞骑士",
             titleEn = "Hollow Knight",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("空洞", "HollowKnight", "HK"),
+            aliases = listOf("HollowKnight"),
+            searchKeywords = listOf("空洞", "HK"),
             exeNames = listOf("hollow_knight.exe"),
             steamAppIds = listOf(367520),
             screenSize = "1280x720",
@@ -216,6 +288,7 @@ object PrismGamePresets {
             titleEn = "Hollow Knight: Silksong",
             category = PresetCategory.INDIE_LIGHT,
             aliases = listOf("丝之歌", "Silksong"),
+            searchKeywords = listOf("空洞丝之歌"),
             exeNames = listOf("Hollow Knight Silksong.exe", "Silksong.exe"),
             steamAppIds = listOf(1030300),
             screenSize = "1280x720",
@@ -235,7 +308,8 @@ object PrismGamePresets {
             titleCn = "星露谷物语",
             titleEn = "Stardew Valley",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("星露谷", "Stardew", "SMAPI"),
+            aliases = listOf("星露谷", "Stardew"),
+            searchKeywords = listOf("SMAPI"),
             exeNames = listOf("Stardew Valley.exe", "StardewModdingAPI.exe"),
             steamAppIds = listOf(413150),
             screenSize = "1280x720",
@@ -269,7 +343,8 @@ object PrismGamePresets {
             titleCn = "哈迪斯",
             titleEn = "Hades",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("黑帝斯", "冥界"),
+            aliases = listOf("黑帝斯"),
+            searchKeywords = listOf("冥界"),
             exeNames = listOf("Hades.exe"),
             steamAppIds = listOf(1145360),
             screenSize = "1280x720",
@@ -303,7 +378,8 @@ object PrismGamePresets {
             titleCn = "杀戮尖塔",
             titleEn = "Slay the Spire",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("爬塔", "尖塔", "STS"),
+            aliases = listOf("SlayTheSpire"),
+            searchKeywords = listOf("爬塔", "尖塔", "STS"),
             exeNames = listOf("SlayTheSpire.exe"),
             steamAppIds = listOf(646570),
             screenSize = "1280x720",
@@ -320,7 +396,8 @@ object PrismGamePresets {
             titleCn = "小丑牌",
             titleEn = "Balatro",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("巴拉特罗", "扑克牌"),
+            aliases = listOf("巴拉特罗"),
+            searchKeywords = listOf("扑克牌"),
             exeNames = listOf("Balatro.exe"),
             steamAppIds = listOf(2379780),
             screenSize = "1280x720",
@@ -356,7 +433,8 @@ object PrismGamePresets {
             titleCn = "蔚蓝",
             titleEn = "Celeste",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("爬山", "蔚蓝山"),
+            aliases = listOf("蔚蓝山"),
+            searchKeywords = listOf("爬山"),
             exeNames = listOf("Celeste.exe"),
             steamAppIds = listOf(504230),
             screenSize = "1280x720",
@@ -373,7 +451,8 @@ object PrismGamePresets {
             titleCn = "传说之下",
             titleEn = "UNDERTALE",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("UT", "地底传说"),
+            aliases = listOf("地底传说"),
+            searchKeywords = listOf("UT"),
             exeNames = listOf("UNDERTALE.exe"),
             steamAppIds = listOf(391540),
             screenSize = "1280x720",
@@ -392,7 +471,8 @@ object PrismGamePresets {
             titleCn = "泰拉瑞亚",
             titleEn = "Terraria",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("泰拉", "TR", "tModLoader"),
+            aliases = emptyList(),
+            searchKeywords = listOf("泰拉", "TR", "tModLoader"),
             exeNames = listOf("Terraria.exe"),
             steamAppIds = listOf(105600),
             screenSize = "1280x720",
@@ -409,9 +489,11 @@ object PrismGamePresets {
             titleCn = "精灵与萤火意志",
             titleEn = "Ori and the Will of the Wisps",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("奥日2", "奥日", "Ori 2", "Ori"),
+            aliases = listOf("奥日2", "Ori 2", "精灵与森林"),
+            searchKeywords = listOf("奥日", "Ori"),
             exeNames = listOf("oriwotw.exe", "oriDE.exe"),
             steamAppIds = listOf(1057090, 387290),
+            exeSteamAppIds = mapOf("oriwotw.exe" to 1057090, "oriDE.exe" to 387290),
             screenSize = "1280x720",
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
@@ -429,7 +511,8 @@ object PrismGamePresets {
             titleCn = "吸血鬼幸存者",
             titleEn = "Vampire Survivors",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("幸存者", "割草", "VS"),
+            aliases = listOf("VampireSurvivors"),
+            searchKeywords = listOf("幸存者", "割草", "VS"),
             exeNames = listOf("VampireSurvivors.exe"),
             steamAppIds = listOf(1794680),
             screenSize = "1280x720",
@@ -448,7 +531,8 @@ object PrismGamePresets {
             titleCn = "以撒的结合：忏悔",
             titleEn = "The Binding of Isaac: Rebirth",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("以撒", "忏悔", "胎衣", "Isaac"),
+            aliases = listOf("以撒的结合", "Binding of Isaac"),
+            searchKeywords = listOf("以撒", "忏悔", "胎衣", "Isaac"),
             exeNames = listOf("isaac-ng.exe"),
             steamAppIds = listOf(250900),
             screenSize = "1280x720",
@@ -465,7 +549,8 @@ object PrismGamePresets {
             titleCn = "异星工厂",
             titleEn = "Factorio",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("工厂", "造工厂"),
+            aliases = emptyList(),
+            searchKeywords = listOf("工厂", "造工厂"),
             exeNames = listOf("factorio.exe"),
             steamAppIds = listOf(427520),
             screenSize = "1280x720",
@@ -482,7 +567,8 @@ object PrismGamePresets {
             titleCn = "环世界",
             titleEn = "RimWorld",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("边缘世界", "小人国"),
+            aliases = listOf("边缘世界"),
+            searchKeywords = listOf("小人国"),
             exeNames = listOf("RimWorldWin64.exe"),
             steamAppIds = listOf(294100),
             screenSize = "1280x720",
@@ -502,9 +588,11 @@ object PrismGamePresets {
             titleCn = "饥荒：联机版",
             titleEn = "Don't Starve Together",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("饥荒", "DST", "Dont Starve"),
+            aliases = listOf("饥荒联机版", "DontStarveTogether"),
+            searchKeywords = listOf("饥荒", "DST", "Dont Starve"),
             exeNames = listOf("dontstarve_steam_x64.exe", "dontstarve_steam.exe", "dontstarve_x64.exe"),
             steamAppIds = listOf(322330, 219740),
+            exeSteamAppIds = mapOf("dontstarve_steam_x64.exe" to 322330, "dontstarve_steam.exe" to 322330, "dontstarve_x64.exe" to 219740),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
             dxvkVersion = "",
@@ -519,7 +607,8 @@ object PrismGamePresets {
             titleCn = "九日",
             titleEn = "Nine Sols",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("NineSols", "赤烛九日", "羿"),
+            aliases = listOf("NineSols", "赤烛九日"),
+            searchKeywords = listOf("羿"),
             exeNames = listOf("NineSols.exe"),
             steamAppIds = listOf(1809540),
             screenSize = "1280x720",
@@ -557,7 +646,8 @@ object PrismGamePresets {
             titleCn = "神之亵渎",
             titleEn = "Blasphemous",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("亵渎", "渎神", "忏悔者"),
+            aliases = listOf("神之亵渎1"),
+            searchKeywords = listOf("亵渎", "渎神", "忏悔者"),
             exeNames = listOf("Blasphemous.exe"),
             steamAppIds = listOf(774361),
             screenSize = "1280x720",
@@ -578,7 +668,8 @@ object PrismGamePresets {
             titleCn = "神之亵渎 2",
             titleEn = "Blasphemous 2",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("亵渎2", "渎神2", "神之亵渎2", "Blasphemous II"),
+            aliases = listOf("神之亵渎2", "Blasphemous II"),
+            searchKeywords = listOf("亵渎2", "渎神2"),
             exeNames = listOf("Blasphemous 2.exe"),
             steamAppIds = listOf(2114740),
             screenSize = "1280x720",
@@ -599,7 +690,8 @@ object PrismGamePresets {
             titleCn = "雨世界",
             titleEn = "Rain World",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("蛞蝓猫", "RainWorld"),
+            aliases = listOf("RainWorld"),
+            searchKeywords = listOf("蛞蝓猫"),
             exeNames = listOf("RainWorld.exe"),
             steamAppIds = listOf(312520),
             screenSize = "1280x720",
@@ -620,7 +712,8 @@ object PrismGamePresets {
             titleCn = "戴森球计划",
             titleEn = "Dyson Sphere Program",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("戴森球", "DSP", "伊卡洛斯"),
+            aliases = listOf("戴森球", "DysonSphereProgram"),
+            searchKeywords = listOf("DSP", "伊卡洛斯"),
             exeNames = listOf("DSPGAME.exe"),
             steamAppIds = listOf(1366540),
             screenSize = "1280x720",
@@ -641,7 +734,8 @@ object PrismGamePresets {
             titleCn = "鬼谷八荒",
             titleEn = "Tale of Immortal",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("八荒", "鬼谷", "TaleOfImmortal"),
+            aliases = listOf("TaleOfImmortal"),
+            searchKeywords = listOf("鬼谷", "八荒"),
             exeNames = listOf("guigubahuang.exe"),
             steamAppIds = listOf(1468810),
             screenSize = "1280x720",
@@ -662,7 +756,8 @@ object PrismGamePresets {
             titleCn = "暖雪",
             titleEn = "Warm Snow",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("WarmSnow", "狴犴"),
+            aliases = listOf("WarmSnow"),
+            searchKeywords = listOf("狴犴"),
             exeNames = listOf("WarmSnow.exe"),
             steamAppIds = listOf(1296830),
             screenSize = "1280x720",
@@ -683,7 +778,8 @@ object PrismGamePresets {
             titleCn = "逸剑风云决",
             titleEn = "Wandering Sword",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("逸剑", "WanderingSword", "宇文逸"),
+            aliases = listOf("WanderingSword"),
+            searchKeywords = listOf("逸剑", "宇文逸"),
             exeNames = listOf("JH-Win64-Shipping.exe", "JH.exe"),
             steamAppIds = listOf(1876890),
             screenSize = "1280x720",
@@ -701,7 +797,8 @@ object PrismGamePresets {
             titleCn = "了不起的修仙模拟器",
             titleEn = "Amazing Cultivation Simulator",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("修仙模拟器", "了不起的修仙", "ACS"),
+            aliases = listOf("了不起的修仙"),
+            searchKeywords = listOf("修仙模拟器", "ACS"),
             exeNames = listOf("AmazingCultivationSimulator.exe"),
             steamAppIds = listOf(955900),
             screenSize = "1280x720",
@@ -722,7 +819,8 @@ object PrismGamePresets {
             titleCn = "觅长生",
             titleEn = "MiChangSheng",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("MCS", "长生修仙"),
+            aliases = emptyList(),
+            searchKeywords = listOf("MCS", "长生修仙"),
             exeNames = listOf("觅长生.exe"),
             steamAppIds = listOf(1189490),
             screenSize = "1280x720",
@@ -743,7 +841,8 @@ object PrismGamePresets {
             titleCn = "部落与弯刀",
             titleEn = "Sands of Salzaar",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("弯刀", "SandsOfSalzaar", "大漠"),
+            aliases = listOf("SandsOfSalzaar"),
+            searchKeywords = listOf("弯刀", "大漠"),
             exeNames = listOf("DesertLegend.exe"),
             steamAppIds = listOf(1094520),
             screenSize = "1280x720",
@@ -764,7 +863,8 @@ object PrismGamePresets {
             titleCn = "东方夜雀食堂",
             titleEn = "Touhou Mystia's Izakaya",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("夜雀食堂", "夜雀", "Mystia", "米斯蒂娅"),
+            aliases = listOf("夜雀食堂", "TouhouMystiaIzakaya"),
+            searchKeywords = listOf("夜雀", "Mystia", "米斯蒂娅"),
             exeNames = listOf("Touhou Mystia Izakaya.exe"),
             steamAppIds = listOf(1584090),
             screenSize = "1280x720",
@@ -785,7 +885,8 @@ object PrismGamePresets {
             titleCn = "潜水员戴夫",
             titleEn = "DAVE THE DIVER",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("戴夫", "DaveTheDiver", "蓝洞"),
+            aliases = listOf("DaveTheDiver"),
+            searchKeywords = listOf("戴夫", "蓝洞"),
             exeNames = listOf("DaveTheDiver.exe"),
             steamAppIds = listOf(1868140),
             screenSize = "1280x720",
@@ -806,7 +907,8 @@ object PrismGamePresets {
             titleCn = "挺进地牢",
             titleEn = "Enter the Gungeon",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("地牢枪战", "EtG", "Gungeon"),
+            aliases = listOf("EnterTheGungeon"),
+            searchKeywords = listOf("地牢枪战", "EtG", "Gungeon"),
             exeNames = listOf("EtG.exe"),
             steamAppIds = listOf(311690),
             screenSize = "1280x720",
@@ -827,7 +929,8 @@ object PrismGamePresets {
             titleCn = "土豆兄弟",
             titleEn = "Brotato",
             category = PresetCategory.INDIE_LIGHT,
-            aliases = listOf("马铃薯兄弟", "土豆肉鸽"),
+            aliases = listOf("马铃薯兄弟"),
+            searchKeywords = listOf("土豆肉鸽"),
             exeNames = listOf("Brotato.exe"),
             steamAppIds = listOf(1942280),
             screenSize = "1280x720",
@@ -840,16 +943,473 @@ object PrismGamePresets {
             extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
             tipCn = "Godot 引擎 OpenGL 3 渲染，走 WineD3D 并注入 GL 4.5 覆盖参数，整局负载很低。"
         ),
+        PrismGamePreset(
+            id = "realm_of_taiwu",
+            titleCn = "太吾异世劫",
+            titleEn = "Realm of Taiwu",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("RealmOfTaiwu"),
+            searchKeywords = listOf("太吾", "螺舟", "犁浦", "幸存者肉鸽"),
+            exeNames = listOf("Realm of Taiwu.exe"),
+            steamAppIds = listOf(3452720),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity IL2CPP 暗黑武侠肉鸽衍生作，已附带 -force-gfx-direct 与 60 帧稳帧；弹幕刷怪密集时建议中低特效。"
+        ),
+        PrismGamePreset(
+            id = "legend_of_mortal",
+            titleCn = "活侠传",
+            titleEn = "Legend of Mortal",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("活俠傳", "LegendOfMortal"),
+            searchKeywords = listOf("赵活", "唐门", "武侠RPG"),
+            exeNames = listOf("Mortal.exe"),
+            steamAppIds = listOf(1859910),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 2D 武侠养成 RPG，主程序为 Mortal.exe；直触屏适合剧情选项与门派日程交互。"
+        ),
+        PrismGamePreset(
+            id = "matchless_kungfu",
+            titleCn = "绝世好武功",
+            titleEn = "The Matchless Kungfu",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("MatchlessKungfu"),
+            searchKeywords = listOf("水墨武侠", "沙盒武侠", "HMS_00"),
+            exeNames = listOf("HMS_00-Win64-Shipping.exe", "HMS_00.exe"),
+            steamAppIds = listOf(1696440),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-dx11",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "虚幻 4 开放世界沙盒武侠，已附加 -dx11 走 DXVK 2.3.1 避开 DX12 卡顿；建议 12GB+ 运存与 30 帧稳帧。"
+        ),
+        PrismGamePreset(
+            id = "tale_of_wuxia",
+            titleCn = "侠客风云传",
+            titleEn = "Tale of Wuxia",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("TaleOfWuxia"),
+            searchKeywords = listOf("河洛", "武林群侠传", "东方未明"),
+            exeNames = listOf("wuxia.exe"),
+            steamAppIds = listOf(377530),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tipCn = "Unity 经典武侠养成战棋，主程序为 wuxia.exe；已配置 zh_CN 与直触屏。"
+        ),
+        PrismGamePreset(
+            id = "icey",
+            titleCn = "艾希",
+            titleEn = "ICEY",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("艾希ICEY"),
+            searchKeywords = listOf("旁白", "横版动作"),
+            exeNames = listOf("ICEY.exe"),
+            steamAppIds = listOf(553640),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            tipCn = "Unity 2D 横版动作作，负载较轻，已附带 -force-gfx-direct 与 60 帧稳帧。"
+        ),
+        PrismGamePreset(
+            id = "blazblue_entropy_effect",
+            titleCn = "苍翼：混沌效应",
+            titleEn = "BlazBlue Entropy Effect",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("苍翼混沌效应", "混沌效应", "BBEE"),
+            searchKeywords = listOf("苍翼默示录", "动作肉鸽"),
+            exeNames = listOf("BlazblueEntropyEffect.exe"),
+            steamAppIds = listOf(2273430),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 横版动作肉鸽，已启用 -force-gfx-direct；连招特效密集时建议调低阴影与后处理。"
+        ),
+        PrismGamePreset(
+            id = "gunfire_reborn",
+            titleCn = "枪火重生",
+            titleEn = "Gunfire Reborn",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("GunfireReborn"),
+            searchKeywords = listOf("射击肉鸽", "枪火"),
+            exeNames = listOf("Gunfire Reborn.exe"),
+            steamAppIds = listOf(1217060),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 3D 射击肉鸽，720p 中低画质易稳 60 帧，建议外接双摇杆手柄。"
+        ),
+        PrismGamePreset(
+            id = "realm_of_ink",
+            titleCn = "墨境",
+            titleEn = "Realm of Ink",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("RealmOfInk"),
+            searchKeywords = listOf("犁浦", "水墨肉鸽", "丹朱"),
+            exeNames = listOf("Realm of Ink.exe"),
+            steamAppIds = listOf(2597080),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 水墨国风俯视角动作肉鸽，已配置 -force-gfx-direct 与 60 帧稳帧。"
+        ),
+        PrismGamePreset(
+            id = "noita",
+            titleCn = "女巫（Noita）",
+            titleEn = "Noita",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("Noita女巫"),
+            searchKeywords = listOf("像素模拟", "魔杖", "法术"),
+            exeNames = listOf("noita.exe"),
+            steamAppIds = listOf(881100),
+            screenSize = "1280x720",
+            dxwrapper = "wined3d",
+            dxvkVersion = "",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tipCn = "OpenGL 3.0 物理像素模拟肉鸽，走 WineD3D 并注入 GL 4.5 覆盖参数；魔杖法术叠加时主要吃单核 CPU。"
+        ),
+        PrismGamePreset(
+            id = "hotline_miami",
+            titleCn = "迈阿密热线",
+            titleEn = "Hotline Miami",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("火线迈阿密", "HotlineMiami"),
+            searchKeywords = listOf("HM1", "俯视角射击"),
+            exeNames = listOf("HotlineGL.exe", "HotlineMiami.exe"),
+            steamAppIds = listOf(219150),
+            screenSize = "1280x720",
+            dxwrapper = "wined3d",
+            dxvkVersion = "",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            tipCn = "优先指向更新版 HotlineGL.exe，WineD3D 渲染稳定低延迟，支持手柄双摇杆瞄准。"
+        ),
+        PrismGamePreset(
+            id = "inscryption",
+            titleCn = "邪恶冥刻",
+            titleEn = "Inscryption",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("邪恶冥刻Inscryption"),
+            searchKeywords = listOf("冥刻", "卡牌肉鸽", "莱西"),
+            exeNames = listOf("Inscryption.exe"),
+            steamAppIds = listOf(1092790),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 暗黑卡牌解谜作，已开启直触屏与 -force-gfx-direct，点选出牌和木屋解谜操作顺手。"
+        ),
+        PrismGamePreset(
+            id = "tunic",
+            titleCn = "TUNIC",
+            titleEn = "TUNIC",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("图尼克"),
+            searchKeywords = listOf("小狐狸", "类塞尔达"),
+            exeNames = listOf("Tunic.exe"),
+            steamAppIds = listOf(553420),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 等距视角动作冒险作，已附加 -force-gfx-direct 减少读图卡顿，建议外接手柄。"
+        ),
+        PrismGamePreset(
+            id = "animal_well",
+            titleCn = "动物井",
+            titleEn = "ANIMAL WELL",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("AnimalWell"),
+            searchKeywords = listOf("像素解谜", "银河城"),
+            exeNames = listOf("Animal Well.exe"),
+            steamAppIds = listOf(813230),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk+vkd3d",
+            dxvkVersion = "2.3.1",
+            vkd3dVersion = "2.14.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            tipCn = "自研 C++ DX12 引擎（需 VKD3D 支持）；包体极小但需支持 Vulkan 1.3 的驱动以运行 DX12。"
+        ),
+        PrismGamePreset(
+            id = "signalis",
+            titleCn = "信号（SIGNALIS）",
+            titleEn = "SIGNALIS",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("信号SIGNALIS"),
+            searchKeywords = listOf("生存恐怖", "像素生化"),
+            exeNames = listOf("Signalis.exe"),
+            steamAppIds = listOf(1262350),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 复古生存恐怖作，已附带 -force-gfx-direct 与 60 帧稳帧，低负载流畅。"
+        ),
+        PrismGamePreset(
+            id = "shovel_knight",
+            titleCn = "铲子骑士：无尽宝藏",
+            titleEn = "Shovel Knight: Treasure Trove",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("铲子骑士", "ShovelKnight"),
+            searchKeywords = listOf("无尽宝藏", "横版跳跃"),
+            exeNames = listOf("ShovelKnight.exe"),
+            steamAppIds = listOf(250760),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("DX9"),
+            tipCn = "自研 C++ DX9 引擎，DXVK 1.10.3 满帧低发热，建议使用十字键手感好的手柄。"
+        ),
+        PrismGamePreset(
+            id = "papers_please",
+            titleCn = "请出示证件",
+            titleEn = "Papers, Please",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("入境检查", "PapersPlease"),
+            searchKeywords = listOf("阿什托兹卡", "边检"),
+            exeNames = listOf("PapersPlease.exe"),
+            steamAppIds = listOf(239030),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            tipCn = "新版已迁移至 Unity 引擎，直触屏可直接拖拽护照与盖章；如为早期旧版可切 WineD3D。"
+        ),
+        PrismGamePreset(
+            id = "outer_wilds",
+            titleCn = "星际拓荒",
+            titleEn = "Outer Wilds",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("OuterWilds"),
+            searchKeywords = listOf("宇宙探索", "时间循环"),
+            exeNames = listOf("OuterWilds.exe"),
+            steamAppIds = listOf(753640),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 3D 星系物理模拟，中低画质配合 30 帧稳帧可抑制黑棘星与水星场景发热；强烈建议模拟扳机手柄。"
+        ),
+        PrismGamePreset(
+            id = "obra_dinn",
+            titleCn = "奥伯拉丁的回归",
+            titleEn = "Return of the Obra Dinn",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("奥伯拉丁", "ObraDinn"),
+            searchKeywords = listOf("推理解谜", "保险调查"),
+            exeNames = listOf("ObraDinn.exe"),
+            steamAppIds = listOf(653530),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            tipCn = "Unity 1-bit 风格推理解谜作，已附加 -force-gfx-direct，保持 720p 整数比例可避免抖动摩尔纹。"
+        ),
+        PrismGamePreset(
+            id = "core_keeper",
+            titleCn = "护核纪元",
+            titleEn = "Core Keeper",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("地心护核者", "CoreKeeper"),
+            searchKeywords = listOf("地底沙盒", "种田建造"),
+            exeNames = listOf("CoreKeeper.exe"),
+            steamAppIds = listOf(1621690),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 像素地底生存建造作，已配置 -force-gfx-direct 与 60 帧稳帧，原生支持手柄操控。"
+        ),
+        PrismGamePreset(
+            id = "salt_and_sanctuary",
+            titleCn = "盐与避难所",
+            titleEn = "Salt and Sanctuary",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("SaltAndSanctuary"),
+            searchKeywords = listOf("2D黑魂", "类魂"),
+            exeNames = listOf("Salt.exe"),
+            steamAppIds = listOf(283640),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf(".NET Framework", "XNA"),
+            tipCn = "MonoGame / XNA 框架 2D 类魂作，首次启动若提示缺失依赖请在运行库中心补齐 .NET 与 XNA。"
+        ),
+        PrismGamePreset(
+            id = "ender_lilies",
+            titleCn = "终焉之莉莉：骑士寂夜",
+            titleEn = "ENDER LILIES: Quietus of the Knights",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("终焉之莉莉", "终焉莉莉", "EnderLilies"),
+            searchKeywords = listOf("骑士寂夜", "白巫女", "银河城"),
+            exeNames = listOf("EnderLiliesSteam-Win64-Shipping.exe", "EnderLilies.exe"),
+            steamAppIds = listOf(1369630),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "虚幻 4 DX11 类银河城，主程序位于 EnderLilies/Binaries/Win64/EnderLiliesSteam-Win64-Shipping.exe。"
+        ),
+        PrismGamePreset(
+            id = "bloodstained_rotn",
+            titleCn = "血污：夜之仪式",
+            titleEn = "Bloodstained: Ritual of the Night",
+            category = PresetCategory.INDIE_LIGHT,
+            aliases = listOf("赤痕夜之仪式", "血污夜之仪式", "BloodstainedRotN"),
+            searchKeywords = listOf("血污", "赤痕", "五十岚孝司", "恶魔城"),
+            exeNames = listOf("BloodstainedRotN-Win64-Shipping.exe", "BloodstainedRotN.exe"),
+            steamAppIds = listOf(692850),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "虚幻 4 DX11 动作作，中低阴影与后处理可在 720p 下稳帧；请指向 Binaries/Win64 下的主程序。"
+        ),
 
         // =========================================================================
-        // 2. Galgame / 视觉小说 (GALGAME_VN) — 26 games
+        // 2. Galgame / 视觉小说 (GALGAME_VN) — 37 games
         // =========================================================================
         PrismGamePreset(
             id = "senren_banka",
             titleCn = "千恋＊万花",
             titleEn = "Senren * Banka",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("千恋万花", "柚子社", "丛雨", "Yuzusoft"),
+            aliases = listOf("千恋万花", "SenrenBanka"),
+            searchKeywords = listOf("柚子社", "丛雨", "Yuzusoft"),
             exeNames = listOf("SenrenBanka.exe", "千恋万花.exe"),
             steamAppIds = listOf(1144400),
             screenSize = "1280x720",
@@ -869,7 +1429,8 @@ object PrismGamePresets {
             titleCn = "魔女的夜宴",
             titleEn = "Sabbat of the Witch",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("魔宴", "绫地宁宁", "Sanoba Witch"),
+            aliases = listOf("Sanoba Witch", "SanobaWitch"),
+            searchKeywords = listOf("魔宴", "绫地宁宁", "柚子社"),
             exeNames = listOf("SabbatOfTheWitch.exe", "SanobaWitch.exe"),
             steamAppIds = listOf(888790),
             screenSize = "1280x720",
@@ -890,7 +1451,8 @@ object PrismGamePresets {
             titleCn = "RIDDLE JOKER",
             titleEn = "RIDDLE JOKER",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("谜语小丑", "三司绫濑", "柚子社"),
+            aliases = listOf("谜语小丑", "RiddleJoker"),
+            searchKeywords = listOf("三司绫濑", "柚子社"),
             exeNames = listOf("RiddleJoker.exe", "RJ.exe"),
             steamAppIds = listOf(1277930),
             screenSize = "1280x720",
@@ -910,7 +1472,8 @@ object PrismGamePresets {
             titleCn = "星光咖啡馆与死神之蝶",
             titleEn = "Cafe Stella and the Reaper's Butterflies",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("星光咖啡馆", "死神之蝶", "四季夏目"),
+            aliases = listOf("星光咖啡馆", "死神之蝶", "CafeStella"),
+            searchKeywords = listOf("四季夏目", "柚子社"),
             exeNames = listOf("CafeStella.exe"),
             steamAppIds = listOf(1829980),
             screenSize = "1280x720",
@@ -930,7 +1493,8 @@ object PrismGamePresets {
             titleCn = "天使☆嚣嚣 RE-BOOT!",
             titleEn = "Angelic Chaos RE-BOOT!",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("天使嚣嚣", "天使骚骚", "乃爱", "Tenshi Souzou"),
+            aliases = listOf("天使嚣嚣", "天使骚骚", "Tenshi Souzou"),
+            searchKeywords = listOf("乃爱", "柚子社"),
             exeNames = listOf("TenshiSouzou.exe", "AngelicChaos.exe"),
             steamAppIds = listOf(2574070),
             screenSize = "1280x720",
@@ -950,7 +1514,8 @@ object PrismGamePresets {
             titleCn = "夏日口袋 REFLECTION BLUE",
             titleEn = "Summer Pockets REFLECTION BLUE",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("夏日口袋", "SPRB", "Summer Pockets", "Key社"),
+            aliases = listOf("夏日口袋", "SPRB", "Summer Pockets"),
+            searchKeywords = listOf("Key社"),
             exeNames = listOf("SiglusEngine.exe", "SummerPockets.exe", "SiglusEngine_chs.exe"),
             steamAppIds = listOf(897220),
             screenSize = "1280x720",
@@ -972,7 +1537,8 @@ object PrismGamePresets {
             titleCn = "CLANNAD",
             titleEn = "CLANNAD",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("团子大家族", "克兰纳德", "Key社"),
+            aliases = listOf("团子大家族", "克兰纳德"),
+            searchKeywords = listOf("Key社"),
             exeNames = listOf("CLANNAD.exe", "RealLive.exe", "SiglusEngine.exe"),
             steamAppIds = listOf(324160),
             screenSize = "1280x720",
@@ -994,7 +1560,8 @@ object PrismGamePresets {
             titleCn = "命运石之门",
             titleEn = "STEINS;GATE",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("石头门", "SteinsGate", "SG"),
+            aliases = listOf("石头门", "SteinsGate", "命运石之门0"),
+            searchKeywords = listOf("SG"),
             exeNames = listOf("Launcher.exe", "Game.exe", "SteinsGate.exe"),
             steamAppIds = listOf(412830, 825630),
             screenSize = "1280x720",
@@ -1013,7 +1580,8 @@ object PrismGamePresets {
             titleCn = "白色相簿 2",
             titleEn = "WHITE ALBUM 2",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("白学", "白2", "WA2", "White Album"),
+            aliases = listOf("白色相簿2", "WA2", "White Album 2"),
+            searchKeywords = listOf("白学", "白2", "White Album"),
             exeNames = listOf("WA2_chs.exe", "WA2.exe", "WA2_cn.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1034,7 +1602,8 @@ object PrismGamePresets {
             titleCn = "ATRI -My Dear Moments-",
             titleEn = "ATRI -My Dear Moments-",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("亚托莉", "萝卜子", "ATRI"),
+            aliases = listOf("亚托莉", "ATRI"),
+            searchKeywords = listOf("萝卜子"),
             exeNames = listOf("ATRI.exe"),
             steamAppIds = listOf(1230140),
             screenSize = "1280x720",
@@ -1053,7 +1622,8 @@ object PrismGamePresets {
             titleCn = "苍之彼方的四重奏",
             titleEn = "Aokana - Four Rhythms Across the Blue",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("苍彼", "苍之彼方", "四重奏"),
+            aliases = listOf("苍之彼方的四重奏", "AokanaFourRhythms"),
+            searchKeywords = listOf("苍彼", "苍之彼方", "四重奏"),
             exeNames = listOf("Aokana.exe", "BGI.exe"),
             steamAppIds = listOf(1044620),
             screenSize = "1280x720",
@@ -1073,7 +1643,8 @@ object PrismGamePresets {
             titleCn = "樱之诗 / 樱之刻",
             titleEn = "Sakura no Uta / Sakura no Toki",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("樱之诗", "樱之刻", "枕社", "SakuraNoUta", "SakuraNoToki"),
+            aliases = listOf("樱之诗", "樱之刻", "SakuraNoUta", "SakuraNoToki"),
+            searchKeywords = listOf("枕社"),
             exeNames = listOf("SakuraNoUta.exe", "SakuraNoToki.exe", "BGI.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1093,7 +1664,8 @@ object PrismGamePresets {
             titleCn = "灰色的果实",
             titleEn = "The Fruit of Grisaia",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("灰色三部曲", "灰色的迷宫", "灰色的乐园", "Grisaia", "CatSystem2"),
+            aliases = listOf("灰色的迷宫", "灰色的乐园"),
+            searchKeywords = listOf("灰色三部曲", "Grisaia", "CatSystem2"),
             exeNames = listOf("Grisaia.exe", "cs2.exe"),
             steamAppIds = listOf(345610, 345620, 345630),
             screenSize = "1280x720",
@@ -1115,7 +1687,8 @@ object PrismGamePresets {
             titleCn = "巧克力与香子兰 Vol.1~4",
             titleEn = "NEKOPARA Vol. 1-4",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("草猫", "猫娘乐园", "NEKOPARA"),
+            aliases = listOf("猫娘乐园", "NEKOPARA"),
+            searchKeywords = listOf("草猫"),
             exeNames = listOf("nekopara_vol1.exe", "nekopara_vol2.exe", "nekopara_vol3.exe", "nekopara_vol4.exe"),
             steamAppIds = listOf(333600, 420110, 602520, 1406990),
             screenSize = "1280x720",
@@ -1134,7 +1707,8 @@ object PrismGamePresets {
             titleCn = "Fate/stay night REMASTERED",
             titleEn = "Fate/stay night REMASTERED",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("FSN", "命运长夜", "Fate", "型月"),
+            aliases = listOf("命运长夜", "Fate/stay night", "FateStayNight"),
+            searchKeywords = listOf("FSN", "Fate", "型月"),
             exeNames = listOf("Fate.exe", "FSN.exe", "FateStayNight.exe"),
             steamAppIds = listOf(2396980),
             screenSize = "1280x720",
@@ -1155,7 +1729,8 @@ object PrismGamePresets {
             titleCn = "沙耶之歌",
             titleEn = "The Song of Saya",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("沙耶", "Nitroplus", "Saya no Uta"),
+            aliases = listOf("Saya no Uta", "SayaNoUta"),
+            searchKeywords = listOf("沙耶", "Nitroplus"),
             exeNames = listOf("Saya.exe", "SayaNoUta.exe"),
             steamAppIds = listOf(702050),
             screenSize = "1280x720",
@@ -1177,7 +1752,8 @@ object PrismGamePresets {
             titleCn = "心跳文学部",
             titleEn = "Doki Doki Literature Club!",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("DDLC", "莫妮卡"),
+            aliases = listOf("DDLC", "心跳文学部Plus"),
+            searchKeywords = listOf("莫妮卡"),
             exeNames = listOf("DDLC.exe"),
             steamAppIds = listOf(698780, 1388880),
             screenSize = "1280x720",
@@ -1194,7 +1770,8 @@ object PrismGamePresets {
             titleCn = "RPG Maker MV / MZ 通用预设",
             titleEn = "RPG Maker MV / MZ / VX Ace",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("RPGMaker", "RM", "龙头", "太阳", "马头", "同人RPG"),
+            aliases = emptyList(),
+            searchKeywords = listOf("RPGMaker", "RM", "龙头", "太阳", "马头", "同人RPG"),
             exeNames = listOf("RPG_RT.exe", "Game.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1214,7 +1791,8 @@ object PrismGamePresets {
             titleCn = "海市蜃楼之馆",
             titleEn = "The House in Fata Morgana",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("海馆", "蜃楼馆", "Fata馆", "Fata Morgana", "FataMorgana"),
+            aliases = listOf("Fata Morgana", "FataMorgana", "蜃楼馆", "Fata馆"),
+            searchKeywords = listOf("海馆"),
             exeNames = listOf("fata.exe"),
             steamAppIds = listOf(303310),
             screenSize = "1280x720",
@@ -1235,7 +1813,8 @@ object PrismGamePresets {
             titleCn = "寒蝉鸣泣之时：鬼隐篇",
             titleEn = "Higurashi When They Cry Hou - Ch.1 Onikakushi",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("寒蝉", "寒蝉鸣泣之时", "鬼隐篇", "Higurashi", "07th-Mod"),
+            aliases = listOf("寒蝉鸣泣之时鬼隐篇", "鬼隐篇"),
+            searchKeywords = listOf("寒蝉", "寒蝉鸣泣之时", "Higurashi", "07th-Mod"),
             exeNames = listOf("HigurashiEp01.exe"),
             steamAppIds = listOf(310360),
             screenSize = "1280x720",
@@ -1256,9 +1835,11 @@ object PrismGamePresets {
             titleCn = "海猫鸣泣之时",
             titleEn = "Umineko When They Cry",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("海猫", "海猫出题篇", "海猫解题篇", "Umineko"),
+            aliases = listOf("海猫出题篇", "海猫解题篇", "Umineko"),
+            searchKeywords = listOf("海猫"),
             exeNames = listOf("Umineko1to4.exe", "Umineko5to8.exe"),
             steamAppIds = listOf(406550, 639490),
+            exeSteamAppIds = mapOf("Umineko1to4.exe" to 406550, "Umineko5to8.exe" to 639490),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
             dxvkVersion = "",
@@ -1276,7 +1857,8 @@ object PrismGamePresets {
             titleCn = "逆转裁判 123：成步堂精选集",
             titleEn = "Phoenix Wright: Ace Attorney Trilogy",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("逆转裁判123", "逆转裁判", "成步堂", "PWAAT", "Ace Attorney"),
+            aliases = listOf("逆转裁判123", "PWAAT"),
+            searchKeywords = listOf("逆转裁判", "成步堂", "Ace Attorney"),
             exeNames = listOf("PWAAT.exe"),
             steamAppIds = listOf(787480),
             screenSize = "1280x720",
@@ -1298,7 +1880,8 @@ object PrismGamePresets {
             titleCn = "弹丸论破：希望的学园和绝望的高中生",
             titleEn = "Danganronpa: Trigger Happy Havoc",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("弹丸论破1", "弹丸论破", "枪弹辩驳", "Danganronpa", "DR1"),
+            aliases = listOf("弹丸论破1", "DR1"),
+            searchKeywords = listOf("弹丸论破", "枪弹辩驳", "Danganronpa"),
             exeNames = listOf("DR1_us.exe"),
             steamAppIds = listOf(413410),
             screenSize = "1280x720",
@@ -1336,7 +1919,8 @@ object PrismGamePresets {
             titleCn = "饿殍：明末千里行",
             titleEn = "The Hungry Lamb: Traveling in the Late Ming Dynasty",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("明末千里行", "饿殍", "The Hungry Lamb", "良与穗"),
+            aliases = listOf("明末千里行", "The Hungry Lamb"),
+            searchKeywords = listOf("饿殍", "良与穗"),
             exeNames = listOf("The Hungry Lamb.exe"),
             steamAppIds = listOf(2593370),
             screenSize = "1280x720",
@@ -1358,7 +1942,8 @@ object PrismGamePresets {
             titleCn = "火山的女儿",
             titleEn = "Volcano Princess",
             category = PresetCategory.GALGAME_VN,
-            aliases = listOf("火山女儿", "VolcanoPrincess", "养女儿"),
+            aliases = listOf("火山女儿", "VolcanoPrincess"),
+            searchKeywords = listOf("养女儿"),
             exeNames = listOf("VolcanoPrincess.exe"),
             steamAppIds = listOf(1669980),
             screenSize = "1280x720",
@@ -1374,16 +1959,239 @@ object PrismGamePresets {
             recommendedRuntimes = listOf("VC++ 2015-2022"),
             tipCn = "Unity 多结局养成视觉小说，直触屏可单指完成行程排班与回合战斗操作。"
         ),
+        PrismGamePreset(
+            id = "danganronpa_2",
+            titleCn = "超级弹丸论破 2：再见绝望学园",
+            titleEn = "Danganronpa 2: Goodbye Despair",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("超级弹丸论破2", "弹丸论破2", "Danganronpa2", "DR2"),
+            searchKeywords = listOf("弹丸论破", "枪弹辩驳", "再见绝望学园", "狛枝凪斗"),
+            exeNames = listOf("DR2_us.exe"),
+            steamAppIds = listOf(413420),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "主程序为 DR2_us.exe，启动配置请选择 DirectX 9 渲染以配合 DXVK 1.10.3；已启用 FFmpeg 防过场黑屏。"
+        ),
+        PrismGamePreset(
+            id = "danganronpa_v3",
+            titleCn = "新弹丸论破 V3：大家的自相残杀新学期",
+            titleEn = "Danganronpa V3: Killing Harmony",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("新枪弹辩驳V3", "弹丸论破V3", "DanganronpaV3", "DRV3"),
+            searchKeywords = listOf("弹丸论破", "枪弹辩驳", "Killing Harmony"),
+            exeNames = listOf("Dangan3Win.exe", "V3Launcher.exe"),
+            steamAppIds = listOf(567640),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "64 位 DX11 引擎，请优先直接启动 Dangan3Win.exe 跳过配置启动器；已开启 FFmpeg 软解。"
+        ),
+        PrismGamePreset(
+            id = "zero_escape_nonary",
+            titleCn = "极限脱出：九人游戏",
+            titleEn = "Zero Escape: The Nonary Games",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("极限脱出999", "善人死亡", "NonaryGames"),
+            searchKeywords = listOf("极限脱出", "打越钢太郎", "999", "VLR"),
+            exeNames = listOf("ze1.exe", "ze2.exe"),
+            steamAppIds = listOf(477740),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "包含 999（ze1.exe）与善人死亡（ze2.exe），DX9 渲染搭配 DXVK 1.10.3 与直触屏解谜顺手。"
+        ),
+        PrismGamePreset(
+            id = "ai_somnium_files",
+            titleCn = "AI：梦境档案",
+            titleEn = "AI: The Somnium Files",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("梦境档案", "AISomniumFiles"),
+            searchKeywords = listOf("打越钢太郎", "伊达键", "瞳绊"),
+            exeNames = listOf("AI_TheSomniumFiles.exe"),
+            steamAppIds = listOf(948740),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity DX11 推理解谜作，请直接指向 AI_TheSomniumFiles.exe 跳过 Launcher.exe；已配置 -force-gfx-direct。"
+        ),
+        PrismGamePreset(
+            id = "muv_luv_alternative",
+            titleCn = "Muv-Luv Alternative",
+            titleEn = "Muv-Luv Alternative",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("MuvLuvAlternative"),
+            searchKeywords = listOf("Muv-Luv", "MLA", "age社", "战术机"),
+            exeNames = listOf("Muv-Luv_Alternative16.exe"),
+            steamAppIds = listOf(802890),
+            screenSize = "1280x720",
+            dxwrapper = "wined3d",
+            dxvkVersion = "",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "Box64",
+            box64Preset = Box64Preset.COMPATIBILITY,
+            ffmpegSoftVideo = true,
+            startupSelection = Container.STARTUP_SELECTION_NORMAL,
+            tipCn = "rUGP / AGES 引擎，使用 Box64 + WineD3D + FFmpeg 软解保障演出与视频播片稳定。"
+        ),
+        PrismGamePreset(
+            id = "utawarerumono_mod",
+            titleCn = "传颂之物：虚伪的假面",
+            titleEn = "Utawarerumono: Mask of Deception",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("虚伪的假面", "UtawarerumonoMOD"),
+            searchKeywords = listOf("传颂之物", "久远", "哈克", "AQUAPLUS"),
+            exeNames = listOf("Utawarerumono Mask of Deception.exe"),
+            steamAppIds = listOf(1149550),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity DX11 移植版，结合 AVG 剧情与 3D 战棋；已配置 -force-gfx-direct 与 FFmpeg 防 OP 黑屏。"
+        ),
+        PrismGamePreset(
+            id = "witch_on_holy_night",
+            titleCn = "魔法使之夜",
+            titleEn = "WITCH ON THE HOLY NIGHT",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("Mahoyo", "MahoutsukaiNoYoru"),
+            searchKeywords = listOf("魔夜", "型月", "苍崎青子", "TYPE-MOON"),
+            exeNames = listOf("WoH.exe"),
+            steamAppIds = listOf(2052410),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "TYPE-MOON 自研高清视觉小说引擎（WoH.exe）；如个别驱动下 DXVK 异常可在设置中切回 WineD3D。"
+        ),
+        PrismGamePreset(
+            id = "great_ace_attorney",
+            titleCn = "大逆转裁判：编年史",
+            titleEn = "The Great Ace Attorney Chronicles",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("大逆转裁判", "大逆转裁判12", "TGAAC"),
+            searchKeywords = listOf("逆转裁判", "成步堂龙之介", "福尔摩斯"),
+            exeNames = listOf("TGAAC.exe"),
+            steamAppIds = listOf(1158850),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "MT Framework DX11 引擎（TGAAC.exe），已启用直触屏与 FFmpeg 软解。"
+        ),
+        PrismGamePreset(
+            id = "raging_loop",
+            titleCn = "人狼村之谜",
+            titleEn = "Raging Loop",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("人狼村", "RagingLoop"),
+            searchKeywords = listOf("狼人杀", "轮回推理", "Kemco"),
+            exeNames = listOf("ragingloop.exe"),
+            steamAppIds = listOf(648100),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            tipCn = "文字推理视觉小说，主程序为 ragingloop.exe；直触屏可直接翻阅事件流程图与分支。"
+        ),
+        PrismGamePreset(
+            id = "needy_streamer_overload",
+            titleCn = "主播女孩重度依赖",
+            titleEn = "NEEDY STREAMER OVERLOAD",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("NEEDY GIRL OVERDOSE", "超天酱"),
+            searchKeywords = listOf("糖糖", "主播女孩", "Windose"),
+            exeNames = listOf("Windose.exe"),
+            steamAppIds = listOf(1451940),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 仿桌面养成作（Windose.exe），直触屏点选桌面图标顺手，已附带 -force-gfx-direct 防开机黑屏。"
+        ),
+        PrismGamePreset(
+            id = "slay_the_princess",
+            titleCn = "杀死公主",
+            titleEn = "Slay the Princess — The Pristine Cut",
+            category = PresetCategory.GALGAME_VN,
+            aliases = listOf("SlayThePrincess"),
+            searchKeywords = listOf("公主", "剪辑版", "RenPy"),
+            exeNames = listOf("SlaythePrincess.exe"),
+            steamAppIds = listOf(1989270),
+            screenSize = "1280x720",
+            dxwrapper = "wined3d",
+            dxvkVersion = "",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            tipCn = "Ren'Py 视觉小说引擎，WineD3D 下画面与配音稳定流畅，直触屏即可单指阅读推进。"
+        ),
 
         // =========================================================================
-        // 3. 复古策略 / 老游戏 (RETRO_STRATEGY) — 28 games
+        // 3. 复古策略 / 老游戏 (RETRO_STRATEGY) — 41 games
         // =========================================================================
         PrismGamePreset(
             id = "san11_pk",
             titleCn = "三国志 11 威力加强版",
             titleEn = "Romance of the Three Kingdoms XI PK",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("三11", "三国志11", "San11", "血色衣冠", "SIRE"),
+            aliases = listOf("三国志11", "San11", "San11PK"),
+            searchKeywords = listOf("三11", "血色衣冠", "SIRE"),
             exeNames = listOf("San11PK.exe", "San11.exe", "San11PKtc.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1405,7 +2213,8 @@ object PrismGamePresets {
             titleCn = "三国志 10 威力加强版",
             titleEn = "Romance of the Three Kingdoms X PK",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("三10", "三国志10", "San10"),
+            aliases = listOf("三国志10", "San10", "San10PK"),
+            searchKeywords = listOf("三10"),
             exeNames = listOf("San10PK.exe", "San10.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1427,7 +2236,8 @@ object PrismGamePresets {
             titleCn = "英雄无敌 3（高清版 / 深渊号角）",
             titleEn = "Heroes of Might and Magic III",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("英雄无敌3", "H3", "HotA", "死亡阴影", "HOMM3"),
+            aliases = listOf("英雄无敌3", "HOMM3"),
+            searchKeywords = listOf("H3", "HotA", "死亡阴影"),
             exeNames = listOf("Heroes3.exe", "h3hota.exe", "HD_Launcher.exe", "Heroes3 HD.exe"),
             steamAppIds = listOf(297000),
             screenSize = "1280x720",
@@ -1448,7 +2258,8 @@ object PrismGamePresets {
             titleCn = "红色警戒 2 / 尤里的复仇",
             titleEn = "Command & Conquer: Red Alert 2",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("红警2", "红警", "尤里", "RA2", "心灵终结", "Mental Omega"),
+            aliases = listOf("红警2", "红色警戒2", "尤里的复仇", "RA2"),
+            searchKeywords = listOf("红警", "尤里", "心灵终结", "Mental Omega"),
             exeNames = listOf("ra2.exe", "ra2md.exe", "gamemd.exe", "yuri.exe", "Syringe.exe"),
             steamAppIds = listOf(2229850),
             screenSize = "1280x720",
@@ -1468,7 +2279,8 @@ object PrismGamePresets {
             titleCn = "魔兽争霸 3：冰封王座",
             titleEn = "Warcraft III: The Frozen Throne",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("魔兽3", "War3", "冰封王座", "DotA", "RPG地图"),
+            aliases = listOf("魔兽3", "魔兽争霸3", "War3", "冰封王座"),
+            searchKeywords = listOf("DotA", "RPG地图"),
             exeNames = listOf("War3.exe", "Frozen Throne.exe", "Warcraft III.exe"),
             screenSize = "1280x720",
             dxwrapper = "dxvk",
@@ -1487,7 +2299,8 @@ object PrismGamePresets {
             titleCn = "星际争霸：母巢之战",
             titleEn = "StarCraft: Brood War",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("星际1", "星际争霸", "StarCraft", "SC1"),
+            aliases = listOf("星际1", "SC1", "母巢之战"),
+            searchKeywords = listOf("星际争霸", "StarCraft"),
             exeNames = listOf("StarCraft.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1506,7 +2319,8 @@ object PrismGamePresets {
             titleCn = "帝国时代 2（经典 / HD 版）",
             titleEn = "Age of Empires II",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("帝国2", "帝国时代2", "AoE2", "征服者"),
+            aliases = listOf("帝国时代2HD", "帝国2HD", "AoE2HD"),
+            searchKeywords = listOf("帝国2", "帝国时代2", "AoE2", "征服者"),
             exeNames = listOf("AoK HD.exe", "empires2.exe", "age2_x1.exe"),
             steamAppIds = listOf(221380),
             screenSize = "1280x720",
@@ -1526,7 +2340,8 @@ object PrismGamePresets {
             titleCn = "暗黑破坏神 2：毁灭之王",
             titleEn = "Diablo II: Lord of Destruction",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("暗黑2", "D2", "Diablo2", "大箱子", "PlugY"),
+            aliases = listOf("暗黑2", "暗黑破坏神2", "Diablo2"),
+            searchKeywords = listOf("D2", "大箱子", "PlugY"),
             exeNames = listOf("Diablo II.exe", "D2SE.exe", "PlugY.exe"),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
@@ -1581,7 +2396,8 @@ object PrismGamePresets {
             titleCn = "植物大战僵尸（年度版 / 杂交版）",
             titleEn = "Plants vs. Zombies",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("植物大战僵尸", "PVZ", "杂交版", "融合版"),
+            aliases = listOf("植物大战僵尸", "PlantsVsZombies"),
+            searchKeywords = listOf("PVZ", "杂交版", "融合版"),
             exeNames = listOf("PlantsVsZombies.exe", "pvzHE.exe"),
             steamAppIds = listOf(3590),
             screenSize = "1280x720",
@@ -1601,7 +2417,8 @@ object PrismGamePresets {
             titleCn = "太阁立志传 5",
             titleEn = "Taikou Risshiden V",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("太阁5", "太阁立志传", "Taiko5"),
+            aliases = listOf("太阁5", "Taiko5"),
+            searchKeywords = listOf("太阁立志传"),
             exeNames = listOf("Taiko5.exe", "TRV.exe"),
             steamAppIds = listOf(1905310),
             screenSize = "1280x720",
@@ -1622,7 +2439,8 @@ object PrismGamePresets {
             titleCn = "仙剑奇侠传（98 / 3 / 4）",
             titleEn = "Chinese Paladin (Sword and Fairy)",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("仙剑", "仙剑3", "仙剑4", "仙剑奇侠传", "PAL4"),
+            aliases = listOf("仙剑98", "仙剑3", "仙剑4", "PAL4"),
+            searchKeywords = listOf("仙剑", "仙剑奇侠传"),
             exeNames = listOf("Pal.exe", "Pal3.exe", "PAL4.exe", "Pal3A.exe"),
             steamAppIds = listOf(1546570, 1546580),
             screenSize = "1280x720",
@@ -1644,9 +2462,11 @@ object PrismGamePresets {
             titleCn = "东方 Project 正作弹幕",
             titleEn = "Touhou Project",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("东方", "车万", "红魔乡", "妖妖梦", "永夜抄", "风神录", "Touhou"),
+            aliases = listOf("东方红魔乡", "东方妖妖梦", "东方永夜抄", "东方风神录", "东方虹龙洞"),
+            searchKeywords = listOf("东方", "车万", "红魔乡", "妖妖梦", "永夜抄", "风神录", "Touhou"),
             exeNames = listOf("th06.exe", "th07.exe", "th08.exe", "th10.exe", "th11.exe", "th15.exe", "th18.exe"),
             steamAppIds = listOf(745880, 1079160, 1566410),
+            exeSteamAppIds = mapOf("th18.exe" to 1566410),
             screenSize = "1280x720",
             dxwrapper = "wined3d",
             dxvkVersion = "",
@@ -1664,7 +2484,8 @@ object PrismGamePresets {
             titleCn = "骑马与砍杀：战团",
             titleEn = "Mount & Blade: Warband",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("骑砍", "战团", "潘德", "Warband"),
+            aliases = listOf("骑砍战团", "MountBladeWarband"),
+            searchKeywords = listOf("骑砍", "战团", "潘德", "Warband"),
             exeNames = listOf("mb_warband.exe"),
             steamAppIds = listOf(48700),
             screenSize = "1280x720",
@@ -1682,7 +2503,8 @@ object PrismGamePresets {
             titleCn = "模拟城市 4",
             titleEn = "SimCity 4 Deluxe",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("模拟城市", "SC4", "SimCity"),
+            aliases = listOf("模拟城市4", "SC4"),
+            searchKeywords = listOf("模拟城市", "SimCity"),
             exeNames = listOf("SimCity 4.exe"),
             steamAppIds = listOf(24780),
             screenSize = "1280x720",
@@ -1702,7 +2524,8 @@ object PrismGamePresets {
             titleCn = "太吾绘卷",
             titleEn = "The Scroll of Taiwu",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("太吾", "天幕心帷", "Taiwu"),
+            aliases = listOf("太吾绘卷天幕心帷", "天幕心帷", "ScrollOfTaiwu"),
+            searchKeywords = listOf("太吾", "Taiwu"),
             exeNames = listOf("The Scroll Of Taiwu.exe"),
             steamAppIds = listOf(838350),
             screenSize = "1280x720",
@@ -1723,7 +2546,8 @@ object PrismGamePresets {
             titleCn = "大侠立志传：碧血丹心",
             titleEn = "Hero's Adventure: Road to Passion",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("大侠立志传", "碧血丹心", "HerosAdventure", "Wulin"),
+            aliases = listOf("大侠立志传", "HerosAdventure"),
+            searchKeywords = listOf("碧血丹心", "Wulin"),
             exeNames = listOf("Wulin.exe"),
             steamAppIds = listOf(1948980),
             screenSize = "1280x720",
@@ -1744,7 +2568,8 @@ object PrismGamePresets {
             titleCn = "河洛群侠传",
             titleEn = "Ho Tu Lo Shu: The Books of Dragon",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("河洛", "HoTuLoShu"),
+            aliases = listOf("HoTuLoShu"),
+            searchKeywords = listOf("河洛"),
             exeNames = listOf("J2.exe"),
             steamAppIds = listOf(952860),
             screenSize = "1280x720",
@@ -1766,6 +2591,7 @@ object PrismGamePresets {
             titleEn = "Age of Empires II: Definitive Edition",
             category = PresetCategory.RETRO_STRATEGY,
             aliases = listOf("帝国2决定版", "帝国时代2决定版", "AoE2DE"),
+            searchKeywords = listOf("帝国2", "AoE2"),
             exeNames = listOf("AoE2DE_s.exe"),
             steamAppIds = listOf(813780),
             screenSize = "1280x720",
@@ -1783,7 +2609,8 @@ object PrismGamePresets {
             titleCn = "暗黑地牢",
             titleEn = "Darkest Dungeon",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("地牢压力", "DarkestDungeon", "DD1"),
+            aliases = listOf("DarkestDungeon", "DD1"),
+            searchKeywords = listOf("地牢压力"),
             exeNames = listOf("Darkest.exe"),
             steamAppIds = listOf(262060),
             screenSize = "1280x720",
@@ -1801,7 +2628,8 @@ object PrismGamePresets {
             titleCn = "缺氧",
             titleEn = "Oxygen Not Included",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("ONI", "科雷缺氧"),
+            aliases = listOf("科雷缺氧", "OxygenNotIncluded"),
+            searchKeywords = listOf("ONI"),
             exeNames = listOf("OxygenNotIncluded.exe"),
             steamAppIds = listOf(457140),
             screenSize = "1280x720",
@@ -1874,7 +2702,8 @@ object PrismGamePresets {
             titleCn = "陷阵之志",
             titleEn = "Into the Breach",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("机甲战棋", "IntoTheBreach", "ITB"),
+            aliases = listOf("IntoTheBreach"),
+            searchKeywords = listOf("机甲战棋", "ITB"),
             exeNames = listOf("Breach.exe"),
             steamAppIds = listOf(590380),
             screenSize = "1280x720",
@@ -1908,7 +2737,8 @@ object PrismGamePresets {
             titleCn = "英雄传说：空之轨迹 FC",
             titleEn = "The Legend of Heroes: Trails in the Sky",
             category = PresetCategory.RETRO_STRATEGY,
-            aliases = listOf("空之轨迹FC", "空之轨迹", "空轨FC", "空轨", "Trails in the Sky"),
+            aliases = listOf("空之轨迹FC", "空轨FC", "TrailsInTheSkyFC"),
+            searchKeywords = listOf("空之轨迹", "空轨", "Trails in the Sky"),
             exeNames = listOf("ed6_win_DX9.exe", "ed6_win.exe"),
             steamAppIds = listOf(251150),
             screenSize = "1280x720",
@@ -1922,16 +2752,268 @@ object PrismGamePresets {
             recommendedRuntimes = listOf("DX9"),
             tipCn = "优先指向 ed6_win_DX9.exe（DX9 版）以配合 DXVK 1.10.3；已启用 FFmpeg 软解避免过场动画黑屏。"
         ),
+        PrismGamePreset(
+            id = "project_zomboid",
+            titleCn = "僵尸毁灭工程",
+            titleEn = "Project Zomboid",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("ProjectZomboid"),
+            searchKeywords = listOf("僵毁", "丧尸生存", "PZ"),
+            exeNames = listOf("ProjectZomboid64.exe", "ProjectZomboid32.exe"),
+            steamAppIds = listOf(108600),
+            screenSize = "1280x720",
+            dxwrapper = "wined3d",
+            dxvkVersion = "",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tipCn = "Java LWJGL OpenGL 引擎，优先指向 ProjectZomboid64.exe；建议 12GB+ 运存并适度控制尸潮倍率。"
+        ),
+        PrismGamePreset(
+            id = "kenshi",
+            titleCn = "剑士（Kenshi）",
+            titleEn = "Kenshi",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("Kenshi剑士"),
+            searchKeywords = listOf("废土沙盒", "小队经营"),
+            exeNames = listOf("kenshi_x64.exe"),
+            steamAppIds = listOf(233860),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "OGRE DX11 开放世界策略 RPG，流式加载吃存储与内存；建议关闭阴影并调低视距稳 30 帧。"
+        ),
+        PrismGamePreset(
+            id = "xcom_2",
+            titleCn = "幽浮 2",
+            titleEn = "XCOM 2",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("XCOM2"),
+            searchKeywords = listOf("天选者之战", "战棋", "贴脸空枪"),
+            exeNames = listOf("XCom2.exe"),
+            steamAppIds = listOf(268500),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "虚幻 3.5 DX11 回合战棋，请直接指向 Binaries/Win64/XCom2.exe 跳过 2K 启动器；关闭 MSAA 稳 30 帧。"
+        ),
+        PrismGamePreset(
+            id = "trails_in_the_sky_sc",
+            titleCn = "英雄传说：空之轨迹 SC",
+            titleEn = "The Legend of Heroes: Trails in the Sky SC",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("空之轨迹SC", "空轨SC", "TrailsInTheSkySC"),
+            searchKeywords = listOf("空之轨迹", "空轨", "Falcom"),
+            exeNames = listOf("ed6_win2_DX9.exe", "ed6_win2.exe"),
+            steamAppIds = listOf(251290),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("DX9"),
+            tipCn = "优先指向 ed6_win2_DX9.exe（DX9 版）以配合 DXVK 1.10.3；已启用 FFmpeg 软解防止过场黑屏。"
+        ),
+        PrismGamePreset(
+            id = "trails_in_the_sky_3rd",
+            titleCn = "英雄传说：空之轨迹 the 3rd",
+            titleEn = "The Legend of Heroes: Trails in the Sky the 3rd",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("空之轨迹3rd", "空轨3rd", "TrailsInTheSky3rd"),
+            searchKeywords = listOf("空之轨迹", "空轨", "凯文", "Falcom"),
+            exeNames = listOf("ed6_win3_DX9.exe", "ed6_win3.exe"),
+            steamAppIds = listOf(436670),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            ffmpegSoftVideo = true,
+            recommendedRuntimes = listOf("DX9"),
+            tipCn = "优先指向 ed6_win3_DX9.exe（DX9 版）以配合 DXVK 1.10.3；已启用 FFmpeg 软解防止过场黑屏。"
+        ),
+        PrismGamePreset(
+            id = "crusader_kings_3",
+            titleCn = "王国风云 3",
+            titleEn = "Crusader Kings III",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("十字军之王3", "CK3", "CrusaderKings3"),
+            searchKeywords = listOf("P社", "大战略"),
+            exeNames = listOf("ck3.exe"),
+            steamAppIds = listOf(1158310),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "请直接指向 binaries/ck3.exe 跳过 Paradox 启动器；建议 12GB+ 运存，中低地图画质稳 30 帧。"
+        ),
+        PrismGamePreset(
+            id = "stellaris",
+            titleCn = "群星",
+            titleEn = "Stellaris",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("群星Stellaris"),
+            searchKeywords = listOf("P社", "太空战略", "第四天灾"),
+            exeNames = listOf("stellaris.exe"),
+            steamAppIds = listOf(281990),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "请直接指向 stellaris.exe 跳过 Paradox 启动器；星系规模建议选小至中等以缓解后期卡顿。"
+        ),
+        PrismGamePreset(
+            id = "hearts_of_iron_4",
+            titleCn = "钢铁雄心 4",
+            titleEn = "Hearts of Iron IV",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("钢丝4", "HOI4", "HeartsOfIron4"),
+            searchKeywords = listOf("P社", "二战战略", "钢4"),
+            exeNames = listOf("hoi4.exe"),
+            steamAppIds = listOf(394360),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "请直接指向 hoi4.exe 跳过 Paradox 启动器；直触屏适合画线与界面操作，后期吃 CPU 单核。"
+        ),
+        PrismGamePreset(
+            id = "torchlight_2",
+            titleCn = "火炬之光 2",
+            titleEn = "Torchlight II",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("火炬之光II", "Torchlight2"),
+            searchKeywords = listOf("暗黑刷宝", "TL2"),
+            exeNames = listOf("Torchlight2.exe"),
+            steamAppIds = listOf(200710),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "OGRE DX9 经典刷宝 ARPG，DXVK 1.10.3 满帧流畅且功耗低。"
+        ),
+        PrismGamePreset(
+            id = "grim_dawn",
+            titleCn = "恐怖黎明",
+            titleEn = "Grim Dawn",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("GrimDawn"),
+            searchKeywords = listOf("暗黑刷宝", "泰坦之旅"),
+            exeNames = listOf("Grim Dawn.exe"),
+            steamAppIds = listOf(219990),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "优先启动 x64/Grim Dawn.exe（64 位 DX11），原生支持手柄 UI 与操作。"
+        ),
+        PrismGamePreset(
+            id = "mount_blade_bannerlord",
+            titleCn = "骑马与砍杀 2：霸主",
+            titleEn = "Mount & Blade II: Bannerlord",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("骑砍2", "Bannerlord"),
+            searchKeywords = listOf("骑马与砍杀", "霸主", "卡拉迪亚"),
+            exeNames = listOf("Bannerlord.exe", "Bannerlord.Native.exe"),
+            steamAppIds = listOf(261550),
+            screenSize = "960x544",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "请直接指向 bin/Win64_Shipping_Client/Bannerlord.exe 跳过启动器；建议 12GB+ 运存，战场人数上限设为 200~300。"
+        ),
+        PrismGamePreset(
+            id = "disco_elysium",
+            titleCn = "极乐迪斯科：最终剪辑版",
+            titleEn = "Disco Elysium - The Final Cut",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("极乐迪斯科", "DiscoElysium"),
+            searchKeywords = listOf("CRPG", "哈里", "金 Kitsuragi"),
+            exeNames = listOf("disco.exe"),
+            steamAppIds = listOf(632470),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity DX11 叙事 CRPG（disco.exe），已配置直触屏与 -force-gfx-direct，阅读与点选对话流畅。"
+        ),
+        PrismGamePreset(
+            id = "battle_brothers",
+            titleCn = "战场兄弟",
+            titleEn = "Battle Brothers",
+            category = PresetCategory.RETRO_STRATEGY,
+            aliases = listOf("BattleBrothers"),
+            searchKeywords = listOf("佣兵战棋", "中世纪战棋"),
+            exeNames = listOf("BattleBrothers.exe"),
+            steamAppIds = listOf(365360),
+            screenSize = "1280x720",
+            dxwrapper = "wined3d",
+            dxvkVersion = "",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.DIRECT_TOUCH,
+            emulator = "FEXCore",
+            extraEnvVars = "MESA_GL_VERSION_OVERRIDE=4.5",
+            tipCn = "OpenGL 3.3 硬核佣兵战棋，主程序位于 win32/BattleBrothers.exe；WineD3D + GL 4.5 覆盖参数稳定省电。"
+        ),
 
         // =========================================================================
-        // 4. 热门 3D / Steam (POPULAR_3D_STEAM) — 32 games
+        // 4. 热门 3D / Steam (POPULAR_3D_STEAM) — 51 games
         // =========================================================================
         PrismGamePreset(
             id = "gta_v",
             titleCn = "侠盗猎车手 5",
             titleEn = "Grand Theft Auto V",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("GTA5", "给她爱5", "洛圣都", "GTAV"),
+            aliases = listOf("GTA5", "给她爱5", "GTAV"),
+            searchKeywords = listOf("洛圣都"),
             exeNames = listOf("GTA5.exe", "PlayGTAV.exe"),
             steamAppIds = listOf(271590),
             screenSize = "1280x720",
@@ -1950,7 +3032,8 @@ object PrismGamePresets {
             titleCn = "巫师 3：狂猎",
             titleEn = "The Witcher 3: Wild Hunt",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("巫师3", "杰洛特", "打桩机", "Witcher3"),
+            aliases = listOf("巫师3", "Witcher3"),
+            searchKeywords = listOf("杰洛特", "打桩机"),
             exeNames = listOf("witcher3.exe"),
             steamAppIds = listOf(292030),
             screenSize = "1280x720",
@@ -1968,9 +3051,11 @@ object PrismGamePresets {
             titleCn = "上古卷轴 5：天际特别版",
             titleEn = "The Elder Scrolls V: Skyrim Special Edition",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("老滚5", "天际", "Skyrim", "少女卷轴"),
+            aliases = listOf("老滚5", "上古卷轴5", "Skyrim", "SkyrimSE"),
+            searchKeywords = listOf("天际", "少女卷轴"),
             exeNames = listOf("SkyrimSE.exe", "SkyrimSELauncher.exe", "TESV.exe"),
             steamAppIds = listOf(489830, 72850),
+            exeSteamAppIds = mapOf("SkyrimSE.exe" to 489830, "SkyrimSELauncher.exe" to 489830, "TESV.exe" to 72850),
             screenSize = "1280x720",
             dxwrapper = "dxvk",
             dxvkVersion = "2.3.1",
@@ -2004,7 +3089,8 @@ object PrismGamePresets {
             titleCn = "黑暗之魂：重制版",
             titleEn = "DARK SOULS: REMASTERED",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("黑魂1", "魂1", "DSR", "Dark Souls"),
+            aliases = listOf("黑魂1", "DarkSoulsRemastered"),
+            searchKeywords = listOf("魂1", "DSR", "Dark Souls"),
             exeNames = listOf("DarkSoulsRemastered.exe"),
             steamAppIds = listOf(570940),
             screenSize = "1280x720",
@@ -2015,14 +3101,15 @@ object PrismGamePresets {
             emulator = "FEXCore",
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
-            tipCn = "游戏逻辑与 60 帧绑定，骁龙 8 Gen 2/3 可稳跑 720p 60 帧，切勿强行锁 30 帧以免慢动作。"
+            tipCn = "游戏逻辑与 60 帧绑定，主流旗舰骁龙可稳跑 720p 60 帧，切勿强行锁 30 帧以免慢动作。"
         ),
         PrismGamePreset(
             id = "dark_souls_3",
             titleCn = "黑暗之魂 3",
             titleEn = "DARK SOULS III",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("黑魂3", "魂3", "DS3"),
+            aliases = listOf("黑魂3", "DS3", "DarkSouls3"),
+            searchKeywords = listOf("魂3"),
             exeNames = listOf("DarkSoulsIII.exe"),
             steamAppIds = listOf(374320),
             screenSize = "1280x720",
@@ -2034,14 +3121,15 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             frameGenRecommended = true,
             recommendedRuntimes = listOf("VC++ 2015-2022"),
-            tipCn = "720p 低画质在旗舰骁龙上可稳 30+ 帧，配合 WFG 2x 补帧体验顺滑；天玑芯片会自动降回原生 30 帧。"
+            tipCn = "720p 低画质在旗舰骁龙上可稳 30+ 帧，配合 WFG 2x 补帧体验顺滑；非 Turnip 芯片会按安全档回落至原生稳帧。"
         ),
         PrismGamePreset(
             id = "sekiro",
             titleCn = "只狼：影逝二度",
             titleEn = "Sekiro: Shadows Die Twice",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("只狼", "打铁", "Sekiro"),
+            aliases = listOf("只狼", "Sekiro"),
+            searchKeywords = listOf("打铁"),
             exeNames = listOf("sekiro.exe"),
             steamAppIds = listOf(814380),
             screenSize = "1280x720",
@@ -2060,7 +3148,8 @@ object PrismGamePresets {
             titleCn = "艾尔登法环",
             titleEn = "ELDEN RING",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("老头环", "法环", "EldenRing"),
+            aliases = listOf("老头环", "EldenRing"),
+            searchKeywords = listOf("法环"),
             exeNames = listOf("eldenring.exe"),
             steamAppIds = listOf(1245620),
             screenSize = "960x544",
@@ -2098,7 +3187,8 @@ object PrismGamePresets {
             titleCn = "鬼泣 5",
             titleEn = "Devil May Cry 5",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("鬼泣5", "DMC5", "维吉尔"),
+            aliases = listOf("鬼泣5", "DMC5"),
+            searchKeywords = listOf("维吉尔"),
             exeNames = listOf("DevilMayCry5.exe"),
             steamAppIds = listOf(601150),
             screenSize = "1280x720",
@@ -2116,7 +3206,8 @@ object PrismGamePresets {
             titleCn = "尼尔：机械纪元",
             titleEn = "NieR:Automata",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("尼尔", "2B", "NieR"),
+            aliases = listOf("NieRAutomata", "尼尔机械纪元"),
+            searchKeywords = listOf("尼尔", "2B", "NieR"),
             exeNames = listOf("NieRAutomata.exe"),
             steamAppIds = listOf(524220),
             screenSize = "1280x720",
@@ -2134,7 +3225,8 @@ object PrismGamePresets {
             titleCn = "女神异闻录 5 皇家版",
             titleEn = "Persona 5 Royal",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("P5R", "天下第一", "Persona 5"),
+            aliases = listOf("P5R", "女神异闻录5", "Persona5Royal"),
+            searchKeywords = listOf("天下第一", "Persona 5"),
             exeNames = listOf("P5R.exe"),
             steamAppIds = listOf(1687950),
             screenSize = "1280x720",
@@ -2153,7 +3245,8 @@ object PrismGamePresets {
             titleCn = "赛博朋克 2077",
             titleEn = "Cyberpunk 2077",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("2077", "赛博朋克", "夜之城", "CP2077"),
+            aliases = listOf("CP2077", "Cyberpunk2077"),
+            searchKeywords = listOf("2077", "赛博朋克", "夜之城"),
             exeNames = listOf("Cyberpunk2077.exe"),
             steamAppIds = listOf(1091500),
             screenSize = "960x544",
@@ -2191,7 +3284,8 @@ object PrismGamePresets {
             titleCn = "黑神话：悟空",
             titleEn = "Black Myth: Wukong",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("黑悟空", "黑神话", "悟空", "BMW", "Wukong"),
+            aliases = listOf("黑悟空", "BlackMythWukong"),
+            searchKeywords = listOf("黑神话", "悟空", "BMW", "Wukong"),
             exeNames = listOf("b1-Win64-Shipping.exe", "b1.exe"),
             steamAppIds = listOf(2358720),
             screenSize = "960x544",
@@ -2211,7 +3305,8 @@ object PrismGamePresets {
             titleCn = "幻兽帕鲁",
             titleEn = "Palworld",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("帕鲁", "打工帕鲁"),
+            aliases = listOf("Palworld"),
+            searchKeywords = listOf("帕鲁", "打工帕鲁"),
             exeNames = listOf("Palworld-Win64-Shipping.exe", "Palworld.exe"),
             steamAppIds = listOf(1623730),
             screenSize = "960x544",
@@ -2229,7 +3324,8 @@ object PrismGamePresets {
             titleCn = "如龙 0：誓约的场所",
             titleEn = "Yakuza 0",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("如龙0", "人中之龙0", "桐生一马", "真岛吾朗"),
+            aliases = listOf("如龙0", "人中之龙0", "Yakuza0"),
+            searchKeywords = listOf("桐生一马", "真岛吾朗"),
             exeNames = listOf("yakuza0.exe"),
             steamAppIds = listOf(638970),
             screenSize = "1280x720",
@@ -2241,14 +3337,15 @@ object PrismGamePresets {
             fexCorePreset = FEXCorePreset.INTERMEDIATE,
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2015-2022"),
-            tipCn = "DX11 无加密版本，主程序位于 media/yakuza0.exe；关闭 SSAO 与动态阴影可在骁龙 8 Gen 2/3 上稳跑 60 帧。"
+            tipCn = "DX11 无加密版本，主程序位于 media/yakuza0.exe；关闭 SSAO 与动态阴影可在主流旗舰骁龙上稳跑 60 帧。"
         ),
         PrismGamePreset(
             id = "monster_hunter_world",
             titleCn = "怪物猎人：世界",
             titleEn = "Monster Hunter: World",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("怪猎世界", "MHW", "冰原", "猛汉王"),
+            aliases = listOf("怪猎世界", "MonsterHunterWorld"),
+            searchKeywords = listOf("MHW", "冰原", "猛汉王"),
             exeNames = listOf("MonsterHunterWorld.exe"),
             steamAppIds = listOf(582010),
             screenSize = "1280x720",
@@ -2323,7 +3420,8 @@ object PrismGamePresets {
             titleCn = "尼尔：人工生命",
             titleEn = "NieR Replicant ver.1.22474487139...",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("尼尔人工生命", "人工生命", "NieR Replicant"),
+            aliases = listOf("尼尔人工生命", "NieR Replicant"),
+            searchKeywords = listOf("人工生命"),
             exeNames = listOf("NieR Replicant ver.1.22474487139.exe"),
             steamAppIds = listOf(1113560),
             screenSize = "1280x720",
@@ -2342,7 +3440,8 @@ object PrismGamePresets {
             titleCn = "黑暗之魂 2：原罪学者",
             titleEn = "DARK SOULS II: Scholar of the First Sin",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("黑魂2", "魂2", "DS2", "原罪学者"),
+            aliases = listOf("黑魂2", "DS2", "原罪学者", "DarkSouls2"),
+            searchKeywords = listOf("魂2"),
             exeNames = listOf("DarkSoulsII.exe"),
             steamAppIds = listOf(335300),
             screenSize = "1280x720",
@@ -2360,7 +3459,8 @@ object PrismGamePresets {
             titleCn = "战神（2018）",
             titleEn = "God of War",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("战神4", "奎爷", "GoW", "GodOfWar"),
+            aliases = listOf("战神4", "战神2018"),
+            searchKeywords = listOf("奎爷", "GoW", "GodOfWar"),
             exeNames = listOf("GoW.exe"),
             steamAppIds = listOf(1593500),
             screenSize = "960x544",
@@ -2379,7 +3479,8 @@ object PrismGamePresets {
             titleCn = "辐射：新维加斯",
             titleEn = "Fallout: New Vegas",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("新维加斯", "FNV", "辐射新维加斯"),
+            aliases = listOf("新维加斯", "辐射新维加斯", "FalloutNewVegas"),
+            searchKeywords = listOf("FNV"),
             exeNames = listOf("FalloutNV.exe", "FalloutNVLauncher.exe"),
             steamAppIds = listOf(22380),
             screenSize = "1280x720",
@@ -2397,7 +3498,8 @@ object PrismGamePresets {
             titleCn = "古墓丽影（2013）",
             titleEn = "Tomb Raider (2013)",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("古墓丽影9", "劳拉9", "TR2013", "TombRaider"),
+            aliases = listOf("古墓丽影9", "劳拉9", "TR2013"),
+            searchKeywords = listOf("TombRaider"),
             exeNames = listOf("TombRaider.exe"),
             steamAppIds = listOf(203160),
             screenSize = "1280x720",
@@ -2416,7 +3518,8 @@ object PrismGamePresets {
             titleCn = "耻辱",
             titleEn = "Dishonored",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("羞辱", "科尔沃", "Dishonored 1"),
+            aliases = listOf("Dishonored 1", "耻辱1"),
+            searchKeywords = listOf("羞辱", "科尔沃"),
             exeNames = listOf("Dishonored.exe"),
             steamAppIds = listOf(205100),
             screenSize = "1280x720",
@@ -2434,7 +3537,8 @@ object PrismGamePresets {
             titleCn = "蝙蝠侠：阿卡姆之城",
             titleEn = "Batman: Arkham City - Game of the Year Edition",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("阿卡姆之城", "蝙蝠侠2", "BatmanAC"),
+            aliases = listOf("阿卡姆之城", "蝙蝠侠阿卡姆之城", "BatmanAC"),
+            searchKeywords = listOf("蝙蝠侠2"),
             exeNames = listOf("BatmanAC.exe"),
             steamAppIds = listOf(200260),
             screenSize = "1280x720",
@@ -2452,7 +3556,8 @@ object PrismGamePresets {
             titleCn = "无主之地 2",
             titleEn = "Borderlands 2",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("无主2", "BL2", "Borderlands2"),
+            aliases = listOf("Borderlands2", "BL2"),
+            searchKeywords = listOf("无主2"),
             exeNames = listOf("Borderlands2.exe"),
             steamAppIds = listOf(49520),
             screenSize = "1280x720",
@@ -2470,7 +3575,8 @@ object PrismGamePresets {
             titleCn = "传送门 2",
             titleEn = "Portal 2",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("传送门2", "Portal2", "GLaDOS"),
+            aliases = listOf("传送门2", "Portal2"),
+            searchKeywords = listOf("GLaDOS"),
             exeNames = listOf("portal2.exe"),
             steamAppIds = listOf(620),
             screenSize = "1280x720",
@@ -2489,7 +3595,8 @@ object PrismGamePresets {
             titleCn = "英雄传说：闪之轨迹",
             titleEn = "The Legend of Heroes: Trails of Cold Steel",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("闪之轨迹1", "闪之轨迹", "闪轨", "闪轨1", "Cold Steel"),
+            aliases = listOf("闪之轨迹1", "闪轨1", "TrailsOfColdSteel1"),
+            searchKeywords = listOf("闪之轨迹", "闪轨", "Cold Steel"),
             exeNames = listOf("ed8.exe"),
             steamAppIds = listOf(538680),
             screenSize = "1280x720",
@@ -2508,7 +3615,8 @@ object PrismGamePresets {
             titleCn = "热血无赖：终极版",
             titleEn = "Sleeping Dogs: Definitive Edition",
             category = PresetCategory.POPULAR_3D_STEAM,
-            aliases = listOf("热血无赖", "香港秘密警察", "沈威", "Sleeping Dogs"),
+            aliases = listOf("热血无赖", "香港秘密警察", "Sleeping Dogs"),
+            searchKeywords = listOf("沈威"),
             exeNames = listOf("sdhdship.exe"),
             steamAppIds = listOf(307690),
             screenSize = "1280x720",
@@ -2521,6 +3629,388 @@ object PrismGamePresets {
             locale = "zh_CN.UTF-8",
             recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
             tipCn = "DX11 开放世界港风动作作，主程序为 sdhdship.exe；游戏内将抗锯齿设为标准即可在 720p 流畅运行。"
+        ),
+        PrismGamePreset(
+            id = "risk_of_rain_2",
+            titleCn = "雨中冒险 2",
+            titleEn = "Risk of Rain 2",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("RiskOfRain2", "RoR2"),
+            searchKeywords = listOf("雨中冒险", "3D肉鸽"),
+            exeNames = listOf("Risk of Rain 2.exe"),
+            steamAppIds = listOf(632360),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 3D 合作射击肉鸽，已附加 -force-gfx-direct；后期多循环弹幕多时建议调低尸体数量与阴影。"
+        ),
+        PrismGamePreset(
+            id = "subnautica",
+            titleCn = "深海迷航",
+            titleEn = "Subnautica",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("美丽水世界"),
+            searchKeywords = listOf("水下生存", "海虾号"),
+            exeNames = listOf("Subnautica.exe"),
+            steamAppIds = listOf(264710),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            execArgs = "-force-gfx-direct",
+            isUnity = true,
+            extraEnvVars = "WINEDEBUG=-all",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Unity 水下开放世界生存作，已配置 -force-gfx-direct；中低水体与阴影下锁 30 帧发热更低。"
+        ),
+        PrismGamePreset(
+            id = "bioshock_remastered",
+            titleCn = "生化奇兵：重制版",
+            titleEn = "BioShock Remastered",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("生化奇兵1重制版", "BioShockHD"),
+            searchKeywords = listOf("生化奇兵", "销魂城", "大老爹"),
+            exeNames = listOf("BioshockHD.exe"),
+            steamAppIds = listOf(409710),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tipCn = "DX11 重制版，主程序位于 Build/Final/BioshockHD.exe；负载轻，主流机型 720p 易稳 60 帧。"
+        ),
+        PrismGamePreset(
+            id = "bioshock_infinite",
+            titleCn = "生化奇兵：无限",
+            titleEn = "BioShock Infinite",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("生化奇兵无限", "BioShockInfinite"),
+            searchKeywords = listOf("生化奇兵", "哥伦比亚", "伊丽莎白"),
+            exeNames = listOf("BioShockInfinite.exe"),
+            steamAppIds = listOf(8870),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2010", "DX9"),
+            tipCn = "虚幻 3 DX11 引擎，主程序位于 Binaries/Win32/BioShockInfinite.exe；中画质流畅稳 60 帧。"
+        ),
+        PrismGamePreset(
+            id = "dragons_dogma_da",
+            titleCn = "龙之信条：黑暗觉者",
+            titleEn = "Dragon's Dogma: Dark Arisen",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("龙之信条1", "DDDA"),
+            searchKeywords = listOf("龙之信条", "黑咒岛"),
+            exeNames = listOf("DDDA.exe"),
+            steamAppIds = listOf(367500),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "MT Framework DX9 动作 RPG，DXVK 1.10.3 兼容稳健；游戏内关闭 HDR 可减少夜间画面闪烁。"
+        ),
+        PrismGamePreset(
+            id = "metro_2033_redux",
+            titleCn = "地铁 2033 归来",
+            titleEn = "Metro 2033 Redux",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("地铁2033重制版", "Metro2033Redux"),
+            searchKeywords = listOf("地铁2033", "阿尔乔姆"),
+            exeNames = listOf("metro.exe"),
+            steamAppIds = listOf(286690),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2010", "VC++ 2015-2022"),
+            tipCn = "4A Engine DX11 射击名作，请关闭游戏内 SSAA 与高级物理特效（PhysX）以保持 720p 流畅帧率。"
+        ),
+        PrismGamePreset(
+            id = "dishonored_2",
+            titleCn = "耻辱 2",
+            titleEn = "Dishonored 2",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("羞辱2", "Dishonored2"),
+            searchKeywords = listOf("耻辱", "艾米丽", "科尔沃"),
+            exeNames = listOf("Dishonored2.exe"),
+            steamAppIds = listOf(403640),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Void Engine DX11（官方已移除 Denuvo）；游戏内开启动态分辨率并设为中低画质稳 30 帧。"
+        ),
+        PrismGamePreset(
+            id = "prey_2017",
+            titleCn = "掠食（2017）",
+            titleEn = "Prey",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("掠食2017", "Prey2017"),
+            searchKeywords = listOf("掠食", "塔洛斯一号", "Arkane"),
+            exeNames = listOf("Prey.exe"),
+            steamAppIds = listOf(480490),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "CryEngine DX11 沉浸模拟作（官方已移除 Denuvo），主程序位于 Binaries/Danielle/x64/Release/Prey.exe。"
+        ),
+        PrismGamePreset(
+            id = "rise_of_tomb_raider",
+            titleCn = "古墓丽影：崛起",
+            titleEn = "Rise of the Tomb Raider",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("古墓丽影10", "ROTTR"),
+            searchKeywords = listOf("古墓丽影", "劳拉"),
+            exeNames = listOf("ROTTR.exe"),
+            steamAppIds = listOf(391220),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "官方已移除 Denuvo；请在设置中关闭 DirectX 12（走 DX11 + DXVK 2.3.1）并关闭 PureHair 发质特效。"
+        ),
+        PrismGamePreset(
+            id = "batman_arkham_asylum",
+            titleCn = "蝙蝠侠：阿卡姆疯人院",
+            titleEn = "Batman: Arkham Asylum GOTY",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("阿卡姆疯人院", "BatmanAA"),
+            searchKeywords = listOf("蝙蝠侠1", "阿卡姆"),
+            exeNames = listOf("ShippingPC-BmGame.exe", "BmLauncher.exe"),
+            steamAppIds = listOf(35140),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010", "PhysX"),
+            tipCn = "虚幻 3 DX9 经典作，主程序位于 Binaries/ShippingPC-BmGame.exe；请关闭硬件 PhysX 以避免掉帧。"
+        ),
+        PrismGamePreset(
+            id = "metal_gear_rising",
+            titleCn = "合金装备崛起：复仇",
+            titleEn = "METAL GEAR RISING: REVENGEANCE",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("合金装备崛起", "MGRR"),
+            searchKeywords = listOf("雷电", "白金工作室", "切西瓜"),
+            exeNames = listOf("METAL GEAR RISING REVENGEANCE.exe"),
+            steamAppIds = listOf(235460),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "DX9 高速动作名作，DXVK 1.10.3 满帧流畅；注意锁定 60 帧并保持 16:9 分辨率防界面错位。"
+        ),
+        PrismGamePreset(
+            id = "dmc_hd_collection",
+            titleCn = "鬼泣 HD 合集",
+            titleEn = "Devil May Cry HD Collection",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("鬼泣123合集", "DMCHD"),
+            searchKeywords = listOf("鬼泣1", "鬼泣2", "鬼泣3", "但丁"),
+            exeNames = listOf("dmcLauncher.exe", "dmc1.exe", "dmc2.exe", "dmc3.exe"),
+            steamAppIds = listOf(631510),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "DX11 移植合集，支持直启 dmc1.exe / dmc2.exe / dmc3.exe 跳过启动器；务必锁 60 帧避免动作倍速。"
+        ),
+        PrismGamePreset(
+            id = "resident_evil_hd",
+            titleCn = "生化危机 HD 重制版",
+            titleEn = "Resident Evil HD Remaster",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("生化危机1重制版", "RE1HD", "REHD"),
+            searchKeywords = listOf("生化1", "洋馆", "克里斯", "吉尔"),
+            exeNames = listOf("bhd.exe"),
+            steamAppIds = listOf(304240),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "DX9 固定视角经典重制版（bhd.exe），DXVK 1.10.3 满帧省电；游戏内帧率选项选 60 或可变。"
+        ),
+        PrismGamePreset(
+            id = "resident_evil_village",
+            titleCn = "生化危机 8：村庄",
+            titleEn = "Resident Evil Village",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("生化危机8", "生化8", "RE8", "REVillage"),
+            searchKeywords = listOf("村庄", "伊森", "八尺夫人"),
+            exeNames = listOf("re8.exe"),
+            steamAppIds = listOf(1196590),
+            screenSize = "960x544",
+            dxwrapper = "dxvk+vkd3d",
+            dxvkVersion = "2.3.1",
+            vkd3dVersion = "2.14.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "官方已移除 Denuvo，RE 引擎纯 DX12（需 VKD3D）；建议旗舰骁龙 12GB+ 运存配合 FSR 与关闭光追稳 30 帧。"
+        ),
+        PrismGamePreset(
+            id = "yakuza_kiwami",
+            titleCn = "如龙：极",
+            titleEn = "Yakuza Kiwami",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("人中之龙极", "如龙极1", "YakuzaKiwami"),
+            searchKeywords = listOf("如龙极", "桐生一马", "锦山彰"),
+            exeNames = listOf("YakuzaKiwami.exe"),
+            steamAppIds = listOf(834530),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "DX11 传承版（AppID 834530），主程序位于 media/YakuzaKiwami.exe；关闭 SSAO 易稳 60 帧（2025 新版需 DX12）。"
+        ),
+        PrismGamePreset(
+            id = "yakuza_kiwami_2",
+            titleCn = "如龙：极 2",
+            titleEn = "Yakuza Kiwami 2",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("人中之龙极2", "如龙极2", "YakuzaKiwami2"),
+            searchKeywords = listOf("龙引擎", "乡田龙司"),
+            exeNames = listOf("YakuzaKiwami2.exe"),
+            steamAppIds = listOf(927380),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 30,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "Dragon Engine DX11 传承版（AppID 927380）；游戏内关闭 SSAO、抗锯齿设为 FXAA 配合 30 帧更稳。"
+        ),
+        PrismGamePreset(
+            id = "fallout_3_goty",
+            titleCn = "辐射 3：年度版",
+            titleEn = "Fallout 3: Game of the Year Edition",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("辐射3", "Fallout3", "FO3"),
+            searchKeywords = listOf("废土", "避难所"),
+            exeNames = listOf("Fallout3.exe", "FalloutLauncher.exe"),
+            steamAppIds = listOf(22370),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "32 位 Gamebryo DX9 经典作，使用 DXVK 1.10.3 稳帧；如打大型汉化补丁闪退可在急救箱切 Box64。"
+        ),
+        PrismGamePreset(
+            id = "oblivion_goty",
+            titleCn = "上古卷轴 4：湮灭",
+            titleEn = "The Elder Scrolls IV: Oblivion",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("上古卷轴4", "老滚4", "Oblivion"),
+            searchKeywords = listOf("湮灭", "西罗帝尔"),
+            exeNames = listOf("Oblivion.exe", "OblivionLauncher.exe"),
+            steamAppIds = listOf(22330),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "1.10.3",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            recommendedRuntimes = listOf("DX9", "VC++ 2010"),
+            tipCn = "32 位 Gamebryo DX9 经典作，DXVK 1.10.3 满帧流畅；原版手柄支持有限，建议配合键鼠映射或手柄补丁。"
+        ),
+        PrismGamePreset(
+            id = "ys_8_dana",
+            titleCn = "伊苏 8：达娜的安魂曲",
+            titleEn = "Ys VIII: Lacrimosa of DANA",
+            category = PresetCategory.POPULAR_3D_STEAM,
+            aliases = listOf("伊苏8", "达娜的安魂曲", "YsVIII"),
+            searchKeywords = listOf("伊苏", "亚特鲁", "Falcom"),
+            exeNames = listOf("ys8.exe"),
+            steamAppIds = listOf(579180),
+            screenSize = "1280x720",
+            dxwrapper = "dxvk",
+            dxvkVersion = "2.3.1",
+            fpsLimit = 60,
+            controlStyle = ControlStyle.GAMEPAD,
+            emulator = "FEXCore",
+            fexCorePreset = FEXCorePreset.INTERMEDIATE,
+            locale = "zh_CN.UTF-8",
+            recommendedRuntimes = listOf("VC++ 2015-2022"),
+            tipCn = "64 位 DX11 高速动作 JRPG（ys8.exe），优化出色，主流机型 720p 下易稳 60 帧。"
         )
     )
 
@@ -2561,9 +4051,11 @@ object PrismGamePresets {
 
     /**
      * Pure SoC classification from GPU renderer / SoC model strings.
-     * - Adreno 8xx / SM8750 / SM8735 / 8 Elite / 8s Gen 4 -> SNAPDRAGON_8_ELITE (System wrapper safe)
-     * - Adreno 6xx / 7xx -> SNAPDRAGON_TURNIP (Turnip 27)
-     * - Mali / Immortalis / Dimensity / Kirin Maleoon / Exynos -> MALI_DIMENSITY (DXVK 1.10.3 + System)
+     * - Adreno 810 / 812 (slow mid/low Gen 8) -> GENERIC_LOW_END (never lumped into flagship 8 Elite)
+     * - Adreno 825 / 829 / 830 / 840 / 845 / 850 / SM8750 / SM8735 / SM8850 / 8 Elite / 8s Gen 4 -> SNAPDRAGON_8_ELITE
+     * - Samsung Exynos / AMD RDNA Xclipse (920/940/950) -> XCLIPSE_RDNA (Vulkan 1.3 System + DXVK 2.3.1)
+     * - Mali / Immortalis / Dimensity / Kirin Maleoon -> MALI_DIMENSITY
+     * - Adreno 6xx / 7xx -> SNAPDRAGON_TURNIP
      * - Older Adreno / PowerVR / unknown -> GENERIC_LOW_END
      */
     @JvmStatic
@@ -2578,16 +4070,30 @@ object PrismGamePresets {
         val h = hardware.orEmpty().trim()
         val combined = "$r $s $h".lowercase(Locale.ROOT)
 
-        if (ADRENO_8XX_REGEX.containsMatchIn(r) ||
+        // Separate low/mid-end Adreno 810/812 before flagship Gen 8 matching
+        if (ADRENO_8_MIDLOW_REGEX.containsMatchIn(r) ||
+            combined.contains("adreno 810") ||
+            combined.contains("adreno 812")
+        ) {
+            return SocTier.GENERIC_LOW_END
+        }
+
+        if (ADRENO_8_FLAGSHIP_REGEX.containsMatchIn(r) ||
             combined.contains("sm8750") ||
             combined.contains("sm8735") ||
             combined.contains("sm8850") ||
             combined.contains("8 elite") ||
             combined.contains("8s gen 4") ||
             combined.contains("adreno 830") ||
-            combined.contains("adreno 825")
+            combined.contains("adreno 825") ||
+            combined.contains("adreno 840") ||
+            combined.contains("adreno 850")
         ) {
             return SocTier.SNAPDRAGON_8_ELITE
+        }
+
+        if (combined.contains("xclipse") || combined.contains("exynos")) {
+            return SocTier.XCLIPSE_RDNA
         }
 
         if (combined.contains("mali") ||
@@ -2652,13 +4158,18 @@ object PrismGamePresets {
         when (effective) {
             SocTier.SNAPDRAGON_TURNIP -> {
                 driverVersion = "turnip27.0.0"
-                socNote = "已针对骁龙 Adreno 启用 Turnip 驱动与推荐 DXVK 配置。"
+                socNote = "已针对骁龙 Adreno 启用 Turnip 27 驱动与推荐 DXVK 配置。"
             }
             SocTier.SNAPDRAGON_8_ELITE -> {
+                driverVersion = "turnip27.0.0"
+                if (!isWineD3dBase && dxvkVersion.isBlank()) dxvkVersion = "2.3.1"
+                socNote = "已针对骁龙 8 Elite / Adreno 8xx 启用 Turnip 27（sysmem）；如个别 DX12/3D 游戏异常，可改选高通 v891.x 或系统驱动。"
+            }
+            SocTier.XCLIPSE_RDNA -> {
                 driverVersion = "System"
                 frameGen = false
                 if (!isWineD3dBase && dxvkVersion.isBlank()) dxvkVersion = "2.3.1"
-                socNote = "已针对骁龙 8 Elite / 8s Gen 4 自动选用系统安全驱动，避免旧版 Turnip 闪退。"
+                socNote = "已针对三星 Exynos / Xclipse RDNA 启用系统 Vulkan 1.3 驱动与 DXVK 2.3.1。"
             }
             SocTier.MALI_DIMENSITY -> {
                 driverVersion = "System"
@@ -2693,6 +4204,9 @@ object PrismGamePresets {
         val combinedEnv = EnvVars(preset.extraEnvVars).apply {
             if (preset.hideVm) put("FEX_HIDEHYPERVISORBIT", "1")
             if (preset.isUnity) put("WINEDEBUG", "-all")
+            if (effective == SocTier.SNAPDRAGON_8_ELITE && !has("TU_DEBUG")) {
+                put("TU_DEBUG", "noconform,sysmem")
+            }
         }
 
         val safeEnvForPayload = EnvVars().apply {
@@ -2701,6 +4215,9 @@ object PrismGamePresets {
             }
             if (combinedEnv.has("WINEESYNC")) {
                 put("WINEESYNC", combinedEnv.get("WINEESYNC"))
+            }
+            if (combinedEnv.has("TU_DEBUG")) {
+                put("TU_DEBUG", combinedEnv.get("TU_DEBUG"))
             }
         }.toString()
 
@@ -2742,10 +4259,21 @@ object PrismGamePresets {
         )
     }
 
+    private fun shouldFillDefaultDriverVersion(effectiveTier: SocTier, currentVersion: String): Boolean {
+        if (currentVersion.isEmpty()) return true
+        // Preserve ANY user-selected custom Vulkan/AdrenoTools driver (Turnip, Qualcomm v891.x/v886.x, etc.)
+        // on all tiers; only upgrade an explicit blank/System default on Turnip-capable Adreno tiers.
+        return when (effectiveTier) {
+            SocTier.SNAPDRAGON_TURNIP, SocTier.SNAPDRAGON_8_ELITE ->
+                currentVersion.equals("System", ignoreCase = true)
+            else -> false
+        }
+    }
+
     /**
      * Safely applies a resolved game preset to a Shortcut.
      * Reuses PrismConfigCode.applyToShortcut and preserves local game paths, saves,
-     * custom installed Turnip drivers (on Turnip SoCs), and existing user launch args/env vars.
+     * custom installed Vulkan/AdrenoTools drivers across all tiers, and existing user launch args/env vars.
      */
     @JvmStatic
     @JvmOverloads
@@ -2759,8 +4287,14 @@ object PrismGamePresets {
         val detected = detectedTierOverride ?: detectDeviceSocTier(context)
         val resolved = resolveForSoc(preset, requestedTier, detected)
 
+        // Snapshot user's pre-existing TU_DEBUG before PrismConfigCode.applyToShortcut merges payload safeEnvVars
+        val preExistingTuDebug = EnvVars(
+            shortcut.getExtra("envVars", shortcut.container.envVars ?: "").orEmpty()
+        ).get("TU_DEBUG").trim()
+        val payloadToApply = stripTuDebugIfPreserved(resolved.payload, preExistingTuDebug)
+
         // 1. Apply shared PrismConfigPayload fields cleanly
-        PrismConfigCode.applyToShortcut(shortcut, resolved.payload)
+        PrismConfigCode.applyToShortcut(shortcut, payloadToApply)
 
         // 2. Apply DX wrapper config (version, framerate cap, VKD3D, CNC-DDraw)
         val rawDx = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig ?: "").orEmpty()
@@ -2775,18 +4309,13 @@ object PrismGamePresets {
         dxCfg.put("asyncCache", "0")
         shortcut.putExtra("dxwrapperConfig", dxCfg.toString())
 
-        // 3. Adapt graphicsDriverConfig safely (preserves custom Turnip on Snapdragon Turnip SoCs)
+        // 3. Adapt graphicsDriverConfig safely without clobbering any custom driver the user chose
         val rawGfx = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig ?: "")
             .orEmpty()
             .ifBlank { SAFE_GFX_CONFIG_SEED }
         val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
         val currentVersion = gfxMap["version"].orEmpty().trim()
-        val shouldWriteDriverVersion = when (resolved.effectiveSocTier) {
-            SocTier.SNAPDRAGON_TURNIP ->
-                currentVersion.isEmpty() || currentVersion.equals("System", ignoreCase = true)
-            else -> true
-        }
-        if (shouldWriteDriverVersion) {
+        if (shouldFillDefaultDriverVersion(resolved.effectiveSocTier, currentVersion)) {
             gfxMap["version"] = resolved.driverVersion
         }
         if ((preset.isUnity || preset.category == PresetCategory.POPULAR_3D_STEAM) &&
@@ -2839,13 +4368,20 @@ object PrismGamePresets {
             shortcut.putExtra("execArgs", mergedArgs)
         }
 
-        // 7. Merge extended envVars (e.g. FEX_HIDEHYPERVISORBIT, WINEDEBUG) without dropping existing keys
+        // 7. Merge extended envVars without dropping existing keys or overriding user's TU_DEBUG
         if (resolved.extraEnvVars.isNotBlank()) {
             val env = EnvVars(shortcut.getExtra("envVars", shortcut.container.envVars ?: "").orEmpty())
             val extra = EnvVars(resolved.extraEnvVars)
             for (key in extra) {
                 val value = extra.get(key)
-                if (value.isNotBlank()) env.put(key, value)
+                val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) &&
+                    (preExistingTuDebug.isNotEmpty() || env.get("TU_DEBUG").isNotBlank())
+                if (value.isNotBlank() && !skipTuDebug) {
+                    env.put(key, value)
+                }
+            }
+            if (preExistingTuDebug.isNotEmpty()) {
+                env.put("TU_DEBUG", preExistingTuDebug)
             }
             shortcut.putExtra("envVars", env.toString())
         }
@@ -2856,7 +4392,7 @@ object PrismGamePresets {
     }
 
     /**
-     * Safely applies a resolved game preset to a Container (preserving drives, paths, saves).
+     * Safely applies a resolved game preset to a Container (preserving drives, paths, saves, and custom drivers).
      */
     @JvmStatic
     @JvmOverloads
@@ -2870,7 +4406,10 @@ object PrismGamePresets {
         val detected = detectedTierOverride ?: detectDeviceSocTier(context)
         val resolved = resolveForSoc(preset, requestedTier, detected)
 
-        PrismConfigCode.applyToContainer(container, resolved.payload)
+        val preExistingTuDebug = EnvVars(container.envVars.orEmpty()).get("TU_DEBUG").trim()
+        val payloadToApply = stripTuDebugIfPreserved(resolved.payload, preExistingTuDebug)
+
+        PrismConfigCode.applyToContainer(container, payloadToApply)
 
         val rawDx = container.dxWrapperConfig.orEmpty()
         val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
@@ -2887,12 +4426,7 @@ object PrismGamePresets {
         val rawGfx = container.graphicsDriverConfig.orEmpty().ifBlank { SAFE_GFX_CONFIG_SEED }
         val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
         val currentVersion = gfxMap["version"].orEmpty().trim()
-        val shouldWriteDriverVersion = when (resolved.effectiveSocTier) {
-            SocTier.SNAPDRAGON_TURNIP ->
-                currentVersion.isEmpty() || currentVersion.equals("System", ignoreCase = true)
-            else -> true
-        }
-        if (shouldWriteDriverVersion) {
+        if (shouldFillDefaultDriverVersion(resolved.effectiveSocTier, currentVersion)) {
             gfxMap["version"] = resolved.driverVersion
         }
         container.setGraphicsDriverConfig(GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
@@ -2916,12 +4450,30 @@ object PrismGamePresets {
             val extra = EnvVars(resolved.extraEnvVars)
             for (key in extra) {
                 val value = extra.get(key)
-                if (value.isNotBlank()) env.put(key, value)
+                val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) &&
+                    (preExistingTuDebug.isNotEmpty() || env.get("TU_DEBUG").isNotBlank())
+                if (value.isNotBlank() && !skipTuDebug) {
+                    env.put(key, value)
+                }
+            }
+            if (preExistingTuDebug.isNotEmpty()) {
+                env.put("TU_DEBUG", preExistingTuDebug)
             }
             container.setEnvVars(env.toString())
         }
         container.saveData()
         return resolved
+    }
+
+    private fun stripTuDebugIfPreserved(
+        payload: PrismConfigPayload,
+        preExistingTuDebug: String
+    ): PrismConfigPayload {
+        if (preExistingTuDebug.isEmpty() || payload.safeEnvVars.isBlank()) return payload
+        val filtered = EnvVars(payload.safeEnvVars)
+        if (!filtered.has("TU_DEBUG")) return payload
+        filtered.remove("TU_DEBUG")
+        return payload.copy(safeEnvVars = filtered.toString())
     }
 
     /**
@@ -2964,6 +4516,17 @@ object PrismGamePresets {
         )
     }
 
+    /**
+     * Strict auto-matching for preset recommendations and offline Steam AppID resolution.
+     *
+     * Design guarantees:
+     * - Zero loose substring `contains` matching (eliminates `太吾异世录 -> 太吾绘卷`, `D:\Retro\* -> Terraria`, etc.).
+     * - Inspects ONLY the single dedicated game root folder immediately enclosing the executable (stepping out of
+     *   at most 2 binary subdirs like `Binaries/Win64`), never scanning arbitrary ancestor directories.
+     * - Static + dynamic shared/generic `.exe` guard (`Game.exe`, `SiglusEngine.exe`, `BGI.exe`, `cs2.exe`, `Baldur.exe`,
+     *   and any `.exe` shared by >=2 presets) requires exact title or exact dedicated-folder corroboration.
+     * - `searchKeywords` NEVER participate in auto-matching (used only in interactive [searchCatalog]).
+     */
     @JvmStatic
     @JvmOverloads
     fun matchPresets(
@@ -2972,18 +4535,47 @@ object PrismGamePresets {
         steamAppId: Int? = null,
         catalog: List<PrismGamePreset> = getCatalog()
     ): List<PresetMatch> {
-        val cleanTitle = gameTitle?.trim().orEmpty()
-        val normTitle = normalizeKey(cleanTitle)
+        val cleanedTitle = cleanTitleForMatch(gameTitle)
+        val normTitle = normalizeKey(cleanedTitle)
+        val titleIsGeneric = normTitle.length < 2 || normTitle in GENERIC_TITLE_NORMS
+
         val cleanPath = exePath?.trim()?.trim('"')?.trim('\'').orEmpty().replace('\\', '/')
         val segments = cleanPath.split('/').filter { it.isNotBlank() }
         val exeFileName = segments.lastOrNull()?.lowercase(Locale.ROOT).orEmpty()
-        val exeStem = exeFileName.removeSuffix(".exe")
-        val folderNames = segments.dropLast(1).map { normalizeKey(it) }.filter { it.length >= 2 }
+        val exeStemNorm = normalizeKey(exeFileName.removeSuffix(".exe"))
+
+        val dedicatedFolderRaw = extractDedicatedGameFolder(exePath)
+        val cleanedFolder = cleanTitleForMatch(dedicatedFolderRaw)
+        val normFolder = normalizeKey(cleanedFolder)
+
+        // Dynamically detect any .exe shared across >= 2 presets in the active catalog
+        val exeCounts = HashMap<String, Int>(catalog.size * 2)
+        for (p in catalog) {
+            val seenInPreset = HashSet<String>()
+            for (exe in p.exeNames) {
+                val lower = exe.trim().lowercase(Locale.ROOT)
+                if (lower.isNotEmpty() && seenInPreset.add(lower)) {
+                    exeCounts[lower] = (exeCounts[lower] ?: 0) + 1
+                }
+            }
+        }
+        val isSharedOrGenericExe = exeFileName.isNotEmpty() &&
+            (exeFileName in GENERIC_OR_SHARED_EXES || (exeCounts[exeFileName] ?: 0) >= 2)
 
         val matches = ArrayList<PresetMatch>()
         for (preset in catalog) {
             var bestScore = 0
             var bestReason: MatchReason? = null
+
+            val officialNames = listOf(preset.titleCn, preset.titleEn)
+                .map(::normalizeKey)
+                .filter(::isValidAutoMatchName)
+                .toSet()
+            val strictAliases = preset.aliases
+                .map(::normalizeKey)
+                .filter(::isValidAutoMatchName)
+                .toSet()
+            val allExactNames = officialNames + strictAliases
 
             // 1. Exact Steam AppID match
             if (steamAppId != null && steamAppId > 0 && steamAppId in preset.steamAppIds) {
@@ -2991,62 +4583,76 @@ object PrismGamePresets {
                 bestReason = MatchReason.STEAM_APP_ID
             }
 
-            // 2. Exact .exe filename match (skip overly generic "game.exe" / "launcher.exe" unless title also fits)
+            // 2. Exact .exe filename match (shared/generic exes require exact title or dedicated folder corroboration;
+            //    explicit title installment/sub-series conflicts veto uncorroborated EXE matches)
             if (bestScore < 900 && exeFileName.isNotEmpty()) {
-                val isGenericExe = exeFileName == "game.exe" || exeFileName == "launcher.exe"
                 val exactExe = preset.exeNames.any { it.equals(exeFileName, ignoreCase = true) }
-                if (exactExe && !isGenericExe) {
-                    bestScore = 900
-                    bestReason = MatchReason.EXE_NAME
-                } else if (exactExe && isGenericExe && normTitle.isNotEmpty()) {
-                    val titleMatches = listOf(preset.titleCn, preset.titleEn).plus(preset.aliases)
-                        .map(::normalizeKey)
-                        .any { it.length >= 2 && (normTitle.contains(it) || it.contains(normTitle)) }
-                    if (titleMatches) {
+                if (exactExe) {
+                    val titleCorroborates = !titleIsGeneric && normTitle in allExactNames
+                    val titleConflicts = !titleCorroborates &&
+                        hasExplicitExeTitleConflict(cleanedTitle, titleIsGeneric, preset)
+                    val folderCorroborates = normFolder.isNotEmpty() && normFolder in allExactNames && !titleConflicts
+                    if (!isSharedOrGenericExe && !titleConflicts) {
+                        bestScore = if (titleCorroborates || folderCorroborates) 920 else 900
+                        bestReason = MatchReason.EXE_NAME
+                    } else if (titleCorroborates || folderCorroborates) {
                         bestScore = 880
                         bestReason = MatchReason.EXE_NAME
                     }
                 }
             }
 
-            // 3. Exact normalized Chinese/English title or alias match
-            val allNames = buildList {
-                add(preset.titleCn)
-                add(preset.titleEn)
-                addAll(preset.aliases)
-            }.map(::normalizeKey).filter { it.length >= 2 }
-
-            if (bestScore < 800 && normTitle.length >= 2) {
-                if (allNames.any { it == normTitle }) {
-                    bestScore = 800
-                    bestReason = MatchReason.TITLE_EXACT
+            // 3. Exact normalized Chinese/English official title or strict single-game alias match
+            if (bestScore < 800 && !titleIsGeneric) {
+                when {
+                    normTitle in officialNames -> {
+                        bestScore = 820
+                        bestReason = MatchReason.TITLE_EXACT
+                    }
+                    normTitle in strictAliases -> {
+                        bestScore = 800
+                        bestReason = MatchReason.TITLE_EXACT
+                    }
                 }
             }
 
-            // 4. Folder name match against title / aliases / exe stems
-            if (bestScore < 650 && folderNames.isNotEmpty()) {
-                val exeStems = preset.exeNames
+            // 4. Dedicated game root folder exact match (NO ancestor scanning, NO substring contains)
+            if (bestScore < 680 && normFolder.isNotEmpty() &&
+                !hasTitleInstallmentConflict(cleanedTitle, titleIsGeneric, preset)
+            ) {
+                val uniqueExeStems = preset.exeNames
+                    .filter { lowerExe ->
+                        val lower = lowerExe.trim().lowercase(Locale.ROOT)
+                        lower !in GENERIC_OR_SHARED_EXES && (exeCounts[lower] ?: 0) < 2
+                    }
                     .map { normalizeKey(it.removeSuffix(".exe")) }
-                    .filter { it.length >= 3 && it != "game" && it != "launcher" }
-                val folderHit = folderNames.any { folder ->
-                    allNames.any { name -> name.length >= 2 && (folder == name || folder.contains(name)) } ||
-                        exeStems.any { stem -> folder == stem || folder.contains(stem) }
-                }
-                if (folderHit) {
-                    bestScore = 650
-                    bestReason = MatchReason.FOLDER_NAME
+                    .filter { it.length >= 5 }
+                    .toSet()
+
+                when {
+                    normFolder in officialNames || normFolder in uniqueExeStems -> {
+                        bestScore = 700
+                        bestReason = MatchReason.FOLDER_NAME
+                    }
+                    normFolder in strictAliases -> {
+                        bestScore = 680
+                        bestReason = MatchReason.FOLDER_NAME
+                    }
                 }
             }
 
-            // 5. Fuzzy partial match on title / exe stem
-            if (bestScore < 500 && (normTitle.length >= 2 || exeStem.length >= 3)) {
-                val titleContainsPreset = normTitle.length >= 2 && allNames.any { name ->
-                    name.length >= 2 && (normTitle.contains(name) || name.contains(normTitle))
+            // 5. Unique non-shared .exe stem exact match (no bidirectional substring contains)
+            if (bestScore < 560 && exeStemNorm.length >= 5 && !isSharedOrGenericExe &&
+                !hasExplicitExeTitleConflict(cleanedTitle, titleIsGeneric, preset)
+            ) {
+                val stemHit = preset.exeNames.any { exe ->
+                    val lower = exe.trim().lowercase(Locale.ROOT)
+                    lower !in GENERIC_OR_SHARED_EXES &&
+                        (exeCounts[lower] ?: 0) < 2 &&
+                        normalizeKey(lower.removeSuffix(".exe")) == exeStemNorm
                 }
-                val stemHit = exeStem.length >= 3 && exeStem != "game" && exeStem != "launcher" &&
-                    preset.exeNames.any { normalizeKey(it.removeSuffix(".exe")) == normalizeKey(exeStem) }
-                if (titleContainsPreset || stemHit) {
-                    bestScore = if (stemHit) 560 else 480
+                if (stemHit) {
+                    bestScore = 560
                     bestReason = MatchReason.FUZZY_ALIAS
                 }
             }
@@ -3079,6 +4685,7 @@ object PrismGamePresets {
                 p.titleEn.lowercase(Locale.ROOT).contains(qLower) ||
                 p.tipCn.lowercase(Locale.ROOT).contains(qLower) ||
                 p.aliases.any { it.lowercase(Locale.ROOT).contains(qLower) || (qNorm.length >= 2 && normalizeKey(it).contains(qNorm)) } ||
+                p.searchKeywords.any { it.lowercase(Locale.ROOT).contains(qLower) || (qNorm.length >= 2 && normalizeKey(it).contains(qNorm)) } ||
                 p.exeNames.any { it.lowercase(Locale.ROOT).contains(qLower) } ||
                 (qNorm.length >= 2 && (normalizeKey(p.titleCn).contains(qNorm) || normalizeKey(p.titleEn).contains(qNorm)))
         }
@@ -3114,6 +4721,7 @@ object PrismGamePresets {
                     titleEn = titleEn,
                     category = category,
                     aliases = readStringList(obj.optJSONArray("aliases")),
+                    searchKeywords = readStringList(obj.optJSONArray("searchKeywords")),
                     exeNames = readStringList(obj.optJSONArray("exeNames")),
                     steamAppIds = readIntList(obj.optJSONArray("steamAppIds")),
                     screenSize = obj.optString("screenSize", "1280x720")
@@ -3152,10 +4760,145 @@ object PrismGamePresets {
         return result
     }
 
-    /**
-     * Optional online catalog refresh routed through GitHubMirrorManager with silent fallback
-     * to the built-in offline catalog when offline or unreachable.
-     */
+    internal fun cleanTitleForMatch(raw: String?): String {
+        val original = raw?.trim().orEmpty()
+        if (original.isEmpty()) return ""
+        var cleaned = original
+            .replace(Regex("""(?i)\.(exe|desktop|lnk|bat)$"""), "")
+            .replace(BRACKET_NOISE_REGEX, " ")
+            .replace(TRAILING_VERSION_REGEX, " ")
+            .replace(NOISE_TOKEN_REGEX, " ")
+            .replace('_', ' ')
+            .replace(Regex("""\s*[-–—]\s*$"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (cleaned.isEmpty()) cleaned = original
+        return cleaned
+    }
+
+    internal fun extractDedicatedGameFolder(exePath: String?): String? {
+        if (exePath.isNullOrBlank()) return null
+        val segments = exePath.trim().trim('"', '\'').replace('\\', '/').split('/').filter { it.isNotBlank() }
+        if (segments.size < 2) return null
+        var idx = segments.size - 2
+        var stepped = 0
+        while (idx >= 0 && stepped < 2) {
+            val lower = segments[idx].trim().lowercase(Locale.ROOT)
+            if (lower in BINARY_SUBDIRS) {
+                idx--
+                stepped++
+            } else {
+                break
+            }
+        }
+        if (idx < 0) return null
+        val candidate = segments[idx].trim()
+        if (candidate.endsWith(":")) return null
+        val lower = candidate.lowercase(Locale.ROOT)
+        if (lower in HUB_FOLDERS || lower.endsWith("_data")) return null
+        return candidate.takeIf { it.length >= 2 }
+    }
+
+    private fun isValidAutoMatchName(norm: String): Boolean {
+        if (norm.length < 2) return false
+        if (norm in GENERIC_TITLE_NORMS) return false
+        if (CJK_REGEX.containsMatchIn(norm)) return true
+        // Non-CJK strict auto-match requires >= 3 chars (blocks 2-letter ASCII codes like HK/UT/TR/VS/SG/RM/D2/H3)
+        return norm.length >= 3
+    }
+
+    private fun hasExplicitExeTitleConflict(
+        cleanedTitle: String,
+        titleIsGeneric: Boolean,
+        preset: PrismGamePreset
+    ): Boolean {
+        if (titleIsGeneric || cleanedTitle.isBlank()) return false
+        val titleNums = extractInstallmentNums(cleanedTitle)
+        if (titleNums.isNotEmpty()) {
+            val presetNums = extractInstallmentNums("${preset.titleCn} ${preset.titleEn}")
+            if (titleNums != presetNums) {
+                val onlyOneVsImplicit = titleNums == setOf(1) && presetNums.isEmpty()
+                if (!onlyOneVsImplicit) return true
+            }
+        }
+        val titleTags = extractSubseriesTags(cleanedTitle)
+        if (titleTags.isNotEmpty()) {
+            val presetTags = extractSubseriesTags("${preset.titleCn} ${preset.titleEn}")
+            if (titleTags != presetTags) return true
+        }
+        return false
+    }
+
+    private fun hasTitleInstallmentConflict(
+        cleanedTitle: String,
+        titleIsGeneric: Boolean,
+        preset: PrismGamePreset
+    ): Boolean {
+        if (titleIsGeneric || cleanedTitle.isBlank()) return false
+        val titleNums = extractInstallmentNums(cleanedTitle)
+        val presetNums = extractInstallmentNums("${preset.titleCn} ${preset.titleEn}")
+        if (titleNums != presetNums) {
+            val onlyOneVsImplicit = (titleNums == setOf(1) && presetNums.isEmpty()) ||
+                (presetNums == setOf(1) && titleNums.isEmpty())
+            if (!onlyOneVsImplicit) return true
+        }
+        val titleTags = extractSubseriesTags(cleanedTitle)
+        val presetTags = extractSubseriesTags("${preset.titleCn} ${preset.titleEn}")
+        if (titleTags != presetTags) return true
+        return false
+    }
+
+    private fun extractInstallmentNums(raw: String): Set<Int> {
+        val folded = foldUnicode(raw).lowercase(Locale.ROOT)
+        val tokens = NORMALIZE_REGEX.split(folded).filter { it.isNotEmpty() }
+        val nums = LinkedHashSet<Int>()
+        for (tok in tokens) {
+            val v = tok.toIntOrNull()
+            if (v != null) {
+                if (v in 0..20) nums.add(v)
+                continue
+            }
+            val roman = ROMAN_NUMERALS[tok]
+            if (roman != null) {
+                nums.add(roman)
+                continue
+            }
+            val m = Regex("""^(?:[a-z\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF]+)(\d{1,2})$""").matchEntire(tok)
+            if (m != null) {
+                val n = m.groupValues[1].toIntOrNull()
+                if (n != null && n in 0..20) nums.add(n)
+            }
+        }
+        val cjkTail = Regex("""[\u4E00-\u9FFF]([一二三四五六七八九十])(?:\s|$|[：:\-—–/代部章版])""").findAll(folded)
+        for (m in cjkTail) {
+            CJK_NUMERALS[m.groupValues[1].first()]?.let { nums.add(it) }
+        }
+        return nums
+    }
+
+    private fun extractSubseriesTags(raw: String): Set<String> {
+        val folded = foldUnicode(raw).lowercase(Locale.ROOT)
+        val tokens = NORMALIZE_REGEX.split(folded).filter { it.isNotEmpty() }.toSet()
+        val found = LinkedHashSet<String>()
+        for (tag in DISTINCT_SUBSERIES_TAGS) {
+            if (CJK_REGEX.containsMatchIn(tag)) {
+                if (folded.contains(tag)) found.add(tag)
+            } else if (tag in tokens) {
+                found.add(tag)
+            }
+        }
+        return found
+    }
+
+    private fun foldUnicode(text: String): String {
+        val nfkc = Normalizer.normalize(text, Normalizer.Form.NFKC)
+        val nfd = Normalizer.normalize(nfkc, Normalizer.Form.NFD)
+        return DIACRITIC_REGEX.replace(nfd, "")
+            .replace("™", "")
+            .replace("®", "")
+            .replace("©", "")
+    }
+
     @JvmStatic
     @JvmOverloads
     fun refreshRemoteCatalog(
@@ -3236,6 +4979,7 @@ object PrismGamePresets {
 
     private fun normalizeKey(text: String?): String {
         if (text.isNullOrBlank()) return ""
-        return NORMALIZE_REGEX.replace(text.trim().lowercase(Locale.ROOT), "")
+        val folded = foldUnicode(text.trim()).lowercase(Locale.ROOT)
+        return NORMALIZE_REGEX.replace(folded, "")
     }
 }
