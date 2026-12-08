@@ -36,6 +36,11 @@ public class ControlElement {
     public static final float TRACKPAD_MAX_SPEED = 20.0f;
     public static final byte TRACKPAD_ACCELERATION_THRESHOLD = 4;
     public static final short BUTTON_MIN_TIME_TO_KEEP_PRESSED = 300;
+    public static final long TRACKPAD_IDLE_ZERO_DELAY_MS = 36L;
+    public static final String ANCHOR_LEFT = "left";
+    public static final String ANCHOR_RIGHT = "right";
+    public static final String ANCHOR_CENTER = "center";
+    public static final String ANCHOR_TOP_CENTER = "top_center";
     public enum Type {
         BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, DYNAMIC_STICK;
 
@@ -80,6 +85,13 @@ public class ControlElement {
     private float areaWidthRatio = 0.38f;
     private float areaHeightRatio = 0.64f;
     private float stickRadiusRatio = 0.14f;
+    private float widthRatio = 0f;
+    private float heightRatio = 0f;
+    private boolean invisibleZone = false;
+    private String anchor = null;
+    private float normX = Float.NaN;
+    private float normY = Float.NaN;
+    private boolean useLayoutV2 = false;
     private float dynamicThumbX;
     private float dynamicThumbY;
     private short x;
@@ -112,6 +124,7 @@ public class ControlElement {
     private float visualStickX = Float.NaN;
     private float visualStickY = Float.NaN;
     private boolean stickSpringActive = false;
+    private final Runnable trackpadIdleZeroRunnable = this::resetTrackpadIdleOutput;
 
     public ControlElement(InputControlsView inputControlsView) {
         this.inputControlsView = inputControlsView;
@@ -292,11 +305,177 @@ public class ControlElement {
         stickRadiusRatio = Math.max(0.05f, Math.min(0.3f, value));
     }
 
+    public float getWidthRatio() { return widthRatio; }
+    public void setWidthRatio(float value) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) return;
+        widthRatio = value <= 0f ? 0f : Math.max(0.15f, Math.min(1f, value));
+        boundingBoxNeedsUpdate = true;
+    }
+
+    public float getHeightRatio() { return heightRatio; }
+    public void setHeightRatio(float value) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) return;
+        heightRatio = value <= 0f ? 0f : Math.max(0.15f, Math.min(1f, value));
+        boundingBoxNeedsUpdate = true;
+    }
+
+    public boolean isInvisibleZone() {
+        return invisibleZone || isBackgroundCameraZone();
+    }
+
+    public void setInvisibleZone(boolean invisibleZone) {
+        this.invisibleZone = invisibleZone;
+    }
+
+    public boolean isBackgroundCameraZone() {
+        return type == Type.TRACKPAD && widthRatio > 0f && heightRatio > 0f;
+    }
+
+    public boolean isBackgroundZone() {
+        return type == Type.DYNAMIC_STICK || isBackgroundCameraZone();
+    }
+
+    public String getAnchor() {
+        return anchor;
+    }
+
+    public void setAnchor(String anchor) {
+        if (anchor == null || anchor.trim().isEmpty()) {
+            this.anchor = null;
+        } else {
+            this.anchor = anchor.trim().toLowerCase(java.util.Locale.ENGLISH);
+        }
+    }
+
+    public void setNormalizedPosition(float nx, float ny) {
+        this.normX = nx;
+        this.normY = ny;
+    }
+
+    private String resolveEffectiveAnchorForPixels(int safeLeft, int safeW) {
+        if (anchor != null && !anchor.isEmpty()) return anchor;
+        float ratio = (x - safeLeft) / (float) Math.max(1, safeW);
+        if (ratio < 0.38f) return ANCHOR_LEFT;
+        if (ratio > 0.62f) return ANCHOR_RIGHT;
+        return ANCHOR_CENTER;
+    }
+
+    public void syncNormalizedPositionFromPixels() {
+        if (inputControlsView == null) return;
+        if (isLayoutV2()) {
+            int safeLeft = inputControlsView.getSafeLeft();
+            int safeTop = inputControlsView.getSafeTop();
+            int safeRight = inputControlsView.getSafeRight();
+            int safeW = Math.max(1, safeRight - safeLeft);
+            int safeH = Math.max(1, inputControlsView.getSafeHeight());
+            float designSpan = Math.max(1f, inputControlsView.getDesignSpan());
+            if (isBackgroundZone()) {
+                normX = (x - safeLeft) / (float) safeW;
+            } else {
+                String effectiveAnchor = resolveEffectiveAnchorForPixels(safeLeft, safeW);
+                if (anchor == null || anchor.isEmpty()) {
+                    anchor = effectiveAnchor;
+                }
+                if (ANCHOR_LEFT.equals(effectiveAnchor)) {
+                    normX = (x - safeLeft) / designSpan;
+                } else if (ANCHOR_RIGHT.equals(effectiveAnchor)) {
+                    normX = 1f - (safeRight - x) / designSpan;
+                } else {
+                    normX = 0.5f + (x - (safeLeft + safeW * 0.5f)) / designSpan;
+                }
+            }
+            normY = (y - safeTop) / (float) safeH;
+        } else {
+            int maxW = Math.max(1, inputControlsView.getMaxWidth());
+            int maxH = Math.max(1, inputControlsView.getMaxHeight());
+            normX = (float) x / maxW;
+            normY = (float) y / maxH;
+        }
+    }
+
+    public void invalidateBoundingBox() {
+        this.boundingBoxNeedsUpdate = true;
+    }
+
+    private boolean isLayoutV2() {
+        if (useLayoutV2) return true;
+        ControlsProfile profile = inputControlsView != null ? inputControlsView.getProfile() : null;
+        return profile != null && profile.getLayoutVersion() >= ControlsProfile.LAYOUT_VERSION_V2;
+    }
+
+    public void applyNormalizedPosition(ControlsProfile profile) {
+        if (Float.isNaN(normX) || Float.isNaN(normY) || inputControlsView == null) return;
+        boolean v2 = profile != null && profile.getLayoutVersion() >= ControlsProfile.LAYOUT_VERSION_V2;
+        this.useLayoutV2 = v2;
+        if (!v2) {
+            setX((int)(normX * inputControlsView.getMaxWidth()));
+            setY((int)(normY * inputControlsView.getMaxHeight()));
+            return;
+        }
+
+        int safeLeft = inputControlsView.getSafeLeft();
+        int safeTop = inputControlsView.getSafeTop();
+        int safeRight = inputControlsView.getSafeRight();
+        int safeBottom = inputControlsView.getSafeBottom();
+        int safeW = Math.max(1, safeRight - safeLeft);
+        int safeH = Math.max(1, safeBottom - safeTop);
+        float designSpan = inputControlsView.getDesignSpan();
+
+        float px;
+        float py = safeTop + normY * safeH;
+        if (isBackgroundZone()) {
+            px = safeLeft + normX * safeW;
+        } else {
+            String resolvedAnchor = anchor;
+            if (resolvedAnchor == null) {
+                if (normX < 0.38f) resolvedAnchor = ANCHOR_LEFT;
+                else if (normX > 0.62f) resolvedAnchor = ANCHOR_RIGHT;
+                else resolvedAnchor = ANCHOR_CENTER;
+            }
+            if (ANCHOR_LEFT.equals(resolvedAnchor)) {
+                px = safeLeft + normX * designSpan;
+            } else if (ANCHOR_RIGHT.equals(resolvedAnchor)) {
+                px = safeRight - (1f - normX) * designSpan;
+            } else {
+                px = safeLeft + safeW * 0.5f + (normX - 0.5f) * designSpan;
+            }
+        }
+
+        setX(Math.round(px));
+        setY(Math.round(py));
+
+        if (!isBackgroundZone()) {
+            boundingBoxNeedsUpdate = true;
+            Rect box = computeBoundingBox();
+            int halfW = box.width() / 2;
+            int halfH = box.height() / 2;
+            int margin = Math.max(4, Math.round(inputControlsView.getLayoutUnit() * 0.35f));
+            int minX = safeLeft + halfW + margin;
+            int maxX = safeRight - halfW - margin;
+            int minY = safeTop + halfH + margin;
+            int maxY = safeBottom - halfH - margin;
+            int clampedX = minX <= maxX ? Math.max(minX, Math.min(maxX, x)) : (safeLeft + safeRight) / 2;
+            int clampedY = minY <= maxY ? Math.max(minY, Math.min(maxY, y)) : (safeTop + safeBottom) / 2;
+            if (clampedX != x || clampedY != y) {
+                setX(clampedX);
+                setY(clampedY);
+                computeBoundingBox();
+            }
+        } else {
+            boundingBoxNeedsUpdate = true;
+            computeBoundingBox();
+        }
+    }
+
     public boolean isDynamicStickActive() {
         return type == Type.DYNAMIC_STICK && currentPointerId != -1;
     }
 
     public int getDynamicStickRadiusPixels() {
+        if (isLayoutV2()) {
+            return Math.max(1, (int)(Math.min(inputControlsView.getSafeWidth(),
+                    inputControlsView.getSafeHeight()) * stickRadiusRatio * scale));
+        }
         return Math.max(1, (int)(Math.min(inputControlsView.getMaxWidth(),
                 inputControlsView.getMaxHeight()) * stickRadiusRatio * scale));
     }
@@ -370,50 +549,64 @@ public class ControlElement {
     }
 
     private Rect computeBoundingBox() {
-        int snappingSize = inputControlsView.getSnappingSize();
-        int halfWidth = 0;
-        int halfHeight = 0;
+        boolean v2 = isLayoutV2();
+        float unit = v2 ? inputControlsView.getLayoutUnit() : inputControlsView.getSnappingSize();
+        float halfWidth = 0f;
+        float halfHeight = 0f;
 
         switch (type) {
             case BUTTON:
                 switch (shape) {
                     case RECT:
                     case ROUND_RECT:
-                        halfWidth = snappingSize * 4;
-                        halfHeight = snappingSize * 2;
+                        halfWidth = v2 ? (unit * 3.8f) : (unit * 4f);
+                        halfHeight = v2 ? (unit * 2.5f) : (unit * 2f);
                         break;
                     case SQUARE:
-                        halfWidth = (int)(snappingSize * 2.5f);
-                        halfHeight = (int)(snappingSize * 2.5f);
+                        halfWidth = v2 ? (unit * 2.8f) : (unit * 2.5f);
+                        halfHeight = v2 ? (unit * 2.8f) : (unit * 2.5f);
                         break;
                     case CIRCLE:
-                        halfWidth = snappingSize * 3;
-                        halfHeight = snappingSize * 3;
+                        halfWidth = unit * 3f;
+                        halfHeight = unit * 3f;
                         break;
                 }
                 break;
             case D_PAD: {
-                halfWidth = snappingSize * 8;
-                halfHeight = snappingSize * 8;
+                halfWidth = v2 ? (unit * 6.2f) : (unit * 8f);
+                halfHeight = v2 ? (unit * 6.2f) : (unit * 8f);
                 break;
             }
             case DYNAMIC_STICK: {
-                halfWidth = (int)(inputControlsView.getMaxWidth() * areaWidthRatio * 0.5f);
-                halfHeight = (int)(inputControlsView.getMaxHeight() * areaHeightRatio * 0.5f);
+                int wSpan = v2 ? inputControlsView.getSafeWidth() : inputControlsView.getMaxWidth();
+                int hSpan = v2 ? inputControlsView.getSafeHeight() : inputControlsView.getMaxHeight();
+                halfWidth = wSpan * areaWidthRatio * 0.5f;
+                halfHeight = hSpan * areaHeightRatio * 0.5f;
                 break;
             }
-            case TRACKPAD:
+            case TRACKPAD: {
+                if (isBackgroundCameraZone()) {
+                    int wSpan = v2 ? inputControlsView.getSafeWidth() : inputControlsView.getMaxWidth();
+                    int hSpan = v2 ? inputControlsView.getSafeHeight() : inputControlsView.getMaxHeight();
+                    halfWidth = wSpan * widthRatio * 0.5f;
+                    halfHeight = hSpan * heightRatio * 0.5f;
+                } else {
+                    halfWidth = v2 ? (unit * 5.6f) : (unit * 6f);
+                    halfHeight = v2 ? (unit * 5.6f) : (unit * 6f);
+                }
+                break;
+            }
             case STICK: {
-                halfWidth = snappingSize * 6;
-                halfHeight = snappingSize * 6;
+                halfWidth = v2 ? (unit * 5.6f) : (unit * 6f);
+                halfHeight = v2 ? (unit * 5.6f) : (unit * 6f);
                 break;
             }
             case RANGE_BUTTON: {
-                halfWidth = snappingSize * ((bindings.length * 4) / 2);
-                halfHeight = snappingSize * 2;
+                halfWidth = unit * ((bindings.length * 4) / 2f);
+                halfHeight = v2 ? (unit * 2.4f) : (unit * 2f);
 
                 if (orientation == 1) {
-                    int tmp = halfWidth;
+                    float tmp = halfWidth;
                     halfWidth = halfHeight;
                     halfHeight = tmp;
                 }
@@ -421,11 +614,13 @@ public class ControlElement {
             }
         }
 
-        if (type != Type.DYNAMIC_STICK) {
+        if (!isBackgroundZone()) {
             halfWidth *= scale;
             halfHeight *= scale;
         }
-        boundingBox.set(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight);
+        int hw = Math.round(halfWidth);
+        int hh = Math.round(halfHeight);
+        boundingBox.set(x - hw, y - hh, x + hw, y + hh);
         boundingBoxNeedsUpdate = false;
         return boundingBox;
     }
@@ -810,12 +1005,33 @@ public class ControlElement {
     }
 
     public void draw(Canvas canvas) {
+        if (isBackgroundCameraZone()) {
+            if (!inputControlsView.isEditMode()) return;
+            drawCameraZoneEditorOverlay(canvas);
+            return;
+        }
         int style = inputControlsView.getControlsStyle();
         if (style != PrismControlsConfig.STYLE_CLASSIC) {
             inputControlsView.getPrismRenderer().drawElement(canvas, this, style);
             return;
         }
         drawClassic(canvas);
+    }
+
+    private void drawCameraZoneEditorOverlay(Canvas canvas) {
+        int snappingSize = Math.max(1, inputControlsView.getSnappingSize());
+        Paint paint = inputControlsView.getPaint();
+        Rect box = getBoundingBox();
+        float corner = snappingSize * 1.5f;
+        int accent = getThemeColor();
+        setupPaint(paint, Paint.Style.FILL, withAlpha(accent, selected ? 44 : 20), 0);
+        canvas.drawRoundRect(box.left, box.top, box.right, box.bottom, corner, corner, paint);
+        setupPaint(paint, Paint.Style.STROKE, withAlpha(accent, selected ? 210 : 105),
+                Math.max(1f, snappingSize * 0.15f));
+        canvas.drawRoundRect(box.left, box.top, box.right, box.bottom, corner, corner, paint);
+        String label = (text != null && !text.isEmpty()) ? text : "滑屏视角区";
+        drawCenteredText(canvas, label, box.centerX(), box.centerY(),
+                box.width() * 0.8f, snappingSize * 1.8f, withAlpha(accent, 210));
     }
 
     private void drawClassic(Canvas canvas) {
@@ -1096,9 +1312,48 @@ public class ControlElement {
                 elementJSONObject.put("areaWidthRatio", areaWidthRatio);
                 elementJSONObject.put("areaHeightRatio", areaHeightRatio);
                 elementJSONObject.put("stickRadiusRatio", stickRadiusRatio);
+            } else if (type == Type.TRACKPAD && (widthRatio > 0f || heightRatio > 0f)) {
+                elementJSONObject.put("widthRatio", widthRatio);
+                elementJSONObject.put("heightRatio", heightRatio);
+                if (invisibleZone) elementJSONObject.put("invisibleZone", true);
             }
-            elementJSONObject.put("x", (float)x / inputControlsView.getMaxWidth());
-            elementJSONObject.put("y", (float)y / inputControlsView.getMaxHeight());
+            if (isLayoutV2()) {
+                int safeLeft = inputControlsView.getSafeLeft();
+                int safeTop = inputControlsView.getSafeTop();
+                int safeRight = inputControlsView.getSafeRight();
+                int safeW = Math.max(1, safeRight - safeLeft);
+                int safeH = Math.max(1, inputControlsView.getSafeHeight());
+                float designSpan = Math.max(1f, inputControlsView.getDesignSpan());
+                float outX;
+                if (isBackgroundZone()) {
+                    if (anchor != null && !anchor.isEmpty()) {
+                        elementJSONObject.put("anchor", anchor);
+                    }
+                    outX = (x - safeLeft) / (float) safeW;
+                } else {
+                    String effectiveAnchor = resolveEffectiveAnchorForPixels(safeLeft, safeW);
+                    if (anchor == null || anchor.isEmpty()) {
+                        anchor = effectiveAnchor;
+                    }
+                    elementJSONObject.put("anchor", effectiveAnchor);
+                    if (ANCHOR_LEFT.equals(effectiveAnchor)) {
+                        outX = (x - safeLeft) / designSpan;
+                    } else if (ANCHOR_RIGHT.equals(effectiveAnchor)) {
+                        outX = 1f - (safeRight - x) / designSpan;
+                    } else {
+                        outX = 0.5f + (x - (safeLeft + safeW * 0.5f)) / designSpan;
+                    }
+                }
+                float outY = (y - safeTop) / (float) safeH;
+                elementJSONObject.put("x", outX);
+                elementJSONObject.put("y", outY);
+            } else {
+                if (anchor != null && !anchor.isEmpty()) {
+                    elementJSONObject.put("anchor", anchor);
+                }
+                elementJSONObject.put("x", (float)x / Math.max(1, inputControlsView.getMaxWidth()));
+                elementJSONObject.put("y", (float)y / Math.max(1, inputControlsView.getMaxHeight()));
+            }
             elementJSONObject.put("toggleSwitch", toggleSwitch);
             elementJSONObject.put("text", text);
             elementJSONObject.put("iconId", iconId);
@@ -1221,9 +1476,15 @@ public class ControlElement {
             if (type == Type.TRACKPAD) {
                 TouchpadView touchpadView = inputControlsView.getTouchpadView();
                 if (currentPosition == null) currentPosition = new PointF();
-                float[] deltaPoint = touchpadView.computeDeltaPoint(currentPosition.x, currentPosition.y, x, y);
-                deltaX = deltaPoint[0];
-                deltaY = deltaPoint[1];
+                if (touchpadView != null) {
+                    float[] deltaPoint = touchpadView.computeDeltaPoint(currentPosition.x, currentPosition.y, x, y);
+                    deltaX = deltaPoint[0];
+                    deltaY = deltaPoint[1];
+                } else {
+                    float fallbackScale = 1280f / Math.max(1, inputControlsView.getWidth());
+                    deltaX = (x - currentPosition.x) * fallbackScale;
+                    deltaY = (y - currentPosition.y) * fallbackScale;
+                }
                 currentPosition.set(x, y);
             }
             else {
@@ -1323,27 +1584,32 @@ public class ControlElement {
                 
                 Binding firstBinding = getBindingAt(0);
                 if (firstBinding.isGamepad()) {
-                    
-                    if (interpolator == null) interpolator = new CubicBezierInterpolator();
-                    interpolator.set(0.075f, 0.95f, 0.45f, 0.95f);
-                    
-                    float valueX = deltaX;
-                    float valueY = deltaY;
-                    if (Math.abs(valueX) > TRACKPAD_ACCELERATION_THRESHOLD) valueX *= STICK_SENSITIVITY;
-                    if (Math.abs(valueY) > TRACKPAD_ACCELERATION_THRESHOLD) valueY *= STICK_SENSITIVITY;
-                    
-                    float interpX = interpolator.getInterpolation(Math.min(1.0f, Math.abs(valueX / TRACKPAD_MAX_SPEED)));
-                    float interpY = interpolator.getInterpolation(Math.min(1.0f, Math.abs(valueY / TRACKPAD_MAX_SPEED)));
-                    
-                    float finalX = Mathf.clamp(interpX * Mathf.sign(valueX), -1, 1);
-                    float finalY = Mathf.clamp(interpY * Mathf.sign(valueY), -1, 1);
-                    
-                    
-                    inputControlsView.handleStickInput(firstBinding, finalX, finalY);
-                    
-                    
-                    for (byte i = 0; i < 4; i++) {
-                        this.states[i] = true;
+                    inputControlsView.removeCallbacksOnMain(trackpadIdleZeroRunnable);
+                    if (Math.abs(deltaX) < 0.01f && Math.abs(deltaY) < 0.01f) {
+                        inputControlsView.handleStickInput(firstBinding, 0f, 0f);
+                        for (byte i = 0; i < 4; i++) this.states[i] = false;
+                    } else {
+                        if (interpolator == null) interpolator = new CubicBezierInterpolator();
+                        interpolator.set(0.075f, 0.95f, 0.45f, 0.95f);
+
+                        float valueX = deltaX;
+                        float valueY = deltaY;
+                        if (Math.abs(valueX) > TRACKPAD_ACCELERATION_THRESHOLD) valueX *= STICK_SENSITIVITY;
+                        if (Math.abs(valueY) > TRACKPAD_ACCELERATION_THRESHOLD) valueY *= STICK_SENSITIVITY;
+
+                        float interpX = interpolator.getInterpolation(Math.min(1.0f, Math.abs(valueX / TRACKPAD_MAX_SPEED)));
+                        float interpY = interpolator.getInterpolation(Math.min(1.0f, Math.abs(valueY / TRACKPAD_MAX_SPEED)));
+
+                        float finalX = Mathf.clamp(interpX * Mathf.sign(valueX), -1, 1);
+                        float finalY = Mathf.clamp(interpY * Mathf.sign(valueY), -1, 1);
+
+                        inputControlsView.handleStickInput(firstBinding, finalX, finalY);
+                        for (byte i = 0; i < 4; i++) {
+                            this.states[i] = true;
+                        }
+                        if (finalX != 0f || finalY != 0f) {
+                            inputControlsView.postDelayedOnMain(trackpadIdleZeroRunnable, TRACKPAD_IDLE_ZERO_DELAY_MS);
+                        }
                     }
                 } else {
                     
@@ -1471,10 +1737,9 @@ public class ControlElement {
                 }
             }
             else if (type == Type.RANGE_BUTTON || type == Type.D_PAD || type == Type.STICK || type == Type.TRACKPAD || type == Type.DYNAMIC_STICK) {
-                
-                
-                
-                
+                if (type == Type.TRACKPAD) {
+                    inputControlsView.removeCallbacksOnMain(trackpadIdleZeroRunnable);
+                }
                 if ((type == Type.STICK || type == Type.DYNAMIC_STICK || type == Type.TRACKPAD) && getBindingAt(0).isGamepad()) {
                     inputControlsView.handleStickInput(getBindingAt(0), 0f, 0f);
                     for (byte i = 0; i < states.length; i++) states[i] = false;
@@ -1524,6 +1789,19 @@ public class ControlElement {
     }
 
     
+    public void resetTrackpadIdleOutput() {
+        if (type == Type.TRACKPAD && currentPointerId != -1 && getBindingAt(0).isGamepad()) {
+            inputControlsView.handleStickInput(getBindingAt(0), 0f, 0f);
+            for (byte i = 0; i < states.length; i++) states[i] = false;
+        }
+    }
+
+    public void cancelPendingCallbacks() {
+        if (inputControlsView != null) {
+            inputControlsView.removeCallbacksOnMain(trackpadIdleZeroRunnable);
+        }
+    }
+
     public void setCurrentPosition(float x, float y) {
         if (currentPosition == null) {
             currentPosition = new PointF();

@@ -19,8 +19,14 @@ import java.util.List;
 import java.util.Locale;
 
 public class ControlsProfile implements Comparable<ControlsProfile> {
+    public static final int LAYOUT_VERSION_LEGACY = 1;
+    public static final int LAYOUT_VERSION_V2 = 2;
+
     public final int id;
     private String name;
+    private String profileKey;
+    private int layoutVersion = LAYOUT_VERSION_LEGACY;
+    private boolean userModified = false;
     private float cursorSpeed = 1.0f;
     private int themeColor = 0;
     private final ArrayList<ControlElement> elements = new ArrayList<>();
@@ -46,6 +52,30 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getProfileKey() {
+        return profileKey;
+    }
+
+    public void setProfileKey(String profileKey) {
+        this.profileKey = (profileKey != null && !profileKey.trim().isEmpty()) ? profileKey.trim() : null;
+    }
+
+    public int getLayoutVersion() {
+        return layoutVersion;
+    }
+
+    public void setLayoutVersion(int layoutVersion) {
+        this.layoutVersion = layoutVersion >= LAYOUT_VERSION_V2 ? LAYOUT_VERSION_V2 : LAYOUT_VERSION_LEGACY;
+    }
+
+    public boolean isUserModified() {
+        return userModified;
+    }
+
+    public void setUserModified(boolean userModified) {
+        this.userModified = userModified;
     }
 
     public float getCursorSpeed() {
@@ -114,27 +144,43 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public void save() {
         File file = getProfileFile(context, id);
+        this.userModified = true;
 
         try {
+            JSONObject existingData = (!elementsLoaded || !controllersLoaded) && file.isFile()
+                    ? new JSONObject(FileUtils.readString(file)) : null;
+
             JSONObject data = new JSONObject();
             data.put("id", id);
             data.put("name", name);
-            data.put("cursorSpeed", Float.valueOf(cursorSpeed));
+            if (profileKey != null && !profileKey.isEmpty()) {
+                data.put("profileKey", profileKey);
+            } else if (existingData != null && existingData.has("profileKey")) {
+                String existingKey = existingData.optString("profileKey", "");
+                if (!existingKey.isEmpty()) {
+                    profileKey = existingKey;
+                    data.put("profileKey", existingKey);
+                }
+            }
+            if (layoutVersion <= LAYOUT_VERSION_LEGACY && existingData != null && existingData.has("layoutVersion")) {
+                setLayoutVersion(existingData.optInt("layoutVersion", LAYOUT_VERSION_LEGACY));
+            }
+            if (layoutVersion > LAYOUT_VERSION_LEGACY) data.put("layoutVersion", layoutVersion);
+            data.put("userModified", true);
+            data.put("cursorSpeed", Float.valueOf(Float.isNaN(cursorSpeed) ? 1.0f : cursorSpeed));
             if (themeColor != 0) data.put("themeColor", themeColor);
 
             JSONArray elementsJSONArray = new JSONArray();
-            if (!elementsLoaded && file.isFile()) {
-                JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
-                elementsJSONArray = profileJSONObject.getJSONArray("elements");
+            if (!elementsLoaded && existingData != null && existingData.has("elements")) {
+                elementsJSONArray = existingData.getJSONArray("elements");
             }
             else for (ControlElement element : elements) elementsJSONArray.put(element.toJSONObject());
             data.put("elements", elementsJSONArray);
             cachedElementCount = elementsJSONArray.length();
 
             JSONArray controllersJSONArray = new JSONArray();
-            if (!controllersLoaded && file.isFile()) {
-                JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
-                if (profileJSONObject.has("controllers")) controllersJSONArray = profileJSONObject.getJSONArray("controllers");
+            if (!controllersLoaded && existingData != null && existingData.has("controllers")) {
+                controllersJSONArray = existingData.getJSONArray("controllers");
             }
             else {
                 for (ExternalController controller : controllers) {
@@ -195,7 +241,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     }
 
     public boolean isTemplate() {
-        return name.toLowerCase(Locale.ENGLISH).contains("template");
+        return name != null && name.toLowerCase(Locale.ENGLISH).contains("template");
     }
 
     public ArrayList<ExternalController> loadControllers() {
@@ -245,15 +291,21 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         try {
             JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
             if (profileJSONObject.has("themeColor")) themeColor = profileJSONObject.getInt("themeColor");
+            if (profileJSONObject.has("profileKey")) setProfileKey(profileJSONObject.optString("profileKey", null));
+            if (profileJSONObject.has("layoutVersion")) setLayoutVersion(profileJSONObject.optInt("layoutVersion", LAYOUT_VERSION_LEGACY));
+            if (profileJSONObject.has("userModified")) userModified = profileJSONObject.optBoolean("userModified", false);
             JSONArray elementsJSONArray = profileJSONObject.getJSONArray("elements");
             for (int i = 0; i < elementsJSONArray.length(); i++) {
                 JSONObject elementJSONObject = elementsJSONArray.getJSONObject(i);
                 ControlElement element = new ControlElement(inputControlsView);
                 element.setType(ControlElement.Type.valueOf(elementJSONObject.getString("type")));
                 element.setShape(ControlElement.Shape.valueOf(elementJSONObject.getString("shape")));
-                element.setToggleSwitch(elementJSONObject.getBoolean("toggleSwitch"));
-                element.setX((int)(elementJSONObject.getDouble("x") * inputControlsView.getMaxWidth()));
-                element.setY((int)(elementJSONObject.getDouble("y") * inputControlsView.getMaxHeight()));
+                element.setToggleSwitch(elementJSONObject.optBoolean("toggleSwitch", false));
+                float normX = (float) elementJSONObject.getDouble("x");
+                float normY = (float) elementJSONObject.getDouble("y");
+                if (elementJSONObject.has("anchor")) {
+                    element.setAnchor(elementJSONObject.optString("anchor", null));
+                }
                 element.setScale((float)elementJSONObject.getDouble("scale"));
                 if ((element.getType() == ControlElement.Type.STICK ||
                         element.getType() == ControlElement.Type.DYNAMIC_STICK) && elementJSONObject.has("deadZone"))
@@ -265,9 +317,20 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                         element.setAreaHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
                     if (elementJSONObject.has("stickRadiusRatio"))
                         element.setStickRadiusRatio((float)elementJSONObject.getDouble("stickRadiusRatio"));
+                } else if (element.getType() == ControlElement.Type.TRACKPAD) {
+                    if (elementJSONObject.has("widthRatio"))
+                        element.setWidthRatio((float)elementJSONObject.getDouble("widthRatio"));
+                    else if (elementJSONObject.has("areaWidthRatio"))
+                        element.setWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
+                    if (elementJSONObject.has("heightRatio"))
+                        element.setHeightRatio((float)elementJSONObject.getDouble("heightRatio"));
+                    else if (elementJSONObject.has("areaHeightRatio"))
+                        element.setHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
+                    if (elementJSONObject.has("invisibleZone"))
+                        element.setInvisibleZone(elementJSONObject.optBoolean("invisibleZone", false));
                 }
-                element.setText(elementJSONObject.getString("text"));
-                element.setIconId(elementJSONObject.getInt("iconId"));
+                element.setText(elementJSONObject.optString("text", ""));
+                element.setIconId(elementJSONObject.optInt("iconId", 0));
                 if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
                 if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));
                 if (elementJSONObject.has("opacity")) element.setOpacity((float)elementJSONObject.getDouble("opacity"));
@@ -279,9 +342,12 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
                 for (int j = 0; j < bindingsJSONArray.length(); j++) {
                     Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
-                    element.setBindingAt(j, Binding.fromString(bindingsJSONArray.getString(j)));
+                    element.setBindingAt(j, binding);
                     if (!binding.isGamepad()) hasGamepadBinding = false;
                 }
+
+                element.setNormalizedPosition(normX, normY);
+                element.applyNormalizedPosition(this);
 
                 if (!virtualGamepad && hasGamepadBinding) virtualGamepad = true;
                 elements.add(element);
@@ -291,6 +357,13 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         }
         catch (JSONException e) {
             e.printStackTrace();
+        }
+    }
+
+    public void reprojectElements(InputControlsView inputControlsView) {
+        if (!elementsLoaded || inputControlsView == null) return;
+        for (ControlElement element : elements) {
+            element.applyNormalizedPosition(this);
         }
     }
 }

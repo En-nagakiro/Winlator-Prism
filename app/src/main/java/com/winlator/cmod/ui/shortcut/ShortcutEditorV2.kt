@@ -444,6 +444,17 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
         save()
     }
 
+    fun selectControlsProfile(profileId: String) {
+        controlsProfile = profileId
+        val resolvedId = profileId.takeUnless { it == "0" }
+        shortcut.putExtra("controlsProfile", resolvedId)
+        val resolvedKey = resolvedId?.toIntOrNull()?.let { id ->
+            runCatching { InputControlsManager(container.manager.context).getProfile(id)?.profileKey }.getOrNull()
+        }?.takeIf { it.isNotBlank() }
+        shortcut.putExtra("prismControlsProfileKey", resolvedKey)
+        save()
+    }
+
     fun saveCpu() {
         shortcut.putExtra("cpuList", cpu.indices.filter { cpu[it] }.joinToString(","))
         shortcut.putExtra("syncCpuTopology", if (syncCpu) "1" else "0")
@@ -866,7 +877,7 @@ private fun PrismShortcutPrimaryBodyV2(
                 profiles,
                 hint = uiStr(R.string.prism_hint_game_controls)
             ) {
-                s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" })
+                s.selectControlsProfile(it)
             }
         }
 
@@ -1936,7 +1947,7 @@ private fun ShortcutCategoryV2(
                     s.controlsProfile,
                     profiles,
                     hint = uiStr(R.string.prism_hint_game_controls)
-                ) { s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" }) }
+                ) { s.selectControlsProfile(it) }
                 SettingsDivider()
                 SettingToggle(
                     uiStr(R.string.ui_exclusive_input),

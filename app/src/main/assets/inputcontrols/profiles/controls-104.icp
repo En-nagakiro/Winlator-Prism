@@ -1,1 +1,162 @@
-{"id":104,"name":"棱镜 · 极简触屏辅助键","cursorSpeed":1,"elements":[{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_ESC","NONE","NONE","NONE"],"scale":0.78,"x":0.072,"y":0.135,"toggleSwitch":false,"text":"ESC","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_TAB","NONE","NONE","NONE"],"scale":0.78,"x":0.172,"y":0.135,"toggleSwitch":false,"text":"TAB","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_SHIFT_L","NONE","NONE","NONE"],"scale":0.82,"x":0.072,"y":0.720,"toggleSwitch":true,"text":"SHIFT","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_CTRL_L","NONE","NONE","NONE"],"scale":0.82,"x":0.072,"y":0.860,"toggleSwitch":true,"text":"CTRL","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["MOUSE_RIGHT_BUTTON","NONE","NONE","NONE"],"scale":0.88,"x":0.922,"y":0.690,"toggleSwitch":false,"text":"右键","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_ENTER","NONE","NONE","NONE"],"scale":0.88,"x":0.922,"y":0.845,"toggleSwitch":false,"text":"回车","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_SPACE","NONE","NONE","NONE"],"scale":0.88,"x":0.818,"y":0.845,"toggleSwitch":false,"text":"空格","iconId":0}]}
+{
+  "id": 104,
+  "profileKey": "touch_assist_minimal",
+  "layoutVersion": 2,
+  "name": "极简触屏辅助键",
+  "cursorSpeed": 1.0,
+  "elements": [
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_ESC",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.068,
+      "y": 0.14,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "ESC",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_TAB",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.188,
+      "y": 0.14,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "TAB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_SHIFT_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.068,
+      "y": 0.54,
+      "anchor": "left",
+      "toggleSwitch": true,
+      "text": "SHIFT",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_CTRL_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.068,
+      "y": 0.7,
+      "anchor": "left",
+      "toggleSwitch": true,
+      "text": "CTRL",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_ALT_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.068,
+      "y": 0.86,
+      "anchor": "left",
+      "toggleSwitch": true,
+      "text": "ALT",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_F5",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.932,
+      "y": 0.14,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "F5",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "MOUSE_RIGHT_BUTTON",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.932,
+      "y": 0.54,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "右键",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_ENTER",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.932,
+      "y": 0.7,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "回车",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_SPACE",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.932,
+      "y": 0.86,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "空格",
+      "iconId": 0
+    }
+  ]
+}

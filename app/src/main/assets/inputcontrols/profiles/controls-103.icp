@@ -1,1 +1,218 @@
-{"id":103,"name":"棱镜 · FPS 键鼠触控","cursorSpeed":1.15,"elements":[{"type":"DYNAMIC_STICK","shape":"CIRCLE","bindings":["KEY_W","KEY_D","KEY_S","KEY_A"],"scale":1,"deadZone":0.12,"areaWidthRatio":0.36,"areaHeightRatio":0.66,"stickRadiusRatio":0.14,"x":0.19,"y":0.64,"toggleSwitch":false,"text":"","iconId":0},{"type":"BUTTON","shape":"CIRCLE","bindings":["MOUSE_LEFT_BUTTON","NONE","NONE","NONE"],"scale":1.12,"x":0.885,"y":0.640,"toggleSwitch":false,"mouseMoveMode":true,"text":"开火","iconId":0},{"type":"BUTTON","shape":"CIRCLE","bindings":["MOUSE_RIGHT_BUTTON","NONE","NONE","NONE"],"scale":0.92,"x":0.900,"y":0.360,"toggleSwitch":false,"text":"开镜","iconId":0},{"type":"BUTTON","shape":"CIRCLE","bindings":["KEY_SPACE","NONE","NONE","NONE"],"scale":0.88,"x":0.810,"y":0.835,"toggleSwitch":false,"text":"跳","iconId":0},{"type":"BUTTON","shape":"CIRCLE","bindings":["KEY_CTRL_L","NONE","NONE","NONE"],"scale":0.78,"x":0.730,"y":0.855,"toggleSwitch":false,"text":"蹲","iconId":0},{"type":"BUTTON","shape":"CIRCLE","bindings":["KEY_R","NONE","NONE","NONE"],"scale":0.78,"x":0.935,"y":0.500,"toggleSwitch":false,"text":"R","iconId":0},{"type":"BUTTON","shape":"CIRCLE","bindings":["KEY_E","NONE","NONE","NONE"],"scale":0.78,"x":0.785,"y":0.630,"toggleSwitch":false,"text":"E","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_SHIFT_L","NONE","NONE","NONE"],"scale":0.82,"x":0.085,"y":0.285,"toggleSwitch":true,"text":"冲刺","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_ESC","NONE","NONE","NONE"],"scale":0.74,"x":0.075,"y":0.135,"toggleSwitch":false,"text":"ESC","iconId":0},{"type":"BUTTON","shape":"ROUND_RECT","bindings":["KEY_TAB","NONE","NONE","NONE"],"scale":0.74,"x":0.175,"y":0.135,"toggleSwitch":false,"text":"TAB","iconId":0}]}
+{
+  "id": 103,
+  "profileKey": "fps_tps_touch",
+  "layoutVersion": 2,
+  "name": "FPS / TPS 触屏射击",
+  "cursorSpeed": 1.15,
+  "elements": [
+    {
+      "type": "DYNAMIC_STICK",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_W",
+        "KEY_D",
+        "KEY_S",
+        "KEY_A"
+      ],
+      "scale": 1.0,
+      "deadZone": 0.12,
+      "areaWidthRatio": 0.38,
+      "areaHeightRatio": 0.54,
+      "stickRadiusRatio": 0.14,
+      "x": 0.2,
+      "y": 0.72,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "MOUSE_LEFT_BUTTON",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.08,
+      "y": 0.3,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "开火",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_SHIFT_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.195,
+      "y": 0.285,
+      "anchor": "left",
+      "toggleSwitch": true,
+      "text": "冲刺",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "MOUSE_LEFT_BUTTON",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.16,
+      "x": 0.915,
+      "y": 0.7,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "开火",
+      "iconId": 0,
+      "mouseMoveMode": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "MOUSE_RIGHT_BUTTON",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.0,
+      "x": 0.92,
+      "y": 0.475,
+      "anchor": "right",
+      "toggleSwitch": true,
+      "text": "开镜",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_SPACE",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.02,
+      "x": 0.805,
+      "y": 0.835,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "跳跃",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_CTRL_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.92,
+      "x": 0.7,
+      "y": 0.835,
+      "anchor": "right",
+      "toggleSwitch": true,
+      "text": "下蹲",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_R",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.92,
+      "x": 0.8,
+      "y": 0.625,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "换弹",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_E",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.9,
+      "x": 0.7,
+      "y": 0.625,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "交互",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_Q",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.88,
+      "x": 0.815,
+      "y": 0.435,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "切枪",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_TAB",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.435,
+      "y": 0.08,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "TAB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_ESC",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.565,
+      "y": 0.08,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "ESC",
+      "iconId": 0
+    }
+  ]
+}

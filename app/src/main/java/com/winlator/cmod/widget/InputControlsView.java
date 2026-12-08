@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Point;
@@ -22,11 +23,13 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
 import android.util.SparseArray;
+import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.PointerIcon;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
 import androidx.preference.PreferenceManager;
@@ -65,6 +68,11 @@ public class InputControlsView extends View {
     private boolean readyToDraw = false;
     private boolean moveCursor = false;
     private int snappingSize;
+    private int safeInsetLeft = 0;
+    private int safeInsetTop = 0;
+    private int safeInsetRight = 0;
+    private int safeInsetBottom = 0;
+    private boolean safeInsetsOverriddenForTesting = false;
     private float offsetX;
     private float offsetY;
     private ControlElement selectedElement;
@@ -204,6 +212,14 @@ public class InputControlsView extends View {
             lastAnimNanos = System.nanoTime();
             postOnAnimation(animFrameRunnable);
         }
+    }
+
+    public void postDelayedOnMain(Runnable action, long delayMillis) {
+        prismAnimHandler.postDelayed(action, delayMillis);
+    }
+
+    public void removeCallbacksOnMain(Runnable action) {
+        prismAnimHandler.removeCallbacks(action);
     }
 
     private void wakeFromIdleFade() {
@@ -375,7 +391,135 @@ public class InputControlsView extends View {
     }
 
     public int getSnappingSize() {
-        return snappingSize;
+        if (snappingSize <= 0 && getWidth() > 0) {
+            snappingSize = Math.max(1, getWidth() / 100);
+        }
+        return Math.max(1, snappingSize);
+    }
+
+    public int getSafeLeft() {
+        int w = Math.max(1, getWidth());
+        return Math.max(0, Math.min(safeInsetLeft, (int)(w * 0.12f)));
+    }
+
+    public int getSafeRight() {
+        int w = Math.max(1, getWidth());
+        int rightInset = Math.max(0, Math.min(safeInsetRight, (int)(w * 0.12f)));
+        return Math.max(getSafeLeft() + 1, w - rightInset);
+    }
+
+    public int getSafeTop() {
+        int h = Math.max(1, getHeight());
+        return Math.max(0, Math.min(safeInsetTop, (int)(h * 0.10f)));
+    }
+
+    public int getSafeBottom() {
+        int h = Math.max(1, getHeight());
+        int bottomInset = Math.max(0, Math.min(safeInsetBottom, (int)(h * 0.10f)));
+        return Math.max(getSafeTop() + 1, h - bottomInset);
+    }
+
+    public int getSafeWidth() {
+        return Math.max(1, getSafeRight() - getSafeLeft());
+    }
+
+    public int getSafeHeight() {
+        return Math.max(1, getSafeBottom() - getSafeTop());
+    }
+
+    public float getLayoutUnit() {
+        int sw = getSafeWidth();
+        int sh = getSafeHeight();
+        float refH = Math.min(sh, sw * 9f / 16f);
+        return Math.max(6f, refH / 46f);
+    }
+
+    public float getDesignSpan() {
+        int sw = getSafeWidth();
+        int sh = getSafeHeight();
+        float refH = Math.min(sh, sw * 9f / 16f);
+        return Math.min(sw, refH * 16f / 9f);
+    }
+
+    public void setSafeInsetsForTesting(int left, int top, int right, int bottom) {
+        this.safeInsetsOverriddenForTesting = true;
+        this.safeInsetLeft = Math.max(0, left);
+        this.safeInsetTop = Math.max(0, top);
+        this.safeInsetRight = Math.max(0, right);
+        this.safeInsetBottom = Math.max(0, bottom);
+        if (profile != null && profile.isElementsLoaded() && getWidth() > 0 && getHeight() > 0) {
+            profile.reprojectElements(this);
+            invalidate();
+        }
+    }
+
+    private boolean applySafeInsetsFromWindowInsets(WindowInsets insets) {
+        if (safeInsetsOverriddenForTesting || insets == null) return false;
+        int left = 0;
+        int top = 0;
+        int right = 0;
+        int bottom = 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Insets cutoutAndBars = insets.getInsets(WindowInsets.Type.displayCutout() | WindowInsets.Type.navigationBars());
+            Insets gestures = insets.getInsets(WindowInsets.Type.systemGestures());
+            left = cutoutAndBars.left;
+            top = cutoutAndBars.top;
+            right = cutoutAndBars.right;
+            bottom = Math.max(cutoutAndBars.bottom, gestures.bottom);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            DisplayCutout cutout = insets.getDisplayCutout();
+            if (cutout != null) {
+                left = cutout.getSafeInsetLeft();
+                top = cutout.getSafeInsetTop();
+                right = cutout.getSafeInsetRight();
+                bottom = cutout.getSafeInsetBottom();
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                bottom = Math.max(bottom, insets.getSystemGestureInsets().bottom);
+            }
+        }
+        boolean changed = left != safeInsetLeft || top != safeInsetTop
+                || right != safeInsetRight || bottom != safeInsetBottom;
+        safeInsetLeft = Math.max(0, left);
+        safeInsetTop = Math.max(0, top);
+        safeInsetRight = Math.max(0, right);
+        safeInsetBottom = Math.max(0, bottom);
+        return changed;
+    }
+
+    private void updateSafeInsetsFromRoot() {
+        if (safeInsetsOverriddenForTesting) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            applySafeInsetsFromWindowInsets(getRootWindowInsets());
+        }
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (applySafeInsetsFromWindowInsets(insets) && profile != null && profile.isElementsLoaded()
+                && getWidth() > 0 && getHeight() > 0) {
+            profile.reprojectElements(this);
+            invalidate();
+        }
+        return super.onApplyWindowInsets(insets);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateSafeInsetsFromRoot();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w > 0 && h > 0) {
+            snappingSize = Math.max(1, w / 100);
+            updateSafeInsetsFromRoot();
+            if (profile != null && profile.isElementsLoaded()) {
+                profile.reprojectElements(this);
+            }
+        }
     }
 
     @Override
@@ -398,7 +542,7 @@ public class InputControlsView extends View {
             return;
         }
 
-        snappingSize = width / 100;
+        snappingSize = Math.max(1, width / 100);
         readyToDraw = true;
 
         if (editMode) {
@@ -415,6 +559,7 @@ public class InputControlsView extends View {
             if (!profile.isElementsLoaded()) profile.loadElements(this);
             canvas.getClipBounds(drawClip);
             for (ControlElement element : profile.getElements()) {
+                if (element.isBackgroundCameraZone() && !editMode) continue;
                 Rect bounds = element.getBoundingBox();
                 // A moving stick invalidates a small part of the overlay. Avoid
                 // rebuilding the paint and geometry of every other control.
@@ -613,10 +758,24 @@ public class InputControlsView extends View {
         return profile;
     }
 
-    public synchronized void setProfile(ControlsProfile profile) {
+    private void releaseActiveTouches() {
         slideActivePointers.clear();
+        if (profile != null && profile.isElementsLoaded()) {
+            for (ControlElement el : profile.getElements()) {
+                el.cancelPendingCallbacks();
+                int pid = el.getCurrentPointerId();
+                if (pid != -1) el.handleTouchUp(pid);
+            }
+        }
+    }
+
+    public synchronized void setProfile(ControlsProfile profile) {
+        releaseActiveTouches();
         if (profile != null) {
             this.profile = profile;
+            if (getWidth() > 0 && getHeight() > 0) {
+                snappingSize = Math.max(1, getWidth() / 100);
+            }
             deselectAllElements();
             refreshPrismPreferences();
             wakeFromIdleFade();
@@ -633,7 +792,11 @@ public class InputControlsView extends View {
     }
 
     public void setShowTouchscreenControls(boolean showTouchscreenControls) {
+        if (this.showTouchscreenControls && !showTouchscreenControls) {
+            releaseActiveTouches();
+        }
         this.showTouchscreenControls = showTouchscreenControls;
+        invalidate();
     }
 
     public int getPrimaryColor() {
@@ -653,7 +816,7 @@ public class InputControlsView extends View {
         ControlElement fallbackDynamic = null;
         for (ControlElement element : profile.getElements()) {
             if (!element.containsPoint(x, y)) continue;
-            if (element.getType() == ControlElement.Type.DYNAMIC_STICK) {
+            if (element.isBackgroundZone()) {
                 if (fallbackDynamic == null) fallbackDynamic = element;
             } else {
                 float d = element.distanceSquaredToCenter(x, y);
@@ -708,7 +871,7 @@ public class InputControlsView extends View {
         prismAnimHandler.removeCallbacks(enterIdleFadeRunnable);
         removeCallbacks(animFrameRunnable);
         animScheduled = false;
-        slideActivePointers.clear();
+        releaseActiveTouches();
         if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
             mouseMoveTimer = null;
@@ -911,7 +1074,7 @@ public class InputControlsView extends View {
                 }
                 case MotionEvent.ACTION_POINTER_DOWN: {
                     if (selectedElement != null && event.getPointerCount() >= 2
-                            && selectedElement.getType() != ControlElement.Type.DYNAMIC_STICK) {
+                            && !selectedElement.isBackgroundZone()) {
                         float dx = event.getX(0) - event.getX(1);
                         float dy = event.getY(0) - event.getY(1);
                         float dist = (float) Math.hypot(dx, dy);
@@ -950,6 +1113,7 @@ public class InputControlsView extends View {
                             int clampedY = Math.max(0, Math.min(getMaxHeight(), snapGuideY ? centerY : rawY));
                             selectedElement.setX(clampedX);
                             selectedElement.setY(clampedY);
+                            selectedElement.syncNormalizedPositionFromPixels();
                             invalidate();
                         }
                     }
@@ -980,7 +1144,12 @@ public class InputControlsView extends View {
             }
         }
 
-        if (!editMode && profile != null) {
+        if (!editMode && (!showTouchscreenControls || profile == null)) {
+            if (touchpadView != null) touchpadView.onTouchEvent(event);
+            return true;
+        }
+
+        if (!editMode && profile != null && showTouchscreenControls) {
             int actionIndex = event.getActionIndex();
             int pointerId = event.getPointerId(actionIndex);
             boolean handled = false;
@@ -992,15 +1161,18 @@ public class InputControlsView extends View {
                     float y = event.getY(actionIndex);
 
                     if (touchpadView != null) touchpadView.setPointerButtonLeftEnabled(true);
+                    boolean disableTouchpadTapClick = (xServer != null && xServer.isRelativeMouseMovement());
                     ControlElement bestTarget = null;
                     float bestDistSq = Float.MAX_VALUE;
                     for (ControlElement element : profile.getElements()) {
-                        if (touchpadView != null && element.getBindingAt(0) == Binding.MOUSE_LEFT_BUTTON) {
+                        if (touchpadView != null && disableTouchpadTapClick
+                                && element.getBindingAt(0) == Binding.MOUSE_LEFT_BUTTON) {
                             touchpadView.setPointerButtonLeftEnabled(false);
                         }
-                        // Give visible buttons and other controls priority over the large
-                        // invisible dynamic stick area, choosing nearest center when circles overlap.
-                        if (element.getType() != ControlElement.Type.DYNAMIC_STICK
+                        // Give visible buttons and other controls strict priority over background
+                        // zones (left dynamic stick & right-half invisible swipe camera), choosing
+                        // nearest center when touch halos overlap.
+                        if (!element.isBackgroundZone()
                                 && !element.isFingerDown()
                                 && element.containsPoint(x, y)) {
                             float d = element.distanceSquaredToCenter(x, y);
@@ -1023,10 +1195,12 @@ public class InputControlsView extends View {
 
                     if (!handled) {
                         for (ControlElement element : profile.getElements()) {
-                            if (element.getType() == ControlElement.Type.DYNAMIC_STICK &&
+                            if (element.isBackgroundZone() &&
                                     element.handleTouchDown(pointerId, x, y)) {
                                 handled = true;
-                                triggerTickHaptic();
+                                if (element.getType() == ControlElement.Type.DYNAMIC_STICK) {
+                                    triggerTickHaptic();
+                                }
                                 break;
                             }
                         }
@@ -1035,15 +1209,16 @@ public class InputControlsView extends View {
                     break;
                 }
                 case MotionEvent.ACTION_MOVE: {
+                    boolean forwardMoveToTouchpad = false;
                     for (int i = 0, count = event.getPointerCount(); i < count; i++) {
                         float x = event.getX(i);
                         float y = event.getY(i);
                         int pid = event.getPointerId(i);
 
-                        handled = false;
+                        boolean pointerHandled = false;
                         ControlElement slideOrigin = slideActivePointers.get(pid);
                         if (slideOrigin != null) {
-                            handled = true;
+                            pointerHandled = true;
                             if (slideAcrossEnabled) {
                                 ControlElement nextBtn = null;
                                 float bestDistSq = Float.MAX_VALUE;
@@ -1070,11 +1245,12 @@ public class InputControlsView extends View {
                             }
                         } else {
                             for (ControlElement element : profile.getElements()) {
-                                if (element.handleTouchMove(pid, x, y)) handled = true;
+                                if (element.handleTouchMove(pid, x, y)) pointerHandled = true;
                             }
                         }
-                        if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
+                        if (!pointerHandled) forwardMoveToTouchpad = true;
                     }
+                    if (forwardMoveToTouchpad && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 }
                 case MotionEvent.ACTION_UP:

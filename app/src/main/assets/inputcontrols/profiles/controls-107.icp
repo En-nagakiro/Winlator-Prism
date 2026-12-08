@@ -1,0 +1,200 @@
+{
+  "id": 107,
+  "profileKey": "isometric_action_shmup",
+  "layoutVersion": 2,
+  "name": "俯视角动作 / 弹幕",
+  "cursorSpeed": 1.0,
+  "elements": [
+    {
+      "type": "DYNAMIC_STICK",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_LEFT_THUMB_UP",
+        "GAMEPAD_LEFT_THUMB_RIGHT",
+        "GAMEPAD_LEFT_THUMB_DOWN",
+        "GAMEPAD_LEFT_THUMB_LEFT"
+      ],
+      "scale": 1.0,
+      "deadZone": 0.12,
+      "areaWidthRatio": 0.4,
+      "areaHeightRatio": 0.58,
+      "stickRadiusRatio": 0.14,
+      "x": 0.2,
+      "y": 0.7,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.94,
+      "x": 0.075,
+      "y": 0.255,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "慢速",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.94,
+      "x": 0.18,
+      "y": 0.255,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "道具",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_X",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.14,
+      "x": 0.92,
+      "y": 0.8,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "攻击",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_A",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.12,
+      "x": 0.805,
+      "y": 0.83,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "冲刺",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_Y",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.935,
+      "y": 0.595,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "特技",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_B",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.02,
+      "x": 0.822,
+      "y": 0.625,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "法术",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.98,
+      "x": 0.705,
+      "y": 0.715,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "召唤",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.94,
+      "x": 0.865,
+      "y": 0.42,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "副技",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "GAMEPAD_BUTTON_SELECT",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.435,
+      "y": 0.08,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 16
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "GAMEPAD_BUTTON_START",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.565,
+      "y": 0.08,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 15
+    }
+  ]
+}
