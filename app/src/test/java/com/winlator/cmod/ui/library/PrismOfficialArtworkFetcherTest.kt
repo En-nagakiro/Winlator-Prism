@@ -366,4 +366,287 @@ class PrismOfficialArtworkFetcherTest {
         assertEquals("70d7e70ae2fd0f8a46661d4a425cd84479dc7a61/library_hero_2x.jpg", parsed.libraryHero2x)
         assertEquals("7983574d464e6559ac7e24275727f73a8bcca1f3/header.jpg", parsed.header)
     }
+
+    @Test
+    fun taiwuMisidentificationAndHardenedSteamSearchScoring() {
+        // 1. Offline + online: 太吾异世录 must NOT resolve to 838350 (太吾绘卷) or 3452720 (太吾异世劫)
+        PrismOfficialArtworkFetcher.httpFetcher = { url, _ ->
+            if (url.contains("storesearch")) {
+                PrismOfficialArtworkFetcher.HttpResult(
+                    code = 200,
+                    bytes = """{"items":[{"id":838350,"name":"太吾绘卷：天幕心帷","type":"app"},{"id":3452720,"name":"太吾异世劫","type":"app"}]}"""
+                        .toByteArray(StandardCharsets.UTF_8)
+                )
+            } else {
+                PrismOfficialArtworkFetcher.HttpResult(404)
+            }
+        }
+        val yishilu = PrismOfficialArtworkFetcher.resolveSteamAppId(
+            context = context,
+            gameTitle = "太吾异世录",
+            exePath = "D:/Games/太吾异世录/太吾异世录.exe"
+        )
+        assertEquals(PrismOfficialArtworkFetcher.AppIdLookupResult.NotFound, yishilu)
+
+        // 2. Official spin-off 太吾异世劫 resolves 3452720 cleanly (never hijacked by 838350)
+        val yishijie = PrismOfficialArtworkFetcher.resolveSteamAppId(
+            context = context,
+            gameTitle = "太吾异世劫",
+            exePath = "D:/Games/太吾异世劫/Game.exe"
+        )
+        assertEquals(PrismOfficialArtworkFetcher.AppIdLookupResult.Found(3452720), yishijie)
+
+        // 3. Hard installment-number veto & prefix boundary protection in selectBestSteamSearchMatch
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Dark Souls 2",
+                JSONArray("""[{"id":374320,"name":"DARK SOULS III","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Resident Evil 4",
+                JSONArray("""[{"id":883710,"name":"Resident Evil 2","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Grand Theft Auto IV",
+                JSONArray("""[{"id":271590,"name":"Grand Theft Auto V","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Hades 2",
+                JSONArray("""[{"id":1145360,"name":"Hades","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Portal",
+                JSONArray("""[{"id":620,"name":"Portal 2","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "War",
+                JSONArray("""[{"id":230410,"name":"Warframe","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Star",
+                JSONArray("""[{"id":413150,"name":"Stardew Valley","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "The",
+                JSONArray("""[{"id":518790,"name":"theHunter: Call of the Wild","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "太吾",
+                JSONArray("""[{"id":3452720,"name":"太吾异世劫","type":"app"},{"id":838350,"name":"太吾绘卷：天幕心帷","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "战神：诸神黄昏",
+                JSONArray("""[{"id":1593500,"name":"战神","type":"app"}]""")
+            )
+        )
+
+        // Ordinary single-word Title-Case/lowercase names must NOT accidentally match unrelated multi-word initials
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Doom",
+                JSONArray("""[{"id":999001,"name":"Dragons Of Old Magic","type":"app"}]""")
+            )
+        )
+        assertNull(
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Salt",
+                JSONArray("""[{"id":999002,"name":"Shadows And Light Tactics","type":"app"}]""")
+            )
+        )
+        assertFalse(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("Doom", "Dragons Of Old Magic"))
+        assertEquals(
+            1687950,
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "P5R",
+                JSONArray("""[{"id":1687950,"name":"Persona 5 Royal","type":"app"}]""")
+            )
+        )
+
+        // 4. Positive hardened matches: DLC rejection, NFKC/NFD diacritic folding, CJK numeral & bilingual exact
+        assertEquals(
+            838350,
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "Scroll of Taiwu",
+                JSONArray(
+                    """[
+                      {"id":838350,"name":"The Scroll of Taiwu : Beyond The Dome","type":"app"},
+                      {"id":4975570,"name":"The Scroll of Taiwu - Chicken Incarnation DLC","type":"app"}
+                    ]"""
+                )
+            )
+        )
+        assertEquals(
+            2322010,
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "God of War Ragnarok",
+                JSONArray("""[{"id":2322010,"name":"God of War Ragnarök","type":"app"}]""")
+            )
+        )
+        assertEquals(
+            1543030,
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "仙剑奇侠传 7",
+                JSONArray("""[{"id":1543030,"name":"仙剑奇侠传七","type":"app"}]""")
+            )
+        )
+        assertEquals(
+            1296830,
+            PrismOfficialArtworkFetcher.selectBestSteamSearchMatch(
+                "暖雪",
+                JSONArray("""[{"id":1296830,"name":"暖雪 Warm Snow","type":"app"}]""")
+            )
+        )
+
+        // 5. Shared external fallback verifier (SteamGridDB / TheGamesDB)
+        assertFalse(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("太吾异世录", "太吾绘卷"))
+        assertFalse(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("太吾异世录", "The Scroll of Taiwu"))
+        assertFalse(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("Dark Souls 2", "DARK SOULS III"))
+        assertFalse(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("Nine Sols", "Nine Sols Soundtrack"))
+        assertFalse(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("Hades 2", "Hades"))
+        assertTrue(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("Nine Sols", "Nine Sols"))
+        assertTrue(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("暖雪", "暖雪 Warm Snow"))
+        assertTrue(PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch("God of War Ragnarok", "God of War Ragnarök"))
+        assertTrue(
+            PrismOfficialArtworkFetcher.isAcceptableExternalTitleMatch(
+                "Ghost of Tsushima",
+                "Ghost of Tsushima DIRECTOR'S CUT"
+            )
+        )
+    }
+
+    @Test
+    fun schemaV3EvictsStaleAutoArtPreservesUserArtAndPreventsCachePollution() {
+        val coversDir = File(tempFolder.root, "Winlator/covers").apply { mkdirs() }
+        val bannersDir = File(tempFolder.root, "Winlator/banners").apply { mkdirs() }
+        val iconsDir = File(tempFolder.root, "Winlator/icons").apply { mkdirs() }
+        val prefs = context.getSharedPreferences(PrismOfficialArtworkFetcher.PREFS_NAME, Context.MODE_PRIVATE)
+
+        // 1. Simulate a stale v2 misidentified Prism auto-downloaded cover for 太吾异世录
+        val staleCover = File(coversDir, "TaiwuYishilu.png").apply {
+            writeBytes(encodeTestPng(300, 450, Color.RED))
+        }
+        prefs.edit()
+            .putInt("ver:cover:TaiwuYishilu", 2)
+            .putString("src:cover:TaiwuYishilu", PrismOfficialArtworkFetcher.SOURCE_OFFICIAL_STEAM)
+            .putString("sig:cover:TaiwuYishilu", "${staleCover.lastModified()}:${staleCover.length()}")
+            .apply()
+
+        // v2 < v3 triggers re-evaluation
+        assertTrue(
+            PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                context, PrismOfficialArtworkFetcher.ArtworkKind.COVER, "TaiwuYishilu", staleCover, null
+            )
+        )
+        // Safe eviction removes the proven Prism v2 auto-downloaded file and stamps v3 no_official_match
+        assertTrue(
+            PrismOfficialArtworkFetcher.evictAutoGeneratedArtworkIfStale(context, "TaiwuYishilu", staleCover)
+        )
+        assertFalse(staleCover.exists())
+        assertEquals(3, prefs.getInt("ver:cover:TaiwuYishilu", 0))
+        assertEquals(PrismOfficialArtworkFetcher.SOURCE_NO_OFFICIAL_MATCH, prefs.getString("src:cover:TaiwuYishilu", null))
+
+        // After cold restart, evicted slot respects negative TTL (no infinite retry loop)
+        PrismOfficialArtworkFetcher.resetCachesForTest()
+        assertFalse(
+            PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                context, PrismOfficialArtworkFetcher.ArtworkKind.COVER, "TaiwuYishilu", staleCover, null
+            )
+        )
+
+        // 2. User-placed file (mismatched sig or unversioned) and *.user.png must NEVER be evicted
+        val userPlacedCover = File(coversDir, "ManualGame.png").apply {
+            writeBytes(encodeTestPng(300, 450, Color.BLUE))
+        }
+        assertFalse(
+            PrismOfficialArtworkFetcher.evictAutoGeneratedArtworkIfStale(context, "ManualGame", userPlacedCover)
+        )
+        assertTrue(userPlacedCover.exists())
+
+        val userCustomArt = File(iconsDir, "ManualGame.user.png").apply {
+            writeBytes(encodeTestPng(300, 450, Color.GREEN))
+        }
+        assertFalse(
+            PrismOfficialArtworkFetcher.evictAutoGeneratedArtworkIfStale(context, "ManualGame", userCustomArt)
+        )
+        assertTrue(userCustomArt.exists())
+
+        // 3. Banner path inference works on 3-arg evictAutoGeneratedArtworkIfStale
+        val staleBanner = File(bannersDir, "TaiwuYishilu.png").apply {
+            writeBytes(encodeTestPng(640, 206, Color.YELLOW))
+        }
+        prefs.edit()
+            .putInt("ver:banner:TaiwuYishilu", 2)
+            .putString("src:banner:TaiwuYishilu", PrismOfficialArtworkFetcher.SOURCE_STEAMGRID_FALLBACK)
+            .putString("sig:banner:TaiwuYishilu", "${staleBanner.lastModified()}:${staleBanner.length()}")
+            .apply()
+        assertTrue(
+            PrismOfficialArtworkFetcher.evictAutoGeneratedArtworkIfStale(context, "TaiwuYishilu", staleBanner)
+        )
+        assertFalse(staleBanner.exists())
+
+        // 4. Identity change (rename / exe change) triggers refresh on auto-generated cover, and clearArtworkCacheForShortcut resets all state
+        val renamedCover = File(coversDir, "GameSlot.png").apply {
+            writeBytes(encodeTestPng(300, 450, Color.CYAN))
+        }
+        val oldId = PrismOfficialArtworkFetcher.buildShortcutIdentity("Old Game", "C:/Games/Old/old.exe", null)
+        val newId = PrismOfficialArtworkFetcher.buildShortcutIdentity("New Game", "C:/Games/New/new.exe", null)
+        PrismOfficialArtworkFetcher.markOfficialSaved(
+            context, PrismOfficialArtworkFetcher.ArtworkKind.COVER, "GameSlot", renamedCover,
+            identity = oldId, resolvedAppId = 1809540
+        )
+        PrismOfficialArtworkFetcher.resetCachesForTest()
+        assertFalse(
+            PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                context, PrismOfficialArtworkFetcher.ArtworkKind.COVER, "GameSlot", renamedCover, null, oldId
+            )
+        )
+        assertTrue(
+            PrismOfficialArtworkFetcher.shouldFetchOrUpgrade(
+                context, PrismOfficialArtworkFetcher.ArtworkKind.COVER, "GameSlot", renamedCover, null, newId
+            )
+        )
+        PrismOfficialArtworkFetcher.clearArtworkCacheForShortcut(context, "GameSlot", "Old Game", "old.exe")
+        assertEquals(0, prefs.getInt("ver:cover:GameSlot", 0))
+
+        // 5. Folder-fallback hit must NOT pollute the shortcut title's appid_v3 cache key
+        PrismOfficialArtworkFetcher.resetCachesForTest()
+        PrismOfficialArtworkFetcher.httpFetcher = { url, _ ->
+            when {
+                url.contains("term=abc") -> PrismOfficialArtworkFetcher.HttpResult(
+                    200, """{"items":[]}""".toByteArray(StandardCharsets.UTF_8)
+                )
+                url.contains("term=Unlisted+Odyssey") || url.contains("term=Unlisted%20Odyssey") -> PrismOfficialArtworkFetcher.HttpResult(
+                    200, """{"items":[{"id":999888,"name":"Unlisted Odyssey","type":"app"}]}""".toByteArray(StandardCharsets.UTF_8)
+                )
+                else -> PrismOfficialArtworkFetcher.HttpResult(404)
+            }
+        }
+        val resolved = PrismOfficialArtworkFetcher.resolveSteamAppId(
+            context = context,
+            gameTitle = "abc",
+            exePath = "D:/Games/Unlisted Odyssey/abc.exe"
+        )
+        assertEquals(PrismOfficialArtworkFetcher.AppIdLookupResult.Found(999888), resolved)
+        // Folder key cached 999888, title key "abc" cached -1 (NOT polluted with 999888!)
+        assertEquals(999888, prefs.getInt("appid_v3:unlistedodyssey", 0))
+        assertEquals(-1, prefs.getInt("appid_v3:abc", 0))
+    }
 }

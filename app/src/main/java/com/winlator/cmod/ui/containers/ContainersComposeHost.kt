@@ -280,7 +280,8 @@ private fun ContainersScreen(
                 showImportDialog = false
                 importTargetId = null
                 callbacks.onImportConfigCode(targetId, payload)
-            }
+            },
+            allowAutoPresetMatch = false
         )
     }
 

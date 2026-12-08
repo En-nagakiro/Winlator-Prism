@@ -622,7 +622,7 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="adrenotools_gpu_drivers">Adrenotools GPU Drivers</string>
     <string name="install_drivers">Install Drivers</string>
     <string name="install_drivers_message">You will now be prompted to pick a driver. These must be the same ones used in other emulators like Yuzu, Dolphin, Citra, etc.</string>
-    <string name="install_drivers_warning">Be warned that because of limitations of current PC emulators, Qualcomm Drivers may not work on chipsets below 8 Gen2 without getting patched.</string>
+    <string name="install_drivers_warning">Match driver packages to your GPU: Turnip v27+ covers Adreno 6xx–8xx; proprietary Qualcomm drivers split by generation (A7xx v886.x vs A8xx v891.x) and fall back to System if mismatched.</string>
     <string name="enable_vulkan_api_dump">Enable dumping of Vulkan api calls to file.</string>
     <string name="dll_emulator">32bit Emulator</string>
     <string name="open_with_android_browser">Open Android Browser in Wine</string>

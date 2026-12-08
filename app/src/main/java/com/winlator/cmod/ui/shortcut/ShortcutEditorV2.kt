@@ -173,7 +173,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
 
     fun closeEditor() {
-        renameShortcutV2(shortcut, state.name)
+        renameShortcutV2(context, shortcut, state.name)
         if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
         close()
     }
