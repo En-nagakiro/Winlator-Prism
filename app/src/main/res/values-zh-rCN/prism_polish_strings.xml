@@ -192,6 +192,9 @@
     <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
     <string name="prism_about_license">GPL-3.0 开源协议</string>
     <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
+    <string name="prism_about_project_section">项目与作者</string>
+    <string name="prism_about_github_title">GitHub 项目主页</string>
+    <string name="prism_about_bilibili_title">哔哩哔哩</string>
     <string name="prism_about_upstream_section">上游项目与致谢</string>
     <string name="prism_about_components_section">核心开源组件</string>
     <string name="prism_about_tagline">基于 Winlator Ludashi 5.0 构建的 Android Windows 兼容层。</string>

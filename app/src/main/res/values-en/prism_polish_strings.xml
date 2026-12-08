@@ -192,6 +192,9 @@
     <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
     <string name="prism_about_license">GPL-3.0 Open Source</string>
     <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
+    <string name="prism_about_project_section">Project &amp; Maintainer</string>
+    <string name="prism_about_github_title">GitHub Repository</string>
+    <string name="prism_about_bilibili_title">Bilibili</string>
     <string name="prism_about_upstream_section">Upstream &amp; Credits</string>
     <string name="prism_about_components_section">Open-Source Components</string>
     <string name="prism_about_tagline">Based on Winlator Ludashi 5.0 — Windows compatibility layer for Android.</string>

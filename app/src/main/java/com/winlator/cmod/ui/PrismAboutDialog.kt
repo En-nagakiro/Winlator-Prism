@@ -252,6 +252,19 @@ private fun PrismAboutCard(
                 }
 
                 // Scrollable credits body
+                val projectLinks = listOf(
+                    AboutCreditLink(
+                        title = uiStr(R.string.prism_about_github_title),
+                        detail = "En-nagakiro/Winlator-Prism",
+                        url = "https://github.com/En-nagakiro/Winlator-Prism"
+                    ),
+                    AboutCreditLink(
+                        title = uiStr(R.string.prism_about_bilibili_title),
+                        detail = "理塘在逃丁真 · UID 1601243445",
+                        url = "https://space.bilibili.com/1601243445"
+                    )
+                )
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -260,11 +273,22 @@ private fun PrismAboutCard(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = uiStr(R.string.prism_about_upstream_section).uppercase(),
+                        text = uiStr(R.string.prism_about_project_section).uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         letterSpacing = 1.1.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                    )
+                    AboutCreditGroup(projectLinks) { url ->
+                        runCatching { uriHandler.openUri(url) }
+                    }
+
+                    Text(
+                        text = uiStr(R.string.prism_about_upstream_section).uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        letterSpacing = 1.1.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                     )
                     AboutCreditGroup(UpstreamCredits) { url ->
                         runCatching { uriHandler.openUri(url) }
