@@ -10,7 +10,7 @@
     <string name="prism_crash_fix_unity_sub">Adiciona -force-gfx-direct, define WINEDEBUG=-all e aplica configuração segura de DXVK e memória</string>
     <string name="prism_crash_retrying_unity">Correção Unity aplicada, reiniciando…</string>
     <string name="prism_crash_fix_dxvk231">Reverter para DXVK 2.3.1 Clássico e Tentar Novamente</string>
-    <string name="prism_crash_fix_dxvk231_sub">Corrige regressões do DXVK 2.6+, texturas ausentes ou fechamento imediato</string>
+    <string name="prism_crash_fix_dxvk231_sub">Corrige regressões do DXVK (2.6+/3.x), texturas ausentes ou fechamento imediato</string>
     <string name="prism_crash_retrying_dxvk231">Revertido para DXVK 2.3.1 clássico, reiniciando…</string>
     <string name="prism_crash_fix_to_x11">Alternar para Servidor X11 e Tentar Novamente (de X++)</string>
     <string name="prism_crash_fix_to_xpp">Alternar para Servidor X++ e Tentar Novamente (de X11)</string>
@@ -38,7 +38,8 @@
     <string name="prism_preset_soc_override">Perfil SoC: %1$s</string>
     <string name="prism_preset_soc_auto">Automático (%1$s)</string>
     <string name="prism_preset_soc_turnip">Snapdragon Turnip</string>
-    <string name="prism_preset_soc_8elite">Snapdragon 8 Elite Seguro</string>
+    <string name="prism_preset_soc_8elite">Snapdragon 8 Elite (Turnip 27)</string>
+    <string name="prism_preset_soc_xclipse">Exynos / Xclipse RDNA</string>
     <string name="prism_preset_soc_mali">Dimensity / Mali Seguro</string>
     <string name="prism_preset_soc_generic">Genérico / Entrada</string>
     <string name="prism_preset_match_banner">Correspondência Automática para Este Jogo</string>
@@ -61,4 +62,13 @@
     <string name="prism_preset_fps_unlimited">Sem limite</string>
     <string name="prism_preset_tip_label">Dica de Compatibilidade</string>
     <string name="prism_preset_count_badge">%1$d predefinições</string>
+    <string name="prism_preset_bound_label">Aplicada: %1$s</string>
+    <string name="prism_preset_reset_btn">Redefinir Predefinição</string>
+    <string name="prism_preset_reset_toast">Predefinição removida; padrões do container restaurados</string>
+    <string name="prism_artwork_menu_title">Capa</string>
+    <string name="prism_artwork_pick_custom">Escolher Imagem Personalizada</string>
+    <string name="prism_artwork_refetch_auto">Buscar Capa Oficial Novamente</string>
+    <string name="prism_artwork_remove_custom">Remover Imagem Personalizada</string>
+    <string name="prism_artwork_refetch_started">Cache de capa limpo; atualizando…</string>
+    <string name="prism_artwork_custom_removed">Capa personalizada removida</string>
 </resources>

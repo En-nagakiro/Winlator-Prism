@@ -19,14 +19,14 @@ class RecommendedComponentsTest {
         assertEquals(setOf("p11", "dxvk3"), recommendedComponentIds(catalog))
     }
 
-    @Test fun prefersProton9Arm64ecOverLegacyAndNewerPackages() {
+    @Test fun prefersLatestNonLegacyArm64ecProtonOverProton9AndLegacy() {
         val catalog = listOf(
             item("p9", "Proton", "Proton 9 arm64ec"),
             item("p9x86", "Proton", "Proton 9 x86_64"),
             item("p10", "Proton", "Proton 10 arm64ec (Legacy)", true),
             item("p11", "Proton", "Proton 11.0-7 arm64ec")
         )
-        assertEquals(setOf("p9"), recommendedComponentIds(catalog))
+        assertEquals(setOf("p11"), recommendedComponentIds(catalog))
     }
 
     @Test fun displayOrderKeepsRecommendationsAndInstalledPriority() {
@@ -41,13 +41,13 @@ class RecommendedComponentsTest {
             item("p11", "Proton", "Proton 11.0-7 arm64ec")
         )
         val recommended = recommendedComponentIds(catalog)
-        assertEquals(setOf("v3b", "p9"), recommended)
+        assertEquals(setOf("v3b", "p11"), recommended)
         assertEquals(
             listOf("old", "v3a", "v3b", "v2", "v26", "v155"),
             visibleComponentRows(catalog, "DXVK", recommended).map { it.id }
         )
         assertEquals(
-            listOf("v3b", "p9"),
+            listOf("v3b", "p11"),
             visibleComponentRows(catalog, "Recommended", recommended).map { it.id }
         )
         assertEquals(

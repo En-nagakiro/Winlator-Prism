@@ -185,6 +185,20 @@ class PrismCoreFixesTest {
         assertFalse(adreno8EliteFallback.turnipSupported)
         assertEquals("System", adreno8EliteFallback.driverVersion)
         assertEquals("1.10.3", adreno8EliteFallback.dxvkVersion)
+
+        val xclipseVulkan13 = resolveOnboardingGpuStatus("Samsung Xclipse 940", turnipSupported = false, systemVulkanVersion = "1.3.277")
+        assertFalse(xclipseVulkan13.turnipSupported)
+        assertEquals(DefaultVersion.WRAPPER, xclipseVulkan13.driverVersion)
+        assertEquals("2.3.1", xclipseVulkan13.dxvkVersion)
+
+        val immortalisVulkan13 = resolveOnboardingGpuStatus("Immortalis-G925", turnipSupported = false, systemVulkanVersion = "1.3.289")
+        assertEquals("2.3.1", immortalisVulkan13.dxvkVersion)
+
+        val xclipseOldVulkan = resolveOnboardingGpuStatus("Samsung Xclipse 920", turnipSupported = false, systemVulkanVersion = "1.1.179")
+        assertEquals("1.10.3", xclipseOldVulkan.dxvkVersion)
+
+        val adrenoSystemVulkan13 = resolveOnboardingGpuStatus("Adreno (TM) 830", turnipSupported = false, systemVulkanVersion = "1.3.289")
+        assertEquals("2.3.1", adrenoSystemVulkan13.dxvkVersion)
     }
 
     @Test

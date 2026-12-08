@@ -84,6 +84,50 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object PrismPresetCatalogHost {
+    private val PRESET_MANAGED_EXTRA_KEYS = listOf(
+        "prismPresetId",
+        "prismSceneProfile",
+        "screenSize",
+        "displayServer",
+        "rendererNative",
+        "useDisplayX",
+        "rendererPresentMode",
+        "rendererFilterMode",
+        "graphicsFilterMode",
+        "graphicsDriver",
+        "graphicsDriverConfig",
+        "dxwrapper",
+        "dxwrapperConfig",
+        "emulator",
+        "fexcorePreset",
+        "box64Preset",
+        "audioDriver",
+        "fullscreenStretched",
+        "simTouchScreen",
+        "enableRelativeMouse",
+        "lc_all",
+        "builtinDecoder",
+        "softwareDecoding",
+        "wincomponents",
+        "startupSelection",
+        "autoProxyDlls",
+        "execArgs",
+        "envVars",
+        "frameGen",
+        "frameGenEngine",
+        "frameGenMultiplier",
+        "frameGenTargetRate",
+        "frameGenFlowScale"
+    )
+
+    @JvmStatic
+    fun clearPresetBinding(shortcut: Shortcut) {
+        for (key in PRESET_MANAGED_EXTRA_KEYS) {
+            shortcut.putExtra(key, null)
+        }
+        shortcut.saveData()
+    }
+
     /**
      * Opens the Game Preset Catalog dialog for a specific Shortcut,
      * auto-matching the game by Steam AppID / .exe / title / folder name.
@@ -98,6 +142,10 @@ object PrismPresetCatalogHost {
         if (activity.isFinishing || activity.isDestroyed) return
         val catalog = PrismGamePresets.getCatalog(activity)
         val matches = PrismGamePresets.matchPresetsForShortcut(shortcut, catalog)
+        val boundPresetId = shortcut.getExtra("prismPresetId").trim()
+        val boundPresetLabel = if (boundPresetId.isNotEmpty()) {
+            catalog.firstOrNull { it.id == boundPresetId }?.titleCn ?: boundPresetId
+        } else null
 
         val dialog = ComponentDialog(activity)
         dialog.setCanceledOnTouchOutside(true)
@@ -112,6 +160,19 @@ object PrismPresetCatalogHost {
                             targets = emptyList(),
                             initialTargetId = shortcut.container?.id ?: 0,
                             matchedPresets = matches,
+                            appliedPresetLabel = boundPresetLabel,
+                            onClearPreset = if (boundPresetLabel != null) {
+                                {
+                                    clearPresetBinding(shortcut)
+                                    dialog.dismiss()
+                                    Toast.makeText(
+                                        activity,
+                                        uiStr(R.string.prism_preset_reset_toast),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    onApplied?.run()
+                                }
+                            } else null,
                             onDismiss = { dialog.dismiss() },
                             onApplyPreset = { _, preset, socTier, _ ->
                                 val resolved = PrismGamePresets.applyPresetToShortcut(activity, shortcut, preset, socTier)
@@ -172,7 +233,9 @@ internal fun PrismPresetCatalogCard(
     initialTargetId: Int?,
     matchedPresets: List<PresetMatch>,
     onDismiss: () -> Unit,
-    onApplyPreset: (targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit
+    onApplyPreset: (targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit,
+    appliedPresetLabel: String? = null,
+    onClearPreset: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -385,6 +448,7 @@ internal fun PrismPresetCatalogCard(
                             SocTier.AUTO to uiStr(R.string.prism_preset_soc_auto, socTierShortLabel(detectedTier)),
                             SocTier.SNAPDRAGON_TURNIP to uiStr(R.string.prism_preset_soc_turnip),
                             SocTier.SNAPDRAGON_8_ELITE to uiStr(R.string.prism_preset_soc_8elite),
+                            SocTier.XCLIPSE_RDNA to uiStr(R.string.prism_preset_soc_xclipse),
                             SocTier.MALI_DIMENSITY to uiStr(R.string.prism_preset_soc_mali),
                             SocTier.GENERIC_LOW_END to uiStr(R.string.prism_preset_soc_generic)
                         )
@@ -549,6 +613,38 @@ internal fun PrismPresetCatalogCard(
                         tokens = tokens,
                         onClick = { selectedCategory = if (selectedCategory == cat) null else cat }
                     )
+                }
+            }
+
+            // 4b. Currently Bound Preset Status + Reset Action
+            if (!appliedPresetLabel.isNullOrBlank() && onClearPreset != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = tokens.segmentedTrackColor,
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = uiStr(R.string.prism_preset_bound_label, appliedPresetLabel),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.TextButton(onClick = onClearPreset) {
+                            Text(
+                                text = uiStr(R.string.prism_preset_reset_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
 
@@ -951,6 +1047,7 @@ private fun categoryLabel(category: PresetCategory): String = when (category) {
 private fun socTierShortLabel(tier: SocTier): String = when (tier) {
     SocTier.SNAPDRAGON_TURNIP -> uiStr(R.string.prism_preset_soc_turnip)
     SocTier.SNAPDRAGON_8_ELITE -> uiStr(R.string.prism_preset_soc_8elite)
+    SocTier.XCLIPSE_RDNA -> uiStr(R.string.prism_preset_soc_xclipse)
     SocTier.MALI_DIMENSITY -> uiStr(R.string.prism_preset_soc_mali)
     SocTier.GENERIC_LOW_END, SocTier.AUTO -> uiStr(R.string.prism_preset_soc_generic)
 }

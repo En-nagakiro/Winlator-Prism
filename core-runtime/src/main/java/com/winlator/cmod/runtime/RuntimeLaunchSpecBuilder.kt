@@ -3,6 +3,7 @@ package com.winlator.cmod.runtime
 import com.winlator.cmod.core.AudioOutputSettings
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.EnvVars
+import com.winlator.cmod.core.GpuFamilyClassifier
 import com.winlator.cmod.core.VideoDecoderSettings
 import com.winlator.cmod.core.WineRegistryEditor
 import com.winlator.cmod.core.model.AudioConfig
@@ -50,8 +51,8 @@ object RuntimeLaunchSpecBuilder {
         execEnv.put("BOX64_NORCFILES", "1")
         execEnv.putAll(snap.fexcorePresetEnv)
 
-        // Mali GPU forces BOX64_MMAP32=0; non-ARM64EC + BOX64_MMAP32=1 disables placed memory mapping.
-        if (snap.gpuRendererString != null && snap.gpuRendererString.contains("Mali")) {
+        // Arm Mali / Immortalis GPU forces BOX64_MMAP32=0; non-ARM64EC + BOX64_MMAP32=1 disables placed memory mapping.
+        if (GpuFamilyClassifier.isArmMaliFamily(snap.gpuRendererString)) {
             execEnv.put("BOX64_MMAP32", "0")
         }
         if ("1" == execEnv.get("BOX64_MMAP32") && !snap.isArm64EC) {

@@ -46,6 +46,7 @@ import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.DefaultVersion
+import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.ui.settings.DriverOption
@@ -55,7 +56,6 @@ import com.winlator.cmod.ui.settings.buildLocalWineRuntimeOptions
 import com.winlator.cmod.ui.settings.installAdrenoDriver
 import com.winlator.cmod.ui.settings.installRuntimeComponent
 import com.winlator.cmod.ui.settings.installWineRuntimeComponent
-import com.winlator.cmod.ui.settings.isTurnipDriver
 import com.winlator.cmod.ui.settings.loadSettingsCatalog
 import com.winlator.cmod.ui.settings.loadWineRuntimeOptions
 import com.winlator.cmod.ui.settings.withSelectedValues
@@ -92,7 +92,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     }
     LaunchedEffect(editing?.id, state.driverVersion) {
         if (!state.openGlDefaultInitialized) {
-            if (isTurnipDriver(state.driverVersion)) state.selectGraphicsDriver("freedreno")
+            if (OpenGLDriverDefaults.shouldUseFreedreno(context, state.driverVersion)) {
+                state.selectGraphicsDriver("freedreno")
+            }
             state.openGlDefaultInitialized = true
         }
     }

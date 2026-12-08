@@ -35,6 +35,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -99,6 +100,10 @@ public final class RuntimeAssetExtractor {
         }
     }
 
+    private static boolean isDxvkSarekVersion(String version) {
+        return version != null && version.toLowerCase(Locale.ROOT).contains("sarek");
+    }
+
     public void extractGraphicsDriverFiles(
             @NonNull ImageFs imageFs,
             @NonNull SharedPreferences preferences,
@@ -121,7 +126,7 @@ public final class RuntimeAssetExtractor {
             DxvkConfigParser.setEnvVars(
                     context.getFilesDir() + "/imagefs/" + ImageFs.CACHE_PATH, dxwrapperConfig, envVars);
             String version = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
-            if ("1.11.1-sarek".equals(version)) {
+            if (isDxvkSarekVersion(version)) {
                 Log.d(GFX_TAG, "Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass");
                 envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1");
             }
@@ -173,7 +178,7 @@ public final class RuntimeAssetExtractor {
 
         String gpuName = getGraphicsDriverOption(graphicsDriverConfig, "gpuName", "Device");
         String dxvkVersion = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
-        if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !"1.11.1-sarek".equals(dxvkVersion)) {
+        if (!gpuName.isEmpty() && !"Device".equals(gpuName) && !isDxvkSarekVersion(dxvkVersion)) {
             String gpuCardsJson = FileUtils.readString(context, "gpu_cards.json");
             envVars.put("WRAPPER_DEVICE_NAME", gpuName);
             envVars.put("WRAPPER_DEVICE_ID", WineD3DConfigParser.getDeviceIdFromGPUName(gpuCardsJson, gpuName));

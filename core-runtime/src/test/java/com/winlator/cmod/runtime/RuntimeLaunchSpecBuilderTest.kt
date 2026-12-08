@@ -334,4 +334,21 @@ class RuntimeLaunchSpecBuilderTest {
             defaultArm64Spec.runtimeArchives.first { it.kind == RuntimeAssetOp.Kind.WOWBOX64 }.bundledAsset,
         )
     }
+
+    @Test
+    fun armMaliAndImmortalisForceBox64Mmap32Zero() {
+        val cfg = ContainerConfig(id = 4)
+
+        val maliSpec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot(gpuRendererString = "Mali-G715"))
+        assertEquals("0", maliSpec.env["BOX64_MMAP32"])
+
+        val immortalisSpec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot(gpuRendererString = "Immortalis-G720 MC12"))
+        assertEquals("0", immortalisSpec.env["BOX64_MMAP32"])
+
+        val adrenoSpec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot(gpuRendererString = "Adreno (TM) 830"))
+        assertNull(adrenoSpec.env["BOX64_MMAP32"])
+
+        val xclipseSpec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot(gpuRendererString = "Samsung Xclipse 940"))
+        assertNull(xclipseSpec.env["BOX64_MMAP32"])
+    }
 }

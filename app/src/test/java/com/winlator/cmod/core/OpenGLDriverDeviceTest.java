@@ -25,4 +25,21 @@ public class OpenGLDriverDeviceTest {
         assertFalse(OpenGLDriverDefaults.isAdreno825("Adreno 8250", ""));
         assertFalse(OpenGLDriverDefaults.isAdreno825("Mali-G715", null));
     }
+
+    @Test public void detectsBundledFreedrenoUnsupportedChipsAndArmMaliFamily() {
+        assertTrue(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 825", ""));
+        assertTrue(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 850", ""));
+        assertTrue(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 845", ""));
+        assertTrue(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 812", ""));
+        assertFalse(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 830", "SM8750"));
+        assertFalse(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 840", "SM8850"));
+        assertFalse(OpenGLDriverDefaults.isBundledFreedrenoUnsupported("Adreno (TM) 740", "SM8550"));
+
+        assertTrue(OpenGLDriverDefaults.isArmMaliFamily("Mali-G715"));
+        assertTrue(OpenGLDriverDefaults.isArmMaliFamily("Immortalis-G720 MC12"));
+        assertTrue(OpenGLDriverDefaults.isArmMaliFamily("Immortalis-G925"));
+        assertFalse(OpenGLDriverDefaults.isArmMaliFamily("Adreno (TM) 830"));
+        assertFalse(OpenGLDriverDefaults.isArmMaliFamily("Xclipse 940"));
+        assertFalse(OpenGLDriverDefaults.isArmMaliFamily(null));
+    }
 }

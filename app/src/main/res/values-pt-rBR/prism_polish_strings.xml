@@ -29,7 +29,7 @@
     <string name="prism_adv_hint_gl_driver">Freedreno para drivers abertos Snapdragon; Zink traduz para Vulkan.</string>
     <string name="prism_adv_hint_freedreno_ver">Build Mesa OpenGL usada com Freedreno; mantenha Embutido por padrão.</string>
     <string name="prism_adv_hint_vk_extensions">Desative extensões específicas ao diagnosticar falhas de driver.</string>
-    <string name="prism_adv_hint_turnip_mode">Tente Sysmem se texturas ou sombras falharem.</string>
+    <string name="prism_adv_hint_turnip_mode">Usa Sysmem por padrão para estabilidade (necessário no Adreno 830); teste Nenhum ou Gmem no 8 Gen 2/3 se estiver estável.</string>
     <string name="prism_adv_hint_vk_version">Mantenha 1.3 para jogos modernos; reduza apenas em drivers antigos.</string>
     <string name="prism_adv_hint_gpu_name">Simula modelo de GPU para jogos com verificação rígida.</string>
     <string name="prism_adv_hint_max_vram">0 = ilimitado; limite em 2048–4096 se jogos antigos lerem VRAM incorretamente.</string>
@@ -98,7 +98,7 @@
     <string name="prism_comp_guide_runtime">Camadas Wine e Proton; ARM64EC oferece melhor velocidade e compatibilidade.</string>
     <string name="prism_comp_guide_graphics">DXVK cobre DX9–11, VKD3D cobre DX12; gplasync reduz travamentos de shader.</string>
     <string name="prism_comp_guide_emulator">ARM64EC usa FEXCore por padrão; tente WOWBox64 para compatibilidade 32 bits.</string>
-    <string name="prism_comp_guide_drivers">Turnip para Snapdragon Adreno; Mali e 8 Elite devem usar driver do Sistema.</string>
+    <string name="prism_comp_guide_drivers">Turnip v27+ para Snapdragon Adreno (incl. 8 Elite); teste Qualcomm v891/v886 ou Sistema em caso de falhas; Mali/Dimensity usam Sistema.</string>
     <string name="prism_comp_guide_installed">Revise ou remova componentes de runtime e drivers instalados.</string>
     <string name="prism_comp_empty_installed">Nenhum componente removível instalado ainda.</string>
     <string name="prism_comp_empty_search">Nenhum componente corresponde a \"%1$s\".</string>

@@ -55,9 +55,9 @@ class PrismCompatPresetsTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun builtinCatalogHasHundredPlusValidEntriesAcrossAllCategories() {
+    fun builtinCatalogHas185ValidEntriesAndZeroCrossCollisions() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertTrue("Expected at least 100 curated presets, got ${catalog.size}", catalog.size >= 100)
+        assertTrue("Expected at least 170 curated presets, got ${catalog.size}", catalog.size >= 170)
 
         val validDxWrappers = setOf("dxvk", "dxvk+vkd3d", "wined3d")
         val validDdrawWrappers = setOf("none", "cnc-ddraw")
@@ -77,8 +77,11 @@ class PrismCompatPresetsTest {
             Box64Preset.PERFORMANCE
         )
 
+        val cjkRegex = Regex("""[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]""")
+        val normRegex = Regex("""[^\p{L}\p{Nd}]+""")
         val ids = HashSet<String>()
         val steamAppIds = HashSet<Int>()
+        val exactNameOwners = HashMap<String, String>()
         for (preset in catalog) {
             assertTrue("Blank preset id", preset.id.isNotBlank())
             assertTrue("Duplicate preset id: ${preset.id}", ids.add(preset.id))
@@ -95,6 +98,25 @@ class PrismCompatPresetsTest {
             }
             for (alias in preset.aliases) {
                 assertTrue("Blank alias in ${preset.id}", alias.isNotBlank())
+                val normAlias = normRegex.replace(alias.trim().lowercase(), "")
+                if (!cjkRegex.containsMatchIn(normAlias)) {
+                    assertTrue(
+                        "ASCII alias '$alias' in ${preset.id} must be >= 3 chars (move 2-char codes to searchKeywords)",
+                        normAlias.length >= 3
+                    )
+                }
+            }
+            for (kw in preset.searchKeywords) {
+                assertTrue("Blank searchKeyword in ${preset.id}", kw.isNotBlank())
+            }
+            for (name in listOf(preset.titleCn, preset.titleEn) + preset.aliases) {
+                val normName = normRegex.replace(name.trim().lowercase(), "")
+                val existingOwner = exactNameOwners[normName]
+                assertTrue(
+                    "Cross-preset exact name collision '$name': $existingOwner vs ${preset.id}",
+                    existingOwner == null || existingOwner == preset.id
+                )
+                exactNameOwners[normName] = preset.id
             }
             for (appId in preset.steamAppIds) {
                 assertTrue("Non-positive steamAppId $appId in ${preset.id}", appId > 0)
@@ -161,9 +183,20 @@ class PrismCompatPresetsTest {
             }
         }
 
+        // Full 185-preset self-collision sweep: every preset's CN/EN title must uniquely top-match itself
+        for (preset in catalog) {
+            val cnMatch = PrismGamePresets.matchPresets(preset.titleCn, null, null, catalog)
+            assertEquals("CN title self-match failed for ${preset.id}", preset.id, cnMatch.firstOrNull()?.preset?.id)
+            assertEquals("CN title unexpectedly matched multiple presets for ${preset.id}", 1, cnMatch.size)
+
+            val enMatch = PrismGamePresets.matchPresets(preset.titleEn, null, null, catalog)
+            assertEquals("EN title self-match failed for ${preset.id}", preset.id, enMatch.firstOrNull()?.preset?.id)
+            assertEquals("EN title unexpectedly matched multiple presets for ${preset.id}", 1, enMatch.size)
+        }
+
         for (category in PresetCategory.entries) {
             val count = catalog.count { it.category == category }
-            assertTrue("Category $category should have >= 20 games, found $count", count >= 20)
+            assertTrue("Category $category should have >= 30 games, found $count", count >= 30)
         }
     }
 
@@ -191,7 +224,7 @@ class PrismCompatPresetsTest {
         assertTrue(byCnTitle.isNotEmpty())
         assertEquals("senren_banka", byCnTitle.first().preset.id)
 
-        val byFolder = PrismGamePresets.matchPresets("Launcher", "D:\\Games\\White Album\\start.exe")
+        val byFolder = PrismGamePresets.matchPresets("Launcher", "D:\\Games\\White Album 2\\start.exe")
         assertTrue(byFolder.isNotEmpty())
         assertEquals("white_album_2", byFolder.first().preset.id)
 
@@ -262,6 +295,96 @@ class PrismCompatPresetsTest {
         assertEquals("god_of_war", PrismGamePresets.matchPresets("", "D:\\GoW\\GoW.exe").first().preset.id)
         assertEquals("trails_of_cold_steel", PrismGamePresets.matchPresets("", "D:\\CS1\\bin\\Win32\\ed8.exe").first().preset.id)
         assertEquals("sleeping_dogs_de", PrismGamePresets.matchPresets("", "D:\\SD\\sdhdship.exe").first().preset.id)
+
+        // Stage 2 (+65 -> 185) verified additions across all 4 categories
+        assertEquals("realm_of_taiwu", PrismGamePresets.matchPresets("太吾异世劫", "D:\\Games\\Realm of Taiwu\\Realm of Taiwu.exe").first().preset.id)
+        assertEquals("legend_of_mortal", PrismGamePresets.matchPresets("", "D:\\Games\\Mortal\\Mortal.exe").first().preset.id)
+        assertEquals("matchless_kungfu", PrismGamePresets.matchPresets("", "D:\\Games\\MK\\HMS_00-Win64-Shipping.exe").first().preset.id)
+        assertEquals("animal_well", PrismGamePresets.matchPresets("", "D:\\Games\\AnimalWell\\Animal Well.exe").first().preset.id)
+        assertEquals("ender_lilies", PrismGamePresets.matchPresets("", "D:\\Games\\EL\\EnderLiliesSteam-Win64-Shipping.exe").first().preset.id)
+        assertEquals("danganronpa_v3", PrismGamePresets.matchPresets("", "D:\\Games\\DRV3\\Dangan3Win.exe").first().preset.id)
+        assertEquals("witch_on_holy_night", PrismGamePresets.matchPresets("", "D:\\Games\\Mahoyo\\WoH.exe").first().preset.id)
+        assertEquals("great_ace_attorney", PrismGamePresets.matchPresets("", "D:\\Games\\TGAAC\\TGAAC.exe").first().preset.id)
+        assertEquals("needy_streamer_overload", PrismGamePresets.matchPresets("", "D:\\Games\\NSO\\Windose.exe").first().preset.id)
+        assertEquals("project_zomboid", PrismGamePresets.matchPresets("", "D:\\Games\\PZ\\ProjectZomboid64.exe").first().preset.id)
+        assertEquals("trails_in_the_sky_sc", PrismGamePresets.matchPresets("", "D:\\Games\\ED6SC\\ed6_win2_DX9.exe").first().preset.id)
+        assertEquals("crusader_kings_3", PrismGamePresets.matchPresets("", "D:\\Games\\CK3\\binaries\\ck3.exe").first().preset.id)
+        assertEquals("disco_elysium", PrismGamePresets.matchPresets("", "D:\\Games\\Disco\\disco.exe").first().preset.id)
+        assertEquals("resident_evil_village", PrismGamePresets.matchPresets("", "D:\\Games\\RE8\\re8.exe").first().preset.id)
+        assertEquals("yakuza_kiwami", PrismGamePresets.matchPresets("", "D:\\Games\\Kiwami\\media\\YakuzaKiwami.exe").first().preset.id)
+        assertEquals("metal_gear_rising", PrismGamePresets.matchPresets("", "D:\\Games\\MGR\\METAL GEAR RISING REVENGEANCE.exe").first().preset.id)
+        assertEquals("ys_8_dana", PrismGamePresets.matchPresets("", "D:\\Games\\Ys8\\ys8.exe").first().preset.id)
+    }
+
+    @Test
+    fun strictMatcherEliminatesMisidentificationAcrossTaiwuSequelsHubFoldersAndSharedExes() {
+        // 1. User-reported bug: 太吾异世录 must NOT match 太吾绘卷 or 太吾异世劫
+        assertTrue(PrismGamePresets.matchPresets("太吾异世录", "D:\\Games\\太吾异世录\\太吾异世录.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("太吾异世录", "C:\\Games\\RPG\\Game.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("太吾异世录", null).isEmpty())
+
+        // 2. Official spin-off 太吾异世劫 matches itself, never 太吾绘卷
+        val realmMatches = PrismGamePresets.matchPresets("太吾异世劫", "D:\\Games\\太吾异世劫\\Game.exe")
+        assertEquals("realm_of_taiwu", realmMatches.firstOrNull()?.preset?.id)
+        assertFalse(realmMatches.any { it.preset.id == "scroll_of_taiwu" })
+
+        // 3. Ancestor hub folders must NEVER hijack unrelated games via 2-letter/3-letter aliases
+        assertTrue(PrismGamePresets.matchPresets("Unknown Indie", "D:\\Retro\\Unknown\\foo.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Unknown Strategy", "D:\\Strategy\\Unknown\\foo.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Unknown Shortcut", "D:\\Shortcuts\\Unknown\\foo.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Unknown Favorite", "D:\\Favorites\\Unknown\\foo.exe").isEmpty())
+
+        // 4. Sequels, unrelated titles, memes, studio names, and generic words must NOT auto-match
+        assertTrue(PrismGamePresets.matchPresets("Baldur's Gate 3", "D:\\Games\\Baldur's Gate 3\\bg3.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("战神：诸神黄昏", "D:\\Games\\GoWR\\GoWR.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("古墓丽影：暗影", "D:\\Games\\SOTTR\\SOTTR.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Game", "C:\\Games\\Test\\Game.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("VSCode", "C:\\Tools\\VSCode\\Code.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("BMW Racing", "C:\\Games\\BMW\\race.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("UT2004", "C:\\Games\\UT2004\\ut.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("打铁模拟器", "C:\\Games\\Blacksmith\\sim.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("天下第一武道会", "C:\\Games\\Arena\\arena.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("我的爬山模拟器", "C:\\Games\\Climb\\climb.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("神之亵渎 2", "D:\\Games\\神之亵渎\\unknown.exe").none { it.preset.id == "blasphemous" })
+
+        // 5. Shared engine / shared series .exe disambiguation (SiglusEngine, BGI, cs2, Baldur, metro)
+        assertTrue(PrismGamePresets.matchPresets("Counter-Strike 2", "D:\\Games\\CS2\\cs2.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Unknown Key VN", "C:\\VN\\Unknown\\SiglusEngine.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Unknown BGI VN", "C:\\VN\\Unknown\\BGI.exe").isEmpty())
+        assertTrue(PrismGamePresets.matchPresets("Baldur's Gate Enhanced Edition", "C:\\Games\\BG1EE\\Baldur.exe").isEmpty())
+        assertTrue(
+            PrismGamePresets.matchPresets(
+                "Metro: Last Light Redux",
+                "C:\\Games\\Metro Last Light Redux\\metro.exe"
+            ).isEmpty()
+        )
+        assertEquals(
+            "metro_2033_redux",
+            PrismGamePresets.matchPresets(
+                "Metro 2033 Redux",
+                "C:\\Games\\Metro 2033 Redux\\metro.exe"
+            ).firstOrNull()?.preset?.id
+        )
+        assertTrue(
+            PrismGamePresets.matchPresets(
+                "Hollow Knight: Silksong",
+                "D:\\Games\\Silksong\\hollow_knight.exe"
+            ).none { it.preset.id == "hollow_knight" }
+        )
+        val summerPockets = PrismGamePresets.matchPresets("夏日口袋", "D:\\Games\\Summer Pockets\\SiglusEngine.exe")
+        assertEquals("summer_pockets_rb", summerPockets.firstOrNull()?.preset?.id)
+        assertFalse(summerPockets.any { it.preset.id == "clannad" })
+
+        // 6. Repack/version noise cleaning still yields exact matches
+        assertEquals("hollow_knight", PrismGamePresets.matchPresets("空洞骑士 免安装中文版 v1.5", null).firstOrNull()?.preset?.id)
+        assertEquals("scroll_of_taiwu", PrismGamePresets.matchPresets("The Scroll of Taiwu [FitGirl Repack]", null).firstOrNull()?.preset?.id)
+
+        // 7. Interactive searchCatalog retains high recall via searchKeywords
+        val taiwuSearch = PrismGamePresets.searchCatalog("太吾")
+        assertTrue(taiwuSearch.any { it.id == "scroll_of_taiwu" })
+        assertTrue(taiwuSearch.any { it.id == "realm_of_taiwu" })
+        assertTrue(PrismGamePresets.searchCatalog("爬塔").any { it.id == "slay_the_spire" })
+        assertTrue(PrismGamePresets.searchCatalog("Key社", PresetCategory.GALGAME_VN).any { it.id == "clannad" })
     }
 
     // -------------------------------------------------------------------------
@@ -269,11 +392,18 @@ class PrismCompatPresetsTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun detectsSocTiersAccuratelyAcrossAdrenoTurnip8EliteMaliAndGeneric() {
+    fun detectsSocTiersAccuratelyAcrossAdrenoTurnip8EliteXclipseMaliAndGeneric() {
         assertEquals(SocTier.SNAPDRAGON_TURNIP, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 750"))
         assertEquals(SocTier.SNAPDRAGON_TURNIP, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 650"))
         assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 830"))
+        assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 840", "SM8850"))
         assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 825", "SM8735"))
+        // Low/mid Gen-8 Adreno 810/812 must NOT be lumped into flagship 8 Elite
+        assertEquals(SocTier.GENERIC_LOW_END, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 810"))
+        assertEquals(SocTier.GENERIC_LOW_END, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 812"))
+        // Samsung RDNA Xclipse / Exynos must NOT drop into GENERIC_LOW_END
+        assertEquals(SocTier.XCLIPSE_RDNA, PrismGamePresets.detectSocTierFromInfo("Samsung Xclipse 940", "s5e9945"))
+        assertEquals(SocTier.XCLIPSE_RDNA, PrismGamePresets.detectSocTierFromInfo("Samsung Xclipse 950", "Exynos 2500"))
         assertEquals(SocTier.MALI_DIMENSITY, PrismGamePresets.detectSocTierFromInfo("Immortalis-G720 MC12"))
         assertEquals(SocTier.MALI_DIMENSITY, PrismGamePresets.detectSocTierFromInfo("Mali-G715-Immortalis MC11"))
         assertEquals(SocTier.MALI_DIMENSITY, PrismGamePresets.detectSocTierFromInfo("Maleoon 910", "Kirin 9000S"))
@@ -300,11 +430,60 @@ class PrismCompatPresetsTest {
         assertFalse(maliDs3.payload.frameGenEnabled)
         assertEquals("960x544", maliDs3.payload.screenSize)
 
-        // Snapdragon 8 Elite must use System safe wrapper instead of legacy Turnip
+        // Snapdragon 8 Elite now defaults to Turnip 27 (with TU_DEBUG=noconform,sysmem) and keeps WFG enabled
         val eliteDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.SNAPDRAGON_8_ELITE)
-        assertEquals("System", eliteDs3.driverVersion)
+        assertEquals("turnip27.0.0", eliteDs3.driverVersion)
         assertEquals("2.3.1", eliteDs3.dxvkVersion)
-        assertFalse(eliteDs3.payload.frameGenEnabled)
+        assertTrue(eliteDs3.payload.frameGenEnabled)
+        assertTrue(eliteDs3.extraEnvVars.contains("TU_DEBUG=noconform,sysmem"))
+
+        // Samsung Xclipse RDNA keeps System Vulkan 1.3 driver + DXVK 2.3.1 + 720p (not 544p / 1.10.3)
+        val xclipseDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.XCLIPSE_RDNA)
+        assertEquals("System", xclipseDs3.driverVersion)
+        assertEquals("2.3.1", xclipseDs3.dxvkVersion)
+        assertEquals("1280x720", xclipseDs3.payload.screenSize)
+        assertFalse(xclipseDs3.payload.frameGenEnabled)
+
+        // Applying preset on 8 Elite must NEVER overwrite user's custom Qualcomm v891.17 or Turnip driver
+        val (_, eliteShortcut) = newTestShortcut(
+            name = "Dark Souls 3",
+            execPath = "C:\\Games\\DS3\\DarkSoulsIII.exe",
+            extraLines = listOf(
+                "envVars=TU_DEBUG=gmem",
+                "graphicsDriverConfig=vulkanVersion=1.3;version=Qualcomm-v891.17;maxDeviceMemory=0;gpuName=Device"
+            )
+        )
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = eliteShortcut,
+            preset = ds3,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE
+        )
+        assertEquals(
+            "Qualcomm-v891.17",
+            GraphicsDriverConfigParser.getVersion(eliteShortcut.getExtra("graphicsDriverConfig"))
+        )
+        assertEquals("gmem", EnvVars(eliteShortcut.getExtra("envVars")).get("TU_DEBUG"))
+
+        // Applying preset on 8 Elite when shortcut has default System fills in turnip27.0.0 & sysmem
+        val (_, eliteDefaultShortcut) = newTestShortcut(
+            name = "Dark Souls 3 Default",
+            execPath = "C:\\Games\\DS3\\DarkSoulsIII.exe",
+            extraLines = listOf(
+                "graphicsDriverConfig=vulkanVersion=1.3;version=System;maxDeviceMemory=0;gpuName=Device"
+            )
+        )
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = eliteDefaultShortcut,
+            preset = ds3,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE
+        )
+        assertEquals(
+            "turnip27.0.0",
+            GraphicsDriverConfigParser.getVersion(eliteDefaultShortcut.getExtra("graphicsDriverConfig"))
+        )
+        assertEquals("noconform,sysmem", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
         // Snapdragon Turnip keeps Turnip + recommended FrameGen & VKD3D
         val turnipElden = PrismGamePresets.resolveForSoc(eldenRing, SocTier.SNAPDRAGON_TURNIP)
