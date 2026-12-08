@@ -77,7 +77,7 @@ public abstract class Box64PresetManager {
             envVars.put(ucPrefix+"_DYNAREC_CALLRET", "1");
             envVars.put(ucPrefix+"_DYNAREC_WAIT", "1");
             if (ucPrefix.equals("BOX64")) {
-                envVars.put("BOX64_AVX", "0");
+                envVars.put("BOX64_AVX", "1");
                 envVars.put("BOX64_UNITYPLAYER", "0");
                 envVars.put("BOX64_MMAP32", "1");
             }
@@ -93,7 +93,7 @@ public abstract class Box64PresetManager {
             envVars.put(ucPrefix+"_DYNAREC_CALLRET", "1");
             envVars.put(ucPrefix+"_DYNAREC_WAIT", "1");
             if (ucPrefix.equals("BOX64")) {
-                envVars.put("BOX64_AVX", "0");
+                envVars.put("BOX64_AVX", "2");
                 envVars.put("BOX64_UNITYPLAYER", "0");
                 envVars.put("BOX64_MMAP32", "1");
 

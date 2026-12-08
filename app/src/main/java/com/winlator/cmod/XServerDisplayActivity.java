@@ -232,8 +232,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public boolean presentRR;
     public boolean precisePresentation;
     public int textureFilter;
-    private short taskAffinityMask = 0;
-    private short taskAffinityMaskWoW64 = 0;
+    private int taskAffinityMask = 0;
+    private int taskAffinityMaskWoW64 = 0;
     private String wineCpuTopologyValue = "";
     private int frameRatingWindowId = -1;
 
@@ -536,16 +536,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (shortcut == null) Shortcut.preserveContainerGameSettings(container);
 
-        taskAffinityMask = (short) ProcessHelper.getAffinityMask(container.getCPUList(true));
-        taskAffinityMaskWoW64 = (short) ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
+        String containerCpuList = container.getCPUList(true);
+        String containerCpuListWoW64 = container.getCPUListWoW64(true);
+        String shortcutCpuList = shortcut != null ? shortcut.getExtra("cpuList", "") : "";
+        String shortcutCpuListWoW64 = shortcut != null ? shortcut.getExtra("cpuListWoW64", "") : "";
 
-        String affinityCpuList = container.getCPUList(true);
-
-        if (shortcut != null) {
-            affinityCpuList = shortcut.getExtra("cpuList", container.getCPUList(true));
-            taskAffinityMask = (short) ProcessHelper.getAffinityMask(affinityCpuList);
-            taskAffinityMaskWoW64 = taskAffinityMask;
-        }
+        String affinityCpuList = !shortcutCpuList.trim().isEmpty() ? shortcutCpuList.trim() : containerCpuList;
+        int[] affinityMasks = resolveTaskAffinityMasks(
+                containerCpuList,
+                containerCpuListWoW64,
+                shortcutCpuList,
+                shortcutCpuListWoW64);
+        taskAffinityMask = affinityMasks[0];
+        taskAffinityMaskWoW64 = affinityMasks[1];
 
         boolean syncCpuTopology = shortcut != null
                 ? shortcut.getExtra("syncCpuTopology", container.isSyncCpuTopology() ? "1" : "").equals("1")
@@ -761,8 +764,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
         }
 
-        String controlsProfile = shortcut != null ? shortcut.getExtra("controlsProfile", "") : "";
-
         createNotifcationChannel();
 
         Intent notificationIntent = new Intent(this, XServerDisplayActivity.class);
@@ -784,8 +785,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (exiting.get() || isFinishing() || isDestroyed()) return;
             setupUI();
             setupSidebarInputControls();
-            if (controlsProfile.isEmpty()) {
-
+            if (shortcut == null && !simulateTouchScreen) {
                 simulateConfirmInputControlsDialog();
             }
             Executors.newSingleThreadExecutor().execute(() -> {
@@ -1409,8 +1409,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         String dxwrapper = this.dxwrapper;
+        String ddrawrapper = dxwrapperConfig != null ? dxwrapperConfig.get("ddrawrapper") : "";
+        if (ddrawrapper == null || ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
 
-        if (dxwrapper.contains("dxvk")) {
+        if (dxwrapper != null && dxwrapper.contains("dxvk")) {
             // These optional DXVK variants are no longer bundled with the APK.
             // Keep user-installed versions working, but migrate legacy selections at launch
             // to their bundled base version instead of attempting extraction of a missing asset.
@@ -1429,15 +1431,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 dxwrapperConfig.put("async", "0");
                 dxwrapperConfig.put("asyncCache", "0");
             }
-            String dxvkVer = dxwrapperConfig.get("version");
-            if (dxvkVer.isEmpty()) dxvkVer = DefaultVersion.DXVK;
-            String vkd3dVer = dxwrapperConfig.get("vkd3dVersion");
-            if (vkd3dVer.isEmpty()) vkd3dVer = DefaultVersion.VKD3D;
-            String ddrawrapper = dxwrapperConfig.get("ddrawrapper");
-            if (ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
-            String dxvkWrapper = "dxvk-" + dxvkVer;
-            String vkd3dWrapper = "vkd3d-" + vkd3dVer;
-            dxwrapper = dxvkWrapper + ";" + vkd3dWrapper + ";" + ddrawrapper;
+        }
+
+        dxwrapper = resolveEffectiveDxWrapperCacheKey(dxwrapper, dxwrapperConfig);
+
+        if (shouldExportCncDdrawConfig(ddrawrapper)) {
+            envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
         }
 
         if (!dxwrapper.equals(container.getExtra("dxwrapper"))) {
@@ -1544,7 +1543,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             com.winlator.cmod.core.OpenGLDriverDefaults.migrateAutomaticMesaOverride(container);
             if (shortcut != null)
                 com.winlator.cmod.core.OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut);
-            envVars.putAll(shortcut != null ? shortcut.getEffectiveEnvVars() : container.getEnvVars());
+            envVars.putAllMergingCompositeKeys(shortcut != null ? shortcut.getEffectiveEnvVars() : container.getEnvVars());
+            applyImmediatePresentImageCount(envVars, graphicsDriverConfig);
 
             applyOpenGLDriverEnvVars();
 
@@ -1923,11 +1923,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         if (shortcut != null) {
-            String controlsProfile = shortcut.getExtra("controlsProfile");
-            if (!controlsProfile.isEmpty()) {
-                ControlsProfile profile = inputControlsManager.getProfile(Integer.parseInt(controlsProfile));
-                if (profile != null)
-                    showInputControls(profile);
+            ControlsProfile profile = resolveShortcutControlsProfile(shortcut);
+            if (profile != null) {
+                showInputControls(profile);
+            } else {
+                hideInputControls();
             }
         }
 
@@ -3197,16 +3197,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
             boolean isHapticsEnabled = swEnableHaptics != null && swEnableHaptics.isChecked();
             boolean isIdleFadeEnabled = swControlsIdleFade == null || swControlsIdleFade.isChecked();
             boolean isSlideAcrossEnabled = swControlsSlideAcross == null || swControlsSlideAcross.isChecked();
+            int position = spInputControlsProfile.getSelectedItemPosition();
+            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+            int selectedProfileId = (position > 0 && position - 1 < profiles.size())
+                    ? profiles.get(position - 1).id : 0;
             SharedPreferences.Editor editor = preferences.edit();
             editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
             editor.putBoolean(PrismControlsConfig.KEY_HAPTICS_ENABLED, isHapticsEnabled);
             editor.putBoolean(PrismControlsConfig.KEY_IDLE_FADE, isIdleFadeEnabled);
             editor.putBoolean(PrismControlsConfig.KEY_SLIDE_ACROSS, isSlideAcrossEnabled);
-            editor.putInt("selected_profile_index", spInputControlsProfile.getSelectedItemPosition() - 1);
+            editor.putInt("selected_profile_index", position > 0 && position - 1 < profiles.size() ? position - 1 : -1);
+            editor.putInt("selected_profile_id", selectedProfileId);
             editor.apply();
 
-            int position = spInputControlsProfile.getSelectedItemPosition();
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             if (position > 0 && position - 1 < profiles.size()) {
                 showInputControls(profiles.get(position - 1));
             } else {
@@ -3369,18 +3372,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         final Runnable updateProfile = () -> {
             int position = sProfile.getSelectedItemPosition();
-            if (position > 0) {
-                showInputControls(inputControlsManager.getProfiles().get(position - 1));
+            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+            if (position > 0 && position - 1 < profiles.size()) {
+                showInputControls(profiles.get(position - 1));
             } else
                 hideInputControls();
         };
 
         dialog.findViewById(R.id.BTSettings).setOnClickListener((v) -> {
             int position = sProfile.getSelectedItemPosition();
+            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             Intent intent = new Intent(this, MainActivity.class);
             intent.putExtra("edit_input_controls", true);
             intent.putExtra("selected_profile_id",
-                    position > 0 ? inputControlsManager.getProfiles().get(position - 1).id : 0);
+                    position > 0 && position - 1 < profiles.size() ? profiles.get(position - 1).id : 0);
             editInputControlsCallback = () -> {
                 hideInputControls();
                 inputControlsManager.loadProfiles(true);
@@ -3394,9 +3399,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
             inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());
             boolean isTimeoutEnabled = cbEnableTimeout.isChecked();
             boolean isHapticsEnabled = cbEnableHaptics.isChecked();
+            int position = sProfile.getSelectedItemPosition();
+            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+            int selectedProfileId = (position > 0 && position - 1 < profiles.size())
+                    ? profiles.get(position - 1).id : 0;
             SharedPreferences.Editor editor = preferences.edit();
             editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
             editor.putBoolean("touchscreen_haptics_enabled", isHapticsEnabled);
+            editor.putInt("selected_profile_index", position > 0 && position - 1 < profiles.size() ? position - 1 : -1);
+            editor.putInt("selected_profile_id", selectedProfileId);
             editor.apply();
 
             if (isTimeoutEnabled) {
@@ -3404,11 +3415,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             } else {
                 touchpadView.setOnTouchListener(null);
             }
-            int position = sProfile.getSelectedItemPosition();
-            if (position > 0) {
-                showInputControls(inputControlsManager.getProfiles().get(position - 1));
-            } else
-                hideInputControls();
             updateProfile.run();
         });
 
@@ -3432,14 +3438,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         editor.putBoolean("touchscreen_haptics_enabled", isHapticsEnabled);
         editor.apply();
 
+        ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+        int selectedProfileId = preferences.getInt("selected_profile_id", 0);
         int selectedProfileIndex = preferences.getInt("selected_profile_index", -1);
+        int resolvedIdx = resolveSavedProfileIndex(profiles, selectedProfileId, selectedProfileIndex);
 
-        if (selectedProfileIndex >= 0 && selectedProfileIndex < inputControlsManager.getProfiles().size()) {
-
-            ControlsProfile profile = inputControlsManager.getProfiles().get(selectedProfileIndex);
+        if (resolvedIdx >= 0 && resolvedIdx < profiles.size()) {
+            ControlsProfile profile = profiles.get(resolvedIdx);
             showInputControls(profile);
         } else {
-
             hideInputControls();
         }
 
@@ -3654,7 +3661,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean useDRI3 = preferences.getBoolean("use_dri3", true);
         if (!useDRI3) {
-            envVars.put("MESA_VK_WSI_DEBUG", "sw");
+            envVars.mergeTokens("MESA_VK_WSI_DEBUG", "sw", ",");
         }
 
         envVars.put("VK_ICD_FILENAMES", imageFs.getShareDir() + "/vulkan/icd.d/wrapper_icd.aarch64.json");
@@ -3725,7 +3732,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         String syncFrame = getGraphicsDriverOption("syncFrame", "0");
         if ("1".equals(syncFrame))
-            envVars.put("MESA_VK_WSI_DEBUG", "forcesync");
+            envVars.mergeTokens("MESA_VK_WSI_DEBUG", "forcesync", ",");
 
         String disablePresentWait = getGraphicsDriverOption("disablePresentWait", "0");
         if (disablePresentWait.isEmpty()) disablePresentWait = "0";
@@ -3897,23 +3904,133 @@ public class XServerDisplayActivity extends AppCompatActivity {
             TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "ddrawrapper/nglide.tzst", windowsDir,
                     onExtractFileListener);
 
-            if ("none".equalsIgnoreCase(ddrawrapper)) {
+            if ("none".equalsIgnoreCase(ddrawrapper) || "wined3d".equalsIgnoreCase(ddrawrapper)) {
                 Log.d(TAG, "No DDRaw wrapper has been selected, restoring original ddraw files");
                 restoreOriginalDllFiles(new String[] { "ddraw.dll", "d3dimm.dll" });
             } else {
-                if (ddrawrapper.equals("cnc-ddraw"))
-                    envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
-
-                Log.d(TAG, "Extracting ddrawrapper " + ddrawrapper);
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "ddrawrapper/" + ddrawrapper + ".tzst",
-                        windowsDir, onExtractFileListener);
+                extractDDrawWrapperArchive(ddrawrapper, windowsDir);
             }
 
             Log.d(TAG, "Finished extraction of DXVK wrapper files, version: " + dxwrapper);
         } else if (dxwrapper.contains("wined3d")) {
             Log.d(TAG, "Restoring original DLL files for wined3d.");
             restoreOriginalDllFiles(dlls);
+
+            String[] parts = dxwrapper.split(";", -1);
+            String ddrawrapper = parts.length > 1 && !parts[1].isEmpty()
+                    ? parts[1] : Container.DEFAULT_DDRAWRAPPER;
+            if (!"none".equalsIgnoreCase(ddrawrapper) && !"wined3d".equalsIgnoreCase(ddrawrapper)) {
+                extractDDrawWrapperArchive(ddrawrapper, windowsDir);
+            }
         }
+    }
+
+    private void extractDDrawWrapperArchive(String ddrawrapper, File windowsDir) {
+        if (ddrawrapper == null || ddrawrapper.isEmpty()) return;
+        if (shouldExportCncDdrawConfig(ddrawrapper)) {
+            envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
+        }
+        Log.d(TAG, "Extracting ddrawrapper " + ddrawrapper);
+        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "ddrawrapper/" + ddrawrapper + ".tzst",
+                windowsDir, onExtractFileListener);
+    }
+
+    private ControlsProfile resolveShortcutControlsProfile(Shortcut sc) {
+        if (sc == null || inputControlsManager == null) return null;
+        String controlsProfileIdStr = sc.getExtra("controlsProfile", "").trim();
+        if (!controlsProfileIdStr.isEmpty()) {
+            try {
+                int id = Integer.parseInt(controlsProfileIdStr);
+                if (id > 0) {
+                    ControlsProfile byId = inputControlsManager.getProfile(id);
+                    if (byId != null) return byId;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        String profileKey = sc.getExtra("prismControlsProfileKey", "").trim();
+        if (!profileKey.isEmpty()) {
+            ControlsProfile byKey = inputControlsManager.getProfileByKey(profileKey);
+            if (byKey != null) {
+                if (!String.valueOf(byKey.id).equals(controlsProfileIdStr)) {
+                    sc.putExtra("controlsProfile", String.valueOf(byKey.id));
+                    sc.saveData();
+                }
+                return byKey;
+            }
+        }
+        return null;
+    }
+
+    public static int resolveSavedProfileIndex(java.util.List<ControlsProfile> profiles, int savedProfileId, int savedProfileIndex) {
+        if (profiles == null || profiles.isEmpty()) return -1;
+        if (savedProfileId > 0) {
+            for (int i = 0; i < profiles.size(); i++) {
+                if (profiles.get(i).id == savedProfileId) return i;
+            }
+            return -1;
+        }
+        if (savedProfileIndex >= 0 && savedProfileIndex < profiles.size()) {
+            return savedProfileIndex;
+        }
+        return -1;
+    }
+
+    public static String resolveEffectiveDxWrapperCacheKey(String baseDxWrapper, KeyValueSet dxwrapperConfig) {
+        if (baseDxWrapper == null || baseDxWrapper.isEmpty()) return "";
+        String ddrawrapper = dxwrapperConfig != null ? dxwrapperConfig.get("ddrawrapper") : "";
+        if (ddrawrapper == null || ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
+        if (baseDxWrapper.contains("dxvk")) {
+            String dxvkVer = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
+            if (dxvkVer == null || dxvkVer.isEmpty()) dxvkVer = DefaultVersion.DXVK;
+            String vkd3dVer = dxwrapperConfig != null ? dxwrapperConfig.get("vkd3dVersion") : "";
+            if (vkd3dVer == null || vkd3dVer.isEmpty()) vkd3dVer = DefaultVersion.VKD3D;
+            return "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawrapper;
+        }
+        if (baseDxWrapper.contains("wined3d")) {
+            return "wined3d;" + ddrawrapper;
+        }
+        return baseDxWrapper;
+    }
+
+    public static boolean shouldExportCncDdrawConfig(String ddrawrapper) {
+        return ddrawrapper != null && "cnc-ddraw".equalsIgnoreCase(ddrawrapper.trim());
+    }
+
+    public static void applyImmediatePresentImageCount(EnvVars envVars, java.util.Map<String, String> graphicsDriverConfig) {
+        if (envVars == null || graphicsDriverConfig == null) return;
+        applyImmediatePresentImageCountForMode(envVars, graphicsDriverConfig.get("presentMode"));
+    }
+
+    public static void applyImmediatePresentImageCount(EnvVars envVars, KeyValueSet graphicsDriverConfig) {
+        if (envVars == null || graphicsDriverConfig == null) return;
+        applyImmediatePresentImageCountForMode(envVars, graphicsDriverConfig.get("presentMode"));
+    }
+
+    private static void applyImmediatePresentImageCountForMode(EnvVars envVars, String presentMode) {
+        if (envVars == null || presentMode == null) return;
+        if (!presentMode.toLowerCase(java.util.Locale.ROOT).contains("immediate")) return;
+        String existing = envVars.get("WRAPPER_MAX_IMAGE_COUNT").trim();
+        if (existing.isEmpty() || "0".equals(existing)) {
+            envVars.put("WRAPPER_MAX_IMAGE_COUNT", "1");
+        }
+    }
+
+    public static int[] resolveTaskAffinityMasks(
+            String containerCpuList,
+            String containerCpuListWoW64,
+            String shortcutCpuList,
+            String shortcutCpuListWoW64) {
+        String effectiveCpu = (shortcutCpuList != null && !shortcutCpuList.trim().isEmpty())
+                ? shortcutCpuList.trim()
+                : (containerCpuList != null ? containerCpuList.trim() : "");
+        String effectiveWoW64 = (shortcutCpuListWoW64 != null && !shortcutCpuListWoW64.trim().isEmpty())
+                ? shortcutCpuListWoW64.trim()
+                : (containerCpuListWoW64 != null ? containerCpuListWoW64.trim() : "");
+        return new int[] {
+                ProcessHelper.getAffinityMask(effectiveCpu),
+                ProcessHelper.getAffinityMask(effectiveWoW64)
+        };
     }
 
     private static int compareVersion(String varA, String varB) {
@@ -4384,9 +4501,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 && !className.equalsIgnoreCase("winhandler.exe")) {
             hasMappedGameWindow = true;
         }
-        if (taskAffinityMask == 0 || taskAffinityMaskWoW64 == 0)
-            return;
         int processAffinity = wow64 ? taskAffinityMaskWoW64 : taskAffinityMask;
+        if (processAffinity == 0)
+            return;
 
         if (processId > 0) {
             winHandler.setProcessAffinity(processId, processAffinity);

@@ -534,8 +534,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             }
 
             userPreload = this.envVars.get("LD_PRELOAD");
-            execEnvVars.putAll(this.envVars);
+            execEnvVars.putAllMergingCompositeKeys(this.envVars);
         }
+
+        applyAdaptiveTurnipDebug(execEnvVars, renderer);
 
         String finalPreload = mergePreloadValue(ld_preload, userPreload);
         Log.d("GuestLauncher", "Final LD_PRELOAD: " + finalPreload);
@@ -596,6 +598,29 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             if (terminationCallback != null)
                 terminationCallback.call(status);
         });
+    }
+
+    private static final java.util.regex.Pattern ADRENO_8XX_PATTERN =
+            java.util.regex.Pattern.compile("adreno\\s*(?:\\(tm\\)\\s*)?8\\d{2}", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    public static boolean isAdreno8xxRenderer(String gpuRenderer) {
+        return gpuRenderer != null && ADRENO_8XX_PATTERN.matcher(gpuRenderer).find();
+    }
+
+    public static void applyAdaptiveTurnipDebug(EnvVars execEnvVars, String gpuRenderer) {
+        if (execEnvVars == null) return;
+        String current = execEnvVars.get("TU_DEBUG");
+        if (current != null && !current.trim().isEmpty()) {
+            String cleaned = EnvVars.stripTokens(current, ",", "noconform");
+            if (!cleaned.isEmpty()) {
+                execEnvVars.put("TU_DEBUG", cleaned);
+                return;
+            }
+            execEnvVars.remove("TU_DEBUG");
+        }
+        if (!execEnvVars.has("TU_AUTOTUNE_ALGO") && isAdreno8xxRenderer(gpuRenderer)) {
+            execEnvVars.put("TU_DEBUG", "sysmem");
+        }
     }
 
     static void configureDisplayXEnvironment(EnvVars execEnvVars, Container container, Shortcut shortcut) {

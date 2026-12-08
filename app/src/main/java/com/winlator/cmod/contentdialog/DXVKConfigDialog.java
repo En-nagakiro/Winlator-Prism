@@ -319,21 +319,46 @@ public class DXVKConfigDialog extends ContentDialog {
         return new KeyValueSet(data);
     }
 
+    public static boolean supportsVkd3dFrameRate(String vkd3dVersion) {
+        if (vkd3dVersion == null) return false;
+        String trimmed = vkd3dVersion.trim();
+        if (trimmed.isEmpty() || "None".equalsIgnoreCase(trimmed)) return false;
+        Matcher m = SEMVER.matcher(trimmed);
+        if (!m.find()) return false;
+        try {
+            int major = Integer.parseInt(m.group(1));
+            int minor = Integer.parseInt(m.group(2));
+            return major > 2 || (major == 2 && minor >= 13);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars) {
-        String content = "";
+        applyWrapperEnvVars(config, envVars);
+        if (context != null) {
+            envVars.put("DXVK_STATE_CACHE_PATH", context.getFilesDir() + "/imagefs/" + ImageFs.CACHE_PATH);
+        }
+    }
+
+    public static void applyWrapperEnvVars(KeyValueSet config, EnvVars envVars) {
+        if (config == null || envVars == null) return;
+        StringBuilder content = new StringBuilder();
 
         String framerate = config.get("framerate");
-
         if (!framerate.isEmpty() && !framerate.equals("0")) {
-            content += "dxgi.maxFrameRate = " + framerate + "; ";
-            content += "d3d9.maxFrameRate = " + framerate;
+            content.append("dxgi.maxFrameRate=").append(framerate)
+                    .append(";d3d9.maxFrameRate=").append(framerate);
             envVars.put("DXVK_FRAME_RATE", framerate);
+            if (supportsVkd3dFrameRate(config.get("vkd3dVersion"))) {
+                envVars.put("VKD3D_FRAME_RATE", framerate);
+            }
         }
 
         String maxFrameLatency = config.get("maxFrameLatency");
         if (!maxFrameLatency.isEmpty() && !maxFrameLatency.equals("0")) {
-            if (!content.isEmpty()) content += "; ";
-            content += "dxgi.maxFrameLatency = 1";
+            if (content.length() > 0) content.append(';');
+            content.append("dxgi.maxFrameLatency=1");
         }
 
         String async = config.get("async");
@@ -344,11 +369,14 @@ public class DXVKConfigDialog extends ContentDialog {
         if (!asyncCache.isEmpty() && !asyncCache.equals("0"))
             envVars.put("DXVK_GPLASYNCCACHE", "1");
 
-        if (!content.isEmpty())
-            envVars.put("DXVK_CONFIG", content);
+        if (content.length() > 0) {
+            envVars.mergeKeyValue("DXVK_CONFIG", content.toString(), ";");
+        }
 
-        envVars.put("VKD3D_FEATURE_LEVEL", config.get("vkd3dLevel"));
-        envVars.put("DXVK_STATE_CACHE_PATH", context.getFilesDir() + "/imagefs/" + ImageFs.CACHE_PATH);
+        String vkd3dLevel = config.get("vkd3dLevel");
+        if (!vkd3dLevel.isEmpty()) {
+            envVars.put("VKD3D_FEATURE_LEVEL", vkd3dLevel);
+        }
     }
 
     private boolean isVersionAllowedForArch(String version, boolean isARM64EC) {

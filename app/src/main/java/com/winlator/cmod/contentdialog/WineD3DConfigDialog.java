@@ -101,44 +101,67 @@ public class WineD3DConfigDialog extends ContentDialog {
 
     public static String getDeviceIdFromGPUName(Context context, String gpuName) {
         String gpuNameList = FileUtils.readString(context, "gpu_cards.json");
-        String deviceId = "";
-        try {
-            JSONArray jsonArray = new JSONArray(gpuNameList);
-            for (int i = 0; i < jsonArray.length(); i++) {
-                JSONObject jobj = jsonArray.getJSONObject(i);
-                if (jobj.getString("name").contains(gpuName)) {
-                    deviceId = jobj.getString("deviceID");
-                }
-            }
-        }
-        catch (JSONException e) {
-        }
-
-        return deviceId;
+        return resolveGpuFieldFromJson(gpuNameList, gpuName, "deviceID");
     }
 
     public static String getVendorIdFromGPUName(Context context, String gpuName) {
         String gpuNameList = FileUtils.readString(context, "gpu_cards.json");
-        String vendorId = "";
+        return resolveGpuFieldFromJson(gpuNameList, gpuName, "vendorID");
+    }
+
+    public static String resolveGpuFieldFromJson(String gpuCardsJson, String gpuName, String field) {
+        if (gpuCardsJson == null || gpuCardsJson.isEmpty() || gpuName == null || gpuName.trim().isEmpty()) {
+            return "";
+        }
+        String query = gpuName.trim();
+        String partialMatch = "";
         try {
-            JSONArray jsonArray = new JSONArray(gpuNameList);
+            JSONArray jsonArray = new JSONArray(gpuCardsJson);
             for (int i = 0; i < jsonArray.length(); i++) {
                 JSONObject jobj = jsonArray.getJSONObject(i);
-                if (jobj.getString("name").contains(gpuName)) {
-                    vendorId = jobj.getString("vendorID");
+                String name = jobj.optString("name", "");
+                if (name.equalsIgnoreCase(query)) {
+                    return jobj.optString(field, "");
+                }
+                if (partialMatch.isEmpty() && name.contains(query)) {
+                    partialMatch = jobj.optString(field, "");
                 }
             }
         }
         catch (JSONException e) {
         }
 
-        return vendorId;
+        return partialMatch;
+    }
+
+    public static String buildWineD3DConfig(KeyValueSet config, String deviceID, String vendorID) {
+        KeyValueSet defaults = new KeyValueSet(DEFAULT_CONFIG);
+        String csmt = configOrDefault(config, defaults, "csmt", "3");
+        String strictShaderMath = configOrDefault(config, defaults, "strict_shader_math", "1");
+        String offscreenMode = configOrDefault(config, defaults, "OffscreenRenderingMode", "fbo");
+        String videoMemorySize = configOrDefault(config, defaults, "videoMemorySize", "2048");
+        String renderer = configOrDefault(config, defaults, "renderer", "gl");
+        return "csmt=0x" + csmt
+                + ",strict_shader_math=0x" + strictShaderMath
+                + ",OffscreenRenderingMode=" + offscreenMode
+                + ",VideoMemorySize=" + videoMemorySize
+                + ",VideoPciDeviceID=" + (deviceID != null ? deviceID : "")
+                + ",VideoPciVendorID=" + (vendorID != null ? vendorID : "")
+                + ",renderer=" + renderer;
+    }
+
+    private static String configOrDefault(KeyValueSet config, KeyValueSet defaults, String key, String fallback) {
+        String val = config != null ? config.get(key) : "";
+        if (val != null && !val.trim().isEmpty()) return val.trim();
+        String def = defaults.get(key);
+        return def != null && !def.trim().isEmpty() ? def.trim() : fallback;
     }
 
     public static void setEnvVars(Context context, KeyValueSet config, EnvVars vars) {
-        String deviceID = getDeviceIdFromGPUName(context, config.get("gpuName"));
-        String vendorID = getVendorIdFromGPUName(context, config.get("vendorID"));
-        String wined3dConfig = "csmt=0x" + config.get("csmt") + ",strict_shader_math=0x" + config.get("strict_shader_math") + ",OffscreenRenderingMode=" + config.get("OffscreenRenderingMode") + ",VideoMemorySize=" + config.get("videoMemorySize") + ",VideoPciDeviceID=" + deviceID + ",VideoPciVendorID=" + vendorID + ",renderer=" + config.get("renderer");
-        vars.put("WINE_D3D_CONFIG", wined3dConfig);
+        KeyValueSet defaults = new KeyValueSet(DEFAULT_CONFIG);
+        String gpuName = configOrDefault(config, defaults, "gpuName", "NVIDIA GeForce GTX 480");
+        String deviceID = getDeviceIdFromGPUName(context, gpuName);
+        String vendorID = getVendorIdFromGPUName(context, gpuName);
+        vars.put("WINE_D3D_CONFIG", buildWineD3DConfig(config, deviceID, vendorID));
     }
 }
