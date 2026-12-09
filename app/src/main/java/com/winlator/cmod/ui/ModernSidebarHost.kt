@@ -196,10 +196,10 @@ internal enum class SidebarHeaderMode {
 }
 
 internal fun resolveSidebarHeaderMode(panelId: Int): SidebarHeaderMode = when (panelId) {
-    R.id.LLSubFPS -> SidebarHeaderMode.FULL_COCKPIT
-    R.id.LLSubInput,
+    R.id.LLSubInput -> SidebarHeaderMode.FULL_COCKPIT
     R.id.LLSubGraphics,
-    R.id.LLSubScreen -> SidebarHeaderMode.SLIM_TELEMETRY
+    R.id.LLSubScreen,
+    R.id.LLSubFPS -> SidebarHeaderMode.SLIM_TELEMETRY
     R.id.LLSubTaskManager -> SidebarHeaderMode.NONE
     else -> SidebarHeaderMode.NONE
 }
@@ -347,8 +347,8 @@ private fun Sidebar(state: ModernSidebarController) {
                     } else if (panel == R.id.LLSubTaskManager && source != null) {
                         TaskManagerPanel(source, true)
                     } else {
-                        // Adaptive header: full telemetry + 2x2 quick tiles on Performance/HUD tab,
-                        // sleek ~38dp live telemetry strip on Input / Rendering / Screen tabs.
+                        // Adaptive header: full telemetry + 2x2 quick tiles on the first default Input tab,
+                        // sleek ~38dp live telemetry strip on Rendering / Screen / Performance tabs.
                         when (resolveSidebarHeaderMode(panel)) {
                             SidebarHeaderMode.FULL_COCKPIT -> {
                                 CockpitTelemetryCard(
@@ -469,7 +469,7 @@ private fun cockpitCardFill(tokens: PrismVisualTokens): Color = when {
 }
 
 /**
- * Ultra-compact ~38dp live telemetry strip shown on Input / Rendering / Screen tabs:
+ * Ultra-compact ~38dp live telemetry strip shown on Rendering / Screen / Performance tabs:
  * live status dot + FPS readout (+ compact WFG multiplier if active) + inline 15s mini sparkline + Watts/Temp.
  */
 @Composable

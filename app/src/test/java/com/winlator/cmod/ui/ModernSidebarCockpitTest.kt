@@ -11,13 +11,13 @@ class ModernSidebarCockpitTest {
 
     @Test
     fun resolveSidebarHeaderModeMatchesAdaptiveTabPolicy() {
-        // Default overview / performance tab keeps the full cockpit + 2x2 quick tiles
-        assertEquals(SidebarHeaderMode.FULL_COCKPIT, resolveSidebarHeaderMode(R.id.LLSubFPS))
+        // First default tab (mouse/input) shows the full cockpit + 2x2 quick tiles immediately on open
+        assertEquals(SidebarHeaderMode.FULL_COCKPIT, resolveSidebarHeaderMode(R.id.LLSubInput))
 
-        // Input, Rendering, and Screen tabs show the slim ~38dp live telemetry strip
-        assertEquals(SidebarHeaderMode.SLIM_TELEMETRY, resolveSidebarHeaderMode(R.id.LLSubInput))
+        // Remaining settings tabs show the slim ~38dp live telemetry strip
         assertEquals(SidebarHeaderMode.SLIM_TELEMETRY, resolveSidebarHeaderMode(R.id.LLSubGraphics))
         assertEquals(SidebarHeaderMode.SLIM_TELEMETRY, resolveSidebarHeaderMode(R.id.LLSubScreen))
+        assertEquals(SidebarHeaderMode.SLIM_TELEMETRY, resolveSidebarHeaderMode(R.id.LLSubFPS))
 
         // Task Manager and custom overlay tabs (e.g., Steam Friends -310) hide the header
         assertEquals(SidebarHeaderMode.NONE, resolveSidebarHeaderMode(R.id.LLSubTaskManager))
