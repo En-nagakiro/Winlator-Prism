@@ -42,4 +42,7 @@
   <string name="sidebar_off_1_s">"Desativado · %1$s"</string>
   <string name="sidebar_off_dll_mode">"Desativado · modo DLL"</string>
   <string name="sidebar_processes_1_d">"Processos: %1$d"</string>
-<string name="sidebar_adaptive_60_fps">"Adaptativo: 60 FPS"</string><string name="sidebar_adaptive_90_fps">"Adaptativo: 90 FPS"</string><string name="sidebar_adaptive_120_fps">"Adaptativo: 120 FPS"</string><string name="sidebar_adaptive_144_fps">"Adaptativo: 144 FPS"</string><string name="sidebar_adaptive_165_fps">"Adaptativo: 165 FPS"</string><string name="sidebar_disabled_profile">"-- Desativado --"</string></resources>
+<string name="sidebar_adaptive_60_fps">"Adaptativo: 60 FPS"</string><string name="sidebar_adaptive_90_fps">"Adaptativo: 90 FPS"</string><string name="sidebar_adaptive_120_fps">"Adaptativo: 120 FPS"</string><string name="sidebar_adaptive_144_fps">"Adaptativo: 144 FPS"</string><string name="sidebar_adaptive_165_fps">"Adaptativo: 165 FPS"</string><string name="sidebar_disabled_profile">"-- Desativado --"</string>
+  <string name="sidebar_camera_sensitivity">"Sensibilidade da câmera"</string>
+  <string name="sidebar_camera_sensitivity_reset">"Redefinir"</string>
+</resources>

@@ -1,0 +1,1065 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09",
+  "fixBundles": [
+    {
+      "id": "bgm_video_pack",
+      "titleZh": "老游戏无 BGM / OP 播片黑屏修复包",
+      "titleEn": "Classic BGM & OP Cutscene Fix Pack",
+      "tagZh": "音频 · 播片",
+      "tagEn": "Audio & Video",
+      "descZh": "一键直装 DirectShow、MP3 解码、DirectMusic、MIDI 音源与 Media Foundation，并自动启用原生音视频接管。",
+      "descEn": "Installs DirectShow, MP3 codec, DirectMusic, MIDI, and Media Foundation offline and switches native DirectShow/DirectMusic on.",
+      "keywords": "wmp windows media player bgm 音乐 无声 op 黑屏 视频 directshow quartz mp3 midi",
+      "componentNames": [
+        "directshow",
+        "devenum",
+        "l3codecx",
+        "directmusic",
+        "gmdls",
+        "mediafoundation"
+      ],
+      "enableNativeWinComponents": {
+        "directshow": "1",
+        "directmusic": "1"
+      }
+    },
+    {
+      "id": "vc_dx_pack",
+      "titleZh": "常用运行库全家桶（VC++ + DX9 + OpenAL）",
+      "titleEn": "Essential Runtimes (VC++ 2005–2022 + DX9 + OpenAL)",
+      "tagZh": "通用必备",
+      "tagEn": "Essentials",
+      "descZh": "ARM64EC 免安装直装版，修复缺失 MSVCR / MSVCP / VCRUNTIME / d3dx9 / OpenAL32 等启动弹窗。",
+      "descEn": "Direct DLL installs for Proton ARM64EC. Fixes missing MSVCR, VCRUNTIME, d3dx9, and OpenAL32 errors.",
+      "keywords": "vc++ vcredist msvcp msvcr vcruntime directx dx9 d3dx9 openal 缺运行库 弹窗 报错 dll",
+      "componentNames": [
+        "vcredist2005_dll",
+        "vcredist2008_dll",
+        "vcredist2010_dll",
+        "vcredist2012_dll",
+        "vcredist2013_dll",
+        "vcredist2022_dll",
+        "vcredist2022_arm64",
+        "d3dx9",
+        "oalinst_dll"
+      ],
+      "enableNativeWinComponents": {}
+    },
+    {
+      "id": "galgame_vn_pack",
+      "titleZh": "Galgame / 视觉小说专项补丁包",
+      "titleEn": "Visual Novel & Galgame Compatibility Pack",
+      "tagZh": "Galgame",
+      "tagEn": "Visual Novel",
+      "descZh": "补全 GDI+、MFC42、RichEdit、MSXML、WSH 脚本与 MP3/MF 解码，修复吉里吉里/BGI/Siglus 启动器与文字异常。",
+      "descEn": "Installs GDI+, MFC42, RichEdit, MSXML, WSH57, and media codecs for Kirikiri, BGI, and Siglus visual novels.",
+      "keywords": "galgame 视觉小说 吉里吉里 krkr siglus bgi softpal 启动器 文字 图片 黑屏 op gdiplus mfc42 richedit msxml",
+      "componentNames": [
+        "gdiplus",
+        "mfc42",
+        "riched20",
+        "msftedit",
+        "msxml3",
+        "msxml6",
+        "wsh57",
+        "l3codecx",
+        "mediafoundation"
+      ],
+      "enableNativeWinComponents": {}
+    },
+    {
+      "id": "retro_2d_pack",
+      "titleZh": "经典 2D / 复古策略老游戏兼容套件",
+      "titleEn": "Retro 2D & Classic Strategy Pack",
+      "tagZh": "2D · 复古",
+      "tagEn": "Retro 2D",
+      "descZh": "包含 CNC-DDraw、DirectPlay、MFC42、DX8VB 与 PhysX，修复老 2D/策略游戏花屏、切屏崩溃或启动无反应。",
+      "descEn": "Installs CNC-DDraw, DirectPlay, MFC42, DX8VB, and PhysX for classic 2D and early-2000s games.",
+      "keywords": "ddraw cnc-ddraw 2d 老游戏 策略 复古 花屏 闪烁 联机 directplay mfc42 dx8vb physx",
+      "componentNames": [
+        "cnc-ddraw",
+        "directplay",
+        "mfc42",
+        "dx8vb",
+        "physx"
+      ],
+      "enableNativeWinComponents": {}
+    },
+    {
+      "id": "dx11_audio_pack",
+      "titleZh": "DX11 着色器与 3D 音频补全包",
+      "titleEn": "DX11 Shader Compiler & 3D Audio Pack",
+      "tagZh": "3D · DX11",
+      "tagEn": "DX11 & Audio",
+      "descZh": "补齐 D3DX11、D3DCompiler 43/47、XAudio 2.7 与 XACT 32/64 位，修复 3D 与独立游戏渲染及音效报错（保留内置手柄桥）。",
+      "descEn": "Installs D3DX11, D3DCompiler 43/47, XAudio 2.7, and XACT (32/64-bit) while keeping the built-in gamepad bridge intact.",
+      "keywords": "dx11 d3dx11 d3dcompiler shader 着色器 xaudio xact 3d 无声 崩溃",
+      "componentNames": [
+        "d3dx11",
+        "d3dcompiler_43",
+        "d3dcompiler_47",
+        "xaudio2.7",
+        "xact",
+        "xact_x64"
+      ],
+      "enableNativeWinComponents": {}
+    },
+    {
+      "id": "dotnet_indie_pack",
+      "titleZh": "独立游戏与 .NET / XNA 框架套件",
+      "titleEn": "Indie .NET / XNA & Web Launcher Pack",
+      "tagZh": "独立 · C#",
+      "tagEn": ".NET & XNA",
+      "descZh": "安装 Wine Mono、XNA 4.0、Gecko 网页引擎及 WinHTTP/WinINet，支持 C#/XNA 独立游戏与带网页公告的启动器。",
+      "descEn": "Installs Wine Mono, XNA 4.0, Gecko, WinHTTP, and WinINet for C#/XNA indie titles and HTML launchers.",
+      "keywords": "mono xna dotnet c# 独立游戏 gecko 网页 启动器 winhttp wininet mod",
+      "componentNames": [
+        "mono",
+        "xna40",
+        "gecko",
+        "winhttp",
+        "wininet"
+      ],
+      "enableNativeWinComponents": {}
+    }
+  ],
+  "catalogMeta": {
+    "directshow": {
+      "titleZh": "DirectShow 音视频核心",
+      "descZh": "老游戏无 BGM、WMP 音频与过场视频核心组件包。",
+      "category": "av",
+      "keywords": "wmp bgm 音乐 视频 quartz",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "l3codecx": {
+      "titleZh": "MP3 DirectShow 解码器",
+      "descZh": "修复 2000 年代经典游戏 MP3 格式背景音乐静音或无法播放。",
+      "category": "av",
+      "keywords": "wmp bgm mp3 音乐 无声",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "directmusic": {
+      "titleZh": "DirectMusic 背景音乐引擎",
+      "descZh": "修复依赖 DirectMusic 的老策略/RPG 背景音乐静音。",
+      "category": "av",
+      "keywords": "bgm 音乐 midi",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "gmdls": {
+      "titleZh": "General MIDI 音源库",
+      "descZh": "修复老游戏与 RPG Maker 的 MIDI 配乐无声。",
+      "category": "av",
+      "keywords": "midi bgm 音乐",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "mediafoundation": {
+      "titleZh": "Media Foundation 媒体框架",
+      "descZh": "修复 WMV/MP4 过场黑屏、Galgame OP 卡死与语音缺失。",
+      "category": "av",
+      "keywords": "wmp wmv mp4 op 视频 黑屏",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dsound": {
+      "titleZh": "DirectSound 原生音频",
+      "descZh": "替换内置 DirectSound，排查老游戏爆音或静音。",
+      "category": "av",
+      "keywords": "音频 音效 爆音",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dsdmo": {
+      "titleZh": "DirectSound DMO 滤镜",
+      "descZh": "支持游戏内混响、均衡器等 DMO 音频效果。",
+      "category": "av",
+      "keywords": "音频 音效",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "oalinst": {
+      "titleZh": "OpenAL 音频库（直装）",
+      "descZh": "修复缺失 OpenAL32.dll 导致无声或启动闪退。",
+      "category": "av",
+      "keywords": "openal 音频",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "xact": {
+      "titleZh": "XACT 音频引擎 (32 位)",
+      "descZh": "修复部分老游戏与 XNA 游戏的背景音乐静音或崩溃。",
+      "category": "av",
+      "keywords": "音频 xact bgm",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "xact_x64": {
+      "titleZh": "XACT 音频引擎 (64 位)",
+      "descZh": "供 64 位游戏使用的 XACT 音频组件。",
+      "category": "av",
+      "keywords": "音频 xact 64位",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "xaudio2.7": {
+      "titleZh": "XAudio 2.7 音频库",
+      "descZh": "修复 DX9/DX10 游戏音频初始化失败或无声。",
+      "category": "av",
+      "keywords": "xaudio 音频",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "devenum": {
+      "titleZh": "DevEnum 媒体枚举器",
+      "descZh": "配合 DirectShow 查找解码滤镜，常与 quartz 同装。",
+      "category": "av",
+      "keywords": "wmp bgm 音频",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "quartz": {
+      "titleZh": "Quartz DirectShow 库",
+      "descZh": "DirectShow 播放管线核心 DLL。",
+      "category": "av",
+      "keywords": "wmp bgm 视频",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "amstream": {
+      "titleZh": "AMStream 多媒体流",
+      "descZh": "DirectShow 音视频流解析子组件。",
+      "category": "av",
+      "keywords": "wmp 视频",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "qasf": {
+      "titleZh": "QASF Windows Media 滤镜",
+      "descZh": "ASF/WMA/WMV 媒体流解析子组件。",
+      "category": "av",
+      "keywords": "wmp wma wmv",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "qcap": {
+      "titleZh": "QCap 捕获滤镜",
+      "descZh": "DirectShow 媒体捕获子组件。",
+      "category": "av",
+      "keywords": "directshow",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "qdvd": {
+      "titleZh": "QDVD 播放滤镜",
+      "descZh": "DirectShow DVD/MPEG 播放子组件。",
+      "category": "av",
+      "keywords": "directshow 视频",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "qedit": {
+      "titleZh": "QEdit 编辑滤镜",
+      "descZh": "DirectShow 帧采样与特效子组件。",
+      "category": "av",
+      "keywords": "directshow 视频",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmband": {
+      "titleZh": "DirectMusic Band 子库",
+      "descZh": "DirectMusic 乐队轨道子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmcompos": {
+      "titleZh": "DirectMusic Composer 子库",
+      "descZh": "DirectMusic 作曲管线子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmime": {
+      "titleZh": "DirectMusic Performance 子库",
+      "descZh": "DirectMusic 演奏调度子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmloader": {
+      "titleZh": "DirectMusic Loader 子库",
+      "descZh": "DirectMusic 资源加载子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmscript": {
+      "titleZh": "DirectMusic Script 子库",
+      "descZh": "DirectMusic 脚本子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmstyle": {
+      "titleZh": "DirectMusic Style 子库",
+      "descZh": "DirectMusic 风格子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmsynth": {
+      "titleZh": "DirectMusic Synth 子库",
+      "descZh": "DirectMusic 软波表合成器子组件。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmusic": {
+      "titleZh": "DirectMusic 核心子库",
+      "descZh": "DirectMusic 底层接口 DLL。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dmusic32": {
+      "titleZh": "DirectMusic 32 位子库",
+      "descZh": "DirectMusic 32 位兼容接口。",
+      "category": "av",
+      "keywords": "directmusic",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dswave": {
+      "titleZh": "DirectSound Wave 子库",
+      "descZh": "波形音频解析子组件。",
+      "category": "av",
+      "keywords": "directmusic dsound",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "lavfilters741": {
+      "titleZh": "LAV Filters 0.74.1 解码器",
+      "descZh": "开源全能音视频滤镜（需 Wine 安装向导）。",
+      "category": "av",
+      "keywords": "wmp 视频 解码器 op",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "lavfilters702": {
+      "titleZh": "LAV Filters 0.70.2 解码器",
+      "descZh": "旧版开源音视频滤镜（需 Wine 安装向导）。",
+      "category": "av",
+      "keywords": "wmp 视频 解码器",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "K-Lite": {
+      "titleZh": "K-Lite 解码器合集",
+      "descZh": "经典全能解码器包（需 Wine 安装向导）。",
+      "category": "av",
+      "keywords": "wmp 解码器 视频 bgm",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "ffdshow": {
+      "titleZh": "ffdshow 视频解码器",
+      "descZh": "经典旧式视频滤镜合集（需 Wine 安装）。",
+      "category": "av",
+      "keywords": "解码器 视频",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "quicktime72": {
+      "titleZh": "QuickTime 7.2 解码器",
+      "descZh": "修复依赖 MOV 格式过场的极老游戏。",
+      "category": "av",
+      "keywords": "mov 视频 老游戏",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "dirac": {
+      "titleZh": "Dirac 视频滤镜",
+      "descZh": "特定旧游戏使用的 Dirac DirectShow 滤镜。",
+      "category": "av",
+      "keywords": "视频 解码",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "d3dx9": {
+      "titleZh": "DirectX 9 扩展运行库",
+      "descZh": "修复缺失 d3dx9_43.dll 等 DX9 老游戏启动报错。",
+      "category": "dx",
+      "keywords": "dx9 directx d3dx9",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "d3dx11": {
+      "titleZh": "DirectX 11 扩展运行库",
+      "descZh": "修复缺失 d3dx11_43.dll 等 DX11 启动报错。",
+      "category": "dx",
+      "keywords": "dx11 directx",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "d3dcompiler_47": {
+      "titleZh": "D3D 着色器编译器 47",
+      "descZh": "修复缺失 d3dcompiler_47.dll 导致的渲染闪退。",
+      "category": "dx",
+      "keywords": "dx shader 着色器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "d3dcompiler_43": {
+      "titleZh": "D3D 着色器编译器 43",
+      "descZh": "修复 DX10/11 早期游戏缺失 d3dcompiler_43.dll。",
+      "category": "dx",
+      "keywords": "dx shader 着色器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "d3dcompiler_46": {
+      "titleZh": "D3D 着色器编译器 46",
+      "descZh": "修复缺失 d3dcompiler_46.dll 的渲染报错。",
+      "category": "dx",
+      "keywords": "dx shader 着色器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "d3dcompiler_42": {
+      "titleZh": "D3D 着色器编译器 42",
+      "descZh": "修复老 DX9/10 游戏缺失 d3dcompiler_42.dll。",
+      "category": "dx",
+      "keywords": "dx shader 着色器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "cnc-ddraw": {
+      "titleZh": "CNC-DDraw 复古 2D 渲染层",
+      "descZh": "专治老 2D/策略游戏黑屏、花屏、窗口错位与卡顿。",
+      "category": "dx",
+      "keywords": "2d 老游戏 花屏 ddraw",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dx8vb": {
+      "titleZh": "DirectX 8 VB 接口库",
+      "descZh": "修复 Visual Basic 编写的经典老游戏缺失 dx8vb.dll。",
+      "category": "dx",
+      "keywords": "dx8 老游戏 vb",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "physx": {
+      "titleZh": "NVIDIA PhysX 物理引擎",
+      "descZh": "修复早期 3D 游戏缺失 PhysXLoader.dll 报错。",
+      "category": "dx",
+      "keywords": "physx 物理",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "VulkanRT": {
+      "titleZh": "Vulkan Runtime 运行库",
+      "descZh": "Windows 原生 Vulkan 加载器（需 Wine 安装）。",
+      "category": "dx",
+      "keywords": "vulkan",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2022": {
+      "titleZh": "Visual C++ 2015–2022（直装）",
+      "descZh": "涵盖 2015/2017/2019/2022 全部 C++ 与 MFC 运行库。",
+      "category": "vc",
+      "keywords": "vc++ vcruntime140 msvcp140 2022",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2019": {
+      "titleZh": "Visual C++ 2019（直装）",
+      "descZh": "修复缺失 VCRUNTIME140_1 / MSVCP140.dll。",
+      "category": "vc",
+      "keywords": "vc++ vcruntime140 2019",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2015": {
+      "titleZh": "Visual C++ 2015（直装）",
+      "descZh": "修复缺失 VCRUNTIME140 / MSVCP140.dll。",
+      "category": "vc",
+      "keywords": "vc++ vcruntime140 2015",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2013": {
+      "titleZh": "Visual C++ 2013（直装）",
+      "descZh": "修复缺失 MSVCR120 / MSVCP120.dll。",
+      "category": "vc",
+      "keywords": "vc++ msvcr120 2013",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2012": {
+      "titleZh": "Visual C++ 2012（直装）",
+      "descZh": "修复缺失 MSVCR110 / MSVCP110.dll。",
+      "category": "vc",
+      "keywords": "vc++ msvcr110 2012",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2010": {
+      "titleZh": "Visual C++ 2010（直装）",
+      "descZh": "修复缺失 MSVCR100 / MSVCP100.dll。",
+      "category": "vc",
+      "keywords": "vc++ msvcr100 2010",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2008": {
+      "titleZh": "Visual C++ 2008（直装）",
+      "descZh": "修复缺失 MSVCR90 / MSVCP90.dll。",
+      "category": "vc",
+      "keywords": "vc++ msvcr90 2008",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist2005": {
+      "titleZh": "Visual C++ 2005（直装）",
+      "descZh": "修复缺失 MSVCR80 / MSVCP80.dll。",
+      "category": "vc",
+      "keywords": "vc++ msvcr80 2005",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "vcredist6": {
+      "titleZh": "Visual C++ 6.0 SP4 运行库",
+      "descZh": "修复极老 2000 年前后游戏缺失 msvcrt / mfc42。",
+      "category": "vc",
+      "keywords": "vc++ vc6 老游戏",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "vcredist6sp6": {
+      "titleZh": "Visual C++ 6.0 SP6（安装包）",
+      "descZh": "VC++ 6 SP6 官方安装包（需 Wine 安装）。",
+      "category": "vc",
+      "keywords": "vc++ vc6",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "vcredist2022_arm64": {
+      "titleZh": "VC++ 2022 ARM64 注册项",
+      "descZh": "为 ARM64EC 容器写入 VC++ 2022 注册表标识。",
+      "category": "vc",
+      "keywords": "vc++ arm64",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "mono": {
+      "titleZh": "Wine Mono (.NET 开源层)",
+      "descZh": "支持 Unity / C# / .NET 独立游戏运行。",
+      "category": "dotnet",
+      "keywords": "dotnet net c# mono",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "mono-11.3.0": {
+      "titleZh": "Wine Mono 11.3.0（推荐）",
+      "descZh": "新版 Wine Mono 开源 .NET 兼容层，带来大量兼容与性能改进。",
+      "category": "dotnet",
+      "keywords": "dotnet net c# mono 11",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "mono-10.4.1": {
+      "titleZh": "Wine Mono 10.4.1",
+      "descZh": "旧版 Wine Mono 开源 .NET 兼容层。",
+      "category": "dotnet",
+      "keywords": "dotnet mono",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "mono-10.3.0": {
+      "titleZh": "Wine Mono 10.3.0",
+      "descZh": "旧版 Wine Mono .NET 兼容层。",
+      "category": "dotnet",
+      "keywords": "dotnet mono",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "mono-10.1.0": {
+      "titleZh": "Wine Mono 10.1.0",
+      "descZh": "旧版 Wine Mono .NET 兼容层。",
+      "category": "dotnet",
+      "keywords": "dotnet mono",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "xna40": {
+      "titleZh": "Microsoft XNA 4.0 框架",
+      "descZh": "支持依赖 XNA 4.0 框架的早期 2D/3D 独立游戏运行。",
+      "category": "dotnet",
+      "keywords": "xna 独立游戏",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "xna31": {
+      "titleZh": "Microsoft XNA 3.1 框架",
+      "descZh": "供极早期 XNA 3.1 独立游戏使用。",
+      "category": "dotnet",
+      "keywords": "xna 独立游戏",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "dotnet48": {
+      "titleZh": ".NET Framework 4.8",
+      "descZh": "供依赖原生 .NET 4.x 的游戏模组管理器与启动器使用。",
+      "category": "dotnet",
+      "keywords": "dotnet net 4.8 mod",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnet472": {
+      "titleZh": ".NET Framework 4.7.2",
+      "descZh": "原生 .NET Framework 4.7.2 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnet462": {
+      "titleZh": ".NET Framework 4.6.2",
+      "descZh": "原生 .NET Framework 4.6.2 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dotnet461": {
+      "titleZh": ".NET Framework 4.6.1",
+      "descZh": "原生 .NET Framework 4.6.1 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dotnet46": {
+      "titleZh": ".NET Framework 4.6",
+      "descZh": "原生 .NET Framework 4.6 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dotnet452": {
+      "titleZh": ".NET Framework 4.5.2",
+      "descZh": "原生 .NET Framework 4.5.2 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dotnet45": {
+      "titleZh": ".NET Framework 4.5",
+      "descZh": "原生 .NET Framework 4.5 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "dotnet40": {
+      "titleZh": ".NET Framework 4.0",
+      "descZh": "供依赖旧版 .NET 4.0 的游戏与工具使用。",
+      "category": "dotnet",
+      "keywords": "dotnet net 4.0",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnet35sp1": {
+      "titleZh": ".NET Framework 3.5 SP1",
+      "descZh": "旧游戏使用的 .NET 3.5 SP1（需 Wine 安装）。",
+      "category": "dotnet",
+      "keywords": "dotnet net 3.5",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "dotnet35": {
+      "titleZh": ".NET Framework 3.5",
+      "descZh": "旧游戏使用的 .NET 3.5（需 Wine 安装）。",
+      "category": "dotnet",
+      "keywords": "dotnet net 3.5",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "dotnet20sp1": {
+      "titleZh": ".NET Framework 2.0 SP1",
+      "descZh": "老工具使用的 .NET 2.0 SP1（需 Wine 安装）。",
+      "category": "dotnet",
+      "keywords": "dotnet net 2.0",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "dotnet20": {
+      "titleZh": ".NET Framework 2.0",
+      "descZh": "老工具使用的 .NET 2.0（需 Wine 安装）。",
+      "category": "dotnet",
+      "keywords": "dotnet net 2.0",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "dotnetcoredesktop10": {
+      "titleZh": ".NET 10.0 Desktop 运行时 (LTS)",
+      "descZh": "2026 长期支持版 .NET 10 桌面运行时，供现代 C# 启动器与 Mod 工具使用。",
+      "category": "dotnet",
+      "keywords": "dotnet net 10 lts mod c#",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnetcoredesktop8": {
+      "titleZh": ".NET 8.0 Desktop 运行时",
+      "descZh": "现代 C# 游戏启动器与 Mod 工具所需的 .NET 8。",
+      "category": "dotnet",
+      "keywords": "dotnet net 8 mod",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnetcoredesktop7": {
+      "titleZh": ".NET 7.0 Desktop 运行时",
+      "descZh": "现代 .NET 7 桌面应用与工具运行时。",
+      "category": "dotnet",
+      "keywords": "dotnet net 7",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnetcoredesktop6": {
+      "titleZh": ".NET 6.0 Desktop 运行时",
+      "descZh": "主流 Mod 管理器与独立工具所需的 .NET 6。",
+      "category": "dotnet",
+      "keywords": "dotnet net 6 mod",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "dotnetcoredesktop3": {
+      "titleZh": ".NET Core 3.1 Desktop",
+      "descZh": "旧版 .NET Core 3.1 桌面运行时。",
+      "category": "dotnet",
+      "keywords": "dotnet net 3.1",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "dotnetcore3": {
+      "titleZh": ".NET Core 3.1 运行时",
+      "descZh": ".NET Core 3.1 基础运行时。",
+      "category": "dotnet",
+      "keywords": "dotnet net 3.1",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "dotnet50": {
+      "titleZh": ".NET 5.0 运行时",
+      "descZh": ".NET 5.0 运行环境。",
+      "category": "dotnet",
+      "keywords": "dotnet net 5",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "powershell": {
+      "titleZh": "PowerShell 封装层",
+      "descZh": "为依赖 PowerShell 脚本的启动器提供支持。",
+      "category": "dotnet",
+      "keywords": "powershell 脚本",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "powershell_core": {
+      "titleZh": "PowerShell Core 核心",
+      "descZh": "PowerShell Core 主程序包。",
+      "category": "dotnet",
+      "keywords": "powershell",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "gdiplus": {
+      "titleZh": "GDI+ 2D 图形绘制库",
+      "descZh": "修复 Galgame 启动器与 2D 界面图片不显示或错位。",
+      "category": "sys",
+      "keywords": "2d 界面 galgame",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "mfc42": {
+      "titleZh": "MFC 4.2 老界面库",
+      "descZh": "修复 2000 年代软件与 Galgame 启动器缺失 mfc42.dll。",
+      "category": "sys",
+      "keywords": "mfc 老游戏 galgame",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "mfc40": {
+      "titleZh": "MFC 4.0 复古界面库",
+      "descZh": "修复 90 年代末极老软件缺失 mfc40.dll。",
+      "category": "sys",
+      "keywords": "mfc 老游戏",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "riched20": {
+      "titleZh": "RichEdit 2.0 富文本控件",
+      "descZh": "修复老游戏对话框、安装器或公告文本空白/乱码。",
+      "category": "sys",
+      "keywords": "文本 乱码 galgame 启动器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "msftedit": {
+      "titleZh": "RichEdit 4.1 富文本控件",
+      "descZh": "修复启动器日志框与多语言文本渲染异常。",
+      "category": "sys",
+      "keywords": "文本 启动器 galgame",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "msls31": {
+      "titleZh": "MS Line Services 排版库",
+      "descZh": "配合 RichEdit 修复文本换行与排版问题。",
+      "category": "sys",
+      "keywords": "文本 排版",
+      "isSubComponent": true,
+      "isLegacy": false
+    },
+    "msxml6": {
+      "titleZh": "MSXML 6.0 解析库",
+      "descZh": "修复缺失 msxml6.dll 的现代与经典游戏。",
+      "category": "sys",
+      "keywords": "xml 报错",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "msxml4": {
+      "titleZh": "MSXML 4.0 解析库",
+      "descZh": "修复依赖 MSXML4 的策略与角色扮演老游戏。",
+      "category": "sys",
+      "keywords": "xml 报错",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "msxml3": {
+      "titleZh": "MSXML 3.0 解析库",
+      "descZh": "修复老游戏配置脚本缺失 msxml3.dll。",
+      "category": "sys",
+      "keywords": "xml 报错 galgame",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "wsh57": {
+      "titleZh": "Windows Script Host 5.7",
+      "descZh": "修复调用 VBScript/JScript 启动脚本的日系游戏。",
+      "category": "sys",
+      "keywords": "脚本 vbs galgame",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "directplay": {
+      "titleZh": "DirectPlay 经典联机库",
+      "descZh": "修复依赖 DirectPlay 的经典策略/复古联机游戏缺失 dplayx.dll。",
+      "category": "sys",
+      "keywords": "联机 老游戏 dplay",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "xinput": {
+      "titleZh": "XInput 手柄接口库",
+      "descZh": "补全 Xbox 手柄原生 XInput DLL（通常保持内置即可）。",
+      "category": "sys",
+      "keywords": "手柄 xbox",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "gecko": {
+      "titleZh": "Wine Gecko 网页引擎",
+      "descZh": "支持内嵌 HTML 公告与启动界面的游戏。",
+      "category": "sys",
+      "keywords": "网页 ie html 启动器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "webview2": {
+      "titleZh": "Edge WebView2 网页组件",
+      "descZh": "现代启动器内嵌网页控件（需 Wine 安装）。",
+      "category": "sys",
+      "keywords": "网页 webview 启动器",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "winhttp": {
+      "titleZh": "WinHTTP 网络服务库",
+      "descZh": "修复游戏内联网校验或补丁下载报错。",
+      "category": "sys",
+      "keywords": "网络 http",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "wininet": {
+      "titleZh": "WinINet 网络接口库",
+      "descZh": "修复老启动器与网页接口报错。",
+      "category": "sys",
+      "keywords": "网络 http",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "urlmon": {
+      "titleZh": "URLMon 链接解析库",
+      "descZh": "修复依赖 IE 内核链接解析的老启动器。",
+      "category": "sys",
+      "keywords": "网络 ie",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "iertutil": {
+      "titleZh": "IE 运行时工具库",
+      "descZh": "配合 WinINet/URLMon 修复老软件界面。",
+      "category": "sys",
+      "keywords": "ie",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "sqlite3": {
+      "titleZh": "SQLite3 数据库库",
+      "descZh": "补全部分工具与游戏所需的 sqlite3.dll。",
+      "category": "sys",
+      "keywords": "数据库 sqlite",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "cjkfonts": {
+      "titleZh": "中日韩完整字体包",
+      "descZh": "补充思源黑体 CJK 全字库，消除生僻字方块。",
+      "category": "sys",
+      "keywords": "字体 乱码 方块 日文",
+      "isSubComponent": false,
+      "isLegacy": false
+    },
+    "XLiveRedist": {
+      "titleZh": "Games for Windows LIVE",
+      "descZh": "修复早期微软系 PC 游戏缺失 xlive.dll。",
+      "category": "sys",
+      "keywords": "xlive gfwl 老游戏",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "gfw": {
+      "titleZh": "GFWL 官方安装包",
+      "descZh": "Games for Windows Live 运行库快照。",
+      "category": "sys",
+      "keywords": "xlive gfwl",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "win7": {
+      "titleZh": "伪装为 Windows 7",
+      "descZh": "将当前容器的 Wine 系统版本切换为 Windows 7。",
+      "category": "sys",
+      "keywords": "系统版本 兼容 win7",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "winXP": {
+      "titleZh": "伪装为 Windows XP",
+      "descZh": "为 2000 年代极老游戏切换 Windows XP 兼容标识。",
+      "category": "sys",
+      "keywords": "系统版本 兼容 winxp 老游戏",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "atmlib": {
+      "titleZh": "Adobe Type Manager",
+      "descZh": "字体渲染辅助 DLL。",
+      "category": "sys",
+      "keywords": "字体",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "msasn1": {
+      "titleZh": "MS ASN.1 编码库",
+      "descZh": "证书与安全接口辅助 DLL。",
+      "category": "sys",
+      "keywords": "系统",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "mspatcha": {
+      "titleZh": "MS Patch API 库",
+      "descZh": "旧版补丁程序校验辅助 DLL。",
+      "category": "sys",
+      "keywords": "补丁",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "vbrun6": {
+      "titleZh": "Visual Basic 6 运行库",
+      "descZh": "修复极老 VB6 小游戏与工具。",
+      "category": "sys",
+      "keywords": "vb6 老游戏",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "aairruntime": {
+      "titleZh": "Adobe/Harman AIR 运行时",
+      "descZh": "供部分 Flash/AIR 独立游戏使用。",
+      "category": "sys",
+      "keywords": "air flash",
+      "isSubComponent": false,
+      "isLegacy": true
+    },
+    "art2kmin": {
+      "titleZh": "Access 2000 运行时",
+      "descZh": "极少数依赖 Access 数据库的老软件。",
+      "category": "sys",
+      "keywords": "access",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "art2k7min": {
+      "titleZh": "Access 2007 运行时",
+      "descZh": "极少数依赖 Access 2007 的软件。",
+      "category": "sys",
+      "keywords": "access",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "jet40": {
+      "titleZh": "MS Jet 4.0 数据库引擎",
+      "descZh": "老式数据库引擎（需 Wine 安装）。",
+      "category": "sys",
+      "keywords": "数据库",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "mdac28": {
+      "titleZh": "MDAC 2.8 数据访问组件",
+      "descZh": "老式数据访问组件（需 Wine 安装）。",
+      "category": "sys",
+      "keywords": "数据库",
+      "isSubComponent": true,
+      "isLegacy": true
+    },
+    "ie8_kb2936068": {
+      "titleZh": "IE8 兼容补丁",
+      "descZh": "旧版 IE 兼容更新（需 Wine 安装）。",
+      "category": "sys",
+      "keywords": "ie",
+      "isSubComponent": true,
+      "isLegacy": true
+    }
+  }
+}

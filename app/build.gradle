@@ -149,8 +149,21 @@ downloadProton.dependsOn(downloadImageFS)
 preBuild.dependsOn(downloadProton)
 preBuild.dependsOn(downloadComponentTools)
 
+def prismCatalogTestResDir = layout.buildDirectory.dir("generated/prism-catalog-test-resources")
+def syncPrismCatalogTestResources = tasks.register("syncPrismCatalogTestResources", Sync) {
+    from("src/main/assets/prism_catalog")
+    into(layout.buildDirectory.dir("generated/prism-catalog-test-resources/prism_catalog"))
+}
+tasks.matching { it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    dependsOn(syncPrismCatalogTestResources)
+}
+tasks.withType(Test).configureEach {
+    dependsOn(syncPrismCatalogTestResources)
+}
+
 android {
     sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir("generated/component-tools"))
+    sourceSets.test.resources.srcDir(prismCatalogTestResDir)
     namespace 'com.winlator.cmod'
     // Keep compileSdk from your current config. If you want to match Termux-X11, you could set to 34.
     compileSdk 35

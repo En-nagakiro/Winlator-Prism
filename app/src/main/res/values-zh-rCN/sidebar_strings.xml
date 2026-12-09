@@ -48,4 +48,6 @@
     <string name="sidebar_adaptive_144_fps">自适应 144 FPS</string>
     <string name="sidebar_adaptive_165_fps">自适应 165 FPS</string>
     <string name="sidebar_disabled_profile">-- 已禁用 --</string>
+    <string name="sidebar_camera_sensitivity">视角灵敏度</string>
+    <string name="sidebar_camera_sensitivity_reset">重置</string>
 </resources>

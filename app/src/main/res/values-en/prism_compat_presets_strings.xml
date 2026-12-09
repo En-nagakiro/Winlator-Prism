@@ -27,7 +27,7 @@
 
     <!-- Prism One-Tap Game Preset Catalog -->
     <string name="prism_lib_action_presets">Game Presets</string>
-    <string name="prism_preset_dialog_eyebrow">PRISM GAME PRESETS</string>
+    <string name="prism_preset_dialog_eyebrow">GAME PRESETS</string>
     <string name="prism_preset_dialog_title">Game Presets</string>
     <string name="prism_preset_dialog_entry_btn">Browse Game Presets</string>
     <string name="prism_preset_dialog_entry_sub">%1$d PC game profiles with automatic SoC driver &amp; DXVK adaptation</string>
@@ -48,13 +48,17 @@
     <string name="prism_preset_match_banner">Auto-Matched for This Game</string>
     <string name="prism_preset_apply_btn">Apply Preset</string>
     <string name="prism_preset_applied_toast">Applied "%2$s" preset to %1$s (%3$s)</string>
-    <string name="prism_preset_safe_note">Syncs graphics, DX layer, FPS cap, and controls only — preserves local game paths, saves, and installed drivers.</string>
+    <string name="prism_preset_safe_note">Applies recommended driver, DX wrapper, dynamic VRAM, expert tuning, and touch layout — keeps paths and saves untouched; reset restores previous settings.</string>
     <string name="prism_preset_empty">No matching game presets found</string>
     <string name="prism_preset_refresh_cd">Sync online preset catalog</string>
     <string name="prism_preset_refresh_ok">Preset catalog updated (%1$d games)</string>
     <string name="prism_preset_refresh_offline">Offline — using built-in offline catalog (%1$d games)</string>
     <string name="prism_preset_row_fps">FPS Limit</string>
     <string name="prism_preset_row_control">Controls</string>
+    <string name="prism_preset_row_controls_profile">Touch Layout</string>
+    <string name="prism_preset_row_expert">Expert Tuning</string>
+    <string name="prism_preset_row_remote_opt">Optional Component</string>
+    <string name="prism_preset_install_runtimes_btn">Install Recommended Runtimes</string>
     <string name="prism_preset_row_locale">Locale</string>
     <string name="prism_preset_row_video">Video Decode</string>
     <string name="prism_preset_row_flags">Special Fixes</string>
@@ -67,7 +71,24 @@
     <string name="prism_preset_count_badge">%1$d presets</string>
     <string name="prism_preset_bound_label">Applied: %1$s</string>
     <string name="prism_preset_reset_btn">Reset Preset</string>
-    <string name="prism_preset_reset_toast">Preset cleared; restored container defaults</string>
+    <string name="prism_preset_reset_toast">Preset removed; restored previous settings</string>
+    <string name="prism_preset_evidence_verified">Verified</string>
+    <string name="prism_preset_evidence_baseline">Engine Baseline</string>
+    <string name="prism_preset_friction_label">Known Launch Caveat</string>
+    <string name="prism_preset_hw_banner">Hardware: %1$s · %2$d GB RAM</string>
+    <string name="prism_preset_row_vram">Dynamic VRAM</string>
+    <string name="prism_preset_row_cpu">CPU Affinity</string>
+    <string name="prism_preset_cpu_all">All Cores</string>
+    <string name="prism_preset_comp_optimal">Optimal Installed</string>
+    <string name="prism_preset_comp_fallback">Fallback (get %1$s)</string>
+    <string name="prism_preset_quick_install_btn">Download Optimal &amp; Apply (%1$s)</string>
+    <string name="prism_preset_quick_installing">Installing %1$s (%2$d%%)…</string>
+    <string name="prism_preset_quick_install_fetching">Fetching remote catalog…</string>
+    <string name="prism_preset_quick_install_ok">Installed %1$s and applied optimal preset</string>
+    <string name="prism_preset_quick_install_partial">Installed %1$s; remaining items failed or unavailable</string>
+    <string name="prism_preset_quick_install_fail">Component install failed: %1$s</string>
+    <string name="prism_preset_prop_driver_btn">Fallback: Download Qualcomm Driver (%1$s)</string>
+    <string name="prism_preset_prop_driver_installed">Installed Qualcomm fallback driver: %1$s</string>
     <string name="prism_artwork_menu_title">Artwork</string>
     <string name="prism_artwork_pick_custom">Choose Custom Image</string>
     <string name="prism_artwork_refetch_auto">Re-fetch Official Artwork</string>
