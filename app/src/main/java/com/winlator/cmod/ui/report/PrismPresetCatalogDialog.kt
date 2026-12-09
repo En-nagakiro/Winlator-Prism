@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -273,9 +275,15 @@ internal fun PrismPresetCatalogCard(
         PrismGamePresets.searchCatalog(query, selectedCategory, catalog)
     }
     val bestMatch = matchedPresets.firstOrNull()
-    val bestMatchResolved = remember(bestMatch, selectedSocTier, detectedTier, installedCatalogRevision) {
-        bestMatch?.let {
-            PrismGamePresets.resolveForSoc(it.preset, selectedSocTier, detectedTier, context = context)
+    val displayPresets = remember(filtered, bestMatch, query, selectedCategory) {
+        orderCatalogForDisplay(filtered, bestMatch, query, selectedCategory)
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(query, selectedCategory, bestMatch?.preset?.id) {
+        if (displayPresets.isNotEmpty() &&
+            (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+        ) {
+            listState.animateScrollToItem(0)
         }
     }
 
@@ -616,14 +624,14 @@ internal fun PrismPresetCatalogCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = uiStr(R.string.prism_preset_count_badge, filtered.size),
+                    text = uiStr(R.string.prism_preset_count_badge, displayPresets.size),
                     style = MaterialTheme.typography.labelSmall.technicalMonospace(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             // 2b. Compact Detected Hardware Line (GPU Family + Physical RAM)
-            val ramGb = ((hardwareProfile.totalRamMb + 512L) / 1024L).coerceAtLeast(1L).toInt()
+            val ramGb = PrismHardwareTuning.estimatePhysicalRamGb(hardwareProfile.totalRamMb)
             val hwName = hardwareProfile.gpuRenderer.ifBlank { gpuFamilyLabel(hardwareProfile.gpuFamily) }
             Text(
                 text = uiStr(R.string.prism_preset_hw_banner, hwName, ramGb),
@@ -789,100 +797,8 @@ internal fun PrismPresetCatalogCard(
                 }
             }
 
-            // 5. Auto-Matched Game Banner (when opened from a specific game card)
-            if (bestMatch != null && bestMatchResolved != null && query.isBlank()) {
-                val matchShape = RoundedCornerShape(16.dp)
-                Surface(
-                    onClick = { expandedPresetId = bestMatch.preset.id },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (tokens.isProTitanium) Modifier.prismSpectralBorder(matchShape, width = 1.dp, alpha = 0.85f)
-                            else Modifier
-                        ),
-                    shape = matchShape,
-                    color = if (tokens.isProTitanium) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    border = if (tokens.isProTitanium) null
-                    else BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = uiStr(R.string.prism_preset_match_banner),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Text(
-                                text = bestMatch.preset.titleCn,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val matchControlsLabel = bestMatchResolved.recommendedControlsLabel()
-                            val matchSub = buildString {
-                                append(bestMatchResolved.dxSummaryLabel())
-                                append(" · ")
-                                append(bestMatchResolved.payload.emulator)
-                                append(" · ")
-                                append(formatFps(bestMatchResolved.fpsLimit))
-                                if (matchControlsLabel.isNotBlank()) {
-                                    append(" · ")
-                                    append(matchControlsLabel)
-                                }
-                            }
-                            Text(
-                                text = matchSub,
-                                style = MaterialTheme.typography.labelSmall.technicalMonospace(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                if (activeInstallPresetId == null) {
-                                    onApplyPreset(selectedTargetId, bestMatch.preset, selectedSocTier, bestMatchResolved)
-                                }
-                            },
-                            enabled = activeInstallPresetId == null,
-                            shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (activeInstallPresetId == null) 1f else 0.45f
-                            ),
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) {
-                            Text(
-                                text = uiStr(R.string.prism_preset_apply_btn),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 6. Scrollable Preset List
-            if (filtered.isEmpty()) {
+            // 5. Scrollable Preset List (auto-matched preset is pinned & expanded in place at index 0)
+            if (displayPresets.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 160.dp),
                     contentAlignment = Alignment.Center
@@ -895,11 +811,12 @@ internal fun PrismPresetCatalogCard(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                     contentPadding = PaddingValues(vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filtered, key = { it.id }) { preset ->
+                    items(displayPresets, key = { it.id }) { preset ->
                         val expanded = expandedPresetId == preset.id
                         val resolved = remember(preset, effectiveTier, installedCatalogRevision) {
                             PrismGamePresets.resolveForSoc(preset, selectedSocTier, detectedTier, context = context)
@@ -1004,25 +921,61 @@ private fun PresetItemCard(
     val runtimePackTitles = remember(preset.recommendedRuntimePackIds) {
         WindowsComponents.bundleTitles(context, preset.recommendedRuntimePackIds)
     }
+    val cardShape = RoundedCornerShape(16.dp)
     Surface(
         onClick = onToggleExpand,
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .then(
+                if (isAutoMatched) Modifier.prismSpectralBorder(cardShape, width = 1.25.dp, alpha = 0.9f)
+                else Modifier
+            ),
+        shape = cardShape,
         color = when {
+            isAutoMatched && tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant.copy(
+                alpha = if (expanded) 0.92f else 0.84f
+            )
+            isAutoMatched -> MaterialTheme.colorScheme.primaryContainer.copy(
+                alpha = if (expanded) 0.42f else 0.50f
+            )
             expanded -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.86f else 0.62f)
             tokens.isProTitanium -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isLight) 0.55f else 0.68f)
             else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
         },
-        border = BorderStroke(
-            if (expanded || isAutoMatched) 0.85.dp else 0.5.dp,
-            if (expanded || isAutoMatched) MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isProTitanium) 0.32f else 0.45f)
-            else tokens.cardBorderColor
-        )
+        border = if (isAutoMatched) {
+            null
+        } else {
+            BorderStroke(
+                if (expanded) 0.85.dp else 0.5.dp,
+                if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isProTitanium) 0.32f else 0.45f)
+                else tokens.cardBorderColor
+            )
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            if (isAutoMatched) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = uiStr(R.string.prism_preset_match_banner),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1548,6 +1501,41 @@ private fun controlFullLabel(style: ControlStyle): String = when (style) {
     ControlStyle.DIRECT_TOUCH -> uiStr(R.string.prism_preset_ctrl_touch)
     ControlStyle.GAMEPAD -> uiStr(R.string.prism_preset_ctrl_gamepad)
     ControlStyle.RELATIVE_MOUSE -> uiStr(R.string.prism_preset_ctrl_relative)
+}
+
+/**
+ * Orders the filtered preset list for display in [PrismPresetCatalogDialog]:
+ * - When [bestMatch] is present and [query] is blank, pins the matched preset at index 0
+ *   whenever [selectedCategory] is null or matches [bestMatch.preset.category], deduplicating
+ *   it from the remainder of [filtered] so Compose LazyColumn keys remain unique.
+ * - Does not hijack unrelated category tabs or non-blank search results.
+ */
+internal fun orderCatalogForDisplay(
+    filtered: List<PrismGamePreset>,
+    bestMatch: PresetMatch?,
+    query: String?,
+    selectedCategory: PresetCategory?
+): List<PrismGamePreset> {
+    val shouldPin = bestMatch != null &&
+        query.isNullOrBlank() &&
+        (selectedCategory == null || bestMatch.preset.category == selectedCategory)
+
+    if (!shouldPin) {
+        return filtered.distinctBy { it.id }
+    }
+
+    val target = bestMatch!!.preset
+    val pinned = filtered.firstOrNull { it.id == target.id } ?: target
+    val result = ArrayList<PrismGamePreset>(filtered.size + 1)
+    result.add(pinned)
+    val seen = HashSet<String>(filtered.size + 1)
+    seen.add(pinned.id)
+    for (item in filtered) {
+        if (seen.add(item.id)) {
+            result.add(item)
+        }
+    }
+    return result
 }
 
 private fun formatFps(fps: Int): String =
