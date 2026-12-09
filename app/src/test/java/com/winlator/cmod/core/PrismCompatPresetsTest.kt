@@ -549,6 +549,33 @@ class PrismCompatPresetsTest {
         assertEquals("Box64", vnShortcut.getExtra("emulator"))
         assertEquals("ffmpeg", vnShortcut.getExtra("builtinDecoder"))
         assertEquals("1", vnShortcut.getExtra("softwareDecoding"))
+        assertEquals("pulse-audio-gn", vnShortcut.getExtra("audioDriver"))
+    }
+
+    @Test
+    fun resolveForSocSelectsInstalledOptimalComponentsAndPreservesGmemOnAdreno840() {
+        val nineSols = PrismGamePresets.BUILTIN_PRESETS.first { it.id == "nine_sols" }
+        val hw840 = PrismHardwareTuning.classifyHardware(
+            renderer = "Adreno (TM) 840",
+            manufacturer = "Xiaomi",
+            totalRamMb = 16384L,
+            coreMaxFreqKhz = intArrayOf(3532800, 3532800, 3532800, 3532800, 3532800, 3532800, 4320000, 4320000)
+        )
+        val resolved = PrismGamePresets.resolveForSoc(
+            preset = nineSols,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw840,
+            installedDriversOverride = listOf("Turnip_v27.0.0-R3"),
+            installedDxvkOverride = listOf("2.7.1-arm64ec-gplasync-fix-leegao")
+        )
+        assertEquals("Turnip_v27.0.0-R3", resolved.driverVersion)
+        assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", resolved.dxvkVersion)
+        assertTrue(resolved.driverResolution.isOptimalInstalled)
+        assertTrue(resolved.dxvkResolution!!.isOptimalInstalled)
+        assertTrue(resolved.dxvkResolution!!.supportsAsync)
+        assertFalse(resolved.hasMissingOptimalComponent())
+        assertEquals("", EnvVars(resolved.extraEnvVars).get("TU_DEBUG"))
+        assertEquals("", EnvVars(resolved.extraEnvVars).get("FEX_DYNAMICL1CACHE"))
     }
 
     @Test

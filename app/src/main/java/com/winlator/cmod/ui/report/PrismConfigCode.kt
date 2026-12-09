@@ -88,6 +88,7 @@ object PrismConfigCode {
         "WINE_LARGE_ADDRESS_AWARE",
         "WINE_USE_DMO",
         "WINE_DO_NOT_CREATE_DXGI_DEVICE_MANAGER",
+        "WINEDLLOVERRIDES",
         "DXVK_CONFIG",
         "DXVK_ASYNC",
         "DXVK_GPLASYNCCACHE",
@@ -373,9 +374,10 @@ object PrismConfigCode {
         val cleanIncoming = incomingValue.trim()
         if (cleanIncoming.isEmpty()) return
         when {
-            key.equals("DXVK_CONFIG", ignoreCase = true) -> {
-                val existing = target.get("DXVK_CONFIG")
-                target.put("DXVK_CONFIG", mergeSemicolonKeyValues(existing, cleanIncoming))
+            key.equals("DXVK_CONFIG", ignoreCase = true) ||
+                key.equals("WINEDLLOVERRIDES", ignoreCase = true) -> {
+                val existing = target.get(key)
+                target.put(key, mergeSemicolonKeyValues(existing, cleanIncoming))
             }
             key.equals("VKD3D_CONFIG", ignoreCase = true) ||
                 key.equals("TU_DEBUG", ignoreCase = true) ||
