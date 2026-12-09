@@ -37,6 +37,7 @@ struct NativeDisplayXBridge::Impl {
     DisplayRuntime &server;
     int listener{-1};
     std::atomic<bool> stopped{false};
+    std::atomic<u64> nextToken{1};
     std::thread acceptThread;
     std::mutex clientsMutex;
     struct Client {
@@ -49,6 +50,7 @@ struct NativeDisplayXBridge::Impl {
         std::array<float, 12> hdr{};
         bool hasHdr{};
         u64 generation{};
+        u64 token{};
         std::vector<sp<NativeDrawable>> images;
         sp<NativeExternalFrame> latest;
     };
@@ -127,10 +129,13 @@ struct NativeDisplayXBridge::Impl {
     void Run(const sp<Peer> &peer) {
         std::map<u8, Swapchain> chains;
         auto remove = [&](Swapchain &chain) {
-            auto lock = server.Lock();
-            server.GetScreen()
-                .RemoveExternal(chain.window, chain.generation, chain.latest);
-            chain.latest.reset();
+            {
+                auto lock = server.Lock();
+                server.GetScreen()
+                    .RemoveExternal(chain.window, chain.generation, chain.latest);
+                chain.latest.reset();
+            }
+            if (chain.token) server.GetScreen().FlushExternalCompletions(chain.token);
         };
         try {
             while (!stopped && peer->connected) {
@@ -167,6 +172,7 @@ struct NativeDisplayXBridge::Impl {
                     chain.mode = mode;
                     chain.colorSpace = colorSpace;
                     chain.generation = generation;
+                    chain.token = nextToken.fetch_add(1, std::memory_order_relaxed);
                     for (u32 i = 0; i < count; ++i) {
                         AHardwareBuffer *buffer{};
                         if (AHardwareBuffer_recvHandleFromUnixSocket(peer->fd, &buffer) || !buffer)
@@ -209,22 +215,38 @@ struct NativeDisplayXBridge::Impl {
                     frame->colorSpace = chain.colorSpace;
                     frame->hasHdr = chain.hasHdr;
                     frame->hdr = chain.hdr;
-                    frame->completion = [peer, id, index, present, mode = chain.mode] {
-                        peer->Complete(id, index, present, mode);
-                    };
+                    std::chrono::steady_clock::time_point releaseAfter{};
                     {
                         auto lock = server.Lock();
                         auto *resource = server.GetResource(chain.window);
                         if (!resource || resource->GetType() != ObjectKind::WindowNode ||
                             resource->As<WindowNode>()->generation != chain.generation)
                             break;
+                        auto &screen = server.GetScreen();
+                        releaseAfter = screen.ScheduleExternalDeadline(chain.window);
+                        frame->releaseAfter = releaseAfter;
+                        const u64 token = chain.token;
+                        const u32 mode = chain.mode;
+                        NativeExternalFrame *framePtr = frame.get();
+                        frame->completion = [&screen, peer, id, index, present, mode, token, releaseAfter, framePtr] {
+                            if (present == UINT64_MAX && mode != 2) return;
+                            if (framePtr->discarded.load(std::memory_order_relaxed) ||
+                                !peer->connected.load(std::memory_order_relaxed)) {
+                                peer->Complete(id, index, present, mode);
+                                return;
+                            }
+                            screen.ScheduleExternalCompletion(releaseAfter, token, [peer, id, index, present, mode] {
+                                peer->Complete(id, index, present, mode);
+                            });
+                        };
                         chain.latest = frame;
-                        server.GetScreen()
-                            .UpdateExternal(chain.window, chain.generation, frame);
+                        screen.UpdateExternal(chain.window, chain.generation, frame);
                     }
                     // FIFO publishes the next image only after Draw has claimed this one.
-                    // Several claimed images can be in flight; completion still waits for presentation.
-                    // Mailbox may replace an unsubmitted scene; RAII completion releases the dropped image.
+                    // Several claimed images can be in flight; completion still waits for presentation
+                    // (and producer FPS deadline when configured).
+                    // Mailbox may replace an unsubmitted scene; RAII completion releases the dropped image
+                    // (paced asynchronously via ScheduleExternalCompletion when producerLimit > 0).
                     if (chain.mode == 2) {
                         std::unique_lock lock(frame->completionMutex);
                         while (!frame->claimed && !frame->acknowledged && !stopped && peer->connected) {
@@ -233,6 +255,11 @@ struct NativeDisplayXBridge::Impl {
                             if (poll(&input, 1, 0) > 0 && (input.revents & (POLLHUP | POLLERR | POLLNVAL)))
                                 peer->Stop();
                         }
+                    } else if (present == UINT64_MAX &&
+                               releaseAfter != std::chrono::steady_clock::time_point{}) {
+                        // Fire-and-forget DisplayX+ presents do not expect a Completion packet,
+                        // so pace socket drain until the frame deadline (wakes immediately on disable/stop).
+                        server.GetScreen().WaitExternalDeadline(releaseAfter, stopped, peer->connected, peer->fd);
                     }
                 } else if (opcode == displayx_wire::Hdr) {
                     if (packet.size != 53 || packet.fence >= 0) break;

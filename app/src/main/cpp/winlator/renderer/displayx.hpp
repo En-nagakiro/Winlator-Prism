@@ -7,6 +7,9 @@
 #include <queue>
 #include <cmath>
 #include <dlfcn.h>
+#include <chrono>
+#include <limits>
+#include <unordered_map>
 #include <unordered_set>
 #include <condition_variable>
 
@@ -91,7 +94,9 @@ class DisplayX {
         
         using PresentRequest = DisplayXPresentRequest;
         using PresentQueue = DisplayXPresentQueue;
+        struct CompletionPacer;
         struct OnCompleteContext {
+            std::shared_ptr<CompletionPacer> pacer;
             std::vector<std::unique_ptr<PresentRequest>> requests;
         };
         JNIEnv *env;
@@ -113,6 +118,8 @@ class DisplayX {
         int stopFd{-1};
         int serverFd{-1};
         int epollFd{-1};
+        std::shared_ptr<CompletionPacer> pacer;
+        std::atomic<int> explicitFpsLimit{-1};
         std::unordered_map<uint64_t, std::unique_ptr<DisplayXSwapchain>> clientSwapchains;
         std::thread networkThread;
         
@@ -193,4 +200,5 @@ class DisplayX {
         void setPerformanceMode(bool perfMode);
         void setPresentRR(bool presentRR);
         void setPrecisePresentation(bool) {}
+        void setFpsLimit(int fps);
 };

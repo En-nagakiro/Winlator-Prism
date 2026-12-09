@@ -42,6 +42,7 @@ struct NativeExternalFrame {
     u32 presentMode{1}, colorSpace{UINT32_MAX};
     std::array<float, 12> hdr{};
     bool hasHdr{};
+    std::chrono::steady_clock::time_point releaseAfter{};
     std::function<void()> completion;
     std::atomic<bool> acknowledged{false}, claimed{false}, discarded{false};
     std::mutex completionMutex;
@@ -182,6 +183,23 @@ public:
     void SetUnviewableWMClasses(std::vector<std::string> classes);
     void UpdateExternal(u32 window, u64 generation, sp<NativeExternalFrame> frame);
     void RemoveExternal(u32 window, u64 generation, const sp<NativeExternalFrame>& frame);
+    // Producer pacing helpers (drift-free periodic deadline shared by X11 DRI3 and DisplayX+).
+    static std::chrono::steady_clock::time_point AdvanceProducerDeadline(
+        std::chrono::steady_clock::time_point& deadline,
+        std::chrono::steady_clock::time_point now,
+        int limit);
+    int ProducerLimit() const { return producerLimit.load(std::memory_order_relaxed); }
+    // Called under DisplayRuntime::Lock (same lock discipline as Present / UpdateExternal).
+    std::chrono::steady_clock::time_point ScheduleExternalDeadline(u32 window);
+    // Thread-safe leaf-locked async release for DisplayX+ Completion packets.
+    void ScheduleExternalCompletion(std::chrono::steady_clock::time_point releaseAfter,
+                                    u64 token, std::function<void()> callback);
+    void FlushExternalCompletions(u64 token);
+    // Interruptible wait for fire-and-forget DisplayX+ presents (presentId == UINT64_MAX && mode != 2).
+    void WaitExternalDeadline(std::chrono::steady_clock::time_point releaseAfter,
+                              const std::atomic<bool>& stopped,
+                              const std::atomic<bool>& connected,
+                              int peerFd = -1);
     void WindowPropertyChanged(WindowNode* window, u32 atom);
     void SetDiagnostics(bool enabled);
     void RecordDri3Import() { metricDri3Imports.fetch_add(1, std::memory_order_relaxed); }
@@ -251,6 +269,7 @@ private:
     void FinishIdle(const sp<PresentTicket>&);
     void SendIdleEvent(const sp<PresentTicket>&);
     void FlushDeferredIdles();
+    void FlushDeferredExternalCompletions(u64 flushToken = 0);
     void Complete(const sp<PresentTicket>&, bool idleFirst = false);
     std::mutex state;
     std::condition_variable cv;
@@ -292,6 +311,19 @@ private:
     std::chrono::steady_clock::time_point nextIdleDeadline{std::chrono::steady_clock::time_point::max()};
     std::map<u32, std::chrono::steady_clock::time_point> limiterDeadlines;
     int lastProducerLimit{};
+    // Leaf-locked async completion queue for DisplayX+ producer pacing (never nests other locks).
+    struct DeferredExternalCompletion {
+        std::chrono::steady_clock::time_point releaseAfter;
+        u64 token{};
+        std::function<void()> callback;
+    };
+    mutable std::mutex externalCompletionMutex;
+    std::vector<DeferredExternalCompletion> deferredExternalCompletions;
+    std::atomic<bool> hasDeferredExternalCompletions{false};
+    std::chrono::steady_clock::time_point nextExternalDeadline{std::chrono::steady_clock::time_point::max()};
+    std::mutex limiterWaitMutex;
+    std::condition_variable limiterWaitCv;
+    u64 limiterGeneration{};
     std::unordered_map<u32, std::vector<sp<Subscription>>> subscriptions;
     sp<NativeDrawable> cursor;
     int cursorX{}, cursorY{};
