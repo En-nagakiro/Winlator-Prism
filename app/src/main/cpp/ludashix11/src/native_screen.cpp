@@ -8,6 +8,7 @@
 #include "core/wire_extensions.h"
 #include "core/atom_catalog.h"
 #include <string_view>
+#include <poll.h>
 #include <X11/extensions/presentproto.h>
 
 namespace ludashi::x11 {
@@ -26,7 +27,14 @@ NativeScreen::NativeScreen(DisplayRuntime& display) : server(display) {
 }
 NativeScreen::~NativeScreen() {
     { std::lock_guard lock(state); stop = true; cv.notify_all(); }
+    {
+        std::lock_guard lock(limiterWaitMutex);
+        ++limiterGeneration;
+        limiterWaitCv.notify_all();
+    }
     if (worker.joinable()) worker.join();
+    producerLimit.store(0, std::memory_order_relaxed);
+    FlushDeferredExternalCompletions(0);
     if (surface) ANativeWindow_release(surface);
 }
 sp<NativeDrawable> NativeScreen::CreateDrawable(u16 w, u16 h, u8 d) {
@@ -48,14 +56,20 @@ void NativeScreen::SetFrameTimeline(int64_t id) {
 }
 void NativeScreen::SetOptions(bool fs, bool visible, int limit, float rate) {
     const int bounded = std::clamp(limit, 0, 1000);
+    int previousLimit = bounded;
     {
         std::lock_guard lock(state);
         fullscreen = fs; cursorVisible = visible; fps = bounded;
         refresh = std::isfinite(rate) ? std::clamp(rate, 24.f, 1000.f) : 60.f;
-        producerLimit.store(bounded, std::memory_order_relaxed);
+        previousLimit = producerLimit.exchange(bounded, std::memory_order_relaxed);
         optionsDirty = true; dirty = true; cv.notify_one();
     }
-    // Wake X11 to release deferred IDLEs when the limiter is switched off.
+    if (bounded != previousLimit) {
+        std::lock_guard lock(limiterWaitMutex);
+        ++limiterGeneration;
+        limiterWaitCv.notify_all();
+    }
+    // Wake X11 to release deferred IDLEs and DisplayX completions when the limiter changes.
     server.NotifyScreen();
 }
 void NativeScreen::SetMagnifierZoom(float value) {
@@ -473,9 +487,7 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
     }
     if (limit > 0) {
         const auto now = std::chrono::steady_clock::now();
-        auto& deadline = limiterDeadlines[ticket->window];
-        deadline = std::max(deadline, now) + std::chrono::nanoseconds(1000000000LL / limit);
-        ticket->releaseAfter = deadline;
+        ticket->releaseAfter = AdvanceProducerDeadline(limiterDeadlines[ticket->window], now, limit);
     }
     auto& selected = direct[ticket->window];
     auto previousDirect = std::exchange(selected, ticket);
@@ -599,32 +611,174 @@ void NativeScreen::SendIdleEvent(const sp<PresentTicket>& t) {
         sub->client->SendPacket(&e, sizeof(e));
     }
 }
-void NativeScreen::FlushDeferredIdles() {
-    if (deferredIdles.empty()) return;
+std::chrono::steady_clock::time_point NativeScreen::AdvanceProducerDeadline(
+        std::chrono::steady_clock::time_point& deadline,
+        std::chrono::steady_clock::time_point now,
+        int limit) {
     using Clock = std::chrono::steady_clock;
-    const auto due = producerLimit.load(std::memory_order_relaxed) > 0
-        ? Clock::now() : Clock::time_point::max();
-    if (due < nextIdleDeadline) return;
-
-    // Keep the queue intact during delivery, so a socket allocation failure
-    // leaves the remaining releases available for the next pass.
-    auto next = Clock::time_point::max();
-    for (const auto& ticket : deferredIdles) {
-        if (ticket->idle) continue;
-        if (ticket->releaseAfter > due) {
-            next = std::min(next, ticket->releaseAfter);
-            continue;
-        }
-        FinishIdle(ticket);
-        SendIdleEvent(ticket);
+    if (limit <= 0) return Clock::time_point{};
+    const auto period = std::chrono::nanoseconds(1000000000LL / limit);
+    if (deadline == Clock::time_point{}) {
+        deadline = now + period;
+    } else {
+        deadline = std::max(deadline + period, now);
     }
-    std::erase_if(deferredIdles, [](const auto& ticket) { return ticket->idle.load(); });
-    nextIdleDeadline = next;
+    return deadline;
+}
+std::chrono::steady_clock::time_point NativeScreen::ScheduleExternalDeadline(u32 window) {
+    const int limit = producerLimit.load(std::memory_order_relaxed);
+    if (limit != lastProducerLimit) {
+        limiterDeadlines.clear();
+        lastProducerLimit = limit;
+    }
+    if (limit <= 0) return std::chrono::steady_clock::time_point{};
+    return AdvanceProducerDeadline(limiterDeadlines[window], std::chrono::steady_clock::now(), limit);
+}
+void NativeScreen::ScheduleExternalCompletion(
+        std::chrono::steady_clock::time_point releaseAfter,
+        u64 token,
+        std::function<void()> callback) {
+    if (!callback) return;
+    using Clock = std::chrono::steady_clock;
+    if (producerLimit.load(std::memory_order_relaxed) <= 0 &&
+        !hasDeferredExternalCompletions.load(std::memory_order_acquire)) {
+        callback();
+        return;
+    }
+    bool runNow = false;
+    {
+        std::lock_guard lock(externalCompletionMutex);
+        bool hasQueuedForToken = false;
+        Clock::time_point lastForToken{};
+        if (token != 0) {
+            for (const auto& entry : deferredExternalCompletions) {
+                if (entry.token == token) {
+                    if (!hasQueuedForToken || entry.releaseAfter > lastForToken) {
+                        lastForToken = entry.releaseAfter;
+                    }
+                    hasQueuedForToken = true;
+                }
+            }
+        }
+        const int limit = producerLimit.load(std::memory_order_relaxed);
+        const auto now = Clock::now();
+        if (!hasQueuedForToken &&
+            (limit <= 0 || releaseAfter == Clock::time_point{} || now >= releaseAfter)) {
+            runNow = true;
+        } else {
+            const auto effectiveRelease = limit <= 0
+                ? Clock::time_point::min()
+                : (hasQueuedForToken ? std::max(releaseAfter, lastForToken) : releaseAfter);
+            deferredExternalCompletions.push_back({effectiveRelease, token, std::move(callback)});
+            if (effectiveRelease < nextExternalDeadline) nextExternalDeadline = effectiveRelease;
+            hasDeferredExternalCompletions.store(true, std::memory_order_release);
+        }
+    }
+    if (runNow) {
+        callback();
+        return;
+    }
+    server.NotifyScreen();
+}
+void NativeScreen::FlushExternalCompletions(u64 token) {
+    FlushDeferredExternalCompletions(token);
+}
+void NativeScreen::WaitExternalDeadline(
+        std::chrono::steady_clock::time_point releaseAfter,
+        const std::atomic<bool>& peerStopped,
+        const std::atomic<bool>& connected,
+        int peerFd) {
+    using Clock = std::chrono::steady_clock;
+    if (releaseAfter == Clock::time_point{}) return;
+    std::unique_lock lock(limiterWaitMutex);
+    const u64 startGeneration = limiterGeneration;
+    while (!peerStopped.load(std::memory_order_relaxed) &&
+           connected.load(std::memory_order_relaxed) &&
+           producerLimit.load(std::memory_order_relaxed) > 0 &&
+           limiterGeneration == startGeneration) {
+        const auto now = Clock::now();
+        if (now >= releaseAfter) break;
+        const auto sliceEnd = std::min(releaseAfter, now + std::chrono::milliseconds(50));
+        limiterWaitCv.wait_until(lock, sliceEnd, [&] {
+            return peerStopped.load(std::memory_order_relaxed) ||
+                   !connected.load(std::memory_order_relaxed) ||
+                   producerLimit.load(std::memory_order_relaxed) <= 0 ||
+                   limiterGeneration != startGeneration;
+        });
+        if (peerFd >= 0) {
+            pollfd input{peerFd, POLLIN, 0};
+            if (poll(&input, 1, 0) > 0 && (input.revents & (POLLHUP | POLLERR | POLLNVAL))) break;
+        }
+    }
+}
+void NativeScreen::FlushDeferredExternalCompletions(u64 flushToken) {
+    using Clock = std::chrono::steady_clock;
+    std::vector<std::function<void()>> ready;
+    {
+        std::lock_guard lock(externalCompletionMutex);
+        if (deferredExternalCompletions.empty()) return;
+        const bool drainAll = producerLimit.load(std::memory_order_relaxed) <= 0;
+        const auto now = drainAll ? Clock::time_point::max() : Clock::now();
+        if (flushToken == 0 && !drainAll && now < nextExternalDeadline) return;
+        auto next = Clock::time_point::max();
+        for (auto it = deferredExternalCompletions.begin(); it != deferredExternalCompletions.end();) {
+            const bool due = drainAll ||
+                (flushToken != 0 && it->token == flushToken) ||
+                it->releaseAfter <= now;
+            if (due) {
+                ready.push_back(std::move(it->callback));
+                it = deferredExternalCompletions.erase(it);
+            } else {
+                next = std::min(next, it->releaseAfter);
+                ++it;
+            }
+        }
+        nextExternalDeadline = next;
+        hasDeferredExternalCompletions.store(!deferredExternalCompletions.empty(), std::memory_order_release);
+    }
+    for (auto& cb : ready) {
+        if (cb) cb();
+    }
+}
+void NativeScreen::FlushDeferredIdles() {
+    using Clock = std::chrono::steady_clock;
+    if (!deferredIdles.empty()) {
+        const auto due = producerLimit.load(std::memory_order_relaxed) > 0
+            ? Clock::now() : Clock::time_point::max();
+        if (due >= nextIdleDeadline) {
+            // Keep the queue intact during delivery, so a socket allocation failure
+            // leaves the remaining releases available for the next pass.
+            auto next = Clock::time_point::max();
+            for (const auto& ticket : deferredIdles) {
+                if (ticket->idle) continue;
+                if (ticket->releaseAfter > due) {
+                    next = std::min(next, ticket->releaseAfter);
+                    continue;
+                }
+                FinishIdle(ticket);
+                SendIdleEvent(ticket);
+            }
+            std::erase_if(deferredIdles, [](const auto& ticket) { return ticket->idle.load(); });
+            nextIdleDeadline = next;
+        }
+    }
+    FlushDeferredExternalCompletions(0);
 }
 int NativeScreen::IdleTimeoutMs() const {
-    if (deferredIdles.empty()) return -1;
+    using Clock = std::chrono::steady_clock;
+    auto earliest = Clock::time_point::max();
+    bool hasPending = !deferredIdles.empty();
+    if (hasPending) earliest = nextIdleDeadline;
+    {
+        std::lock_guard lock(externalCompletionMutex);
+        if (!deferredExternalCompletions.empty()) {
+            hasPending = true;
+            if (nextExternalDeadline < earliest) earliest = nextExternalDeadline;
+        }
+    }
+    if (!hasPending) return -1;
     if (producerLimit.load(std::memory_order_relaxed) == 0) return 0;
-    const auto remaining = nextIdleDeadline - std::chrono::steady_clock::now();
+    const auto remaining = earliest - Clock::now();
     if (remaining <= decltype(remaining)::zero()) return 0;
     const auto ms = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
     return static_cast<int>(std::min<int64_t>(ms, std::numeric_limits<int>::max()));

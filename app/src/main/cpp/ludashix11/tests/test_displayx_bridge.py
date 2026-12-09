@@ -109,6 +109,72 @@ def run(binary):
                 assert process.returncode == 0, log_path.read_text()
                 output = log_path.read_text()
                 assert 'ERROR: AddressSanitizer' not in output and 'runtime error:' not in output, output
+    run_fps_limit(binary)
+
+
+def run_fps_limit(binary):
+    """DisplayX+ FIFO and Mailbox completions must obey producerLimit and drain on live disable."""
+    with tempfile.TemporaryDirectory(prefix='ludashi-displayx-fps-') as directory:
+        channel, child = socket.socketpair()
+        log_path = pathlib.Path(directory) / 'server.log'
+        with log_path.open('w') as log:
+            process = subprocess.Popen([binary, str(child.fileno())], pass_fds=[child.fileno()],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True,
+                env={**os.environ,
+                     'LUDASHI_HOST_DISPLAYX': '1',
+                     'LUDASHI_HOST_FENCE_DELAY_MS': '5',
+                     'LUDASHI_HOST_FPS_LIMIT': '30',
+                     'LUDASHI_HOST_INPUT': '1'})
+            child.close()
+            try:
+                assert process.stdout.readline().strip() == 'ready'
+                client = Client(channel)
+                window = client.base | 1
+                client.send(1, payload=struct.pack('<IIhhHHHHII', window, client.root, 0, 0, 32, 32, 0, 1, 0, 0))
+                client.send(8, payload=struct.pack('<I', window))
+                client.barrier()
+                peer = connect()
+                # 1. FIFO pacing at 30 FPS (~33.3ms/frame): 4 frames must take >= 95ms even with 5ms fence delay.
+                swapchain(peer, window, 2)
+                start = time.monotonic()
+                for serial in range(1, 5):
+                    present(peer, serial % 3, serial)
+                returned_fifo = [completion(peer)[0] for _ in range(4)]
+                fifo_elapsed = time.monotonic() - start
+                assert returned_fifo == [1, 2, 3, 4], returned_fifo
+                assert fifo_elapsed >= 0.095, f'DisplayX+ FIFO was not paced at 30 FPS: {fifo_elapsed:.4f}s'
+                assert fifo_elapsed < 1.5, f'DisplayX+ FIFO stalled: {fifo_elapsed:.4f}s'
+                # 2. Mailbox pacing + immediate drain on live limiter disable ("cursor 1" sets fps=0).
+                peer.sendall(struct.pack('<IB', 2, 7))
+                swapchain(peer, window, 1)
+                mailbox_serials = list(range(100, 120))
+                for serial in mailbox_serials:
+                    present(peer, serial % 3, serial)
+                peer.settimeout(0.05)
+                early = []
+                while True:
+                    try:
+                        early.append(completion(peer)[0])
+                    except socket.timeout:
+                        break
+                assert len(early) < len(mailbox_serials), 'DisplayX+ Mailbox was not paced at 30 FPS'
+                peer.settimeout(3)
+                stop_limit = time.monotonic()
+                process.stdin.write('cursor 1\n')
+                process.stdin.flush()
+                assert process.stdout.readline().strip() == 'input'
+                while len(early) < len(mailbox_serials):
+                    early.append(completion(peer)[0])
+                drain_elapsed = time.monotonic() - stop_limit
+                assert set(early) == set(mailbox_serials), early
+                assert drain_elapsed < 0.6, f'DisplayX+ deferred completions did not drain promptly: {drain_elapsed:.4f}s'
+                peer.close(); client.barrier(); client.close()
+                print(f'PASS: DisplayX+ 30 FPS paces FIFO ({fifo_elapsed:.3f}s) & Mailbox and live disable drains ({drain_elapsed:.3f}s)')
+            finally:
+                process.terminate(); process.wait(10); channel.close()
+                assert process.returncode == 0, log_path.read_text()
+                output = log_path.read_text()
+                assert 'ERROR: AddressSanitizer' not in output and 'runtime error:' not in output, output
 
 
 if __name__ == '__main__':
