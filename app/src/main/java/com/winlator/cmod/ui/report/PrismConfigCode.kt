@@ -36,7 +36,15 @@ data class PrismConfigPayload(
     val box64Preset: String = "",
     val fullscreenStretched: Boolean = false,
     val audioDriver: String = "alsa",
-    val safeEnvVars: String = ""
+    val safeEnvVars: String = "",
+    val controlsProfileKey: String = "",
+    val applyGraphicsDriver: Boolean = true,
+    val applyPresentMode: Boolean = true,
+    val applyFilterMode: Boolean = true,
+    val applyFrameGenEnabled: Boolean = true,
+    val applyFrameGenParams: Boolean = true,
+    val applyFullscreenStretched: Boolean = true,
+    val applyAudioDriver: Boolean = true
 ) {
     fun summaryRows(): List<Pair<String, String>> {
         val displayLabel = "X++"
@@ -56,7 +64,7 @@ data class PrismConfigPayload(
             uiStr(R.string.prism_config_row_res) to screenSize.replace("x", "×"),
             uiStr(R.string.prism_config_row_render) to "$displayLabel · $renderer",
             uiStr(R.string.prism_config_row_fg) to fgLabel,
-            uiStr(R.string.prism_config_row_driver) to graphicsDriver,
+            uiStr(R.string.prism_config_row_driver) to graphicsDriver.ifBlank { "保留当前驱动" },
             uiStr(R.string.prism_config_row_dx) to dxwrapper.uppercase(),
             uiStr(R.string.prism_config_row_emu) to presetLabel
         )
@@ -76,11 +84,42 @@ object PrismConfigCode {
         "ZINK_DEBUG",
         "WINEESYNC",
         "WINEFSYNC",
+        "WINE_FAST_YIELD",
+        "WINE_LARGE_ADDRESS_AWARE",
+        "WINE_USE_DMO",
+        "WINE_DO_NOT_CREATE_DXGI_DEVICE_MANAGER",
+        "WINEDLLOVERRIDES",
+        "DXVK_CONFIG",
         "DXVK_ASYNC",
         "DXVK_GPLASYNCCACHE",
+        "VKD3D_CONFIG",
         "VKD3D_SHADER_MODEL",
         "WRAPPER_MAX_IMAGE_COUNT",
-        "mesa_glthread"
+        "mesa_glthread",
+        "FEX_TSOENABLED",
+        "FEX_HALFBARRIERTSOENABLED",
+        "FEX_VECTORTSOENABLED",
+        "FEX_MEMCPYSETTSOENABLED",
+        "FEX_VOLATILEMETADATA",
+        "FEX_MULTIBLOCK",
+        "FEX_X87REDUCEDPRECISION",
+        "FEX_MONOHACKS",
+        "FEX_SMCCHECKS",
+        "FEX_DYNAMICL1CACHE",
+        "FEX_DISABLEL2CACHE",
+        "FEX_MAXINST",
+        "FEX_HOSTFEATURES",
+        "FEX_SMALLTSCSCALE",
+        "FEX_HIDEHYPERVISORBIT",
+        "BOX64_DYNAREC_STRONGMEM",
+        "BOX64_DYNAREC_BIGBLOCK",
+        "BOX64_DYNAREC_SAFEFLAGS",
+        "BOX64_DYNAREC_FASTNAN",
+        "BOX64_DYNAREC_FASTROUND",
+        "BOX64_DYNAREC_X87DOUBLE",
+        "BOX64_DYNAREC_FORWARD",
+        "BOX64_DYNAREC_CALLRET",
+        "BOX64_AVX"
     )
 
     @JvmStatic
@@ -144,7 +183,8 @@ object PrismConfigCode {
             box64Preset = shortcut.getExtra("box64Preset", c.box64Preset).orEmpty(),
             fullscreenStretched = shortcut.getExtra("fullscreenStretched", if (c.isFullscreenStretched()) "1" else "0") == "1",
             audioDriver = shortcut.getAudioDriver().ifBlank { "alsa" },
-            safeEnvVars = filterSafeEnvVars(envStr)
+            safeEnvVars = filterSafeEnvVars(envStr),
+            controlsProfileKey = shortcut.getExtra("prismControlsProfileKey", "").trim()
         )
         return encode(payload)
     }
@@ -156,9 +196,9 @@ object PrismConfigCode {
             put("s", p.screenSize)
             put("ds", p.displayServer)
             put("r", p.renderer)
-            if (p.presentMode != "fifo") put("pm", p.presentMode)
-            if (p.filterMode != 0) put("fm", p.filterMode)
-            put("gd", p.graphicsDriver)
+            if (p.presentMode != "fifo" && p.presentMode.isNotBlank()) put("pm", p.presentMode)
+            if (p.filterMode > 0) put("fm", p.filterMode)
+            if (p.graphicsDriver.isNotBlank()) put("gd", p.graphicsDriver)
             put("dx", p.dxwrapper)
             put("fg", if (p.frameGenEnabled) 1 else 0)
             put("fge", p.frameGenEngine)
@@ -169,8 +209,9 @@ object PrismConfigCode {
             if (p.fexCorePreset.isNotBlank()) put("fp", p.fexCorePreset)
             if (p.box64Preset.isNotBlank()) put("bp", p.box64Preset)
             if (p.fullscreenStretched) put("fs", 1)
-            if (p.audioDriver != "alsa") put("ad", p.audioDriver)
+            if (p.audioDriver != "alsa" && p.audioDriver.isNotBlank()) put("ad", p.audioDriver)
             if (p.safeEnvVars.isNotBlank()) put("env", p.safeEnvVars)
+            if (p.controlsProfileKey.isNotBlank()) put("cpk", p.controlsProfileKey)
         }
         val raw = json.toString().toByteArray(StandardCharsets.UTF_8)
         val compressed = deflate(raw)
@@ -193,7 +234,7 @@ object PrismConfigCode {
             val raw = inflate(compressed)
             val json = JSONObject(String(raw, StandardCharsets.UTF_8))
             val version = json.optInt("v", 0)
-            if (version != 1) return null
+            if (version !in 1..2) return null
             val screen = json.optString("s", "1280x720").takeIf { it.matches(Regex("""\d{3,4}x\d{3,4}""")) } ?: "1280x720"
             val displayServer = "native"
             val renderer = when (json.optString("r", "Vulkan")) {
@@ -209,7 +250,7 @@ object PrismConfigCode {
                 displayServer = displayServer,
                 renderer = renderer,
                 presentMode = json.optString("pm", "fifo").ifBlank { "fifo" },
-                filterMode = json.optInt("fm", 0).coerceIn(0, 4),
+                filterMode = json.optInt("fm", 0).coerceIn(0, 5),
                 graphicsDriver = json.optString("gd", "wrapper").ifBlank { "wrapper" },
                 dxwrapper = json.optString("dx", "dxvk").ifBlank { "dxvk" },
                 frameGenEnabled = json.optInt("fg", 0) == 1,
@@ -222,73 +263,163 @@ object PrismConfigCode {
                 box64Preset = json.optString("bp", ""),
                 fullscreenStretched = json.optInt("fs", 0) == 1,
                 audioDriver = json.optString("ad", "alsa").ifBlank { "alsa" },
-                safeEnvVars = filterSafeEnvVars(json.optString("env", ""))
+                safeEnvVars = filterSafeEnvVars(json.optString("env", "")),
+                controlsProfileKey = json.optString("cpk", "").trim().take(48)
             )
         }.getOrNull()
     }
 
     @JvmStatic
-    fun applyToContainer(container: Container, p: PrismConfigPayload) {
+    @JvmOverloads
+    fun applyToContainer(container: Container, p: PrismConfigPayload, save: Boolean = true) {
         container.setScreenSize(p.screenSize)
         container.putExtra("displayServer", "native")
         container.setUseDisplayX(p.renderer == "DisplayX")
         container.setRendererNative(p.renderer == "EGL")
-        container.setRendererPresentMode(p.presentMode)
-        container.setRendererFilterMode(p.filterMode)
-        container.setGraphicsDriver(p.graphicsDriver)
+        if (p.applyPresentMode && p.presentMode.isNotBlank()) {
+            container.setRendererPresentMode(p.presentMode)
+        }
+        if (p.applyFilterMode && p.filterMode >= 0) {
+            container.setRendererFilterMode(p.filterMode)
+        }
+        if (p.applyGraphicsDriver && p.graphicsDriver.isNotBlank()) {
+            container.setGraphicsDriver(p.graphicsDriver)
+        } else if (container.graphicsDriver.isNullOrBlank()) {
+            container.setGraphicsDriver(p.graphicsDriver.ifBlank { "wrapper" })
+        }
         container.setDXWrapper(p.dxwrapper)
-        container.putExtra("frameGenEngine", p.frameGenEngine)
-        container.putExtra("frameGen", if (p.frameGenEnabled) "1" else "0")
-        container.putExtra("frameGenMultiplier", p.frameGenMultiplier.toString())
-        container.putExtra("frameGenTargetRate", p.frameGenTargetRate.toString())
-        container.putExtra("frameGenFlowScale", p.frameGenFlowScale.toString())
+        if (p.applyFrameGenEnabled) {
+            container.putExtra("frameGen", if (p.frameGenEnabled) "1" else "0")
+        }
+        if (p.applyFrameGenParams) {
+            container.putExtra("frameGenEngine", p.frameGenEngine)
+            container.putExtra("frameGenMultiplier", p.frameGenMultiplier.toString())
+            container.putExtra("frameGenTargetRate", p.frameGenTargetRate.toString())
+            container.putExtra("frameGenFlowScale", p.frameGenFlowScale.toString())
+        }
         container.setEmulator(p.emulator)
         if (p.fexCorePreset.isNotBlank()) container.setFEXCorePreset(p.fexCorePreset)
         if (p.box64Preset.isNotBlank()) container.setBox64Preset(p.box64Preset)
-        container.setFullscreenStretched(p.fullscreenStretched)
-        container.setAudioDriver(p.audioDriver)
+        if (p.applyFullscreenStretched) {
+            container.setFullscreenStretched(p.fullscreenStretched)
+        }
+        if (p.applyAudioDriver && p.audioDriver.isNotBlank()) {
+            container.setAudioDriver(p.audioDriver)
+        }
         if (p.safeEnvVars.isNotBlank()) {
             val merged = EnvVars(container.envVars)
             val incoming = EnvVars(p.safeEnvVars)
             for (key in incoming) {
-                if (key in SAFE_ENV_KEYS) merged.put(key, incoming.get(key))
+                if (key in SAFE_ENV_KEYS) {
+                    putMergedEnvVar(merged, key, incoming.get(key))
+                }
             }
-            merged.remove("DXVK_HUD")
             container.setEnvVars(merged.toString())
         }
-        container.saveData()
+        if (save) container.saveData()
     }
 
     @JvmStatic
-    fun applyToShortcut(shortcut: Shortcut, p: PrismConfigPayload) {
+    @JvmOverloads
+    fun applyToShortcut(shortcut: Shortcut, p: PrismConfigPayload, save: Boolean = true) {
         shortcut.putExtra("screenSize", p.screenSize)
         shortcut.putExtra("displayServer", "native")
         shortcut.setUseDisplayX(p.renderer == "DisplayX")
         shortcut.setRendererNative(p.renderer == "EGL")
-        shortcut.setRendererPresentMode(p.presentMode)
-        shortcut.setRendererFilterMode(p.filterMode)
-        shortcut.putExtra("graphicsDriver", p.graphicsDriver)
+        if (p.applyPresentMode && p.presentMode.isNotBlank()) {
+            shortcut.setRendererPresentMode(p.presentMode)
+        }
+        if (p.applyFilterMode && p.filterMode >= 0) {
+            shortcut.setRendererFilterMode(p.filterMode)
+        }
+        val existingDriver = shortcut.getExtra("graphicsDriver", shortcut.container.graphicsDriver ?: "").orEmpty().trim()
+        if (p.applyGraphicsDriver && p.graphicsDriver.isNotBlank()) {
+            shortcut.putExtra("graphicsDriver", p.graphicsDriver)
+        } else if (existingDriver.isEmpty()) {
+            shortcut.putExtra("graphicsDriver", p.graphicsDriver.ifBlank { "wrapper" })
+        }
         shortcut.putExtra("dxwrapper", p.dxwrapper)
-        shortcut.putExtra("frameGenEngine", p.frameGenEngine)
-        shortcut.putExtra("frameGen", if (p.frameGenEnabled) "1" else "0")
-        shortcut.putExtra("frameGenMultiplier", p.frameGenMultiplier.toString())
-        shortcut.putExtra("frameGenTargetRate", p.frameGenTargetRate.toString())
-        shortcut.putExtra("frameGenFlowScale", p.frameGenFlowScale.toString())
+        if (p.applyFrameGenEnabled) {
+            shortcut.putExtra("frameGen", if (p.frameGenEnabled) "1" else "0")
+        }
+        if (p.applyFrameGenParams) {
+            shortcut.putExtra("frameGenEngine", p.frameGenEngine)
+            shortcut.putExtra("frameGenMultiplier", p.frameGenMultiplier.toString())
+            shortcut.putExtra("frameGenTargetRate", p.frameGenTargetRate.toString())
+            shortcut.putExtra("frameGenFlowScale", p.frameGenFlowScale.toString())
+        }
         shortcut.putExtra("emulator", p.emulator)
         if (p.fexCorePreset.isNotBlank()) shortcut.putExtra("fexcorePreset", p.fexCorePreset)
         if (p.box64Preset.isNotBlank()) shortcut.putExtra("box64Preset", p.box64Preset)
-        shortcut.putExtra("fullscreenStretched", if (p.fullscreenStretched) "1" else "0")
-        shortcut.putExtra("audioDriver", p.audioDriver)
+        if (p.applyFullscreenStretched) {
+            shortcut.putExtra("fullscreenStretched", if (p.fullscreenStretched) "1" else "0")
+        }
+        if (p.applyAudioDriver && p.audioDriver.isNotBlank()) {
+            shortcut.putExtra("audioDriver", p.audioDriver)
+        }
         if (p.safeEnvVars.isNotBlank()) {
             val merged = EnvVars(shortcut.getExtra("envVars", shortcut.container.envVars))
             val incoming = EnvVars(p.safeEnvVars)
             for (key in incoming) {
-                if (key in SAFE_ENV_KEYS) merged.put(key, incoming.get(key))
+                if (key in SAFE_ENV_KEYS) {
+                    putMergedEnvVar(merged, key, incoming.get(key))
+                }
             }
-            merged.remove("DXVK_HUD")
             shortcut.putExtra("envVars", merged.toString())
         }
-        shortcut.saveData()
+        if (save) shortcut.saveData()
+    }
+
+    internal fun putMergedEnvVar(target: EnvVars, key: String, incomingValue: String) {
+        val cleanIncoming = incomingValue.trim()
+        if (cleanIncoming.isEmpty()) return
+        when {
+            key.equals("DXVK_CONFIG", ignoreCase = true) ||
+                key.equals("WINEDLLOVERRIDES", ignoreCase = true) -> {
+                val existing = target.get(key)
+                target.put(key, mergeSemicolonKeyValues(existing, cleanIncoming))
+            }
+            key.equals("VKD3D_CONFIG", ignoreCase = true) ||
+                key.equals("TU_DEBUG", ignoreCase = true) ||
+                key.equals("MESA_VK_WSI_DEBUG", ignoreCase = true) -> {
+                val existing = target.get(key)
+                target.put(key, mergeCommaTokens(existing, cleanIncoming))
+            }
+            else -> target.put(key, cleanIncoming)
+        }
+    }
+
+    internal fun mergeSemicolonKeyValues(base: String?, overrides: String?): String {
+        val map = LinkedHashMap<String, String>()
+        fun ingest(raw: String?) {
+            if (raw.isNullOrBlank()) return
+            for (part in raw.split(';')) {
+                val trimmed = part.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0 && eq < trimmed.lastIndex) {
+                    val k = trimmed.substring(0, eq).trim()
+                    val v = trimmed.substring(eq + 1).trim()
+                    if (k.isNotEmpty() && v.isNotEmpty()) map[k] = v
+                }
+            }
+        }
+        ingest(base)
+        ingest(overrides)
+        return map.entries.joinToString(";") { "${it.key}=${it.value}" }
+    }
+
+    internal fun mergeCommaTokens(base: String?, overrides: String?): String {
+        val tokens = LinkedHashSet<String>()
+        fun ingest(raw: String?) {
+            if (raw.isNullOrBlank()) return
+            for (part in raw.split(',')) {
+                val t = part.trim()
+                if (t.isNotEmpty()) tokens.add(t)
+            }
+        }
+        ingest(base)
+        ingest(overrides)
+        return tokens.joinToString(",")
     }
 
     @JvmStatic

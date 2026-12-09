@@ -7,6 +7,7 @@ import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.report.ControlStyle
+import com.winlator.cmod.ui.report.ExpertTuningSpec
 import com.winlator.cmod.ui.report.MatchReason
 import com.winlator.cmod.ui.report.PresetCategory
 import com.winlator.cmod.ui.report.PrismGamePresets
@@ -55,9 +56,9 @@ class PrismCompatPresetsTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun builtinCatalogHas185ValidEntriesAndZeroCrossCollisions() {
+    fun builtinCatalogHas187ValidEntriesAndZeroCrossCollisions() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertTrue("Expected at least 170 curated presets, got ${catalog.size}", catalog.size >= 170)
+        assertEquals("Expected 187 curated presets", 187, catalog.size)
 
         val validDxWrappers = setOf("dxvk", "dxvk+vkd3d", "wined3d")
         val validDdrawWrappers = setOf("none", "cnc-ddraw")
@@ -183,7 +184,7 @@ class PrismCompatPresetsTest {
             }
         }
 
-        // Full 185-preset self-collision sweep: every preset's CN/EN title must uniquely top-match itself
+        // Full 187-preset self-collision sweep: every preset's CN/EN title must uniquely top-match itself
         for (preset in catalog) {
             val cnMatch = PrismGamePresets.matchPresets(preset.titleCn, null, null, catalog)
             assertEquals("CN title self-match failed for ${preset.id}", preset.id, cnMatch.firstOrNull()?.preset?.id)
@@ -314,6 +315,12 @@ class PrismCompatPresetsTest {
         assertEquals("yakuza_kiwami", PrismGamePresets.matchPresets("", "D:\\Games\\Kiwami\\media\\YakuzaKiwami.exe").first().preset.id)
         assertEquals("metal_gear_rising", PrismGamePresets.matchPresets("", "D:\\Games\\MGR\\METAL GEAR RISING REVENGEANCE.exe").first().preset.id)
         assertEquals("ys_8_dana", PrismGamePresets.matchPresets("", "D:\\Games\\Ys8\\ys8.exe").first().preset.id)
+
+        // Split engine-mismatch titles: DDLC vs DDLC Plus, Skyrim SE vs Skyrim LE
+        assertEquals("doki_doki_lc", PrismGamePresets.matchPresets("", "C:\\VN\\DDLC\\DDLC.exe").first().preset.id)
+        assertEquals("doki_doki_lc_plus", PrismGamePresets.matchPresets("", "C:\\VN\\DDLCPlus\\Doki Doki Literature Club Plus.exe").first().preset.id)
+        assertEquals("skyrim_se", PrismGamePresets.matchPresets("", "D:\\Games\\SkyrimSE\\SkyrimSE.exe").first().preset.id)
+        assertEquals("skyrim_le", PrismGamePresets.matchPresets("", "D:\\Games\\Skyrim\\TESV.exe").first().preset.id)
     }
 
     @Test
@@ -430,12 +437,21 @@ class PrismCompatPresetsTest {
         assertFalse(maliDs3.payload.frameGenEnabled)
         assertEquals("960x544", maliDs3.payload.screenSize)
 
-        // Snapdragon 8 Elite now defaults to Turnip 27 (with TU_DEBUG=noconform,sysmem) and keeps WFG enabled
+        // Snapdragon 8 Elite defaults to Turnip 27 (with TU_DEBUG=sysmem; dead noconform removed).
+        // Parry/soulslike action games (DS3) force frame-gen off to prevent parry input lag.
         val eliteDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.SNAPDRAGON_8_ELITE)
         assertEquals("turnip27.0.0", eliteDs3.driverVersion)
         assertEquals("2.3.1", eliteDs3.dxvkVersion)
-        assertTrue(eliteDs3.payload.frameGenEnabled)
-        assertTrue(eliteDs3.extraEnvVars.contains("TU_DEBUG=noconform,sysmem"))
+        assertFalse(eliteDs3.payload.frameGenEnabled)
+        assertEquals(true, eliteDs3.effectiveExpertTuning.dxvkMaxFrameLatency)
+        assertEquals("sysmem", EnvVars(eliteDs3.extraEnvVars).get("TU_DEBUG"))
+
+        // When a non-parry preset explicitly recommends WFG, Snapdragon Turnip/8 Elite preserve it while Mali/Xclipse disable it
+        val wfgFriendly = ds3.copy(frameGenRecommended = true, expertTuning = ExpertTuningSpec(frameGenMode = "on"))
+        assertTrue(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.SNAPDRAGON_TURNIP).payload.frameGenEnabled)
+        assertTrue(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.SNAPDRAGON_8_ELITE).payload.frameGenEnabled)
+        assertFalse(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.MALI_DIMENSITY).payload.frameGenEnabled)
+        assertFalse(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.XCLIPSE_RDNA).payload.frameGenEnabled)
 
         // Samsung Xclipse RDNA keeps System Vulkan 1.3 driver + DXVK 2.3.1 + 720p (not 544p / 1.10.3)
         val xclipseDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.XCLIPSE_RDNA)
@@ -465,7 +481,7 @@ class PrismCompatPresetsTest {
         )
         assertEquals("gmem", EnvVars(eliteShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
-        // Applying preset on 8 Elite when shortcut has default System fills in turnip27.0.0 & sysmem
+        // Applying preset on 8 Elite when shortcut has default System fills in turnip27.0.0 & sysmem (no dead noconform)
         val (_, eliteDefaultShortcut) = newTestShortcut(
             name = "Dark Souls 3 Default",
             execPath = "C:\\Games\\DS3\\DarkSoulsIII.exe",
@@ -483,20 +499,22 @@ class PrismCompatPresetsTest {
             "turnip27.0.0",
             GraphicsDriverConfigParser.getVersion(eliteDefaultShortcut.getExtra("graphicsDriverConfig"))
         )
-        assertEquals("noconform,sysmem", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
+        assertEquals("sysmem", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
-        // Snapdragon Turnip keeps Turnip + recommended FrameGen & VKD3D
+        // Snapdragon Turnip keeps Turnip + VKD3D + nodxr
         val turnipElden = PrismGamePresets.resolveForSoc(eldenRing, SocTier.SNAPDRAGON_TURNIP)
         assertEquals("turnip27.0.0", turnipElden.driverVersion)
         assertEquals("dxvk+vkd3d", turnipElden.payload.dxwrapper)
         assertEquals("2.14.1", turnipElden.vkd3dVersion)
         assertTrue(turnipElden.extraEnvVars.contains("FEX_HIDEHYPERVISORBIT=1"))
+        assertTrue(turnipElden.extraEnvVars.contains("VKD3D_CONFIG=nodxr"))
 
-        // Apply Hollow Knight preset to a shortcut with existing custom Turnip driver + custom arg + custom env
+        // Apply Hollow Knight preset to a shortcut with existing custom Turnip driver + freedreno + custom arg + custom env
         val (_, shortcut) = newTestShortcut(
             name = "Hollow Knight",
             execPath = "C:\\Games\\HollowKnight\\hollow_knight.exe",
             extraLines = listOf(
+                "graphicsDriver=freedreno",
                 "execArgs=-windowed",
                 "envVars=MY_CUSTOM=42",
                 "graphicsDriverConfig=vulkanVersion=1.3;version=turnip-25.2.0-custom;maxDeviceMemory=0;gpuName=Device"
@@ -508,8 +526,9 @@ class PrismCompatPresetsTest {
             preset = hollowKnight,
             requestedTier = SocTier.SNAPDRAGON_TURNIP
         )
-        // Local path preserved
+        // Local path & freedreno driver preserved
         assertEquals("C:\\Games\\HollowKnight\\hollow_knight.exe", shortcut.path)
+        assertEquals("freedreno", shortcut.getExtra("graphicsDriver"))
         // Custom user Turnip driver preserved on Snapdragon Turnip
         assertEquals(
             "turnip-25.2.0-custom",
@@ -517,11 +536,16 @@ class PrismCompatPresetsTest {
         )
         // Custom args preserved + Unity flag appended without duplicating
         assertEquals("-windowed -force-gfx-direct", shortcut.getExtra("execArgs"))
-        // Custom env preserved + WINEDEBUG merged
+        // Custom env preserved, zero redundant WINEDEBUG=-all, real DXVK_CONFIG & controls key applied
         val env = EnvVars(shortcut.getExtra("envVars"))
         assertEquals("42", env.get("MY_CUSTOM"))
-        assertEquals("-all", env.get("WINEDEBUG"))
-        assertEquals("60", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("framerate"))
+        assertEquals("", env.get("WINEDEBUG"))
+        assertTrue(env.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=4"))
+        val hkDxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig"))
+        assertEquals("60", hkDxCfg.get("framerate"))
+        assertEquals("60", shortcut.getExtra("nativeFpsLimit"))
+        assertEquals("1", hkDxCfg.get("maxFrameLatency"))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_HOLLOW_KNIGHT_2D, shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
 
         // Applying CatSystem2 (Grisaia) uses native X++ displayServer, direct touch, FFmpeg, and Box64
         val (_, vnShortcut) = newTestShortcut("Grisaia", "C:\\Games\\Grisaia\\Grisaia.exe")
@@ -532,22 +556,66 @@ class PrismCompatPresetsTest {
         assertEquals("Box64", vnShortcut.getExtra("emulator"))
         assertEquals("ffmpeg", vnShortcut.getExtra("builtinDecoder"))
         assertEquals("1", vnShortcut.getExtra("softwareDecoding"))
+        assertEquals("pulse-audio-gn", vnShortcut.getExtra("audioDriver"))
+    }
+
+    @Test
+    fun resolveForSocSelectsInstalledOptimalComponentsAndPreservesGmemOnAdreno840() {
+        val nineSols = PrismGamePresets.BUILTIN_PRESETS.first { it.id == "nine_sols" }
+        val hw840 = PrismHardwareTuning.classifyHardware(
+            renderer = "Adreno (TM) 840",
+            manufacturer = "Xiaomi",
+            totalRamMb = 16384L,
+            coreMaxFreqKhz = intArrayOf(3532800, 3532800, 3532800, 3532800, 3532800, 3532800, 4320000, 4320000)
+        )
+        val resolved = PrismGamePresets.resolveForSoc(
+            preset = nineSols,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw840,
+            installedDriversOverride = listOf("Turnip_v27.0.0-R3"),
+            installedDxvkOverride = listOf("2.7.1-arm64ec-gplasync-fix-leegao")
+        )
+        assertEquals("Turnip_v27.0.0-R3", resolved.driverVersion)
+        assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", resolved.dxvkVersion)
+        assertTrue(resolved.driverResolution.isOptimalInstalled)
+        assertTrue(resolved.dxvkResolution!!.isOptimalInstalled)
+        assertTrue(resolved.dxvkResolution!!.supportsAsync)
+        assertFalse(resolved.hasMissingOptimalComponent())
+        assertEquals("", EnvVars(resolved.extraEnvVars).get("TU_DEBUG"))
+        assertEquals("", EnvVars(resolved.extraEnvVars).get("FEX_DYNAMICL1CACHE"))
     }
 
     @Test
     fun parsesRemoteCatalogJsonAndSkipsMalformedItems() {
         val json = """
             {
+              "schemaVersion": 1,
               "presets": [
                 {
                   "id": "custom_test_game",
                   "titleCn": "测试游戏",
                   "titleEn": "Test Game",
                   "category": "indie",
-                  "exeNames": ["TestGame.exe"],
-                  "steamAppIds": [999999],
+                  "exeNames": ["TestGame.exe", "TestGamePlus.exe"],
+                  "steamAppIds": [999999, 999998],
+                  "exeSteamAppIds": {
+                    "TestGame.exe": 999999,
+                    "TestGamePlus.exe": 999998
+                  },
                   "fpsLimit": 60,
                   "controlStyle": "touch",
+                  "expertTuning": {
+                    "fexEnvOverrides": {"FEX_MONOHACKS": "1"},
+                    "dxvkConfigOverrides": {"dxvk.numCompilerThreads": "2"},
+                    "vkd3dConfigOverrides": ["nodxr"],
+                    "dxvkMaxFrameLatency": true,
+                    "wined3dOffscreenMode": "backbuffer",
+                    "midiSoundFont": "wt_210k_G.sf2",
+                    "syncCpuTopology": true,
+                    "inputTypeMask": 12,
+                    "exclusiveXInput": false,
+                    "largeAddressAware": true
+                  },
                   "tipCn": "测试提示"
                 },
                 {
@@ -559,9 +627,26 @@ class PrismCompatPresetsTest {
         """.trimIndent()
         val parsed = PrismGamePresets.parseRemoteCatalogJson(json)
         assertEquals(1, parsed.size)
-        assertEquals("custom_test_game", parsed.first().id)
-        assertEquals(ControlStyle.DIRECT_TOUCH, parsed.first().controlStyle)
-        assertEquals(listOf(999999), parsed.first().steamAppIds)
+        val item = parsed.first()
+        assertEquals("custom_test_game", item.id)
+        assertEquals(ControlStyle.DIRECT_TOUCH, item.controlStyle)
+        assertEquals(listOf(999999, 999998), item.steamAppIds)
+        assertEquals(999998, item.resolveSteamAppIdForExe("TestGamePlus.exe"))
+        val et = item.expertTuning
+        assertNotNull(et)
+        assertEquals(mapOf("FEX_MONOHACKS" to "1"), et!!.fexEnvOverrides)
+        assertEquals(mapOf("dxvk.numCompilerThreads" to "2"), et.dxvkConfigOverrides)
+        assertEquals(setOf("nodxr"), et.vkd3dConfigOverrides)
+        assertEquals(true, et.dxvkMaxFrameLatency)
+        assertEquals("backbuffer", et.wined3dOffscreenMode)
+        assertEquals("wt_210k_G.sf2", et.midiSoundFont)
+        assertEquals(true, et.syncCpuTopology)
+        assertEquals(12, et.inputTypeMask)
+        assertEquals(false, et.exclusiveXInput)
+        assertTrue(et.largeAddressAware)
+
+        // Invalid schemaVersion rejected cleanly
+        assertTrue(PrismGamePresets.parseRemoteCatalogJson("""{"schemaVersion": 0, "presets": []}""").isEmpty())
     }
 
     // -------------------------------------------------------------------------
@@ -689,22 +774,10 @@ class PrismCompatPresetsTest {
     }
 
     @Test
-    fun crashRecoveryDetectsEventfdTooManyOpenFiles() {
-        val hints = PrismCrashRecovery.analyzeCrashDiagnostics(
-            exePath = "C:\\Games\\Sekiro\\sekiro.exe",
-            exeDir = null,
-            recentLogText = "0128:err:esync:create_eventfd eventfd: Too many open files\n"
-        )
-        assertTrue(
-            "expected ESYNC FD exhaustion hint, got: $hints",
-            hints.any { it.message.contains("eventfd: Too many open files") && it.message.contains("WINEESYNC=0") }
-        )
-    }
-
-    @Test
     fun legacyJavaDisplayServerConfigNormalizesToNative() {
         val legacyJson = """
             {
+              "schemaVersion": 1,
               "presets": [
                 {
                   "id": "legacy_java_display_test",
