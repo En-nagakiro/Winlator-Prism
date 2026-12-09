@@ -44,6 +44,7 @@ public class PresentExtension implements Extension, XResourceManager.OnResourceL
     private XServer xServer;
     private final Object limiterLock = new Object();
     private HashMap<Integer, Long> limiterDeadlines;
+    private int lastTargetFps;
     private ScheduledThreadPoolExecutor limiterExecutor;
 
     private static abstract class ClientOpcodes {
@@ -120,34 +121,53 @@ public class PresentExtension implements Extension, XResourceManager.OnResourceL
         }
     }
 
+    public static long computeNextIdleDeadline(Long previousDeadlineNs, long nowNs, long frameDurationNs) {
+        if (previousDeadlineNs == null) return nowNs + frameDurationNs;
+        long nextSlot = previousDeadlineNs + frameDurationNs;
+        return (nextSlot - nowNs) > 0L ? nextSlot : nowNs;
+    }
+
     private void scheduleIdleNotify(Window window, Pixmap pixmap, int serial,
                                     int idleFence, int targetFps) {
         final long frameDurationNs = 1_000_000_000L / targetFps;
         final long now = System.nanoTime();
         final long deadline;
+        final long delayNs;
         final ScheduledThreadPoolExecutor executor;
 
         synchronized (limiterLock) {
             if (limiterDeadlines == null) limiterDeadlines = new HashMap<>();
-            Long previous = limiterDeadlines.get(window.id);
-            deadline = previous == null || previous < now
-                    ? now + frameDurationNs : previous + frameDurationNs;
-            limiterDeadlines.put(window.id, deadline);
-
-            if (limiterExecutor == null) {
-                ThreadFactory factory = runnable -> {
-                    Thread thread = new Thread(runnable, "PresentFpsLimiter");
-                    thread.setDaemon(true);
-                    return thread;
-                };
-                limiterExecutor = new ScheduledThreadPoolExecutor(1, factory);
-                limiterExecutor.setRemoveOnCancelPolicy(true);
+            if (targetFps != lastTargetFps) {
+                limiterDeadlines.clear();
+                lastTargetFps = targetFps;
             }
-            executor = limiterExecutor;
+            Long previous = limiterDeadlines.get(window.id);
+            deadline = computeNextIdleDeadline(previous, now, frameDurationNs);
+            limiterDeadlines.put(window.id, deadline);
+            delayNs = deadline - now;
+
+            if (delayNs <= 0L) {
+                executor = null;
+            } else {
+                if (limiterExecutor == null) {
+                    ThreadFactory factory = runnable -> {
+                        Thread thread = new Thread(runnable, "PresentFpsLimiter");
+                        thread.setDaemon(true);
+                        return thread;
+                    };
+                    limiterExecutor = new ScheduledThreadPoolExecutor(1, factory);
+                    limiterExecutor.setRemoveOnCancelPolicy(true);
+                }
+                executor = limiterExecutor;
+            }
         }
 
+        if (executor == null) {
+            sendIdleNotify(window, pixmap, serial, idleFence);
+            return;
+        }
         executor.schedule(() -> sendIdleNotify(window, pixmap, serial, idleFence),
-                Math.max(0L, deadline - now), TimeUnit.NANOSECONDS);
+                delayNs, TimeUnit.NANOSECONDS);
     }
 
     private static void queryVersion(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
@@ -186,6 +206,10 @@ public class PresentExtension implements Extension, XResourceManager.OnResourceL
         if (targetFps > 1000) targetFps = 1000;
 
         if (targetFps <= 0) {
+            synchronized (limiterLock) {
+                if (limiterDeadlines != null) limiterDeadlines.remove(window.id);
+                lastTargetFps = 0;
+            }
             long ust = System.nanoTime() / 1000;
             long msc = ust / FAKE_INTERVAL;
 
@@ -242,6 +266,9 @@ public class PresentExtension implements Extension, XResourceManager.OnResourceL
     public void onFreeResource(XResource resource) {
         if (resource instanceof Window) {
             Window window = (Window) resource;
+            synchronized (limiterLock) {
+                if (limiterDeadlines != null) limiterDeadlines.remove(window.id);
+            }
             synchronized (events) {
                 for (int i = events.size() - 1; i >= 0; i--) {
                     Event event = events.valueAt(i);

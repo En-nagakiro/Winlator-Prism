@@ -79,6 +79,7 @@ import com.winlator.cmod.core.GPUInformation;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.OnExtractFileListener;
 import com.winlator.cmod.core.PreloaderDialog;
+import com.winlator.cmod.core.PrismFrameRatePolicy;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.core.TarCompressorUtils;
@@ -205,6 +206,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private String emulator = Container.DEFAULT_EMULATOR;
     private String dxwrapper = Container.DEFAULT_DXWRAPPER;
     private KeyValueSet dxwrapperConfig;
+    private int initialFpsLimit = 0;
     private String startupSelection;
     private WineInfo wineInfo;
     private final EnvVars envVars = new EnvVars();
@@ -637,6 +639,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         this.graphicsDriverConfig = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(graphicsDriverConfig);
         this.dxwrapperConfig = DXVKConfigDialog.parseConfig(dxwrapperConfig);
+        this.initialFpsLimit = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut);
+        this.dxwrapperConfig.put(PrismFrameRatePolicy.KEY_FRAMERATE, String.valueOf(this.initialFpsLimit));
 
         if (!wineInfo.isWin64()) {
             onExtractFileListener = (file, size) -> {
@@ -1748,6 +1752,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         final XServerRendererView renderer = xServerView;
         renderer.setCursorVisible(false);
+        renderer.setFpsLimit(initialFpsLimit);
 
         if (renderer instanceof VulkanXServerView) {
             VulkanXServerView vkRenderer = (VulkanXServerView) renderer;
@@ -2770,29 +2775,30 @@ public class XServerDisplayActivity extends AppCompatActivity {
             ArrayAdapter<String> a = createSidebarSpinnerAdapter(fpsLabels, new int[]{R.string.ui_off, 0, 0, 0, 0});
             a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             spNativeFPS.setAdapter(a);
-            String savedFps = getGraphicsPreference("graphicsFpsPreset");
-            int savedFpsPos = safeParseInt(savedFps);
-            if (savedFpsPos < 0 || savedFpsPos >= fpsLabels.length) savedFpsPos = 0;
-            spNativeFPS.setSelection(savedFpsPos);
-            int initialFpsLimit = savedFpsPos < fpsValues.length ? fpsValues[savedFpsPos] : 0;
-            if (vkRenderer != null) vkRenderer.setFpsLimit(initialFpsLimit);
-            if (nativeRenderer != null) nativeRenderer.setFpsLimit(initialFpsLimit);
+            int resolvedFps = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut);
+            int savedFpsPos = 0;
+            for (int i = 0; i < fpsValues.length; i++) {
+                if (fpsValues[i] == resolvedFps) {
+                    savedFpsPos = i;
+                    break;
+                }
+            }
+            spNativeFPS.setSelection(savedFpsPos, false);
+            if (renderer != null) renderer.setFpsLimit(resolvedFps);
+            final boolean[] userSelectionReady = {false};
             spNativeFPS.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                    if (!userSelectionReady[0]) {
+                        userSelectionReady[0] = true;
+                        return;
+                    }
                     if (llStandardOptions != null) llStandardOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
                     if (llFrameGenOptions != null)
                         llFrameGenOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
                     int fpsLimit = pos < fpsValues.length ? fpsValues[pos] : 0;
-                    if (vkRenderer != null) vkRenderer.setFpsLimit(fpsLimit);
-                    if (nativeRenderer != null) nativeRenderer.setFpsLimit(fpsLimit);
+                    if (renderer != null) renderer.setFpsLimit(fpsLimit);
+                    PrismFrameRatePolicy.writeActiveTargetFpsLimit(container, shortcut, fpsLimit, true);
                     saveSidebarGraphicsState();
-                    if (!isVulkanRenderer && container != null) {
-                        if (shortcut != null) {
-                            shortcut.putExtra("graphicsFpsPreset", String.valueOf(pos)); shortcut.saveData();
-                        } else {
-                            container.putExtra("graphicsFpsPreset", String.valueOf(pos)); container.saveData();
-                        }
-                    }
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) {}
             });
@@ -2802,8 +2808,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
             btSaveGraphicsPreset.setOnClickListener(v -> {
                 if (container == null) return;
                 if (spNativeFPS != null) {
-                    putActiveGameExtra("graphicsFpsPreset",
-                        String.valueOf(Math.max(0, spNativeFPS.getSelectedItemPosition())));
+                    int pos = Math.max(0, spNativeFPS.getSelectedItemPosition());
+                    int fpsLimit = pos < fpsValues.length ? fpsValues[pos] : 0;
+                    PrismFrameRatePolicy.writeActiveTargetFpsLimit(container, shortcut, fpsLimit, false);
                 }
                 if (vkRenderer != null) {
                     putActiveGameExtra("graphicsFilterMode",

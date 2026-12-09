@@ -96,6 +96,59 @@ class PrismRuntimePlumbingTest {
             envUncapped
         )
         assertEquals("", envUncapped.get("VKD3D_FRAME_RATE"))
+        assertEquals("", envUncapped.get("DXVK_FRAME_RATE"))
+        assertFalse(envUncapped.get("DXVK_CONFIG").contains("maxFrameRate"))
+    }
+
+    @Test
+    fun unifiedFramerateSyncsToDxvkAndVkd3dEnvAndOmitsInvalidOrZero() {
+        // Whitespace and upper-bound clamping normalized safely
+        val envNormalized = EnvVars()
+        DXVKConfigDialog.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate= 60 ,vkd3dVersion=2.14.1,vkd3dLevel=12_1"),
+            envNormalized
+        )
+        assertEquals("60", envNormalized.get("DXVK_FRAME_RATE"))
+        assertEquals("60", envNormalized.get("VKD3D_FRAME_RATE"))
+        assertTrue(envNormalized.get("DXVK_CONFIG").contains("dxgi.maxFrameRate=60;d3d9.maxFrameRate=60"))
+
+        val envInvalid = EnvVars()
+        DXVKConfigDialog.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate=-5,vkd3dVersion=2.14.1,vkd3dLevel=12_1"),
+            envInvalid
+        )
+        assertEquals("", envInvalid.get("DXVK_FRAME_RATE"))
+        assertEquals("", envInvalid.get("VKD3D_FRAME_RATE"))
+        assertEquals("", envInvalid.get("DXVK_CONFIG"))
+
+        // Launch-path reconciliation: sidebar nativeFpsLimit=0 overrides stale dxwrapperConfig framerate=60
+        val staleContainer = PrismFrameRatePolicy.TargetFpsInputs(
+            nativeFpsLimit = "0",
+            dxwrapperConfig = "version=2.3.1,framerate=60,vkd3dVersion=2.14.1,vkd3dLevel=12_1"
+        )
+        val effectiveOff = PrismFrameRatePolicy.resolveEffectiveFpsLimit(staleContainer, null)
+        assertEquals(0, effectiveOff)
+        val launchCfgOff = DXVKConfigDialog.parseConfig(staleContainer.dxwrapperConfig)
+        launchCfgOff.put(PrismFrameRatePolicy.KEY_FRAMERATE, effectiveOff.toString())
+        val envLaunchOff = EnvVars()
+        DXVKConfigDialog.applyWrapperEnvVars(launchCfgOff, envLaunchOff)
+        assertEquals("", envLaunchOff.get("DXVK_FRAME_RATE"))
+        assertEquals("", envLaunchOff.get("VKD3D_FRAME_RATE"))
+
+        // Launch-path reconciliation: sidebar nativeFpsLimit=45 overrides stale dxwrapperConfig framerate=60
+        val sidebarOverride = PrismFrameRatePolicy.TargetFpsInputs(
+            nativeFpsLimit = "45",
+            dxwrapperConfig = "version=2.3.1,framerate=60,vkd3dVersion=2.14.1,vkd3dLevel=12_1"
+        )
+        val effective45 = PrismFrameRatePolicy.resolveEffectiveFpsLimit(sidebarOverride, null)
+        assertEquals(45, effective45)
+        val launchCfg45 = DXVKConfigDialog.parseConfig(sidebarOverride.dxwrapperConfig)
+        launchCfg45.put(PrismFrameRatePolicy.KEY_FRAMERATE, effective45.toString())
+        val envLaunch45 = EnvVars()
+        DXVKConfigDialog.applyWrapperEnvVars(launchCfg45, envLaunch45)
+        assertEquals("45", envLaunch45.get("DXVK_FRAME_RATE"))
+        assertEquals("45", envLaunch45.get("VKD3D_FRAME_RATE"))
+        assertTrue(envLaunch45.get("DXVK_CONFIG").contains("dxgi.maxFrameRate=45;d3d9.maxFrameRate=45"))
     }
 
     @Test

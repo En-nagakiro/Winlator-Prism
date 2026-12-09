@@ -18,6 +18,7 @@ import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.KeyValueSet;
+import com.winlator.cmod.core.PrismFrameRatePolicy;
 import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.core.VKD3DVersionItem;
 import com.winlator.cmod.xenvironment.ImageFs;
@@ -345,8 +346,9 @@ public class DXVKConfigDialog extends ContentDialog {
         if (config == null || envVars == null) return;
         StringBuilder content = new StringBuilder();
 
-        String framerate = config.get("framerate");
-        if (!framerate.isEmpty() && !framerate.equals("0")) {
+        int fpsLimit = PrismFrameRatePolicy.parseFpsLimit(config.get(PrismFrameRatePolicy.KEY_FRAMERATE));
+        if (fpsLimit > 0) {
+            String framerate = String.valueOf(fpsLimit);
             content.append("dxgi.maxFrameRate=").append(framerate)
                     .append(";d3d9.maxFrameRate=").append(framerate);
             envVars.put("DXVK_FRAME_RATE", framerate);

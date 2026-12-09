@@ -102,6 +102,7 @@ import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GameSaveManager
 import com.winlator.cmod.core.OpenGLDriverDefaults
+import com.winlator.cmod.core.PrismFrameRatePolicy
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.fexcore.FEXCorePresetManager
@@ -262,14 +263,18 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
             shortcut.getExtra(key).takeIf { it.isNotEmpty() }?.let { put(key, it) }
         }
     }
+    private val initialUnifiedFrameRate = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut)
     var wrapper by mutableStateOf(StringUtils.parseIdentifier(shortcut.getExtra("dxwrapper", container.getDXWrapper())))
     var wrapperConfig by mutableStateOf(
-        shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG }
+        PrismFrameRatePolicy.withDxWrapperFramerate(
+            shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG },
+            initialUnifiedFrameRate
+        )
     )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })
     var vkd3dVersion by mutableStateOf(readConfig(wrapperConfig, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D })
     var vkd3dLevel by mutableStateOf(readConfig(wrapperConfig, "vkd3dLevel", ',').ifBlank { "12_1" })
-    var frameRate by mutableStateOf(readConfig(wrapperConfig, "framerate", ',').ifBlank { "0" })
+    var frameRate by mutableStateOf(initialUnifiedFrameRate.toString())
     var maxFrameLatency by mutableStateOf(readConfig(wrapperConfig, "maxFrameLatency", ',') == "1")
     var async by mutableStateOf(readConfig(wrapperConfig, "async", ',') == "1")
     var asyncCache by mutableStateOf(readConfig(wrapperConfig, "asyncCache", ',') == "1")
@@ -366,6 +371,18 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     fun wrapperValue(key: String, value: String) {
         wrapperConfig = writeConfig(wrapperConfig, key, value, ',')
         shortcut.putExtra("dxwrapperConfig", wrapperConfig)
+        save()
+    }
+
+    fun updateFrameRate(picked: String) {
+        val clamped = PrismFrameRatePolicy.parseFpsLimit(picked)
+        val normalized = clamped.toString()
+        frameRate = normalized
+        wrapperConfig = PrismFrameRatePolicy.withDxWrapperFramerate(wrapperConfig, clamped)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_DXWRAPPER_CONFIG, wrapperConfig)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_LIMIT, normalized)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_LEGACY_ENABLED, null)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_LEGACY_PRESET, null)
         save()
     }
 
@@ -917,8 +934,7 @@ private fun PrismShortcutPrimaryBodyV2(
                 currentFrameRate = s.frameRate,
                 hint = uiStr(R.string.prism_hint_frame_rate_cap)
             ) { picked ->
-                s.frameRate = picked
-                s.wrapperValue("framerate", picked)
+                s.updateFrameRate(picked)
             }
             if (s.renderer == "Vulkan") {
                 SettingsDivider()
@@ -1803,8 +1819,7 @@ private fun ShortcutCategoryV2(
                         currentFrameRate = s.frameRate,
                         hint = uiStr(R.string.prism_hint_frame_rate_cap)
                     ) { picked ->
-                        s.frameRate = picked
-                        s.wrapperValue("framerate", picked)
+                        s.updateFrameRate(picked)
                     }
                     SettingsDivider()
                     SettingToggle(
