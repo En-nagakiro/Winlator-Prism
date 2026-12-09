@@ -28,11 +28,10 @@ import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.core.PrismFrameRatePolicy;
 import com.winlator.cmod.widget.XServerRendererView;
 
 public class FpsLimiterControl extends LinearLayout {
-    private static final String EXTRA_ENABLED = "nativeFpsLimiterEnabled";
-    private static final String EXTRA_LIMIT = "nativeFpsLimit";
     private static final int SLIDER_MAX_FPS = 120;
     private static final int STEP_FPS = 5;
     private static final int CUSTOM_POSITION = SLIDER_MAX_FPS / STEP_FPS;
@@ -199,34 +198,7 @@ public class FpsLimiterControl extends LinearLayout {
     private void loadState(Container container, Shortcut shortcutStore) {
         initializing = true;
 
-        String savedLimit;
-        String oldPreset;
-        String oldEnabled;
-
-        if (shortcutStore != null) {
-            savedLimit = shortcutStore.getExtra(EXTRA_LIMIT, "");
-            oldPreset = shortcutStore.getExtra("graphicsFpsPreset", "");
-            oldEnabled = shortcutStore.getExtra(EXTRA_ENABLED, "");
-
-            if (savedLimit.isEmpty() && oldPreset.isEmpty() && oldEnabled.isEmpty()) {
-                savedLimit = container.getExtra(EXTRA_LIMIT, "");
-                oldPreset = container.getExtra("graphicsFpsPreset", "");
-                oldEnabled = container.getExtra(EXTRA_ENABLED, "");
-            }
-        } else {
-            savedLimit = container.getExtra(EXTRA_LIMIT, "");
-            oldPreset = container.getExtra("graphicsFpsPreset", "");
-            oldEnabled = container.getExtra(EXTRA_ENABLED, "");
-        }
-
-        int limit = parsePositiveOrZero(savedLimit);
-        if (savedLimit.isEmpty()) {
-            int oldIndex = parsePositiveOrZero(oldPreset);
-            int[] oldValues = {0, 30, 60, 90, 120};
-            limit = oldIndex >= 0 && oldIndex < oldValues.length ? oldValues[oldIndex] : 0;
-        }
-
-        if ("0".equals(oldEnabled)) limit = 0;
+        int limit = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcutStore);
 
         if (limit >= SLIDER_MAX_FPS || (limit > 0 && limit % STEP_FPS != 0)) {
             slider.setProgress(CUSTOM_POSITION);
@@ -250,15 +222,7 @@ public class FpsLimiterControl extends LinearLayout {
             // Share the session object so later sidebar saves cannot overwrite
             // the FPS limit with a stale copy of the shortcut metadata.
             Shortcut shortcutStore = activity.getShortcut();
-            if (shortcutStore != null) {
-                shortcutStore.putExtra(EXTRA_ENABLED, null);
-                shortcutStore.putExtra(EXTRA_LIMIT, String.valueOf(chosen));
-                shortcutStore.saveData();
-            } else {
-                container.putExtra(EXTRA_ENABLED, null);
-                container.putExtra(EXTRA_LIMIT, String.valueOf(chosen));
-                container.saveData();
-            }
+            PrismFrameRatePolicy.writeActiveTargetFpsLimit(container, shortcutStore, chosen, true);
         }
 
         XServerRendererView renderer = activity.getXServerView();
@@ -282,7 +246,7 @@ public class FpsLimiterControl extends LinearLayout {
         if (position < CUSTOM_POSITION) return position * STEP_FPS;
 
         int custom = parsePositiveOrZero(customValue.getText().toString());
-        return custom > 0 ? custom : SLIDER_MAX_FPS;
+        return custom > 0 ? PrismFrameRatePolicy.clampFpsLimit(custom) : SLIDER_MAX_FPS;
     }
 
     public void refreshLocale() {
