@@ -51,7 +51,7 @@ public class EnvVars implements Iterable<String> {
         for (Map.Entry<String, String> entry : incoming.data.entrySet()) {
             String key = entry.getKey();
             String value = entry.getValue();
-            if ("DXVK_CONFIG".equals(key)) {
+            if ("DXVK_CONFIG".equals(key) || "WINEDLLOVERRIDES".equals(key)) {
                 mergeKeyValue(key, value, ";");
             } else if ("MESA_VK_WSI_DEBUG".equals(key)
                     || "VKD3D_CONFIG".equals(key)

@@ -537,7 +537,19 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             execEnvVars.putAllMergingCompositeKeys(this.envVars);
         }
 
-        applyAdaptiveTurnipDebug(execEnvVars, renderer);
+        String activeDriverVersion = "";
+        if (container != null) {
+            String rawGfx = shortcut != null
+                    ? shortcut.getExtra("graphicsDriverConfig", container.getGraphicsDriverConfig())
+                    : container.getGraphicsDriverConfig();
+            if (rawGfx != null && !rawGfx.isEmpty()) {
+                String parsedVer = com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
+                        .parseGraphicsDriverConfig(rawGfx).get("version");
+                if (parsedVer != null) activeDriverVersion = parsedVer;
+            }
+        }
+        applyAdaptiveTurnipDebug(execEnvVars, renderer, activeDriverVersion);
+        stripUnsafeFdDevFeatures(execEnvVars, android.os.Build.MANUFACTURER);
 
         String finalPreload = mergePreloadValue(ld_preload, userPreload);
         Log.d("GuestLauncher", "Final LD_PRELOAD: " + finalPreload);
@@ -600,14 +612,21 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         });
     }
 
-    private static final java.util.regex.Pattern ADRENO_8XX_PATTERN =
-            java.util.regex.Pattern.compile("adreno\\s*(?:\\(tm\\)\\s*)?8\\d{2}", java.util.regex.Pattern.CASE_INSENSITIVE);
-
     public static boolean isAdreno8xxRenderer(String gpuRenderer) {
-        return gpuRenderer != null && ADRENO_8XX_PATTERN.matcher(gpuRenderer).find();
+        if (gpuRenderer == null) return false;
+        com.winlator.cmod.core.GpuFamily family = com.winlator.cmod.core.PrismHardwareTuning.classifyGpuFamily(gpuRenderer);
+        return family == com.winlator.cmod.core.GpuFamily.ADRENO_85X
+                || family == com.winlator.cmod.core.GpuFamily.ADRENO_84X
+                || family == com.winlator.cmod.core.GpuFamily.ADRENO_83X
+                || family == com.winlator.cmod.core.GpuFamily.ADRENO_825
+                || family == com.winlator.cmod.core.GpuFamily.ADRENO_810_812;
     }
 
     public static void applyAdaptiveTurnipDebug(EnvVars execEnvVars, String gpuRenderer) {
+        applyAdaptiveTurnipDebug(execEnvVars, gpuRenderer, "");
+    }
+
+    public static void applyAdaptiveTurnipDebug(EnvVars execEnvVars, String gpuRenderer, String graphicsDriverVersion) {
         if (execEnvVars == null) return;
         String current = execEnvVars.get("TU_DEBUG");
         if (current != null && !current.trim().isEmpty()) {
@@ -618,8 +637,41 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             }
             execEnvVars.remove("TU_DEBUG");
         }
-        if (!execEnvVars.has("TU_AUTOTUNE_ALGO") && isAdreno8xxRenderer(gpuRenderer)) {
+        if (graphicsDriverVersion == null || graphicsDriverVersion.trim().isEmpty()
+                || com.winlator.cmod.core.PrismHardwareTuning.isProprietaryDriverVersion(graphicsDriverVersion)) {
+            return;
+        }
+        if (!execEnvVars.has("TU_AUTOTUNE_ALGO")
+                && com.winlator.cmod.core.PrismHardwareTuning.needsTurnipSysmemForRenderer(gpuRenderer)) {
             execEnvVars.put("TU_DEBUG", "sysmem");
+        }
+    }
+
+    /**
+     * Strips Samsung-OneUI-specific FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1 on non-Samsung devices
+     * (prevents tile corruption on Odin 2 / OnePlus / Xiaomi Adreno 740 hardware).
+     */
+    public static void stripUnsafeFdDevFeatures(EnvVars envVars, String manufacturer) {
+        if (envVars == null || !envVars.has("FD_DEV_FEATURES")) return;
+        if (manufacturer != null && manufacturer.toLowerCase(Locale.ROOT).contains("samsung")) return;
+        String raw = envVars.get("FD_DEV_FEATURES");
+        if (raw == null || raw.trim().isEmpty()) return;
+        if (!raw.toLowerCase(Locale.ROOT).contains("enable_tp_ubwc_flag_hint")) return;
+
+        String delimiter = raw.contains(":") ? ":" : ",";
+        String[] parts = raw.split(java.util.regex.Pattern.quote(delimiter));
+        StringBuilder kept = new StringBuilder();
+        for (String part : parts) {
+            String trimmed = part != null ? part.trim() : "";
+            if (trimmed.isEmpty()) continue;
+            if (trimmed.equalsIgnoreCase("enable_tp_ubwc_flag_hint=1")) continue;
+            if (kept.length() > 0) kept.append(delimiter);
+            kept.append(trimmed);
+        }
+        if (kept.length() == 0) {
+            envVars.remove("FD_DEV_FEATURES");
+        } else {
+            envVars.put("FD_DEV_FEATURES", kept.toString());
         }
     }
 

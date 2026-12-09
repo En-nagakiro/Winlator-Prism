@@ -103,11 +103,12 @@ class PrismRuntimePlumbingTest {
         val env = EnvVars()
         env.mergeTokens("MESA_VK_WSI_DEBUG", "sw", ",")
         env.mergeTokens("MESA_VK_WSI_DEBUG", "forcesync", ",")
-        env.putAllMergingCompositeKeys(EnvVars("MESA_VK_WSI_DEBUG=sw,extra VKD3D_CONFIG=nodxr"))
-        env.putAllMergingCompositeKeys(EnvVars("VKD3D_CONFIG=single_queue,nodxr"))
+        env.putAllMergingCompositeKeys(EnvVars("MESA_VK_WSI_DEBUG=sw,extra VKD3D_CONFIG=nodxr WINEDLLOVERRIDES=d3dx9_43=n,b"))
+        env.putAllMergingCompositeKeys(EnvVars("VKD3D_CONFIG=single_queue,nodxr WINEDLLOVERRIDES=icu=n;d3dx9_43=native,builtin"))
 
         assertEquals("sw,forcesync,extra", env.get("MESA_VK_WSI_DEBUG"))
         assertEquals("nodxr,single_queue", env.get("VKD3D_CONFIG"))
+        assertEquals("d3dx9_43=native,builtin;icu=n", env.get("WINEDLLOVERRIDES"))
     }
 
     @Test
@@ -151,12 +152,34 @@ class PrismRuntimePlumbingTest {
         assertFalse(GuestProgramLauncherComponent.isAdreno8xxRenderer("Mali-G720"))
         assertFalse(GuestProgramLauncherComponent.isAdreno8xxRenderer("Samsung Xclipse 940"))
 
-        // Adreno 8xx without user TU_DEBUG -> sysmem enabled.
-        val adreno8 = EnvVars("WINEESYNC=1")
-        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno8, "Adreno (TM) 830")
-        assertEquals("sysmem", adreno8.get("TU_DEBUG"))
+        // Adreno 830 (broken GMEM) without user TU_DEBUG -> sysmem enabled.
+        val adreno830 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830, "Adreno (TM) 830", "Turnip_v27.0.0-R3")
+        assertEquals("sysmem", adreno830.get("TU_DEBUG"))
 
-        // Adreno 7xx without user TU_DEBUG -> unset (preserves GMEM/autotuner).
+        // Adreno 840 / 850 / 825 (working GMEM) without user TU_DEBUG -> keep GMEM enabled!
+        val adreno840 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno840, "Adreno (TM) 840", "Turnip_v27.0.0-R3")
+        assertFalse(adreno840.has("TU_DEBUG"))
+
+        val adreno825 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno825, "Adreno (TM) 825", "Turnip_v27.0.0-R3")
+        assertFalse(adreno825.has("TU_DEBUG"))
+
+        // Proprietary Qualcomm / System / blank driver on Adreno 830 -> do not inject Turnip-only sysmem.
+        val adreno830Proprietary = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830Proprietary, "Adreno (TM) 830", "v891.17")
+        assertFalse(adreno830Proprietary.has("TU_DEBUG"))
+
+        val adreno830PrefixedProp = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830PrefixedProp, "Adreno (TM) 830", "Adreno_v891.17")
+        assertFalse(adreno830PrefixedProp.has("TU_DEBUG"))
+
+        val adreno830BlankDriver = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830BlankDriver, "Adreno (TM) 830", "")
+        assertFalse(adreno830BlankDriver.has("TU_DEBUG"))
+
+        // Adreno 7xx flagship without user TU_DEBUG -> unset (preserves GMEM/autotuner).
         val adreno7 = EnvVars("WINEESYNC=1")
         GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno7, "Adreno (TM) 740")
         assertFalse(adreno7.has("TU_DEBUG"))

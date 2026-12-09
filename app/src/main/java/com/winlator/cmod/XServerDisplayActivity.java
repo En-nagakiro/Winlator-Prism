@@ -1545,6 +1545,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 com.winlator.cmod.core.OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut);
             envVars.putAllMergingCompositeKeys(shortcut != null ? shortcut.getEffectiveEnvVars() : container.getEnvVars());
             applyImmediatePresentImageCount(envVars, graphicsDriverConfig);
+            GuestProgramLauncherComponent.stripUnsafeFdDevFeatures(envVars, android.os.Build.MANUFACTURER);
 
             applyOpenGLDriverEnvVars();
 
