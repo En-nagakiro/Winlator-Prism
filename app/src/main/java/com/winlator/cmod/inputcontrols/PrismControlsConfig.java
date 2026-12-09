@@ -15,6 +15,11 @@ public final class PrismControlsConfig {
     public static final String KEY_IDLE_FADE = "prism_controls_idle_fade";
     public static final String KEY_SLIDE_ACROSS = "prism_controls_slide_across";
     public static final String KEY_HAPTICS_ENABLED = "touchscreen_haptics_enabled";
+    public static final String KEY_CAMERA_SENSITIVITY = "prism_controls_camera_sensitivity";
+
+    public static final float CAMERA_SENSITIVITY_MIN = 0.3f;
+    public static final float CAMERA_SENSITIVITY_MAX = 2.5f;
+    public static final float CAMERA_SENSITIVITY_DEFAULT = 1.0f;
 
     public static final int STYLE_PRISM_GLASS = 0;
     public static final int STYLE_MINIMAL_OUTLINE = 1;
@@ -22,6 +27,8 @@ public final class PrismControlsConfig {
 
     public static final long IDLE_FADE_DELAY_MS = 3000L;
     public static final float IDLE_FADE_MIN_MULTIPLIER = 0.36f;
+    public static final long UTILITY_IDLE_FADE_DELAY_MS = 2500L;
+    public static final float UTILITY_IDLE_FADE_MIN_MULTIPLIER = 0.20f;
 
     private PrismControlsConfig() {}
 
@@ -67,5 +74,25 @@ public final class PrismControlsConfig {
     public static void setHapticsEnabled(SharedPreferences prefs, boolean enabled) {
         if (prefs == null) return;
         prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply();
+    }
+
+    public static float clampCameraSensitivity(float value) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) return CAMERA_SENSITIVITY_DEFAULT;
+        return Math.max(CAMERA_SENSITIVITY_MIN, Math.min(CAMERA_SENSITIVITY_MAX, value));
+    }
+
+    public static float getCameraSensitivity(SharedPreferences prefs) {
+        if (prefs == null) return CAMERA_SENSITIVITY_DEFAULT;
+        return clampCameraSensitivity(prefs.getFloat(KEY_CAMERA_SENSITIVITY, CAMERA_SENSITIVITY_DEFAULT));
+    }
+
+    public static float getCameraSensitivity(Context context) {
+        if (context == null) return CAMERA_SENSITIVITY_DEFAULT;
+        return getCameraSensitivity(PreferenceManager.getDefaultSharedPreferences(context));
+    }
+
+    public static void setCameraSensitivity(SharedPreferences prefs, float value) {
+        if (prefs == null) return;
+        prefs.edit().putFloat(KEY_CAMERA_SENSITIVITY, clampCameraSensitivity(value)).apply();
     }
 }
