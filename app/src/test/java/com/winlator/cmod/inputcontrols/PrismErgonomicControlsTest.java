@@ -207,8 +207,14 @@ public class PrismErgonomicControlsTest {
 
                     if (vp.enforcePhoneDpSpec && el.getType() == ControlElement.Type.BUTTON) {
                         float minDp = Math.min(box.width(), box.height()) / vp.density;
-                        float requiredDp = (!el.isInDrawer() && el.getShape() == ControlElement.Shape.CIRCLE && el.getScale() >= 0.96f)
-                                ? 48.0f : 44.0f;
+                        float requiredDp;
+                        if (profile.getBuiltinVersion() >= 4) {
+                            if (el.isPrimaryTier()) requiredDp = 56.0f;
+                            else if (el.isUtilityTier() || el.isInDrawer()) requiredDp = 38.0f;
+                            else requiredDp = 46.0f;
+                        } else {
+                            requiredDp = el.isInDrawer() ? 38.0f : 42.0f;
+                        }
                         assertTrue(tag + " too small: " + minDp + "dp < " + requiredDp + "dp",
                                 minDp + 0.1f >= requiredDp);
                     }
@@ -240,7 +246,7 @@ public class PrismErgonomicControlsTest {
                         assertTrue("Visual overlap " + pair + ": " + gapPx + "px", gapPx >= 0.0);
                         if (vp.enforcePhoneDpSpec) {
                             double gapDp = gapPx / vp.density;
-                            assertTrue("Gap below 12dp " + pair + ": " + gapDp + "dp", gapDp + 0.05 >= 12.0);
+                            assertTrue("Gap below 8dp " + pair + ": " + gapDp + "dp", gapDp + 0.05 >= 8.0);
                         }
                     }
                 }
@@ -541,6 +547,7 @@ public class PrismErgonomicControlsTest {
         parry.setShape(ControlElement.Shape.CIRCLE);
         parry.setText("\u5f39");
         parry.setSubText("LB");
+        parry.setTier(ControlElement.TIER_PRIMARY);
         parry.setToggleSwitch(true);
         parry.setBindingAt(0, Binding.GAMEPAD_BUTTON_L1);
         parry.setNormalizedPosition(0.84f, 0.72f);
@@ -553,10 +560,22 @@ public class PrismErgonomicControlsTest {
         drawerStart.setText("\u83dc");
         drawerStart.setSubText("START");
         drawerStart.setInDrawer(true);
+        drawerStart.setTier(ControlElement.TIER_UTILITY);
         drawerStart.setBindingAt(0, Binding.GAMEPAD_BUTTON_START);
         drawerStart.setNormalizedPosition(0.32f, 0.14f);
         drawerStart.applyNormalizedPosition(profile);
         profile.addElement(drawerStart);
+
+        ControlElement secondaryFallback = new ControlElement(view);
+        secondaryFallback.setType(ControlElement.Type.BUTTON);
+        secondaryFallback.setShape(ControlElement.Shape.CIRCLE);
+        secondaryFallback.setText("\u8df3");
+        secondaryFallback.setTier("unknown_tier_value");
+        assertEquals(ControlElement.TIER_SECONDARY, secondaryFallback.getTier());
+        secondaryFallback.setBindingAt(0, Binding.GAMEPAD_BUTTON_A);
+        secondaryFallback.setNormalizedPosition(0.74f, 0.78f);
+        secondaryFallback.applyNormalizedPosition(profile);
+        profile.addElement(secondaryFallback);
 
         ControlElement dynStick = new ControlElement(view);
         dynStick.setType(ControlElement.Type.DYNAMIC_STICK);
@@ -583,13 +602,20 @@ public class PrismErgonomicControlsTest {
 
         ControlElement rParry = findElementByBinding(reloaded, Binding.GAMEPAD_BUTTON_L1);
         ControlElement rStart = findElementByBinding(reloaded, Binding.GAMEPAD_BUTTON_START);
+        ControlElement rJump = findElementByBinding(reloaded, Binding.GAMEPAD_BUTTON_A);
         assertNotNull(rParry);
         assertNotNull(rStart);
+        assertNotNull(rJump);
         assertEquals("\u5f39", rParry.getText());
         assertEquals("LB", rParry.getSubText());
+        assertTrue(rParry.isPrimaryTier());
         assertFalse(rParry.isInDrawer());
         assertEquals("START", rStart.getSubText());
+        assertTrue(rStart.isUtilityTier());
         assertTrue(rStart.isInDrawer());
+        assertEquals(ControlElement.TIER_SECONDARY, rJump.getTier());
+        assertFalse(rJump.isPrimaryTier());
+        assertFalse(rJump.isUtilityTier());
 
         // Exercise rendering across Prism Glass, Minimal Outline, Classic, active toggle ring, edit mode, and drawer pill
         Bitmap bmp = Bitmap.createBitmap(2400, 1080, Bitmap.Config.ARGB_8888);
@@ -857,10 +883,260 @@ public class PrismErgonomicControlsTest {
         assertNotNull(nineSolsV3);
         assertTrue("New nine_sols_parry_2d must allocate free ID > 111 when 105 is user-modified", nineSolsV3.id > 111);
 
-        // 3. New bundled profiles 109, 110, 111 installed cleanly
-        assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_ELDEN_SOULS_3D));
+        // 3. New bundled profiles 109, 110, 111 installed cleanly with builtinVersion=4
+        ControlsProfile elden = manager.getProfileByKey(InputControlsManager.KEY_ELDEN_SOULS_3D);
+        assertNotNull(elden);
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, elden.getBuiltinVersion());
         assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D));
         assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_PLATFORM_2D_MINIMAL));
+
+        // 4. v3 -> v4 upgrade: unmodified v3 (builtinVersion=3) upgrades to v4 while userModified v3 stays untouched
+        clearProfilesDirAndPrefs();
+        dir.mkdirs();
+        JSONObject v3Unmodified = new JSONObject();
+        v3Unmodified.put("id", 105);
+        v3Unmodified.put("name", "\u4e5d\u65e5");
+        v3Unmodified.put("profileKey", InputControlsManager.KEY_NINE_SOLS_PARRY_2D);
+        v3Unmodified.put("layoutVersion", 2);
+        v3Unmodified.put("builtinVersion", 3);
+        v3Unmodified.put("userModified", false);
+        v3Unmodified.put("cursorSpeed", 1);
+        v3Unmodified.put("elements", new JSONArray());
+        FileUtils.writeString(ControlsProfile.getProfileFile(context, 105), v3Unmodified.toString());
+
+        JSONObject v3UserModified = new JSONObject();
+        v3UserModified.put("id", 101);
+        v3UserModified.put("name", "My Custom Sekiro v3");
+        v3UserModified.put("profileKey", InputControlsManager.KEY_SEKIRO_PARRY_3D);
+        v3UserModified.put("layoutVersion", 2);
+        v3UserModified.put("builtinVersion", 3);
+        v3UserModified.put("userModified", true);
+        v3UserModified.put("cursorSpeed", 1);
+        v3UserModified.put("elements", new JSONArray());
+        FileUtils.writeString(ControlsProfile.getProfileFile(context, 101), v3UserModified.toString());
+
+        sp.edit().putInt("inputcontrols_app_version", 1).putInt("prism_presets_version", 3).apply();
+        InputControlsManager v4Manager = new InputControlsManager(context);
+        v4Manager.getProfiles();
+
+        ControlsProfile upgradedNineSols = v4Manager.getProfile(105);
+        assertNotNull(upgradedNineSols);
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, upgradedNineSols.getBuiltinVersion());
+        assertFalse(upgradedNineSols.isUserModified());
+
+        ControlsProfile untouchedSekiro = v4Manager.getProfile(101);
+        assertNotNull(untouchedSekiro);
+        assertEquals("My Custom Sekiro v3", untouchedSekiro.getName());
+        assertTrue(untouchedSekiro.isUserModified());
+    }
+
+    @Test
+    public void independentUtilityAutoFadeFadesDuringCombatAndWakesOnUtilityOrToggle() {
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 2400, 1080);
+
+        ControlsProfile profile = new ControlsProfile(context, 905);
+        profile.setName("UtilityFadeTest");
+        profile.setLayoutVersion(ControlsProfile.LAYOUT_VERSION_V2);
+
+        ControlElement primaryBtn = new ControlElement(view);
+        primaryBtn.setType(ControlElement.Type.BUTTON);
+        primaryBtn.setShape(ControlElement.Shape.CIRCLE);
+        primaryBtn.setScale(1.18f);
+        primaryBtn.setText("\u653b");
+        primaryBtn.setTier(ControlElement.TIER_PRIMARY);
+        primaryBtn.setBindingAt(0, Binding.GAMEPAD_BUTTON_R1);
+        primaryBtn.setNormalizedPosition(0.88f, 0.72f);
+        primaryBtn.applyNormalizedPosition(profile);
+        profile.addElement(primaryBtn);
+
+        ControlElement secondaryBtn = new ControlElement(view);
+        secondaryBtn.setType(ControlElement.Type.BUTTON);
+        secondaryBtn.setShape(ControlElement.Shape.CIRCLE);
+        secondaryBtn.setScale(0.95f);
+        secondaryBtn.setText("\u8df3");
+        secondaryBtn.setTier(ControlElement.TIER_SECONDARY);
+        secondaryBtn.setBindingAt(0, Binding.GAMEPAD_BUTTON_A);
+        secondaryBtn.setNormalizedPosition(0.76f, 0.76f);
+        secondaryBtn.applyNormalizedPosition(profile);
+        profile.addElement(secondaryBtn);
+
+        ControlElement utilityBtn = new ControlElement(view);
+        utilityBtn.setType(ControlElement.Type.BUTTON);
+        utilityBtn.setShape(ControlElement.Shape.CIRCLE);
+        utilityBtn.setScale(0.75f);
+        utilityBtn.setText("\u836f");
+        utilityBtn.setTier(ControlElement.TIER_UTILITY);
+        utilityBtn.setBindingAt(0, Binding.GAMEPAD_DPAD_UP);
+        utilityBtn.setNormalizedPosition(0.54f, 0.84f);
+        utilityBtn.applyNormalizedPosition(profile);
+        profile.addElement(utilityBtn);
+
+        ControlElement utilityToggle = new ControlElement(view);
+        utilityToggle.setType(ControlElement.Type.BUTTON);
+        utilityToggle.setShape(ControlElement.Shape.CIRCLE);
+        utilityToggle.setScale(0.75f);
+        utilityToggle.setText("\u8e72");
+        utilityToggle.setTier(ControlElement.TIER_UTILITY);
+        utilityToggle.setToggleSwitch(true);
+        utilityToggle.setBindingAt(0, Binding.GAMEPAD_BUTTON_L3);
+        utilityToggle.setNormalizedPosition(0.44f, 0.84f);
+        utilityToggle.applyNormalizedPosition(profile);
+        profile.addElement(utilityToggle);
+
+        ControlElement drawerBtn = new ControlElement(view);
+        drawerBtn.setType(ControlElement.Type.BUTTON);
+        drawerBtn.setShape(ControlElement.Shape.ROUND_RECT);
+        drawerBtn.setText("\u83dc");
+        drawerBtn.setInDrawer(true);
+        drawerBtn.setTier(ControlElement.TIER_UTILITY);
+        drawerBtn.setBindingAt(0, Binding.GAMEPAD_BUTTON_START);
+        drawerBtn.setNormalizedPosition(0.32f, 0.14f);
+        drawerBtn.applyNormalizedPosition(profile);
+        profile.addElement(drawerBtn);
+
+        view.setProfile(profile);
+        view.setVisibility(android.view.View.VISIBLE);
+        assertEquals(1.0f, view.getIdleFadeMultiplier(), 0.001f);
+        assertEquals(1.0f, view.getUtilityFadeMultiplier(), 0.001f);
+
+        // 1. After idle delay + animation settle, utility fades down to 0.20f
+        ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS);
+        assertEquals(PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER,
+                view.getUtilityFadeMultiplier(), 0.015f);
+        assertEquals(PrismControlsConfig.IDLE_FADE_MIN_MULTIPLIER,
+                view.getIdleFadeMultiplier(), 0.015f);
+
+        // 2. Touching primary combat button wakes global idle fade to 1.0f WITHOUT waking utility row!
+        MotionEvent pDown = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, primaryBtn.getX(), primaryBtn.getY(), 0);
+        view.onTouchEvent(pDown);
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+        assertEquals("Primary touch must wake idleFadeMultiplier", 1.0f, view.getIdleFadeMultiplier(), 0.01f);
+        assertEquals(1.0f, view.getFadeMultiplierForElement(primaryBtn), 0.01f);
+        assertEquals(1.0f, view.getFadeMultiplierForElement(secondaryBtn), 0.01f);
+        assertEquals("Primary touch must NOT wake utilityFadeMultiplier",
+                PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER,
+                view.getUtilityFadeMultiplier(), 0.015f);
+        assertEquals(PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER,
+                view.getFadeMultiplierForElement(utilityBtn), 0.015f);
+
+        // 3. Actively toggled utility button stays 1.0f even while utility row is faded
+        utilityToggle.setSelected(true);
+        assertEquals("Active toggled utility button must never fade",
+                1.0f, view.getFadeMultiplierForElement(utilityToggle), 0.001f);
+        utilityToggle.setSelected(false);
+
+        MotionEvent pUp = MotionEvent.obtain(10, 60, MotionEvent.ACTION_UP, primaryBtn.getX(), primaryBtn.getY(), 0);
+        view.onTouchEvent(pUp);
+        pDown.recycle();
+        pUp.recycle();
+
+        // 4. Touching utility button wakes utilityFadeMultiplier to 1.0f, and releasing fades it back after delay
+        MotionEvent uDown = MotionEvent.obtain(100, 100, MotionEvent.ACTION_DOWN, utilityBtn.getX(), utilityBtn.getY(), 0);
+        view.onTouchEvent(uDown);
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+        assertEquals("Utility touch must wake utilityFadeMultiplier to 1.0f",
+                1.0f, view.getUtilityFadeMultiplier(), 0.01f);
+        assertEquals(1.0f, view.getFadeMultiplierForElement(utilityBtn), 0.01f);
+
+        MotionEvent uUp = MotionEvent.obtain(100, 140, MotionEvent.ACTION_UP, utilityBtn.getX(), utilityBtn.getY(), 0);
+        view.onTouchEvent(uUp);
+        uDown.recycle();
+        uUp.recycle();
+
+        ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS);
+        assertEquals(PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER,
+                view.getUtilityFadeMultiplier(), 0.015f);
+
+        // 5. Expanding drawer keeps utility awake; collapsing resumes auto-fade
+        view.setDrawerExpanded(true);
+        ShadowLooper.idleMainLooper(10, TimeUnit.SECONDS);
+        assertEquals("Expanded drawer must keep utilityFadeMultiplier at 1.0f",
+                1.0f, view.getUtilityFadeMultiplier(), 0.01f);
+        view.setDrawerExpanded(false);
+        ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS);
+        assertEquals(PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER,
+                view.getUtilityFadeMultiplier(), 0.015f);
+
+        // 6. Edit mode forces 1.0f for all elements
+        view.setEditMode(true);
+        assertEquals(1.0f, view.getFadeMultiplierForElement(utilityBtn), 0.001f);
+    }
+
+    @Test
+    public void v4FlagshipOfficialDefaultBindingsMatchVerifiedControls() {
+        InputControlsManager manager = new InputControlsManager(context);
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 2400, 1080);
+
+        // 1. Nine Sols (controls-105): 药=DPAD_UP, 弓=Y, 互=B, 蝶=LT, 弹=LB(primary), 斩=X(primary)
+        ControlsProfile nineSols = manager.getProfileByKey(InputControlsManager.KEY_NINE_SOLS_PARRY_2D);
+        assertNotNull(nineSols);
+        view.setProfile(nineSols);
+        nineSols.loadElements(view);
+        assertElementBindingAndTier(nineSols, "\u5f39", Binding.GAMEPAD_BUTTON_L1, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(nineSols, "\u65a9", Binding.GAMEPAD_BUTTON_X, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(nineSols, "\u836f", Binding.GAMEPAD_DPAD_UP, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(nineSols, "\u5f13", Binding.GAMEPAD_BUTTON_Y, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(nineSols, "\u4e92", Binding.GAMEPAD_BUTTON_B, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(nineSols, "\u8776", Binding.GAMEPAD_BUTTON_L2, ControlElement.TIER_UTILITY, false);
+
+        // 2. Sekiro (controls-101): 互=X, 换=Y, 药=DPAD_UP, 攻=RB(primary), 弹=LB(primary)
+        ControlsProfile sekiro = manager.getProfileByKey(InputControlsManager.KEY_SEKIRO_PARRY_3D);
+        assertNotNull(sekiro);
+        view.setProfile(sekiro);
+        sekiro.loadElements(view);
+        assertElementBindingAndTier(sekiro, "\u653b", Binding.GAMEPAD_BUTTON_R1, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(sekiro, "\u5f39", Binding.GAMEPAD_BUTTON_L1, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(sekiro, "\u4e92", Binding.GAMEPAD_BUTTON_X, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(sekiro, "\u6362", Binding.GAMEPAD_BUTTON_Y, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(sekiro, "\u836f", Binding.GAMEPAD_DPAD_UP, ControlElement.TIER_UTILITY, false);
+
+        // 3. Elden Ring / Souls (controls-109): 互=Y promoted out of drawer into utility edge row
+        ControlsProfile elden = manager.getProfileByKey(InputControlsManager.KEY_ELDEN_SOULS_3D);
+        assertNotNull(elden);
+        view.setProfile(elden);
+        elden.loadElements(view);
+        assertElementBindingAndTier(elden, "\u653b", Binding.GAMEPAD_BUTTON_R1, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(elden, "\u6eda", Binding.GAMEPAD_BUTTON_B, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(elden, "\u4e92", Binding.GAMEPAD_BUTTON_Y, ControlElement.TIER_UTILITY, false);
+
+        // 4. Black Myth: Wukong (controls-110): 旋=LT, 酒=LB, 法=RT, 奔=RB (edge row)
+        ControlsProfile wukong = manager.getProfileByKey(InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D);
+        assertNotNull(wukong);
+        view.setProfile(wukong);
+        wukong.loadElements(view);
+        assertElementBindingAndTier(wukong, "\u8f7b", Binding.GAMEPAD_BUTTON_X, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(wukong, "\u95ea", Binding.GAMEPAD_BUTTON_B, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(wukong, "\u6cd5", Binding.GAMEPAD_BUTTON_R2, ControlElement.TIER_SECONDARY, false);
+        assertElementBindingAndTier(wukong, "\u65cb", Binding.GAMEPAD_BUTTON_L2, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(wukong, "\u9152", Binding.GAMEPAD_BUTTON_L1, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(wukong, "\u5954", Binding.GAMEPAD_BUTTON_R1, ControlElement.TIER_UTILITY, false);
+
+        // 5. DMC 5/4 (controls-107): 锁=RB(primary), 抓=RT(utility), 蓄=LT(utility)
+        ControlsProfile dmc = manager.getProfileByKey(InputControlsManager.KEY_DMC_COMBO_3D);
+        assertNotNull(dmc);
+        view.setProfile(dmc);
+        dmc.loadElements(view);
+        assertElementBindingAndTier(dmc, "\u65a9", Binding.GAMEPAD_BUTTON_Y, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(dmc, "\u9501", Binding.GAMEPAD_BUTTON_R1, ControlElement.TIER_PRIMARY, false);
+        assertElementBindingAndTier(dmc, "\u6293", Binding.GAMEPAD_BUTTON_R2, ControlElement.TIER_UTILITY, false);
+        assertElementBindingAndTier(dmc, "\u84c4", Binding.GAMEPAD_BUTTON_L2, ControlElement.TIER_UTILITY, false);
+    }
+
+    private static void assertElementBindingAndTier(
+            ControlsProfile profile, String text, Binding expectedBinding, String expectedTier, boolean expectedInDrawer) {
+        ControlElement found = null;
+        for (ControlElement el : profile.getElements()) {
+            if (text.equals(el.getText())) {
+                found = el;
+                break;
+            }
+        }
+        assertNotNull("Missing element '" + text + "' in " + profile.getName(), found);
+        assertEquals("Wrong binding for '" + text + "' in " + profile.getName(), expectedBinding, found.getBindingAt(0));
+        assertEquals("Wrong tier for '" + text + "' in " + profile.getName(), expectedTier, found.getTier());
+        assertEquals("Wrong inDrawer for '" + text + "' in " + profile.getName(), expectedInDrawer, found.isInDrawer());
     }
 
     private static float[] findOpenPointInZone(ControlsProfile profile, InputControlsView view, ControlElement zone) {

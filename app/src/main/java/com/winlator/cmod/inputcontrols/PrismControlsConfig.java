@@ -27,6 +27,8 @@ public final class PrismControlsConfig {
 
     public static final long IDLE_FADE_DELAY_MS = 3000L;
     public static final float IDLE_FADE_MIN_MULTIPLIER = 0.36f;
+    public static final long UTILITY_IDLE_FADE_DELAY_MS = 2500L;
+    public static final float UTILITY_IDLE_FADE_MIN_MULTIPLIER = 0.20f;
 
     private PrismControlsConfig() {}
 

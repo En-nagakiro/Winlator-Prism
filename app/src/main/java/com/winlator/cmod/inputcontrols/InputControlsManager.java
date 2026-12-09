@@ -53,7 +53,7 @@ public class InputControlsManager {
     public static final String KEY_ISOMETRIC_ACTION_SHMUP = "isometric_action_shmup";
     public static final String KEY_STANDARD_GAMEPAD = "standard_gamepad";
 
-    public static final int PRISM_PRESETS_VERSION = 3;
+    public static final int PRISM_PRESETS_VERSION = 4;
     private static final int MAX_BUILTIN_PRISM_ID = 111;
 
     private static final Map<String, String> LEGACY_KEY_ALIASES = new HashMap<>();

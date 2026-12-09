@@ -2,7 +2,7 @@
   "id": 111,
   "profileKey": "platform_2d_minimal",
   "layoutVersion": 2,
-  "builtinVersion": 3,
+  "builtinVersion": 4,
   "userModified": false,
   "drawerToggleX": 0.5,
   "drawerToggleY": 0.068,
@@ -39,10 +39,11 @@
         "NONE",
         "NONE"
       ],
-      "scale": 1.1,
-      "x": 0.925,
-      "y": 0.79,
+      "scale": 1.18,
+      "x": 0.922,
+      "y": 0.785,
       "anchor": "right",
+      "tier": "primary",
       "toggleSwitch": false,
       "text": "A",
       "iconId": 0
@@ -56,46 +57,13 @@
         "NONE",
         "NONE"
       ],
-      "scale": 1.1,
-      "x": 0.815,
-      "y": 0.81,
+      "scale": 1.16,
+      "x": 0.818,
+      "y": 0.805,
       "anchor": "right",
+      "tier": "primary",
       "toggleSwitch": false,
       "text": "X",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_B",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.02,
-      "x": 0.935,
-      "y": 0.59,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "B",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_Y",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.0,
-      "x": 0.825,
-      "y": 0.61,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "Y",
       "iconId": 0
     },
     {
@@ -107,12 +75,31 @@
         "NONE",
         "NONE"
       ],
-      "scale": 1.0,
-      "x": 0.708,
-      "y": 0.76,
+      "scale": 0.95,
+      "x": 0.935,
+      "y": 0.61,
       "anchor": "right",
+      "tier": "secondary",
       "toggleSwitch": false,
       "text": "RT",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_B",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.838,
+      "y": 0.625,
+      "anchor": "right",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "B",
       "iconId": 0
     },
     {
@@ -124,12 +111,67 @@
         "NONE",
         "NONE"
       ],
-      "scale": 0.96,
-      "x": 0.712,
-      "y": 0.56,
+      "scale": 0.95,
+      "x": 0.722,
+      "y": 0.785,
       "anchor": "right",
+      "tier": "secondary",
       "toggleSwitch": false,
       "text": "RB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.422,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "LT",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.5,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "LB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_Y",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.578,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "Y",
       "iconId": 0
     },
     {
@@ -145,44 +187,9 @@
       "x": 0.095,
       "y": 0.27,
       "anchor": "left",
+      "tier": "utility",
       "toggleSwitch": false,
       "text": "",
-      "iconId": 0,
-      "inDrawer": true
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_L1",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 0.9,
-      "x": 0.215,
-      "y": 0.225,
-      "anchor": "left",
-      "toggleSwitch": false,
-      "text": "LB",
-      "iconId": 0,
-      "inDrawer": true
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_L2",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 0.9,
-      "x": 0.31,
-      "y": 0.225,
-      "anchor": "left",
-      "toggleSwitch": false,
-      "text": "LT",
       "iconId": 0,
       "inDrawer": true
     },
@@ -195,10 +202,11 @@
         "NONE",
         "NONE"
       ],
-      "scale": 1.04,
+      "scale": 0.96,
       "x": 0.43,
       "y": 0.225,
       "anchor": "top_center",
+      "tier": "utility",
       "toggleSwitch": false,
       "text": "",
       "iconId": 16,
@@ -213,10 +221,11 @@
         "NONE",
         "NONE"
       ],
-      "scale": 1.04,
+      "scale": 0.96,
       "x": 0.57,
       "y": 0.225,
       "anchor": "top_center",
+      "tier": "utility",
       "toggleSwitch": false,
       "text": "",
       "iconId": 15,

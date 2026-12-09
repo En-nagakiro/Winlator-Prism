@@ -19,6 +19,7 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
@@ -113,6 +114,8 @@ public class InputControlsView extends View {
     private final Handler prismAnimHandler = new Handler(Looper.getMainLooper());
     private float idleFadeMultiplier = 1.0f;
     private float idleFadeTarget = 1.0f;
+    private float utilityFadeMultiplier = 1.0f;
+    private float utilityFadeTarget = 1.0f;
     private boolean animScheduled = false;
     private long lastAnimNanos = 0L;
 
@@ -130,11 +133,21 @@ public class InputControlsView extends View {
         }
     };
 
+    private final Runnable enterUtilityIdleFadeRunnable = () -> {
+        if (!editMode && idleFadeEnabled && profile != null
+                && getVisibility() == View.VISIBLE
+                && !drawerExpanded
+                && !hasActiveUtilityTouch()) {
+            utilityFadeTarget = PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER;
+            startElementAnimations();
+        }
+    };
+
     private final Runnable animFrameRunnable = new Runnable() {
         @Override
         public void run() {
             animScheduled = false;
-            long now = System.nanoTime();
+            long now = SystemClock.elapsedRealtimeNanos();
             float dtSec = lastAnimNanos == 0L ? (1f / 60f) : ((now - lastAnimNanos) / 1_000_000_000f);
             dtSec = Math.max(0.001f, Math.min(0.05f, dtSec));
             lastAnimNanos = now;
@@ -153,6 +166,19 @@ public class InputControlsView extends View {
                 idleFadeMultiplier = idleFadeTarget;
             }
 
+            if (Math.abs(utilityFadeMultiplier - utilityFadeTarget) > 0.004f) {
+                float speed = utilityFadeTarget > utilityFadeMultiplier ? 24f : 5.0f;
+                float factor = 1f - (float) Math.exp(-speed * dtSec);
+                utilityFadeMultiplier += (utilityFadeTarget - utilityFadeMultiplier) * factor;
+                if (Math.abs(utilityFadeMultiplier - utilityFadeTarget) <= 0.004f) {
+                    utilityFadeMultiplier = utilityFadeTarget;
+                } else {
+                    needsMore = true;
+                }
+            } else {
+                utilityFadeMultiplier = utilityFadeTarget;
+            }
+
             if (profile != null && profile.isElementsLoaded()) {
                 for (ControlElement el : profile.getElements()) {
                     if (el.stepAnimations(dtSec)) needsMore = true;
@@ -162,7 +188,7 @@ public class InputControlsView extends View {
             invalidate();
             if (needsMore) {
                 animScheduled = true;
-                postOnAnimation(this);
+                scheduleAnimFrame();
             } else {
                 lastAnimNanos = 0L;
             }
@@ -184,10 +210,16 @@ public class InputControlsView extends View {
         hapticsEnabled = PrismControlsConfig.isHapticsEnabled(preferences);
         if (!idleFadeEnabled || editMode) {
             prismAnimHandler.removeCallbacks(enterIdleFadeRunnable);
+            prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
             idleFadeTarget = 1.0f;
             idleFadeMultiplier = 1.0f;
+            utilityFadeTarget = 1.0f;
+            utilityFadeMultiplier = 1.0f;
         } else {
             scheduleIdleFade();
+            if (utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
+                scheduleUtilityIdleFade();
+            }
         }
         invalidate();
     }
@@ -241,6 +273,11 @@ public class InputControlsView extends View {
             releaseDrawerElementTouches();
         }
         this.drawerExpanded = expanded;
+        if (expanded) {
+            wakeUtilityFromIdleFade();
+        } else {
+            scheduleUtilityIdleFade();
+        }
         invalidate();
     }
 
@@ -311,11 +348,75 @@ public class InputControlsView extends View {
         return editMode ? 1.0f : idleFadeMultiplier;
     }
 
+    public float getUtilityFadeMultiplier() {
+        return editMode ? 1.0f : utilityFadeMultiplier;
+    }
+
+    public float getFadeMultiplierForElement(ControlElement element) {
+        if (editMode) return 1.0f;
+        if (element != null && (element.isFingerDown() || element.isSelected())) return 1.0f;
+        if (element != null && element.isUtilityTier()) {
+            return Math.min(idleFadeMultiplier, utilityFadeMultiplier);
+        }
+        return idleFadeMultiplier;
+    }
+
+    private boolean hasActiveUtilityTouch() {
+        if (drawerTogglePointerId != -1) return true;
+        if (profile == null || !profile.isElementsLoaded()) return false;
+        for (ControlElement el : profile.getElements()) {
+            if (el.isFingerDown() && (el.isUtilityTier() || el.isInDrawer())) return true;
+        }
+        return false;
+    }
+
+    private void wakeUtilityFromIdleFade() {
+        prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
+        if (utilityFadeTarget < 1.0f || utilityFadeMultiplier < 0.995f) {
+            utilityFadeTarget = 1.0f;
+            startElementAnimations();
+        }
+    }
+
+    private void scheduleUtilityIdleFade() {
+        prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
+        if (!editMode && idleFadeEnabled && profile != null
+                && getVisibility() == View.VISIBLE
+                && !drawerExpanded
+                && !hasActiveUtilityTouch()) {
+            prismAnimHandler.postDelayed(enterUtilityIdleFadeRunnable, PrismControlsConfig.UTILITY_IDLE_FADE_DELAY_MS);
+        }
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (visibility == View.VISIBLE) {
+            if (!editMode && profile != null) {
+                scheduleIdleFade();
+                if (utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
+                    scheduleUtilityIdleFade();
+                }
+            }
+        } else {
+            prismAnimHandler.removeCallbacks(enterIdleFadeRunnable);
+            prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
+        }
+    }
+
+    private void scheduleAnimFrame() {
+        if (isAttachedToWindow()) {
+            postOnAnimation(animFrameRunnable);
+        } else {
+            prismAnimHandler.postDelayed(animFrameRunnable, 16L);
+        }
+    }
+
     public void startElementAnimations() {
         if (!animScheduled) {
             animScheduled = true;
-            lastAnimNanos = System.nanoTime();
-            postOnAnimation(animFrameRunnable);
+            lastAnimNanos = SystemClock.elapsedRealtimeNanos();
+            scheduleAnimFrame();
         }
     }
 
@@ -387,10 +488,12 @@ public class InputControlsView extends View {
         }
         if (enabled) {
             wakeFromIdleFade();
+            wakeUtilityFromIdleFade();
             deselectAllElements();
         } else {
             deselectAllElements();
             scheduleIdleFade();
+            scheduleUtilityIdleFade();
         }
         invalidate();
     }
@@ -693,7 +796,10 @@ public class InputControlsView extends View {
             if (!editMode && hasDrawerElements()) {
                 Rect pillRect = computeDrawerToggleBounds();
                 if (!pillRect.isEmpty() && Rect.intersects(drawClip, pillRect)) {
-                    float pillOpacity = Math.max(0.45f, overlayOpacity) * getIdleFadeMultiplier();
+                    float pillFade = drawerExpanded
+                            ? 1.0f
+                            : Math.min(getIdleFadeMultiplier(), getUtilityFadeMultiplier());
+                    float pillOpacity = Math.max(0.45f, overlayOpacity) * pillFade;
                     getPrismRenderer().drawDrawerTogglePill(canvas, pillRect, drawerExpanded, pillOpacity, controlsStyle);
                 }
             }
@@ -897,11 +1003,14 @@ public class InputControlsView extends View {
             deselectAllElements();
             refreshPrismPreferences();
             wakeFromIdleFade();
+            wakeUtilityFromIdleFade();
             scheduleIdleFade();
+            scheduleUtilityIdleFade();
         }
         else {
             this.profile = null;
             prismAnimHandler.removeCallbacks(enterIdleFadeRunnable);
+            prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
         }
     }
 
@@ -987,6 +1096,8 @@ public class InputControlsView extends View {
     @Override
     protected void onDetachedFromWindow() {
         prismAnimHandler.removeCallbacks(enterIdleFadeRunnable);
+        prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
+        prismAnimHandler.removeCallbacks(animFrameRunnable);
         removeCallbacks(animFrameRunnable);
         animScheduled = false;
         releaseActiveTouches();
@@ -1312,6 +1423,9 @@ public class InputControlsView extends View {
 
                     if (bestTarget != null && bestTarget.handleTouchDown(pointerId, x, y)) {
                         handled = true;
+                        if (bestTarget.isUtilityTier() || bestTarget.isInDrawer()) {
+                            wakeUtilityFromIdleFade();
+                        }
                         if (bestTarget.isSlideEligibleButton()) {
                             slideActivePointers.put(pointerId, bestTarget);
                             triggerTickHaptic();
@@ -1370,6 +1484,9 @@ public class InputControlsView extends View {
                                     slideOrigin.handleTouchUp(pid);
                                     if (nextBtn.handleTouchDown(pid, x, y)) {
                                         slideActivePointers.put(pid, nextBtn);
+                                        if (nextBtn.isUtilityTier() || nextBtn.isInDrawer()) {
+                                            wakeUtilityFromIdleFade();
+                                        }
                                         triggerTickHaptic();
                                     } else {
                                         slideActivePointers.remove(pid);
@@ -1391,10 +1508,24 @@ public class InputControlsView extends View {
                     if (pointerId == drawerTogglePointerId) {
                         drawerTogglePointerId = -1;
                         handled = true;
+                        if (!drawerExpanded && utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
+                            scheduleUtilityIdleFade();
+                        }
                         break;
                     }
                     slideActivePointers.remove(pointerId);
-                    for (ControlElement element : profile.getElements()) if (element.handleTouchUp(pointerId)) handled = true;
+                    boolean releasedUtility = false;
+                    for (ControlElement element : profile.getElements()) {
+                        boolean wasUtility = element.getCurrentPointerId() == pointerId
+                                && (element.isUtilityTier() || element.isInDrawer());
+                        if (element.handleTouchUp(pointerId)) {
+                            handled = true;
+                            if (wasUtility) releasedUtility = true;
+                        }
+                    }
+                    if (releasedUtility && !drawerExpanded && !hasActiveUtilityTouch()) {
+                        scheduleUtilityIdleFade();
+                    }
                     if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 case MotionEvent.ACTION_CANCEL:
@@ -1403,6 +1534,9 @@ public class InputControlsView extends View {
                     for (int i = 0; i < event.getPointerCount(); i++) {
                         int cancelledPointerId = event.getPointerId(i);
                         for (ControlElement element : profile.getElements()) element.handleTouchUp(cancelledPointerId);
+                    }
+                    if (!drawerExpanded && utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
+                        scheduleUtilityIdleFade();
                     }
                     if (touchpadView != null) touchpadView.onTouchEvent(event);
                     break;

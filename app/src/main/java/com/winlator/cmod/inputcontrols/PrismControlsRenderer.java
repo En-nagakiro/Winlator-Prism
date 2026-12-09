@@ -256,6 +256,7 @@ public final class PrismControlsRenderer {
         int accent = resolveSemanticAccent(element, rawLabel);
         boolean colored = isSemanticColored(element, rawLabel);
         boolean trigger = isTriggerButton(element);
+        int tierBias = element.isPrimaryTier() ? 1 : (element.isUtilityTier() ? -1 : 0);
 
         // Subtle tactile depression scale
         float scaleFactor = 1f - 0.075f * press;
@@ -268,13 +269,13 @@ public final class PrismControlsRenderer {
         ControlElement.Shape shape = element.getShape();
         if (shape == ControlElement.Shape.CIRCLE) {
             float r = Math.min(w, h) * 0.5f;
-            drawCircularBody(canvas, cx, cy, r, effectivePress, accent, colored, opacity, minimal);
+            drawCircularBody(canvas, cx, cy, r, effectivePress, accent, colored, opacity, minimal, tierBias);
         } else {
             float cornerR = (shape == ControlElement.Shape.SQUARE)
                     ? Math.min(w, h) * 0.28f
                     : Math.min(w, h) * 0.46f;
             rectF.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-            drawCapsuleBody(canvas, rectF, cornerR, effectivePress, accent, colored, trigger, opacity, minimal);
+            drawCapsuleBody(canvas, rectF, cornerR, effectivePress, accent, colored, trigger, opacity, minimal, tierBias);
         }
 
         // Active luminous toggle ring + corner lock indicator when toggleSwitch is locked
@@ -335,8 +336,9 @@ public final class PrismControlsRenderer {
         } else if (!label.isEmpty()) {
             int textColor = effectivePress > 0.35f
                     ? SPECULAR_WHITE
-                    : (colored ? blendColor(SPECULAR_WHITE, accent, 0.72f) : SPECULAR_WHITE);
-            float textAlpha = minimal ? (215f + 40f * effectivePress) : (225f + 30f * effectivePress);
+                    : (colored ? blendColor(SPECULAR_WHITE, accent, tierBias > 0 ? 0.62f : 0.72f) : SPECULAR_WHITE);
+            float baseTextAlpha = minimal ? (215f + 40f * effectivePress) : (225f + 30f * effectivePress);
+            float textAlpha = Math.max(170f, Math.min(255f, baseTextAlpha + (tierBias > 0 ? 16f : (tierBias < 0 ? -18f : 0f))));
             float effectiveOpacity = Math.min(1f, opacity + effectivePress * 0.25f);
             String subText = element.getSubText();
             if (subText != null && !subText.isEmpty()) {
@@ -362,7 +364,7 @@ public final class PrismControlsRenderer {
     }
 
     private void drawCircularBody(Canvas canvas, float cx, float cy, float r, float press,
-                                  int accent, boolean colored, float opacity, boolean minimal) {
+                                  int accent, boolean colored, float opacity, boolean minimal, int tierBias) {
         // 1. Subtle protective drop halo (guarantees legibility on bright white game frames)
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(2.6f * dp);
@@ -381,12 +383,12 @@ public final class PrismControlsRenderer {
         paint.setStyle(Paint.Style.FILL);
         if (minimal) {
             int fill = press > 0.01f ? blendColor(MINIMAL_VEIL, accent, 0.75f * press) : MINIMAL_VEIL;
-            float alpha = 34f + 108f * press;
+            float alpha = Math.max(18f, 34f + (tierBias > 0 ? 10f : (tierBias < 0 ? -8f : 0f)) + 108f * press);
             paint.setColor(withAlpha(fill, alpha, opacity));
         } else {
-            int idleBody = colored ? blendColor(GLASS_BODY, accent, 0.09f) : GLASS_BODY;
+            int idleBody = colored ? blendColor(GLASS_BODY, accent, tierBias > 0 ? 0.13f : 0.09f) : GLASS_BODY;
             int fill = blendColor(idleBody, accent, 0.62f * press);
-            float alpha = 136f + 62f * press;
+            float alpha = Math.max(96f, 136f + (tierBias > 0 ? 14f : (tierBias < 0 ? -20f : 0f)) + 62f * press);
             paint.setColor(withAlpha(fill, alpha, opacity));
         }
         canvas.drawCircle(cx, cy, r, paint);
@@ -403,16 +405,18 @@ public final class PrismControlsRenderer {
 
         // 5. Crisp outer ice/semantic bevel ring
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth((minimal ? 1.35f : 1.2f) * dp + 0.45f * dp * press);
+        float strokeBoost = tierBias > 0 ? 0.32f : (tierBias < 0 ? -0.15f : 0f);
+        paint.setStrokeWidth(((minimal ? 1.35f : 1.2f) + strokeBoost) * dp + 0.45f * dp * press);
         int rimIdle = colored ? blendColor(RIM_FROST, accent, minimal ? 0.82f : 0.72f) : RIM_FROST;
-        int rimColor = blendColor(rimIdle, SPECULAR_WHITE, 0.45f * press);
-        float rimAlpha = minimal ? (195f + 55f * press) : (128f + 112f * press);
+        int rimColor = blendColor(rimIdle, SPECULAR_WHITE, (tierBias > 0 ? 0.18f : 0f) + 0.45f * press);
+        float rimAlphaBase = minimal ? 195f : 128f;
+        float rimAlpha = Math.max(92f, Math.min(255f, rimAlphaBase + (tierBias > 0 ? 28f : (tierBias < 0 ? -22f : 0f)) + (minimal ? 55f : 112f) * press));
         paint.setColor(withAlpha(rimColor, rimAlpha, Math.min(1f, opacity + press * 0.2f)));
         canvas.drawCircle(cx, cy, r - 0.6f * dp, paint);
     }
 
     private void drawCapsuleBody(Canvas canvas, RectF box, float radius, float press,
-                                 int accent, boolean colored, boolean trigger, float opacity, boolean minimal) {
+                                 int accent, boolean colored, boolean trigger, float opacity, boolean minimal, int tierBias) {
         // 1. Protective drop shadow outline
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(2.4f * dp);
@@ -431,11 +435,13 @@ public final class PrismControlsRenderer {
         paint.setStyle(Paint.Style.FILL);
         if (minimal) {
             int fill = press > 0.01f ? blendColor(MINIMAL_VEIL, accent, 0.72f * press) : MINIMAL_VEIL;
-            paint.setColor(withAlpha(fill, 32f + 104f * press, opacity));
+            float alpha = Math.max(18f, 32f + (tierBias > 0 ? 10f : (tierBias < 0 ? -8f : 0f)) + 104f * press);
+            paint.setColor(withAlpha(fill, alpha, opacity));
         } else {
-            int idleBody = colored ? blendColor(GLASS_BODY, accent, 0.08f) : GLASS_BODY;
+            int idleBody = colored ? blendColor(GLASS_BODY, accent, tierBias > 0 ? 0.12f : 0.08f) : GLASS_BODY;
             int fill = blendColor(idleBody, accent, 0.60f * press);
-            paint.setColor(withAlpha(fill, 134f + 64f * press, opacity));
+            float alpha = Math.max(94f, 134f + (tierBias > 0 ? 14f : (tierBias < 0 ? -18f : 0f)) + 64f * press);
+            paint.setColor(withAlpha(fill, alpha, opacity));
         }
         canvas.drawRoundRect(box, radius, radius, paint);
 
@@ -470,10 +476,12 @@ public final class PrismControlsRenderer {
 
         // 5. Outer bevel border
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth((minimal ? 1.3f : 1.15f) * dp + 0.45f * dp * press);
+        float strokeBoost = tierBias > 0 ? 0.30f : (tierBias < 0 ? -0.15f : 0f);
+        paint.setStrokeWidth(((minimal ? 1.3f : 1.15f) + strokeBoost) * dp + 0.45f * dp * press);
         int rimIdle = colored ? blendColor(RIM_FROST, accent, 0.65f) : RIM_FROST;
-        int rimColor = blendColor(rimIdle, SPECULAR_WHITE, 0.45f * press);
-        float rimAlpha = minimal ? (190f + 60f * press) : (120f + 118f * press);
+        int rimColor = blendColor(rimIdle, SPECULAR_WHITE, (tierBias > 0 ? 0.16f : 0f) + 0.45f * press);
+        float rimAlphaBase = minimal ? 190f : 120f;
+        float rimAlpha = Math.max(88f, Math.min(255f, rimAlphaBase + (tierBias > 0 ? 26f : (tierBias < 0 ? -20f : 0f)) + (minimal ? 60f : 118f) * press));
         paint.setColor(withAlpha(rimColor, rimAlpha, Math.min(1f, opacity + press * 0.2f)));
         canvas.drawRoundRect(box, radius, radius, paint);
     }
@@ -767,7 +775,7 @@ public final class PrismControlsRenderer {
         rectF.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
         resetPaint();
 
-        drawCapsuleBody(canvas, rectF, cornerR, press, accent, false, false, opacity, minimal);
+        drawCapsuleBody(canvas, rectF, cornerR, press, accent, false, false, opacity, minimal, 0);
 
         // Minimal corner guide ticks
         float bLen = Math.min(10f * dp, Math.min(bounds.width(), bounds.height()) * 0.14f);
@@ -806,7 +814,7 @@ public final class PrismControlsRenderer {
         rectF.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
         resetPaint();
 
-        drawCapsuleBody(canvas, rectF, cornerR, press * 0.4f, accent, false, false, opacity, minimal);
+        drawCapsuleBody(canvas, rectF, cornerR, press * 0.4f, accent, false, false, opacity, minimal, 0);
 
         float elementSize = scroller.getElementSize();
         float scrollOffset = scroller.getScrollOffset();

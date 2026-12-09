@@ -41,6 +41,9 @@ public class ControlElement {
     public static final String ANCHOR_RIGHT = "right";
     public static final String ANCHOR_CENTER = "center";
     public static final String ANCHOR_TOP_CENTER = "top_center";
+    public static final String TIER_PRIMARY = "primary";
+    public static final String TIER_SECONDARY = "secondary";
+    public static final String TIER_UTILITY = "utility";
     public enum Type {
         BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, DYNAMIC_STICK;
 
@@ -99,6 +102,7 @@ public class ControlElement {
     private boolean selected = false;
     private boolean toggleSwitch = false;
     private boolean inDrawer = false;
+    private String tier = TIER_SECONDARY;
     private float opacity = 1.0f;
     private int customColor = 0; 
     private ColorFilter customColorFilter = null;
@@ -237,6 +241,33 @@ public class ControlElement {
 
     public void setInDrawer(boolean inDrawer) {
         this.inDrawer = inDrawer;
+    }
+
+    public String getTier() {
+        return tier;
+    }
+
+    public void setTier(String tier) {
+        if (tier == null) {
+            this.tier = TIER_SECONDARY;
+            return;
+        }
+        String normalized = tier.trim().toLowerCase(java.util.Locale.ENGLISH);
+        if (TIER_PRIMARY.equals(normalized)) {
+            this.tier = TIER_PRIMARY;
+        } else if (TIER_UTILITY.equals(normalized)) {
+            this.tier = TIER_UTILITY;
+        } else {
+            this.tier = TIER_SECONDARY;
+        }
+    }
+
+    public boolean isPrimaryTier() {
+        return TIER_PRIMARY.equals(tier);
+    }
+
+    public boolean isUtilityTier() {
+        return TIER_UTILITY.equals(tier);
     }
 
     public boolean isMouseMoveMode() {
@@ -723,7 +754,7 @@ public class ControlElement {
     private float getEffectiveOpacity() {
         float base = opacity * inputControlsView.getOverlayOpacity();
         if (inputControlsView.isEditMode()) return Math.max(0.35f, base);
-        float idleMul = (currentPointerId != -1) ? 1.0f : inputControlsView.getIdleFadeMultiplier();
+        float idleMul = (currentPointerId != -1) ? 1.0f : inputControlsView.getFadeMultiplierForElement(this);
         return base * idleMul;
     }
 
@@ -1398,6 +1429,7 @@ public class ControlElement {
             elementJSONObject.put("text", text);
             if (!subText.isEmpty()) elementJSONObject.put("subText", subText);
             if (inDrawer) elementJSONObject.put("inDrawer", true);
+            if (!TIER_SECONDARY.equals(tier)) elementJSONObject.put("tier", tier);
             elementJSONObject.put("iconId", iconId);
             if (opacity != 1.0f) elementJSONObject.put("opacity", opacity);
             if (customColor != 0) elementJSONObject.put("customColor", customColor);

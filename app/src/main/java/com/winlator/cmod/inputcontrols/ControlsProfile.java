@@ -396,6 +396,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 element.setText(elementJSONObject.optString("text", ""));
                 element.setSubText(elementJSONObject.optString("subText", ""));
                 element.setInDrawer(elementJSONObject.optBoolean("inDrawer", false));
+                element.setTier(elementJSONObject.optString("tier", ControlElement.TIER_SECONDARY));
                 element.setIconId(elementJSONObject.optInt("iconId", 0));
                 if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
                 if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));
