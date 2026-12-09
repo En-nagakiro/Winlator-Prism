@@ -50,6 +50,23 @@ def run(binary):
             elapsed = idle_at - start
             assert elapsed >= 0.020, f"Producer IDLE was not paced: {elapsed:.4f}s"
             assert elapsed < 1.5, f"Producer IDLE stalled: {elapsed:.4f}s"
+            # A self-paced/slow producer that already waited beyond the frame
+            # period must not suffer an extra full-period penalty (N=1 halving).
+            time.sleep(0.085)
+            slow_start = time.monotonic()
+            submit(p0, 20)
+            submit(p1, 21)
+            slow_idle_at = None
+            for _ in range(12):
+                packet = c.packet()
+                assert packet[0] != 0, packet.hex()
+                if packet[0] == 35 and struct.unpack_from("<H", packet, 8)[0] == 2:
+                    if struct.unpack_from("<I", packet, 20)[0] == 20:
+                        slow_idle_at = time.monotonic()
+                        break
+            assert slow_idle_at is not None, "No PresentIdleNotify for self-paced submission"
+            slow_elapsed = slow_idle_at - slow_start
+            assert slow_elapsed < 0.025, f"Self-paced producer was double-delayed: {slow_elapsed:.4f}s"
             # Queue more than a second of producer delay. Draining on a live
             # limiter change must wake the server and release every buffer.
             serials = list(range(100, 140))
