@@ -999,6 +999,9 @@ public class InputControlsView extends View {
             this.profile = profile;
             if (getWidth() > 0 && getHeight() > 0) {
                 snappingSize = Math.max(1, getWidth() / 100);
+                if (!profile.isElementsLoaded()) {
+                    profile.loadElements(this);
+                }
             }
             deselectAllElements();
             refreshPrismPreferences();

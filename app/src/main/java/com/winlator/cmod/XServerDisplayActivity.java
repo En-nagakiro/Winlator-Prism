@@ -3128,17 +3128,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (spInputControlsProfile == null)
             return;
 
-        Runnable loadProfileSpinner = () -> {
+        java.util.function.IntConsumer loadProfileSpinnerForId = (targetProfileId) -> {
             ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             ArrayList<String> profileItems = new ArrayList<>();
-            int selectedPosition = 0;
             profileItems.add("-- " + getString(R.string.disabled) + " --");
             for (int i = 0; i < profiles.size(); i++) {
-                ControlsProfile profile = profiles.get(i);
-                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id)
-                    selectedPosition = i + 1;
-                profileItems.add(profile.getName());
+                profileItems.add(profiles.get(i).getName());
             }
+            int selectedPosition = resolveSpinnerPositionForProfileId(profiles, targetProfileId);
 
             int[] profileLabels = new int[profileItems.size()];
             profileLabels[0] = R.string.sidebar_disabled_profile;
@@ -3147,7 +3144,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             spInputControlsProfile.setAdapter(adapter);
             spInputControlsProfile.setSelection(selectedPosition, false);
         };
-        loadProfileSpinner.run();
+        loadProfileSpinnerForId.accept(inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
 
         if (spControlsStyle != null) {
             String[] styleNames = new String[] {
@@ -3272,15 +3269,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (btInputControlsSettings != null) {
             btInputControlsSettings.setOnClickListener(v -> {
                 int position = spInputControlsProfile.getSelectedItemPosition();
+                ArrayList<ControlsProfile> currentProfiles = inputControlsManager.getProfiles(true);
+                int editedProfileId = (position > 0 && position - 1 < currentProfiles.size())
+                        ? currentProfiles.get(position - 1).id
+                        : (inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
                 Intent intent = new Intent(this, MainActivity.class);
                 intent.putExtra("edit_input_controls", true);
-                intent.putExtra("selected_profile_id",
-                        position > 0 ? inputControlsManager.getProfiles(true).get(position - 1).id : 0);
+                intent.putExtra("selected_profile_id", editedProfileId);
                 editInputControlsCallback = () -> {
-                    hideInputControls();
+                    exitLiveControlsEditMode();
                     inputControlsManager.loadProfiles(true);
-                    loadProfileSpinner.run();
+                    loadProfileSpinnerForId.accept(editedProfileId);
                     applySidebarInputControls.run();
+                    if (modernSidebar != null) modernSidebar.onRuntimeStatusChanged();
                 };
                 controlsEditorActivityResultLauncher.launch(intent);
             });
@@ -3354,22 +3355,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
         ViewGroup dialogViewGroup = (ViewGroup) dialog.getWindow().getDecorView().findViewById(android.R.id.content);
         setTextColorForDialog(dialogViewGroup, textColor);
 
-        Runnable loadProfileSpinner = () -> {
+        java.util.function.IntConsumer loadProfileSpinnerForId = (targetProfileId) -> {
             ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             ArrayList<String> profileItems = new ArrayList<>();
-            int selectedPosition = 0;
             profileItems.add("-- " + getString(R.string.disabled) + " --");
             for (int i = 0; i < profiles.size(); i++) {
-                ControlsProfile profile = profiles.get(i);
-                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id)
-                    selectedPosition = i + 1;
-                profileItems.add(profile.getName());
+                profileItems.add(profiles.get(i).getName());
             }
+            int selectedPosition = resolveSpinnerPositionForProfileId(profiles, targetProfileId);
 
             sProfile.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, profileItems));
             sProfile.setSelection(selectedPosition);
         };
-        loadProfileSpinner.run();
+        loadProfileSpinnerForId.accept(inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
 
         final CheckBox cbShowTouchscreenControls = dialog.findViewById(R.id.CBShowTouchscreenControls);
         cbShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
@@ -3392,15 +3390,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
         dialog.findViewById(R.id.BTSettings).setOnClickListener((v) -> {
             int position = sProfile.getSelectedItemPosition();
             ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+            int editedProfileId = (position > 0 && position - 1 < profiles.size())
+                    ? profiles.get(position - 1).id
+                    : (inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
             Intent intent = new Intent(this, MainActivity.class);
             intent.putExtra("edit_input_controls", true);
-            intent.putExtra("selected_profile_id",
-                    position > 0 && position - 1 < profiles.size() ? profiles.get(position - 1).id : 0);
+            intent.putExtra("selected_profile_id", editedProfileId);
             editInputControlsCallback = () -> {
-                hideInputControls();
+                exitLiveControlsEditMode();
                 inputControlsManager.loadProfiles(true);
-                loadProfileSpinner.run();
+                loadProfileSpinnerForId.accept(editedProfileId);
                 updateProfile.run();
+                if (modernSidebar != null) modernSidebar.onRuntimeStatusChanged();
             };
             controlsEditorActivityResultLauncher.launch(intent);
         });
@@ -4007,6 +4008,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
         }
         return null;
+    }
+
+    public static int resolveSpinnerPositionForProfileId(java.util.List<ControlsProfile> profiles, int targetProfileId) {
+        if (profiles == null || targetProfileId <= 0) return 0;
+        for (int i = 0; i < profiles.size(); i++) {
+            if (profiles.get(i).id == targetProfileId) return i + 1;
+        }
+        return 0;
     }
 
     public static int resolveSavedProfileIndex(java.util.List<ControlsProfile> profiles, int savedProfileId, int savedProfileIndex) {
