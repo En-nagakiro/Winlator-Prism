@@ -2,6 +2,8 @@ package com.winlator.cmod.inputcontrols;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.view.MotionEvent;
 
@@ -34,14 +36,26 @@ import static org.junit.Assert.*;
 @Config(sdk = 28)
 public class PrismErgonomicControlsTest {
     private static final String[] EXPECTED_KEYS = {
-            InputControlsManager.KEY_PARRY_2D_NINE_SOLS,
-            InputControlsManager.KEY_SOULS_SEKIRO_ARPG,
+            InputControlsManager.KEY_SEKIRO_PARRY_3D,
+            InputControlsManager.KEY_ACTION_3D_MINIMAL,
             InputControlsManager.KEY_FPS_TPS_TOUCH,
             InputControlsManager.KEY_TOUCH_ASSIST_MINIMAL,
-            InputControlsManager.KEY_METROIDVANIA_2D,
-            InputControlsManager.KEY_HACK_SLASH_3D,
-            InputControlsManager.KEY_ISOMETRIC_ACTION_SHMUP,
-            InputControlsManager.KEY_STANDARD_GAMEPAD
+            InputControlsManager.KEY_NINE_SOLS_PARRY_2D,
+            InputControlsManager.KEY_HOLLOW_KNIGHT_2D,
+            InputControlsManager.KEY_DMC_COMBO_3D,
+            InputControlsManager.KEY_TWINSTICK_SHOOTER,
+            InputControlsManager.KEY_ELDEN_SOULS_3D,
+            InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D,
+            InputControlsManager.KEY_PLATFORM_2D_MINIMAL
+    };
+
+    private static final String[][] LEGACY_ALIAS_PAIRS = {
+            {InputControlsManager.KEY_SOULS_SEKIRO_ARPG, InputControlsManager.KEY_SEKIRO_PARRY_3D},
+            {InputControlsManager.KEY_PARRY_2D_NINE_SOLS, InputControlsManager.KEY_NINE_SOLS_PARRY_2D},
+            {InputControlsManager.KEY_METROIDVANIA_2D, InputControlsManager.KEY_PLATFORM_2D_MINIMAL},
+            {InputControlsManager.KEY_HACK_SLASH_3D, InputControlsManager.KEY_ACTION_3D_MINIMAL},
+            {InputControlsManager.KEY_ISOMETRIC_ACTION_SHMUP, InputControlsManager.KEY_TWINSTICK_SHOOTER},
+            {InputControlsManager.KEY_STANDARD_GAMEPAD, InputControlsManager.KEY_ACTION_3D_MINIMAL}
     };
 
     private static final class ViewportSpec {
@@ -145,7 +159,14 @@ public class PrismErgonomicControlsTest {
             assertNotNull("Expected bundled profile for key: " + key, byKey);
             assertEquals(byKey.id, manager.resolveProfileIdByKey(key));
             assertEquals(ControlsProfile.LAYOUT_VERSION_V2, byKey.getLayoutVersion());
+            assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, byKey.getBuiltinVersion());
             assertFalse(byKey.isUserModified());
+        }
+        for (String[] pair : LEGACY_ALIAS_PAIRS) {
+            ControlsProfile aliased = manager.getProfileByKey(pair[0]);
+            ControlsProfile canonical = manager.getProfileByKey(pair[1]);
+            assertNotNull("Legacy alias must resolve: " + pair[0], aliased);
+            assertSame("Legacy alias " + pair[0] + " must resolve to " + pair[1], canonical, aliased);
         }
         assertEquals(0, manager.resolveProfileIdByKey("nonexistent_key"));
         assertEquals(0, manager.resolveProfileIdByKey(null));
@@ -155,7 +176,7 @@ public class PrismErgonomicControlsTest {
     public void allBundledV2ProfilesPassErgonomicGeometryAcrossAspectRatios() {
         InputControlsManager manager = new InputControlsManager(context);
         ArrayList<ControlsProfile> profiles = manager.getProfiles(true);
-        assertTrue(profiles.size() >= 9);
+        assertTrue(profiles.size() >= 12);
 
         for (ControlsProfile profile : profiles) {
             assertEquals("Expected layoutVersion=2 for " + profile.getName(),
@@ -186,12 +207,23 @@ public class PrismErgonomicControlsTest {
 
                     if (vp.enforcePhoneDpSpec && el.getType() == ControlElement.Type.BUTTON) {
                         float minDp = Math.min(box.width(), box.height()) / vp.density;
-                        float requiredDp = (el.getShape() == ControlElement.Shape.CIRCLE && el.getScale() >= 0.96f)
+                        float requiredDp = (!el.isInDrawer() && el.getShape() == ControlElement.Shape.CIRCLE && el.getScale() >= 0.96f)
                                 ? 48.0f : 44.0f;
                         assertTrue(tag + " too small: " + minDp + "dp < " + requiredDp + "dp",
                                 minDp + 0.1f >= requiredDp);
                     }
                     visible.add(el);
+                }
+
+                Rect drawerPill = view.hasDrawerElements() ? view.getDrawerToggleBounds() : null;
+                if (drawerPill != null) {
+                    assertTrue("Drawer toggle pill intrudes safe area on " + profile.getName(),
+                            drawerPill.left >= safeLeft && drawerPill.right <= safeRight
+                                    && drawerPill.top >= safeTop && drawerPill.bottom <= safeBottom);
+                    for (ControlElement el : visible) {
+                        assertFalse("Drawer toggle pill overlaps " + el.getText() + " on " + profile.getName() + " " + vp.name,
+                                Rect.intersects(drawerPill, el.getBoundingBox()));
+                    }
                 }
 
                 for (int i = 0; i < visible.size(); i++) {
@@ -276,8 +308,10 @@ public class PrismErgonomicControlsTest {
         upBtn.recycle();
 
         // 2. Swiping on open right-half screen must drive thumbRX and auto-zero after ~36ms idle
-        float openX = 1480f;
-        float openY = 360f;
+        float[] openPt = findOpenPointInZone(sekiro, view, cameraZone);
+        assertNotNull("Expected open swipe point inside right-half camera zone", openPt);
+        float openX = openPt[0];
+        float openY = openPt[1];
         assertTrue(cameraZone.getBoundingBox().contains((int) openX, (int) openY));
         MotionEvent camDown = MotionEvent.obtain(200, 200, MotionEvent.ACTION_DOWN, openX, openY, 0);
         MotionEvent camMove = MotionEvent.obtain(200, 216, MotionEvent.ACTION_MOVE, openX + 60f, openY - 12f, 0);
@@ -370,22 +404,23 @@ public class PrismErgonomicControlsTest {
                 ControlsProfile.getProfileFile(context, 4).exists());
         assertNotNull(manager.getProfile(4));
 
-        // User-modified legacy controls-101 is preserved untouched at id 101, AND new parry_2d_nine_sols is installed at a free ID
+        // User-modified legacy controls-101 is preserved untouched at id 101, AND new sekiro_parry_3d is installed at a free ID
         ControlsProfile preserved101 = manager.getProfile(101);
         assertNotNull(preserved101);
         assertEquals("\u68f1\u955c \u00b7 \u6807\u51c6\u624b\u67c4 (\u6d6e\u52a8\u5de6\u6447\u6746)", preserved101.getName());
-        ControlsProfile nineSolsInstalled = manager.getProfileByKey(InputControlsManager.KEY_PARRY_2D_NINE_SOLS);
-        assertNotNull("New parry_2d_nine_sols must still be installed at a free ID when id 101 is user-modified",
-                nineSolsInstalled);
-        assertNotEquals(101, nineSolsInstalled.id);
-        assertEquals("2D \u5f39\u53cd\u52a8\u4f5c\uff08\u4e5d\u65e5\uff09", nineSolsInstalled.getName());
+        ControlsProfile sekiroInstalled = manager.getProfileByKey(InputControlsManager.KEY_SEKIRO_PARRY_3D);
+        assertNotNull("New sekiro_parry_3d must still be installed at a free ID when id 101 is user-modified",
+                sekiroInstalled);
+        assertNotEquals(101, sekiroInstalled.id);
+        assertEquals("\u53ea\u72fc\uff1a\u5f71\u901d\u4e8c\u5ea6", sekiroInstalled.getName());
 
-        // Unmodified legacy controls-102 is cleanly upgraded in-place to 3D 魂系弹反（只狼）
+        // Unmodified legacy controls-102 is cleanly upgraded in-place to v3 action_3d_minimal
         ControlsProfile upgraded102 = manager.getProfile(102);
         assertNotNull(upgraded102);
-        assertEquals(InputControlsManager.KEY_SOULS_SEKIRO_ARPG, upgraded102.getProfileKey());
-        assertEquals("3D \u9b42\u7cfb\u5f39\u53cd\uff08\u53ea\u72fc\uff09", upgraded102.getName());
+        assertEquals(InputControlsManager.KEY_ACTION_3D_MINIMAL, upgraded102.getProfileKey());
+        assertEquals("\u901a\u7528 3D \u52a8\u4f5c", upgraded102.getName());
         assertEquals(ControlsProfile.LAYOUT_VERSION_V2, upgraded102.getLayoutVersion());
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, upgraded102.getBuiltinVersion());
     }
 
     @Test
@@ -487,6 +522,365 @@ public class PrismErgonomicControlsTest {
         assertTrue(imported.isUserModified());
         assertSame("Built-in profileKey lookup must still resolve uniquely to built-in",
                 builtIn, manager.getProfileByKey(InputControlsManager.KEY_PARRY_2D_NINE_SOLS));
+    }
+
+    @Test
+    public void subTextDrawerFieldsAndRendererDrawRoundTripCleanly() {
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 2400, 1080);
+
+        ControlsProfile profile = new ControlsProfile(context, 901);
+        profile.setName("EngineV3Test");
+        profile.setLayoutVersion(ControlsProfile.LAYOUT_VERSION_V2);
+        profile.setBuiltinVersion(InputControlsManager.PRISM_PRESETS_VERSION);
+        profile.setDrawerToggleX(0.48f);
+        profile.setDrawerToggleY(0.07f);
+
+        ControlElement parry = new ControlElement(view);
+        parry.setType(ControlElement.Type.BUTTON);
+        parry.setShape(ControlElement.Shape.CIRCLE);
+        parry.setText("\u5f39");
+        parry.setSubText("LB");
+        parry.setToggleSwitch(true);
+        parry.setBindingAt(0, Binding.GAMEPAD_BUTTON_L1);
+        parry.setNormalizedPosition(0.84f, 0.72f);
+        parry.applyNormalizedPosition(profile);
+        profile.addElement(parry);
+
+        ControlElement drawerStart = new ControlElement(view);
+        drawerStart.setType(ControlElement.Type.BUTTON);
+        drawerStart.setShape(ControlElement.Shape.ROUND_RECT);
+        drawerStart.setText("\u83dc");
+        drawerStart.setSubText("START");
+        drawerStart.setInDrawer(true);
+        drawerStart.setBindingAt(0, Binding.GAMEPAD_BUTTON_START);
+        drawerStart.setNormalizedPosition(0.32f, 0.14f);
+        drawerStart.applyNormalizedPosition(profile);
+        profile.addElement(drawerStart);
+
+        ControlElement dynStick = new ControlElement(view);
+        dynStick.setType(ControlElement.Type.DYNAMIC_STICK);
+        dynStick.setAreaWidthRatio(0.45f);
+        dynStick.setAreaHeightRatio(0.70f);
+        dynStick.setBindingAt(0, Binding.GAMEPAD_LEFT_THUMB_UP);
+        dynStick.setBindingAt(1, Binding.GAMEPAD_LEFT_THUMB_RIGHT);
+        dynStick.setBindingAt(2, Binding.GAMEPAD_LEFT_THUMB_DOWN);
+        dynStick.setBindingAt(3, Binding.GAMEPAD_LEFT_THUMB_LEFT);
+        dynStick.setNormalizedPosition(0.24f, 0.56f);
+        dynStick.applyNormalizedPosition(profile);
+        profile.addElement(dynStick);
+
+        view.setProfile(profile);
+        profile.save();
+
+        ControlsProfile reloaded = InputControlsManager.loadProfile(context, ControlsProfile.getProfileFile(context, 901));
+        assertNotNull(reloaded);
+        assertEquals(0.48f, reloaded.getDrawerToggleX(), 0.001f);
+        assertEquals(0.07f, reloaded.getDrawerToggleY(), 0.001f);
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, reloaded.getBuiltinVersion());
+        view.setProfile(reloaded);
+        reloaded.loadElements(view);
+
+        ControlElement rParry = findElementByBinding(reloaded, Binding.GAMEPAD_BUTTON_L1);
+        ControlElement rStart = findElementByBinding(reloaded, Binding.GAMEPAD_BUTTON_START);
+        assertNotNull(rParry);
+        assertNotNull(rStart);
+        assertEquals("\u5f39", rParry.getText());
+        assertEquals("LB", rParry.getSubText());
+        assertFalse(rParry.isInDrawer());
+        assertEquals("START", rStart.getSubText());
+        assertTrue(rStart.isInDrawer());
+
+        // Exercise rendering across Prism Glass, Minimal Outline, Classic, active toggle ring, edit mode, and drawer pill
+        Bitmap bmp = Bitmap.createBitmap(2400, 1080, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        rParry.setSelected(true);
+        for (int style : new int[]{PrismControlsConfig.STYLE_PRISM_GLASS, PrismControlsConfig.STYLE_MINIMAL_OUTLINE, PrismControlsConfig.STYLE_CLASSIC}) {
+            view.setControlsStyle(style);
+            view.setEditMode(false);
+            view.setDrawerExpanded(false);
+            view.draw(canvas);
+            view.setDrawerExpanded(true);
+            view.draw(canvas);
+            view.setEditMode(true);
+            view.draw(canvas);
+        }
+        bmp.recycle();
+    }
+
+    @Test
+    public void collapsibleDrawerHidesBlocksHitTestConsumesToggleAndReleasesHeldPressOnCollapse() {
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 2400, 1080);
+
+        ControlsProfile profile = new ControlsProfile(context, 902);
+        profile.setName("DrawerRuntimeTest");
+        profile.setLayoutVersion(ControlsProfile.LAYOUT_VERSION_V2);
+        profile.setDrawerToggleX(0.50f);
+        profile.setDrawerToggleY(0.068f);
+
+        ControlElement attack = new ControlElement(view);
+        attack.setType(ControlElement.Type.BUTTON);
+        attack.setShape(ControlElement.Shape.CIRCLE);
+        attack.setText("\u653b");
+        attack.setSubText("RB");
+        attack.setBindingAt(0, Binding.GAMEPAD_BUTTON_R1);
+        attack.setNormalizedPosition(0.86f, 0.72f);
+        attack.applyNormalizedPosition(profile);
+        profile.addElement(attack);
+
+        ControlElement drawerMenu = new ControlElement(view);
+        drawerMenu.setType(ControlElement.Type.BUTTON);
+        drawerMenu.setShape(ControlElement.Shape.ROUND_RECT);
+        drawerMenu.setText("\u83dc");
+        drawerMenu.setSubText("START");
+        drawerMenu.setInDrawer(true);
+        drawerMenu.setBindingAt(0, Binding.GAMEPAD_BUTTON_START);
+        drawerMenu.setNormalizedPosition(0.32f, 0.16f);
+        drawerMenu.applyNormalizedPosition(profile);
+        profile.addElement(drawerMenu);
+
+        view.setProfile(profile);
+        assertTrue(view.hasDrawerElements());
+        assertFalse("Drawer must start collapsed", view.isDrawerExpanded());
+
+        // 1. Tapping drawer button while collapsed must NOT trigger START
+        MotionEvent hiddenDown = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, drawerMenu.getX(), drawerMenu.getY(), 0);
+        MotionEvent hiddenUp = MotionEvent.obtain(10, 30, MotionEvent.ACTION_UP, drawerMenu.getX(), drawerMenu.getY(), 0);
+        view.onTouchEvent(hiddenDown);
+        assertFalse("Collapsed drawer element must not respond to touch",
+                profile.getGamepadState().isPressed(ExternalController.IDX_BUTTON_START));
+        view.onTouchEvent(hiddenUp);
+        hiddenDown.recycle();
+        hiddenUp.recycle();
+
+        // 2. Tapping the drawer toggle pill expands the drawer and consumes the touch
+        Rect pill = view.getDrawerToggleBounds();
+        assertFalse(pill.isEmpty());
+        MotionEvent toggleDown = MotionEvent.obtain(50, 50, MotionEvent.ACTION_DOWN, pill.centerX(), pill.centerY(), 0);
+        MotionEvent toggleUp = MotionEvent.obtain(50, 70, MotionEvent.ACTION_UP, pill.centerX(), pill.centerY(), 0);
+        view.onTouchEvent(toggleDown);
+        assertTrue("Tapping toggle pill must expand drawer", view.isDrawerExpanded());
+        assertFalse(profile.getGamepadState().isPressed(ExternalController.IDX_BUTTON_R1));
+        assertFalse(profile.getGamepadState().isPressed(ExternalController.IDX_BUTTON_START));
+        view.onTouchEvent(toggleUp);
+        toggleDown.recycle();
+        toggleUp.recycle();
+
+        // 3. Holding drawer button while expanded presses START, and collapsing drawer releases it cleanly
+        MotionEvent openDown = MotionEvent.obtain(100, 100, MotionEvent.ACTION_DOWN, drawerMenu.getX(), drawerMenu.getY(), 0);
+        view.onTouchEvent(openDown);
+        assertTrue("Expanded drawer element must respond to touch",
+                profile.getGamepadState().isPressed(ExternalController.IDX_BUTTON_START));
+        view.setDrawerExpanded(false);
+        assertFalse("Collapsing drawer must release any held drawer element",
+                profile.getGamepadState().isPressed(ExternalController.IDX_BUTTON_START));
+        openDown.recycle();
+
+        // 4. Switching profile resets drawerExpanded to false
+        view.setDrawerExpanded(true);
+        assertTrue(view.isDrawerExpanded());
+        view.setProfile(profile);
+        assertFalse("setProfile must reset drawerExpanded to false", view.isDrawerExpanded());
+    }
+
+    @Test
+    public void cameraSensitivityClampsAndScalesTrackpadGamepadAndMouseAim() {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        assertEquals(PrismControlsConfig.CAMERA_SENSITIVITY_MIN, PrismControlsConfig.clampCameraSensitivity(0.05f), 0.0001f);
+        assertEquals(PrismControlsConfig.CAMERA_SENSITIVITY_MAX, PrismControlsConfig.clampCameraSensitivity(9.0f), 0.0001f);
+        assertEquals(PrismControlsConfig.CAMERA_SENSITIVITY_DEFAULT, PrismControlsConfig.clampCameraSensitivity(Float.NaN), 0.0001f);
+
+        PrismControlsConfig.setCameraSensitivity(prefs, 1.8f);
+        assertEquals(1.8f, PrismControlsConfig.getCameraSensitivity(prefs), 0.0001f);
+
+        // 1. Gamepad right-stick TRACKPAD scaling + refreshPrismPreferences must NOT clobber per-game sensitivity
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 2400, 1080);
+        assertEquals(1.8f, view.getCameraSensitivity(), 0.0001f);
+
+        ControlsProfile gpProfile = new ControlsProfile(context, 903);
+        gpProfile.setName("CameraSensGamepadTest");
+        gpProfile.setLayoutVersion(ControlsProfile.LAYOUT_VERSION_V2);
+        ControlElement gpTrackpad = new ControlElement(view);
+        gpTrackpad.setType(ControlElement.Type.TRACKPAD);
+        gpTrackpad.setWidthRatio(0.50f);
+        gpTrackpad.setHeightRatio(1.0f);
+        gpTrackpad.setInvisibleZone(true);
+        gpTrackpad.setNormalizedPosition(0.75f, 0.50f);
+        gpTrackpad.applyNormalizedPosition(gpProfile);
+        gpProfile.addElement(gpTrackpad);
+        view.setProfile(gpProfile);
+
+        // Per-game sensitivity override must survive refreshPrismPreferences() and setProfile()
+        view.setCameraSensitivity(0.6f);
+        view.refreshPrismPreferences();
+        assertEquals("refreshPrismPreferences must not clobber per-game cameraSensitivity",
+                0.6f, view.getCameraSensitivity(), 0.0001f);
+        view.setProfile(gpProfile);
+        assertEquals("setProfile must not clobber per-game cameraSensitivity",
+                0.6f, view.getCameraSensitivity(), 0.0001f);
+        PrismControlsConfig.setCameraSensitivity(prefs, PrismControlsConfig.CAMERA_SENSITIVITY_DEFAULT);
+
+        view.setCameraSensitivity(0.4f);
+        assertEquals(0.4f, view.getCameraSensitivity(), 0.0001f);
+        MotionEvent d1 = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 1600f, 540f, 0);
+        MotionEvent m1 = MotionEvent.obtain(10, 26, MotionEvent.ACTION_MOVE, 1608f, 540f, 0);
+        MotionEvent u1 = MotionEvent.obtain(10, 40, MotionEvent.ACTION_UP, 1608f, 540f, 0);
+        view.onTouchEvent(d1);
+        view.onTouchEvent(m1);
+        float lowRx = gpProfile.getGamepadState().thumbRX;
+        view.onTouchEvent(u1);
+        d1.recycle();
+        m1.recycle();
+        u1.recycle();
+
+        view.setCameraSensitivity(2.2f);
+        assertEquals(2.2f, view.getCameraSensitivity(), 0.0001f);
+        MotionEvent d2 = MotionEvent.obtain(60, 60, MotionEvent.ACTION_DOWN, 1600f, 540f, 0);
+        MotionEvent m2 = MotionEvent.obtain(60, 76, MotionEvent.ACTION_MOVE, 1608f, 540f, 0);
+        MotionEvent u2 = MotionEvent.obtain(60, 90, MotionEvent.ACTION_UP, 1608f, 540f, 0);
+        view.onTouchEvent(d2);
+        view.onTouchEvent(m2);
+        float highRx = gpProfile.getGamepadState().thumbRX;
+        view.onTouchEvent(u2);
+        d2.recycle();
+        m2.recycle();
+        u2.recycle();
+
+        assertTrue("Higher cameraSensitivity must increase gamepad right-stick swipe output (" + lowRx + " -> " + highRx + ")",
+                highRx > lowRx + 0.05f);
+
+        // 2. Mouse-move TRACKPAD scaling (real onTouchEvent -> ControlElement -> dispatchTrackpadMouseDelta)
+        final int[] lastDx = {0};
+        InputControlsView mouseView = new InputControlsView(context) {
+            @Override
+            public void dispatchTrackpadMouseDelta(int dx, int dy) {
+                lastDx[0] += dx;
+            }
+        };
+        mouseView.layout(0, 0, 2400, 1080);
+
+        ControlsProfile mouseProfile = new ControlsProfile(context, 904);
+        mouseProfile.setName("CameraSensMouseTest");
+        mouseProfile.setLayoutVersion(ControlsProfile.LAYOUT_VERSION_V2);
+        ControlElement mouseTrackpad = new ControlElement(mouseView);
+        mouseTrackpad.setType(ControlElement.Type.TRACKPAD);
+        mouseTrackpad.setWidthRatio(0.50f);
+        mouseTrackpad.setHeightRatio(1.0f);
+        mouseTrackpad.setInvisibleZone(true);
+        mouseTrackpad.setBindingAt(0, Binding.MOUSE_MOVE_UP);
+        mouseTrackpad.setBindingAt(1, Binding.MOUSE_MOVE_RIGHT);
+        mouseTrackpad.setBindingAt(2, Binding.MOUSE_MOVE_DOWN);
+        mouseTrackpad.setBindingAt(3, Binding.MOUSE_MOVE_LEFT);
+        mouseTrackpad.setNormalizedPosition(0.75f, 0.50f);
+        mouseTrackpad.applyNormalizedPosition(mouseProfile);
+        mouseProfile.addElement(mouseTrackpad);
+        mouseView.setProfile(mouseProfile);
+
+        lastDx[0] = 0;
+        mouseView.setCameraSensitivity(0.5f);
+        MotionEvent md1 = MotionEvent.obtain(110, 110, MotionEvent.ACTION_DOWN, 1600f, 540f, 0);
+        MotionEvent mm1 = MotionEvent.obtain(110, 126, MotionEvent.ACTION_MOVE, 1620f, 540f, 0);
+        MotionEvent mu1 = MotionEvent.obtain(110, 140, MotionEvent.ACTION_UP, 1620f, 540f, 0);
+        mouseView.onTouchEvent(md1);
+        mouseView.onTouchEvent(mm1);
+        mouseView.onTouchEvent(mu1);
+        int lowMouseDx = lastDx[0];
+        md1.recycle();
+        mm1.recycle();
+        mu1.recycle();
+
+        lastDx[0] = 0;
+        mouseView.setCameraSensitivity(2.0f);
+        MotionEvent md2 = MotionEvent.obtain(160, 160, MotionEvent.ACTION_DOWN, 1600f, 540f, 0);
+        MotionEvent mm2 = MotionEvent.obtain(160, 176, MotionEvent.ACTION_MOVE, 1620f, 540f, 0);
+        MotionEvent mu2 = MotionEvent.obtain(160, 190, MotionEvent.ACTION_UP, 1620f, 540f, 0);
+        mouseView.onTouchEvent(md2);
+        mouseView.onTouchEvent(mm2);
+        mouseView.onTouchEvent(mu2);
+        int highMouseDx = lastDx[0];
+        md2.recycle();
+        mm2.recycle();
+        mu2.recycle();
+
+        assertTrue("Higher cameraSensitivity must scale mouse swipe aim (" + lowMouseDx + " -> " + highMouseDx + ")",
+                lowMouseDx > 0 && highMouseDx >= lowMouseDx * 3);
+    }
+
+    @Test
+    public void v2ToV3UpgradeUpgradesUnmodifiedBuiltInsInPlaceAndPreservesUserModified() throws Exception {
+        File dir = InputControlsManager.getProfilesDir(context);
+        dir.mkdirs();
+
+        // Seed unmodified v2 built-in at id 101 (old key parry_2d_nine_sols, builtinVersion absent -> 0)
+        JSONObject v2Unmodified = new JSONObject();
+        v2Unmodified.put("id", 101);
+        v2Unmodified.put("name", "2D \u5f39\u53cd\u52a8\u4f5c\uff08\u4e5d\u65e5\uff09");
+        v2Unmodified.put("profileKey", InputControlsManager.KEY_PARRY_2D_NINE_SOLS);
+        v2Unmodified.put("layoutVersion", 2);
+        v2Unmodified.put("userModified", false);
+        v2Unmodified.put("cursorSpeed", 1);
+        v2Unmodified.put("elements", new JSONArray());
+        FileUtils.writeString(ControlsProfile.getProfileFile(context, 101), v2Unmodified.toString());
+
+        // Seed user-modified v2 profile at id 105 -> must NEVER be overwritten!
+        JSONObject v2UserModified = new JSONObject();
+        v2UserModified.put("id", 105);
+        v2UserModified.put("name", "My Custom HK");
+        v2UserModified.put("profileKey", InputControlsManager.KEY_METROIDVANIA_2D);
+        v2UserModified.put("layoutVersion", 2);
+        v2UserModified.put("userModified", true);
+        v2UserModified.put("cursorSpeed", 1);
+        v2UserModified.put("elements", new JSONArray());
+        FileUtils.writeString(ControlsProfile.getProfileFile(context, 105), v2UserModified.toString());
+
+        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
+        sp.edit().putInt("inputcontrols_app_version", 1).putInt("prism_presets_version", 2).apply();
+
+        InputControlsManager manager = new InputControlsManager(context);
+        manager.getProfiles();
+
+        // 1. Unmodified v2 id=101 cleanly upgraded in-place to v3 sekiro_parry_3d
+        ControlsProfile upgraded101 = manager.getProfile(101);
+        assertNotNull(upgraded101);
+        assertEquals(InputControlsManager.KEY_SEKIRO_PARRY_3D, upgraded101.getProfileKey());
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, upgraded101.getBuiltinVersion());
+        assertFalse(upgraded101.isUserModified());
+
+        // 2. User-modified id=105 preserved untouched, while v3 nine_sols_parry_2d installed at a free ID (> 111)
+        ControlsProfile preserved105 = manager.getProfile(105);
+        assertNotNull(preserved105);
+        assertEquals("My Custom HK", preserved105.getName());
+        assertTrue(preserved105.isUserModified());
+        ControlsProfile nineSolsV3 = manager.getProfileByKey(InputControlsManager.KEY_NINE_SOLS_PARRY_2D);
+        assertNotNull(nineSolsV3);
+        assertTrue("New nine_sols_parry_2d must allocate free ID > 111 when 105 is user-modified", nineSolsV3.id > 111);
+
+        // 3. New bundled profiles 109, 110, 111 installed cleanly
+        assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_ELDEN_SOULS_3D));
+        assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D));
+        assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_PLATFORM_2D_MINIMAL));
+    }
+
+    private static float[] findOpenPointInZone(ControlsProfile profile, InputControlsView view, ControlElement zone) {
+        Rect zb = zone.getBoundingBox();
+        Rect pill = view.hasDrawerElements() ? view.getDrawerToggleBounds() : null;
+        for (int py = zb.top + 40; py <= zb.bottom - 40; py += 40) {
+            for (int px = zb.left + 40; px <= zb.right - 40; px += 40) {
+                if (pill != null && pill.contains(px, py)) continue;
+                boolean blocked = false;
+                for (ControlElement el : profile.getElements()) {
+                    if (el.isBackgroundZone()) continue;
+                    if (el.containsPoint(px, py)) {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked) return new float[]{px, py};
+            }
+        }
+        return null;
     }
 
     private static ControlElement findElementByBinding(ControlsProfile profile, Binding target) {

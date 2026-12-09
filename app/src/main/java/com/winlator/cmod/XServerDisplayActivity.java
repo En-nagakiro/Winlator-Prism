@@ -1870,6 +1870,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         inputControlsView = new InputControlsView(this, timeoutHandler, hideControlsRunnable);
         inputControlsView
                 .setOverlayOpacity(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY));
+        inputControlsView.setCameraSensitivity(getControlsCameraSensitivity());
         inputControlsView.setTouchpadView(touchpadView);
         inputControlsView.setXServer(xServer);
         inputControlsView.setVisibility(View.GONE);
@@ -3224,6 +3225,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 hideInputControls();
             }
             inputControlsView.refreshPrismPreferences();
+            inputControlsView.setCameraSensitivity(getControlsCameraSensitivity());
 
             if (isTimeoutEnabled && inputControlsView.getVisibility() == View.VISIBLE) {
                 startTouchscreenTimeout();
@@ -3523,6 +3525,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         inputControlsView.setProfile(profile);
+        inputControlsView.setCameraSensitivity(getControlsCameraSensitivity());
         if (winHandler != null && winHandler.hasConnectedPhysicalController() && !userManuallyShowedControlsWithGamepad) {
             virtualControlsAutoHiddenByGamepad = true;
             inputControlsView.setShowTouchscreenControls(false);
@@ -3854,6 +3857,42 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     public InputControlsView getInputControlsView() {
         return inputControlsView;
+    }
+
+    public float getControlsCameraSensitivity() {
+        if (shortcut != null) {
+            String raw = shortcut.getExtra("controlsCameraSensitivity", "").trim();
+            if (!raw.isEmpty()) {
+                try {
+                    return PrismControlsConfig.clampCameraSensitivity(Float.parseFloat(raw));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        if (container != null) {
+            String raw = container.getExtra("controlsCameraSensitivity", "").trim();
+            if (!raw.isEmpty()) {
+                try {
+                    return PrismControlsConfig.clampCameraSensitivity(Float.parseFloat(raw));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return PrismControlsConfig.getCameraSensitivity(preferences);
+    }
+
+    public void setControlsCameraSensitivity(float value) {
+        float clamped = PrismControlsConfig.clampCameraSensitivity(value);
+        String formatted = String.format(java.util.Locale.US, "%.2f", clamped);
+        if (shortcut != null) {
+            shortcut.putExtra("controlsCameraSensitivity", formatted);
+            shortcut.saveData();
+        } else if (container != null) {
+            container.putExtra("controlsCameraSensitivity", formatted);
+            container.saveData();
+        }
+        PrismControlsConfig.setCameraSensitivity(preferences, clamped);
+        if (inputControlsView != null) {
+            inputControlsView.setCameraSensitivity(clamped);
+        }
     }
 
     private static final String TAG = "DXWrapperExtraction";

@@ -38,6 +38,7 @@ public final class PrismControlsRenderer {
     private final float dp;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final Paint subTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Path path = new Path();
     private final Path clipPath = new Path();
     private final RectF rectF = new RectF();
@@ -45,6 +46,7 @@ public final class PrismControlsRenderer {
     private final DashPathEffect dashedEffect;
     private final DashPathEffect selectionDashEffect;
     private final Typeface labelTypeface;
+    private final Typeface subLabelTypeface;
     private String dynamicZoneLabel;
 
     public PrismControlsRenderer(InputControlsView view) {
@@ -53,8 +55,11 @@ public final class PrismControlsRenderer {
         this.dashedEffect = new DashPathEffect(new float[]{6f * dp, 5f * dp}, 0f);
         this.selectionDashEffect = new DashPathEffect(new float[]{5f * dp, 3.5f * dp}, 0f);
         this.labelTypeface = Typeface.create("sans-serif-medium", Typeface.BOLD);
+        this.subLabelTypeface = Typeface.create("sans-serif", Typeface.NORMAL);
         this.textPaint.setTypeface(labelTypeface);
         this.textPaint.setTextAlign(Paint.Align.CENTER);
+        this.subTextPaint.setTypeface(subLabelTypeface);
+        this.subTextPaint.setTextAlign(Paint.Align.CENTER);
         try {
             this.dynamicZoneLabel = view.getContext().getString(R.string.prism_dynamic_stick_zone);
         } catch (Exception ignored) {
@@ -168,8 +173,72 @@ public final class PrismControlsRenderer {
                 break;
         }
 
-        if (view.isEditMode() && element.isSelected()) {
-            drawEditSelectionRing(canvas, element, bounds);
+        if (view.isEditMode()) {
+            if (element.isInDrawer()) {
+                drawDrawerEditIndicator(canvas, element, bounds);
+            }
+            if (element.isSelected()) {
+                drawEditSelectionRing(canvas, element, bounds);
+            }
+        }
+    }
+
+    /**
+     * Renders the compact translucent corner toggle pill for collapsible secondary drawer controls.
+     */
+    public void drawDrawerTogglePill(Canvas canvas, Rect bounds, boolean expanded, float opacity, int style) {
+        if (bounds == null || bounds.isEmpty() || opacity <= 0.005f) return;
+        boolean minimal = (style == PrismControlsConfig.STYLE_MINIMAL_OUTLINE);
+        float radius = bounds.height() * 0.5f;
+        float active = expanded ? 0.72f : 0f;
+        rectF.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
+        resetPaint();
+
+        // 1. Protective drop outline
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2.0f * dp);
+        paint.setColor(withAlpha(SHADOW_COLOR, minimal ? 44 : 66, opacity));
+        canvas.drawRoundRect(rectF, radius, radius, paint);
+
+        // 2. Luminous accent halo when drawer is open
+        if (expanded) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3.2f * dp);
+            paint.setColor(withAlpha(PRISM_CYAN, 82f, Math.min(1f, opacity + 0.2f)));
+            canvas.drawRoundRect(rectF, radius, radius, paint);
+        }
+
+        // 3. Translucent dark glass pill body
+        paint.setStyle(Paint.Style.FILL);
+        int fill = expanded
+                ? blendColor(minimal ? MINIMAL_VEIL : GLASS_BODY, PRISM_CYAN, minimal ? 0.42f : 0.32f)
+                : (minimal ? MINIMAL_VEIL : GLASS_BODY);
+        float fillAlpha = minimal ? (expanded ? 92f : 38f) : (expanded ? 174f : 124f);
+        paint.setColor(withAlpha(fill, fillAlpha, opacity));
+        canvas.drawRoundRect(rectF, radius, radius, paint);
+
+        // 4. Fine rim border
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth((expanded ? 1.45f : 1.05f) * dp);
+        int rim = expanded ? PRISM_ICE : RIM_FROST;
+        paint.setColor(withAlpha(rim, expanded ? 225f : (minimal ? 175f : 122f),
+                Math.min(1f, opacity + active * 0.18f)));
+        canvas.drawRoundRect(rectF, radius, radius, paint);
+
+        // 5. Crisp glyph: 3-dot ellipsis when collapsed, "收" when expanded
+        float cx = bounds.centerX();
+        float cy = bounds.centerY();
+        if (expanded) {
+            drawLabel(canvas, "\u6536", cx, cy, bounds.width() * 0.65f, bounds.height() * 0.50f,
+                    withAlpha(SPECULAR_WHITE, 240f, Math.min(1f, opacity + 0.2f)));
+        } else {
+            float dotR = Math.max(1.8f * dp, bounds.height() * 0.08f);
+            float gap = Math.max(6.0f * dp, bounds.width() * 0.18f);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(withAlpha(SPECULAR_WHITE, 215f, Math.min(1f, opacity + 0.15f)));
+            canvas.drawCircle(cx - gap, cy, dotR, paint);
+            canvas.drawCircle(cx, cy, dotR, paint);
+            canvas.drawCircle(cx + gap, cy, dotR, paint);
         }
     }
 
@@ -208,8 +277,32 @@ public final class PrismControlsRenderer {
             drawCapsuleBody(canvas, rectF, cornerR, effectivePress, accent, colored, trigger, opacity, minimal);
         }
 
-        // Toggle lock indicator dot (top-right corner)
+        // Active luminous toggle ring + corner lock indicator when toggleSwitch is locked
         if (toggleLocked) {
+            paint.setStyle(Paint.Style.STROKE);
+            if (shape == ControlElement.Shape.CIRCLE) {
+                float r = Math.min(w, h) * 0.5f;
+                paint.setStrokeWidth(4.2f * dp);
+                paint.setColor(withAlpha(accent, 92f, Math.min(1f, opacity + 0.25f)));
+                canvas.drawCircle(cx, cy, r + 1.4f * dp, paint);
+                paint.setStrokeWidth(2.1f * dp);
+                paint.setColor(withAlpha(blendColor(accent, SPECULAR_WHITE, 0.30f), 245f,
+                        Math.min(1f, opacity + 0.25f)));
+                canvas.drawCircle(cx, cy, r - 0.5f * dp, paint);
+            } else {
+                float cornerR = (shape == ControlElement.Shape.SQUARE)
+                        ? Math.min(w, h) * 0.28f
+                        : Math.min(w, h) * 0.46f;
+                rectF.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
+                paint.setStrokeWidth(4.0f * dp);
+                paint.setColor(withAlpha(accent, 92f, Math.min(1f, opacity + 0.25f)));
+                canvas.drawRoundRect(rectF, cornerR, cornerR, paint);
+                paint.setStrokeWidth(2.0f * dp);
+                paint.setColor(withAlpha(blendColor(accent, SPECULAR_WHITE, 0.30f), 245f,
+                        Math.min(1f, opacity + 0.25f)));
+                canvas.drawRoundRect(rectF, cornerR, cornerR, paint);
+            }
+
             float dotR = Math.max(2.6f * dp, Math.min(w, h) * 0.07f);
             float dotX = bounds.right - dotR * 2.4f;
             float dotY = bounds.top + dotR * 2.4f;
@@ -243,11 +336,26 @@ public final class PrismControlsRenderer {
             int textColor = effectivePress > 0.35f
                     ? SPECULAR_WHITE
                     : (colored ? blendColor(SPECULAR_WHITE, accent, 0.72f) : SPECULAR_WHITE);
-            float maxTextH = (shape == ControlElement.Shape.CIRCLE ? Math.min(w, h) * 0.44f : h * 0.46f);
-            float maxTextW = w * 0.72f;
             float textAlpha = minimal ? (215f + 40f * effectivePress) : (225f + 30f * effectivePress);
-            drawLabel(canvas, label, cx, cy, maxTextW, maxTextH,
-                    withAlpha(textColor, textAlpha, Math.min(1f, opacity + effectivePress * 0.25f)));
+            float effectiveOpacity = Math.min(1f, opacity + effectivePress * 0.25f);
+            String subText = element.getSubText();
+            if (subText != null && !subText.isEmpty()) {
+                float minDim = Math.min(w, h);
+                float mainMaxH = minDim * (shape == ControlElement.Shape.CIRCLE ? 0.38f : 0.40f);
+                float subMaxH = Math.max(8f * dp, mainMaxH * 0.44f);
+                drawLabel(canvas, label, cx, cy - minDim * 0.12f, w * 0.72f, mainMaxH,
+                        withAlpha(textColor, textAlpha, effectiveOpacity));
+                int subColor = effectivePress > 0.35f
+                        ? SPECULAR_WHITE
+                        : blendColor(RIM_FROST, SPECULAR_WHITE, 0.35f);
+                drawSubLabel(canvas, subText, cx, cy + minDim * 0.23f, w * 0.68f, subMaxH,
+                        withAlpha(subColor, textAlpha * 0.68f, effectiveOpacity));
+            } else {
+                float maxTextH = (shape == ControlElement.Shape.CIRCLE ? Math.min(w, h) * 0.44f : h * 0.46f);
+                float maxTextW = w * 0.72f;
+                drawLabel(canvas, label, cx, cy, maxTextW, maxTextH,
+                        withAlpha(textColor, textAlpha, effectiveOpacity));
+            }
         }
 
         canvas.restore();
@@ -769,6 +877,27 @@ public final class PrismControlsRenderer {
         canvas.restore();
     }
 
+    private void drawDrawerEditIndicator(Canvas canvas, ControlElement element, Rect bounds) {
+        resetPaint();
+        float pad = 2.5f * dp;
+        rectF.set(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.2f * dp);
+        paint.setPathEffect(dashedEffect);
+        paint.setColor(0xBB94A3B8);
+        if (element.getType() == ControlElement.Type.STICK
+                || (element.getType() == ControlElement.Type.BUTTON && element.getShape() == ControlElement.Shape.CIRCLE)) {
+            float r = Math.min(bounds.width(), bounds.height()) * 0.5f + pad;
+            canvas.drawCircle(bounds.centerX(), bounds.centerY(), r, paint);
+        } else {
+            canvas.drawRoundRect(rectF, 8f * dp, 8f * dp, paint);
+        }
+        paint.setPathEffect(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xEED4BA8B);
+        canvas.drawCircle(bounds.left + 4f * dp, bounds.top + 4f * dp, 3.0f * dp, paint);
+    }
+
     private void drawEditSelectionRing(Canvas canvas, ControlElement element, Rect bounds) {
         resetPaint();
         float pad = 4f * dp;
@@ -894,5 +1023,17 @@ public final class PrismControlsRenderer {
         }
         float baseline = cy - (textPaint.descent() + textPaint.ascent()) * 0.5f;
         canvas.drawText(text, cx, baseline, textPaint);
+    }
+
+    private void drawSubLabel(Canvas canvas, String text, float cx, float cy, float maxWidth, float maxSize, int color) {
+        if (text == null || text.isEmpty()) return;
+        subTextPaint.setColor(color);
+        subTextPaint.setTextSize(maxSize);
+        float measured = subTextPaint.measureText(text);
+        if (measured > maxWidth && measured > 0f) {
+            subTextPaint.setTextSize(maxSize * (maxWidth / measured));
+        }
+        float baseline = cy - (subTextPaint.descent() + subTextPaint.ascent()) * 0.5f;
+        canvas.drawText(text, cx, baseline, subTextPaint);
     }
 }

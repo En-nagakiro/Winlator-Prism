@@ -101,6 +101,10 @@ public class InputControlsView extends View {
     private boolean idleFadeEnabled = true;
     private boolean slideAcrossEnabled = true;
     private boolean hapticsEnabled = true;
+    private float cameraSensitivity = PrismControlsConfig.CAMERA_SENSITIVITY_DEFAULT;
+    private boolean drawerExpanded = false;
+    private int drawerTogglePointerId = -1;
+    private final Rect drawerToggleBounds = new Rect();
     private boolean liveOverlayEditMode = false;
     private Vibrator cachedVibrator;
     private final SparseArray<ControlElement> slideActivePointers = new SparseArray<>();
@@ -167,6 +171,8 @@ public class InputControlsView extends View {
 
     private void initPrismEngine() {
         cachedVibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (preferences == null) preferences = PreferenceManager.getDefaultSharedPreferences(getContext());
+        cameraSensitivity = PrismControlsConfig.getCameraSensitivity(preferences);
         refreshPrismPreferences();
     }
 
@@ -195,6 +201,105 @@ public class InputControlsView extends View {
                 Math.min(PrismControlsConfig.STYLE_CLASSIC, style));
         PrismControlsConfig.setStyle(preferences, controlsStyle);
         invalidate();
+    }
+
+    public float getCameraSensitivity() {
+        return cameraSensitivity;
+    }
+
+    public void setCameraSensitivity(float value) {
+        this.cameraSensitivity = PrismControlsConfig.clampCameraSensitivity(value);
+    }
+
+    public void dispatchTrackpadMouseDelta(int dx, int dy) {
+        if (xServer == null) return;
+        if (xServer.isRelativeMouseMovement() && xServer.getWinHandler() != null) {
+            xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, dx, dy, 0);
+        } else {
+            xServer.injectPointerMoveDelta(dx, dy);
+        }
+    }
+
+    public boolean isDrawerExpanded() {
+        return drawerExpanded;
+    }
+
+    public boolean hasDrawerElements() {
+        if (profile == null) return false;
+        if (!profile.isElementsLoaded() && getWidth() > 0 && getHeight() > 0) {
+            profile.loadElements(this);
+        }
+        for (ControlElement element : profile.getElements()) {
+            if (element.isInDrawer()) return true;
+        }
+        return false;
+    }
+
+    public void setDrawerExpanded(boolean expanded) {
+        if (this.drawerExpanded == expanded) return;
+        if (!expanded) {
+            releaseDrawerElementTouches();
+        }
+        this.drawerExpanded = expanded;
+        invalidate();
+    }
+
+    private void releaseDrawerElementTouches() {
+        if (profile == null || !profile.isElementsLoaded()) return;
+        for (ControlElement el : profile.getElements()) {
+            if (!el.isInDrawer()) continue;
+            el.cancelPendingCallbacks();
+            int pid = el.getCurrentPointerId();
+            if (pid != -1) {
+                slideActivePointers.remove(pid);
+                el.handleTouchUp(pid);
+            }
+        }
+    }
+
+    public Rect getDrawerToggleBounds() {
+        computeDrawerToggleBounds();
+        return new Rect(drawerToggleBounds);
+    }
+
+    private Rect computeDrawerToggleBounds() {
+        if (profile == null || getWidth() <= 0 || getHeight() <= 0) {
+            drawerToggleBounds.setEmpty();
+            return drawerToggleBounds;
+        }
+        float dp = Math.max(1f, getResources().getDisplayMetrics().density);
+        int pillW = Math.round(46f * dp);
+        int pillH = Math.round(28f * dp);
+        int safeLeft = getSafeLeft();
+        int safeTop = getSafeTop();
+        int safeRight = getSafeRight();
+        int safeBottom = getSafeBottom();
+        int safeW = Math.max(1, safeRight - safeLeft);
+        int safeH = Math.max(1, safeBottom - safeTop);
+        int margin = Math.max(4, Math.round(4f * dp));
+        int halfW = pillW / 2;
+        int halfH = pillH / 2;
+
+        int rawCx = Math.round(safeLeft + profile.getDrawerToggleX() * safeW);
+        int rawCy = Math.round(safeTop + profile.getDrawerToggleY() * safeH);
+        int minCx = safeLeft + halfW + margin;
+        int maxCx = safeRight - halfW - margin;
+        int minCy = safeTop + halfH + margin;
+        int maxCy = safeBottom - halfH - margin;
+        int cx = minCx <= maxCx ? Math.max(minCx, Math.min(maxCx, rawCx)) : (safeLeft + safeRight) / 2;
+        int cy = minCy <= maxCy ? Math.max(minCy, Math.min(maxCy, rawCy)) : (safeTop + safeBottom) / 2;
+
+        drawerToggleBounds.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        return drawerToggleBounds;
+    }
+
+    private boolean hitTestDrawerToggle(float x, float y) {
+        if (!hasDrawerElements()) return false;
+        Rect rect = computeDrawerToggleBounds();
+        if (rect.isEmpty()) return false;
+        float pad = Math.max(4f, 4f * getResources().getDisplayMetrics().density);
+        return x >= rect.left - pad && x <= rect.right + pad
+                && y >= rect.top - pad && y <= rect.bottom + pad;
     }
 
     public PrismControlsRenderer getPrismRenderer() {
@@ -270,6 +375,8 @@ public class InputControlsView extends View {
         this.snapGuideX = false;
         this.snapGuideY = false;
         this.pinchScaling = false;
+        this.drawerExpanded = false;
+        this.drawerTogglePointerId = -1;
         slideActivePointers.clear();
         if (profile != null && profile.isElementsLoaded()) {
             // Release any active finger inputs before toggling mode so nothing gets stuck
@@ -560,6 +667,7 @@ public class InputControlsView extends View {
             canvas.getClipBounds(drawClip);
             for (ControlElement element : profile.getElements()) {
                 if (element.isBackgroundCameraZone() && !editMode) continue;
+                if (!editMode && element.isInDrawer() && !drawerExpanded) continue;
                 Rect bounds = element.getBoundingBox();
                 // A moving stick invalidates a small part of the overlay. Avoid
                 // rebuilding the paint and geometry of every other control.
@@ -581,6 +689,13 @@ public class InputControlsView extends View {
                 }
                 else if (!Rect.intersects(drawClip, bounds)) continue;
                 element.draw(canvas);
+            }
+            if (!editMode && hasDrawerElements()) {
+                Rect pillRect = computeDrawerToggleBounds();
+                if (!pillRect.isEmpty() && Rect.intersects(drawClip, pillRect)) {
+                    float pillOpacity = Math.max(0.45f, overlayOpacity) * getIdleFadeMultiplier();
+                    getPrismRenderer().drawDrawerTogglePill(canvas, pillRect, drawerExpanded, pillOpacity, controlsStyle);
+                }
             }
         }
 
@@ -760,6 +875,7 @@ public class InputControlsView extends View {
 
     private void releaseActiveTouches() {
         slideActivePointers.clear();
+        drawerTogglePointerId = -1;
         if (profile != null && profile.isElementsLoaded()) {
             for (ControlElement el : profile.getElements()) {
                 el.cancelPendingCallbacks();
@@ -771,6 +887,8 @@ public class InputControlsView extends View {
 
     public synchronized void setProfile(ControlsProfile profile) {
         releaseActiveTouches();
+        drawerExpanded = false;
+        drawerTogglePointerId = -1;
         if (profile != null) {
             this.profile = profile;
             if (getWidth() > 0 && getHeight() > 0) {
@@ -1160,11 +1278,20 @@ public class InputControlsView extends View {
                     float x = event.getX(actionIndex);
                     float y = event.getY(actionIndex);
 
+                    if (hitTestDrawerToggle(x, y)) {
+                        drawerTogglePointerId = pointerId;
+                        setDrawerExpanded(!drawerExpanded);
+                        triggerClickHaptic();
+                        handled = true;
+                        break;
+                    }
+
                     if (touchpadView != null) touchpadView.setPointerButtonLeftEnabled(true);
                     boolean disableTouchpadTapClick = (xServer != null && xServer.isRelativeMouseMovement());
                     ControlElement bestTarget = null;
                     float bestDistSq = Float.MAX_VALUE;
                     for (ControlElement element : profile.getElements()) {
+                        if (element.isInDrawer() && !drawerExpanded) continue;
                         if (touchpadView != null && disableTouchpadTapClick
                                 && element.getBindingAt(0) == Binding.MOUSE_LEFT_BUTTON) {
                             touchpadView.setPointerButtonLeftEnabled(false);
@@ -1195,6 +1322,7 @@ public class InputControlsView extends View {
 
                     if (!handled) {
                         for (ControlElement element : profile.getElements()) {
+                            if (element.isInDrawer() && !drawerExpanded) continue;
                             if (element.isBackgroundZone() &&
                                     element.handleTouchDown(pointerId, x, y)) {
                                 handled = true;
@@ -1215,6 +1343,10 @@ public class InputControlsView extends View {
                         float y = event.getY(i);
                         int pid = event.getPointerId(i);
 
+                        if (pid == drawerTogglePointerId) {
+                            continue;
+                        }
+
                         boolean pointerHandled = false;
                         ControlElement slideOrigin = slideActivePointers.get(pid);
                         if (slideOrigin != null) {
@@ -1223,6 +1355,7 @@ public class InputControlsView extends View {
                                 ControlElement nextBtn = null;
                                 float bestDistSq = Float.MAX_VALUE;
                                 for (ControlElement candidate : profile.getElements()) {
+                                    if (candidate.isInDrawer() && !drawerExpanded) continue;
                                     if (!candidate.isSlideEligibleButton()) continue;
                                     if (candidate != slideOrigin && candidate.isFingerDown()) continue;
                                     if (candidate.containsPoint(x, y)) {
@@ -1255,11 +1388,17 @@ public class InputControlsView extends View {
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP:
+                    if (pointerId == drawerTogglePointerId) {
+                        drawerTogglePointerId = -1;
+                        handled = true;
+                        break;
+                    }
                     slideActivePointers.remove(pointerId);
                     for (ControlElement element : profile.getElements()) if (element.handleTouchUp(pointerId)) handled = true;
                     if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 case MotionEvent.ACTION_CANCEL:
+                    drawerTogglePointerId = -1;
                     slideActivePointers.clear();
                     for (int i = 0; i < event.getPointerCount(); i++) {
                         int cancelledPointerId = event.getPointerId(i);

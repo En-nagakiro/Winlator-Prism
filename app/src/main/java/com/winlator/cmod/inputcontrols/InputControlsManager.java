@@ -32,21 +32,41 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class InputControlsManager {
-    public static final String KEY_PARRY_2D_NINE_SOLS = "parry_2d_nine_sols";
-    public static final String KEY_SOULS_SEKIRO_ARPG = "souls_sekiro_arpg";
+    // Canonical v3 profile keys (controls-101..111.icp)
+    public static final String KEY_SEKIRO_PARRY_3D = "sekiro_parry_3d";
+    public static final String KEY_ACTION_3D_MINIMAL = "action_3d_minimal";
     public static final String KEY_FPS_TPS_TOUCH = "fps_tps_touch";
     public static final String KEY_TOUCH_ASSIST_MINIMAL = "touch_assist_minimal";
+    public static final String KEY_NINE_SOLS_PARRY_2D = "nine_sols_parry_2d";
+    public static final String KEY_HOLLOW_KNIGHT_2D = "hollow_knight_2d";
+    public static final String KEY_DMC_COMBO_3D = "dmc_combo_3d";
+    public static final String KEY_TWINSTICK_SHOOTER = "twinstick_shooter";
+    public static final String KEY_ELDEN_SOULS_3D = "elden_souls_3d";
+    public static final String KEY_BLACK_MYTH_WUKONG_3D = "black_myth_wukong_3d";
+    public static final String KEY_PLATFORM_2D_MINIMAL = "platform_2d_minimal";
+
+    // Legacy v2 profile key aliases (kept for backward compatibility)
+    public static final String KEY_PARRY_2D_NINE_SOLS = "parry_2d_nine_sols";
+    public static final String KEY_SOULS_SEKIRO_ARPG = "souls_sekiro_arpg";
     public static final String KEY_METROIDVANIA_2D = "metroidvania_2d";
     public static final String KEY_HACK_SLASH_3D = "hack_slash_3d";
     public static final String KEY_ISOMETRIC_ACTION_SHMUP = "isometric_action_shmup";
     public static final String KEY_STANDARD_GAMEPAD = "standard_gamepad";
 
-    private static final int PRISM_PRESETS_VERSION = 2;
+    public static final int PRISM_PRESETS_VERSION = 3;
+    private static final int MAX_BUILTIN_PRISM_ID = 111;
 
+    private static final Map<String, String> LEGACY_KEY_ALIASES = new HashMap<>();
     private static final Map<Integer, String> LEGACY_V1_SHA256 = new HashMap<>();
     private static final Map<Integer, String> LEGACY_V1_NAMES = new HashMap<>();
 
     static {
+        LEGACY_KEY_ALIASES.put(KEY_SOULS_SEKIRO_ARPG, KEY_SEKIRO_PARRY_3D);
+        LEGACY_KEY_ALIASES.put(KEY_PARRY_2D_NINE_SOLS, KEY_NINE_SOLS_PARRY_2D);
+        LEGACY_KEY_ALIASES.put(KEY_METROIDVANIA_2D, KEY_PLATFORM_2D_MINIMAL);
+        LEGACY_KEY_ALIASES.put(KEY_HACK_SLASH_3D, KEY_ACTION_3D_MINIMAL);
+        LEGACY_KEY_ALIASES.put(KEY_ISOMETRIC_ACTION_SHMUP, KEY_TWINSTICK_SHOOTER);
+        LEGACY_KEY_ALIASES.put(KEY_STANDARD_GAMEPAD, KEY_ACTION_3D_MINIMAL);
         LEGACY_V1_SHA256.put(1, "6fa06bf68a71a2ed2c3e5dc14486303f740434ec4779b69e036b2cc9bb78f822");
         LEGACY_V1_SHA256.put(2, "392f969b4c5ae0af01e7ebbe2c3a4388910b1fc10ed867e67195fc6192d2934d");
         LEGACY_V1_SHA256.put(3, "97b816ca6ddf866a155ce16e8c8b1c130c6a29f6dbee9573d33cfe160eb6a85f");
@@ -188,6 +208,18 @@ public class InputControlsManager {
         return matchesLegacyV1StockStructure(file, profile.id);
     }
 
+    private static boolean isUnmodifiedUpgradeableBuiltIn(File file, ControlsProfile existing, ControlsProfile origin) {
+        if (file == null || existing == null || existing.isUserModified()) return false;
+        if (isUnmodifiedLegacyV1Stock(file, existing)) return true;
+        if (existing.getProfileKey() != null && !existing.getProfileKey().isEmpty()) {
+            int targetVersion = origin != null && origin.getBuiltinVersion() > 0
+                    ? origin.getBuiltinVersion()
+                    : PRISM_PRESETS_VERSION;
+            return existing.getBuiltinVersion() < targetVersion;
+        }
+        return false;
+    }
+
     private static boolean writeAssetWithId(Context context, String assetPath, File dest, int targetId) {
         String raw = FileUtils.readString(context, assetPath);
         if (raw == null || raw.isEmpty()) return false;
@@ -231,7 +263,7 @@ public class InputControlsManager {
         Map<Integer, ControlsProfile> profileById = new HashMap<>();
         Map<String, File> fileByKey = new HashMap<>();
         Map<String, ControlsProfile> profileByKey = new HashMap<>();
-        int maxExistingId = 108;
+        int maxExistingId = MAX_BUILTIN_PRISM_ID;
 
         for (File file : existingFiles) {
             ControlsProfile target = loadProfile(context, file);
@@ -288,10 +320,24 @@ public class InputControlsManager {
                         fileByKey.put(originKey, dest);
                         profileByKey.put(originKey, originProfile);
                     }
-                } else if (!existingAtId.isUserModified() && isUnmodifiedLegacyV1Stock(existingFileAtId, existingAtId)) {
-                    // Cleanly upgrade unmodified legacy v1 stock profile (RTS, Template, or v1 presets 101..104).
+                } else if (isUnmodifiedUpgradeableBuiltIn(existingFileAtId, existingAtId, originProfile)) {
+                    // Cleanly upgrade unmodified legacy v1 stock or older built-in v2 presets in place,
+                    // while never touching userModified profiles.
+                    String previousKey = existingAtId.getProfileKey();
                     FileUtils.copy(context, assetPath, existingFileAtId);
-                    if (originKey != null) {
+                    if (previousKey != null && !previousKey.equals(originKey)
+                            && fileByKey.get(previousKey) == existingFileAtId) {
+                        fileByKey.remove(previousKey);
+                        profileByKey.remove(previousKey);
+                    }
+                    ControlsProfile upgraded = loadProfile(context, existingFileAtId);
+                    if (upgraded != null) {
+                        profileById.put(originProfile.id, upgraded);
+                        if (originKey != null) {
+                            fileByKey.put(originKey, existingFileAtId);
+                            profileByKey.put(originKey, upgraded);
+                        }
+                    } else if (originKey != null) {
                         fileByKey.put(originKey, existingFileAtId);
                         profileByKey.put(originKey, originProfile);
                     }
@@ -339,7 +385,7 @@ public class InputControlsManager {
     private static boolean isPrismPreset(ControlsProfile p) {
         if (p == null) return false;
         if (p.getProfileKey() != null && !p.getProfileKey().isEmpty()) return true;
-        return !p.isUserModified() && p.id >= 101 && p.id <= 108;
+        return !p.isUserModified() && p.id >= 101 && p.id <= MAX_BUILTIN_PRISM_ID;
     }
 
     private static void sortAlphabetically(ArrayList<ControlsProfile> list) {
@@ -472,7 +518,10 @@ public class InputControlsManager {
             String profileName = null;
             String profileKey = null;
             int layoutVersion = ControlsProfile.LAYOUT_VERSION_LEGACY;
+            int builtinVersion = 0;
             boolean userModified = false;
+            float drawerToggleX = ControlsProfile.DEFAULT_DRAWER_TOGGLE_X;
+            float drawerToggleY = ControlsProfile.DEFAULT_DRAWER_TOGGLE_Y;
             float cursorSpeed = 1.0f;
             int themeColor = 0;
 
@@ -490,18 +539,30 @@ public class InputControlsManager {
                         profileName = reader.nextString();
                     }
                 }
-                else if (name.equals("profileKey")) {
+                else if (name.equals("profileKey") || name.equals("prismProfileKey")) {
                     if (reader.peek() == JsonToken.NULL) {
                         reader.nextNull();
                     } else {
-                        profileKey = reader.nextString();
+                        String candidate = reader.nextString();
+                        if (name.equals("profileKey") || profileKey == null || profileKey.isEmpty()) {
+                            profileKey = candidate;
+                        }
                     }
                 }
                 else if (name.equals("layoutVersion")) {
                     layoutVersion = reader.nextInt();
                 }
+                else if (name.equals("builtinVersion")) {
+                    builtinVersion = reader.nextInt();
+                }
                 else if (name.equals("userModified")) {
                     userModified = reader.nextBoolean();
+                }
+                else if (name.equals("drawerToggleX")) {
+                    drawerToggleX = (float) reader.nextDouble();
+                }
+                else if (name.equals("drawerToggleY")) {
+                    drawerToggleY = (float) reader.nextDouble();
                 }
                 else if (name.equals("cursorSpeed")) {
                     cursorSpeed = (float) reader.nextDouble();
@@ -519,7 +580,10 @@ public class InputControlsManager {
             profile.setName(profileName);
             profile.setProfileKey(profileKey);
             profile.setLayoutVersion(layoutVersion);
+            profile.setBuiltinVersion(builtinVersion);
             profile.setUserModified(userModified);
+            profile.setDrawerToggleX(drawerToggleX);
+            profile.setDrawerToggleY(drawerToggleY);
             profile.setCursorSpeed(cursorSpeed);
             profile.setThemeColor(themeColor);
             return profile;
@@ -534,11 +598,25 @@ public class InputControlsManager {
         return null;
     }
 
+    public static String resolveCanonicalProfileKey(String profileKey) {
+        if (profileKey == null) return null;
+        String trimmed = profileKey.trim();
+        if (trimmed.isEmpty()) return null;
+        String aliased = LEGACY_KEY_ALIASES.get(trimmed);
+        return aliased != null ? aliased : trimmed;
+    }
+
     public ControlsProfile getProfileByKey(String profileKey) {
         if (profileKey == null || profileKey.trim().isEmpty()) return null;
         String normalized = profileKey.trim();
         for (ControlsProfile profile : getProfiles()) {
             if (normalized.equals(profile.getProfileKey())) return profile;
+        }
+        String canonical = resolveCanonicalProfileKey(normalized);
+        if (canonical != null && !canonical.equals(normalized)) {
+            for (ControlsProfile profile : getProfiles()) {
+                if (canonical.equals(profile.getProfileKey())) return profile;
+            }
         }
         return null;
     }
@@ -556,7 +634,8 @@ public class InputControlsManager {
 
     public static boolean restoreBuiltInProfileByKey(Context context, String profileKey) {
         if (context == null || profileKey == null || profileKey.trim().isEmpty()) return false;
-        String normalized = profileKey.trim();
+        String normalized = resolveCanonicalProfileKey(profileKey);
+        if (normalized == null || normalized.isEmpty()) return false;
         try {
             AssetManager assetManager = context.getAssets();
             String[] assetFiles = assetManager.list("inputcontrols/profiles");
@@ -574,7 +653,7 @@ public class InputControlsManager {
                 File[] existingFiles = profilesDir.listFiles();
                 File targetFile = null;
                 int targetId = origin.id;
-                int maxId = Math.max(108, origin.id);
+                int maxId = Math.max(MAX_BUILTIN_PRISM_ID, origin.id);
                 boolean originIdTakenByOther = false;
                 if (existingFiles != null) {
                     for (File f : existingFiles) {

@@ -21,12 +21,17 @@ import java.util.Locale;
 public class ControlsProfile implements Comparable<ControlsProfile> {
     public static final int LAYOUT_VERSION_LEGACY = 1;
     public static final int LAYOUT_VERSION_V2 = 2;
+    public static final float DEFAULT_DRAWER_TOGGLE_X = 0.50f;
+    public static final float DEFAULT_DRAWER_TOGGLE_Y = 0.068f;
 
     public final int id;
     private String name;
     private String profileKey;
     private int layoutVersion = LAYOUT_VERSION_LEGACY;
+    private int builtinVersion = 0;
     private boolean userModified = false;
+    private float drawerToggleX = DEFAULT_DRAWER_TOGGLE_X;
+    private float drawerToggleY = DEFAULT_DRAWER_TOGGLE_Y;
     private float cursorSpeed = 1.0f;
     private int themeColor = 0;
     private final ArrayList<ControlElement> elements = new ArrayList<>();
@@ -68,6 +73,32 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public void setLayoutVersion(int layoutVersion) {
         this.layoutVersion = layoutVersion >= LAYOUT_VERSION_V2 ? LAYOUT_VERSION_V2 : LAYOUT_VERSION_LEGACY;
+    }
+
+    public int getBuiltinVersion() {
+        return builtinVersion;
+    }
+
+    public void setBuiltinVersion(int builtinVersion) {
+        this.builtinVersion = Math.max(0, builtinVersion);
+    }
+
+    public float getDrawerToggleX() {
+        return drawerToggleX;
+    }
+
+    public void setDrawerToggleX(float drawerToggleX) {
+        if (Float.isNaN(drawerToggleX) || Float.isInfinite(drawerToggleX)) return;
+        this.drawerToggleX = Math.max(0.04f, Math.min(0.96f, drawerToggleX));
+    }
+
+    public float getDrawerToggleY() {
+        return drawerToggleY;
+    }
+
+    public void setDrawerToggleY(float drawerToggleY) {
+        if (Float.isNaN(drawerToggleY) || Float.isInfinite(drawerToggleY)) return;
+        this.drawerToggleY = Math.max(0.04f, Math.min(0.96f, drawerToggleY));
     }
 
     public boolean isUserModified() {
@@ -155,8 +186,9 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             data.put("name", name);
             if (profileKey != null && !profileKey.isEmpty()) {
                 data.put("profileKey", profileKey);
-            } else if (existingData != null && existingData.has("profileKey")) {
+            } else if (existingData != null && (existingData.has("profileKey") || existingData.has("prismProfileKey"))) {
                 String existingKey = existingData.optString("profileKey", "");
+                if (existingKey.isEmpty()) existingKey = existingData.optString("prismProfileKey", "");
                 if (!existingKey.isEmpty()) {
                     profileKey = existingKey;
                     data.put("profileKey", existingKey);
@@ -166,6 +198,31 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 setLayoutVersion(existingData.optInt("layoutVersion", LAYOUT_VERSION_LEGACY));
             }
             if (layoutVersion > LAYOUT_VERSION_LEGACY) data.put("layoutVersion", layoutVersion);
+            if (builtinVersion <= 0 && existingData != null && existingData.has("builtinVersion")) {
+                setBuiltinVersion(existingData.optInt("builtinVersion", 0));
+            }
+            if (builtinVersion > 0) data.put("builtinVersion", builtinVersion);
+            if (existingData != null) {
+                if (Float.compare(drawerToggleX, DEFAULT_DRAWER_TOGGLE_X) == 0 && existingData.has("drawerToggleX")) {
+                    setDrawerToggleX((float) existingData.optDouble("drawerToggleX", DEFAULT_DRAWER_TOGGLE_X));
+                }
+                if (Float.compare(drawerToggleY, DEFAULT_DRAWER_TOGGLE_Y) == 0 && existingData.has("drawerToggleY")) {
+                    setDrawerToggleY((float) existingData.optDouble("drawerToggleY", DEFAULT_DRAWER_TOGGLE_Y));
+                }
+            }
+            boolean hasDrawer = false;
+            for (ControlElement element : elements) {
+                if (element.isInDrawer()) {
+                    hasDrawer = true;
+                    break;
+                }
+            }
+            if (hasDrawer
+                    || Float.compare(drawerToggleX, DEFAULT_DRAWER_TOGGLE_X) != 0
+                    || Float.compare(drawerToggleY, DEFAULT_DRAWER_TOGGLE_Y) != 0) {
+                data.put("drawerToggleX", Float.valueOf(drawerToggleX));
+                data.put("drawerToggleY", Float.valueOf(drawerToggleY));
+            }
             data.put("userModified", true);
             data.put("cursorSpeed", Float.valueOf(Float.isNaN(cursorSpeed) ? 1.0f : cursorSpeed));
             if (themeColor != 0) data.put("themeColor", themeColor);
@@ -291,8 +348,15 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         try {
             JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
             if (profileJSONObject.has("themeColor")) themeColor = profileJSONObject.getInt("themeColor");
-            if (profileJSONObject.has("profileKey")) setProfileKey(profileJSONObject.optString("profileKey", null));
+            if (profileJSONObject.has("profileKey")) {
+                setProfileKey(profileJSONObject.optString("profileKey", null));
+            } else if (profileJSONObject.has("prismProfileKey")) {
+                setProfileKey(profileJSONObject.optString("prismProfileKey", null));
+            }
             if (profileJSONObject.has("layoutVersion")) setLayoutVersion(profileJSONObject.optInt("layoutVersion", LAYOUT_VERSION_LEGACY));
+            if (profileJSONObject.has("builtinVersion")) setBuiltinVersion(profileJSONObject.optInt("builtinVersion", 0));
+            if (profileJSONObject.has("drawerToggleX")) setDrawerToggleX((float) profileJSONObject.optDouble("drawerToggleX", DEFAULT_DRAWER_TOGGLE_X));
+            if (profileJSONObject.has("drawerToggleY")) setDrawerToggleY((float) profileJSONObject.optDouble("drawerToggleY", DEFAULT_DRAWER_TOGGLE_Y));
             if (profileJSONObject.has("userModified")) userModified = profileJSONObject.optBoolean("userModified", false);
             JSONArray elementsJSONArray = profileJSONObject.getJSONArray("elements");
             for (int i = 0; i < elementsJSONArray.length(); i++) {
@@ -330,6 +394,8 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                         element.setInvisibleZone(elementJSONObject.optBoolean("invisibleZone", false));
                 }
                 element.setText(elementJSONObject.optString("text", ""));
+                element.setSubText(elementJSONObject.optString("subText", ""));
+                element.setInDrawer(elementJSONObject.optBoolean("inDrawer", false));
                 element.setIconId(elementJSONObject.optInt("iconId", 0));
                 if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
                 if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));

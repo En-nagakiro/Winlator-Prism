@@ -98,6 +98,7 @@ public class ControlElement {
     private short y;
     private boolean selected = false;
     private boolean toggleSwitch = false;
+    private boolean inDrawer = false;
     private float opacity = 1.0f;
     private int customColor = 0; 
     private ColorFilter customColorFilter = null;
@@ -111,6 +112,7 @@ public class ControlElement {
     private boolean[] states = new boolean[4];
     private boolean boundingBoxNeedsUpdate = true;
     private String text = "";
+    private String subText = "";
     private byte iconId;
     private Range range;
     private byte orientation;
@@ -158,6 +160,7 @@ public class ControlElement {
         }
 
         text = "";
+        subText = "";
         iconId = 0;
         range = null;
         boundingBoxNeedsUpdate = true;
@@ -226,6 +229,14 @@ public class ControlElement {
 
     public void setToggleSwitch(boolean toggleSwitch) {
         this.toggleSwitch = toggleSwitch;
+    }
+
+    public boolean isInDrawer() {
+        return inDrawer;
+    }
+
+    public void setInDrawer(boolean inDrawer) {
+        this.inDrawer = inDrawer;
     }
 
     public boolean isMouseMoveMode() {
@@ -520,6 +531,14 @@ public class ControlElement {
 
     public void setText(String text) {
         this.text = text != null ? text : "";
+    }
+
+    public String getSubText() {
+        return subText;
+    }
+
+    public void setSubText(String subText) {
+        this.subText = subText != null ? subText.trim() : "";
     }
 
     public byte getIconId() {
@@ -1071,12 +1090,33 @@ public class ControlElement {
                     }
                 }
 
+                if (toggleSwitch && selected && !inputControlsView.isEditMode()) {
+                    float ringStroke = Math.max(2f, snappingSize * 0.24f * scale);
+                    setupPaint(paint, Paint.Style.STROKE, withAlpha(accent, 235), ringStroke);
+                    if (shape == Shape.CIRCLE) {
+                        canvas.drawCircle(cx, cy, w * 0.5f + ringStroke * 0.35f, paint);
+                    } else {
+                        float r = shape == Shape.SQUARE ? snappingSize * 1.05f * scale : h * 0.45f;
+                        canvas.drawRoundRect(boundingBox.left, boundingBox.top,
+                                boundingBox.right, boundingBox.bottom, r, r, paint);
+                    }
+                }
+
                 if (iconId > 0 || customIconPath != null) {
                     drawIcon(canvas, cx, cy, w, h, iconId);
                 }
                 else {
                     int textColor = active ? 0xffffffff : accent;
-                    drawCenteredText(canvas, label, cx, cy, w * 0.55f, snappingSize * 2.1f * scale, textColor);
+                    if (!label.isEmpty() && !subText.isEmpty()) {
+                        float mainMaxSize = Math.min(snappingSize * 1.95f * scale, Math.min(w, h) * 0.40f);
+                        float subMaxSize = Math.max(10f, mainMaxSize * 0.44f);
+                        float offsetBase = Math.min(w, h);
+                        drawCenteredText(canvas, label, cx, cy - offsetBase * 0.12f, w * 0.68f, mainMaxSize, textColor);
+                        drawCenteredText(canvas, subText, cx, cy + offsetBase * 0.23f, w * 0.64f, subMaxSize,
+                                (textColor & 0x00ffffff) | (174 << 24));
+                    } else {
+                        drawCenteredText(canvas, label, cx, cy, w * 0.55f, snappingSize * 2.1f * scale, textColor);
+                    }
                 }
                 break;
             }
@@ -1356,6 +1396,8 @@ public class ControlElement {
             }
             elementJSONObject.put("toggleSwitch", toggleSwitch);
             elementJSONObject.put("text", text);
+            if (!subText.isEmpty()) elementJSONObject.put("subText", subText);
+            if (inDrawer) elementJSONObject.put("inDrawer", true);
             elementJSONObject.put("iconId", iconId);
             if (opacity != 1.0f) elementJSONObject.put("opacity", opacity);
             if (customColor != 0) elementJSONObject.put("customColor", customColor);
@@ -1581,7 +1623,12 @@ public class ControlElement {
                 return true;
             }
             else if (type == Type.TRACKPAD) {
-                
+                float camSens = inputControlsView != null
+                        ? inputControlsView.getCameraSensitivity()
+                        : PrismControlsConfig.CAMERA_SENSITIVITY_DEFAULT;
+                deltaX *= camSens;
+                deltaY *= camSens;
+
                 Binding firstBinding = getBindingAt(0);
                 if (firstBinding.isGamepad()) {
                     inputControlsView.removeCallbacksOnMain(trackpadIdleZeroRunnable);
@@ -1633,12 +1680,8 @@ public class ControlElement {
                         }
                     }
 
-                    if (cursorDx != 0 || cursorDy != 0)  {
-                        XServer xServer = inputControlsView.getXServer();
-                        if (xServer.isRelativeMouseMovement())
-                            xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, cursorDx, cursorDy, 0);
-                        else
-                            inputControlsView.getXServer().injectPointerMoveDelta(cursorDx, cursorDy);
+                    if (cursorDx != 0 || cursorDy != 0) {
+                        inputControlsView.dispatchTrackpadMouseDelta(cursorDx, cursorDy);
                     }
                 }
             }
