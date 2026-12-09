@@ -351,4 +351,49 @@ class RuntimeLaunchSpecBuilderTest {
         val xclipseSpec = RuntimeLaunchSpecBuilder.build(cfg, baseSnapshot(gpuRendererString = "Samsung Xclipse 940"))
         assertNull(xclipseSpec.env["BOX64_MMAP32"])
     }
+
+    @Test
+    fun mergesCompositeEnvKeysAppliesAdaptiveTurnipSysmemAndStripsNonSamsungUbwc() {
+        val cfg = ContainerConfig(
+            id = 5,
+            env = linkedMapOf(
+                "DXVK_CONFIG" to "dxvk.numCompilerThreads=4",
+                "WINEDLLOVERRIDES" to "d3dx9_43=n,b",
+                "MESA_VK_WSI_DEBUG" to "sw",
+                "VKD3D_CONFIG" to "nodxr",
+                "FD_DEV_FEATURES" to "other_flag=1:enable_tp_ubwc_flag_hint=1:foo=0",
+            ),
+        )
+        val snap = baseSnapshot(
+            gpuRendererString = "Adreno (TM) 830",
+            compatEnvOverrides = linkedMapOf(
+                "DXVK_CONFIG" to "dxgi.maxFrameRate=60;d3d9.maxFrameRate=60",
+                "WINEDLLOVERRIDES" to "icu=n",
+                "MESA_VK_WSI_DEBUG" to "forcesync",
+                "VKD3D_CONFIG" to "single_queue,nodxr",
+            ),
+        ).copy(
+            deviceManufacturer = "Xiaomi",
+            activeGraphicsDriverVersion = "Turnip_v27.0.0-R3",
+        )
+
+        val spec = RuntimeLaunchSpecBuilder.build(cfg, snap)
+        assertEquals("dxvk.numCompilerThreads=4;dxgi.maxFrameRate=60;d3d9.maxFrameRate=60", spec.env["DXVK_CONFIG"])
+        assertEquals("d3dx9_43=n,b;icu=n", spec.env["WINEDLLOVERRIDES"])
+        assertEquals("sw,forcesync", spec.env["MESA_VK_WSI_DEBUG"])
+        assertEquals("nodxr,single_queue", spec.env["VKD3D_CONFIG"])
+        assertEquals("sysmem", spec.env["TU_DEBUG"])
+        assertEquals("other_flag=1:foo=0", spec.env["FD_DEV_FEATURES"])
+
+        // Samsung preserves enable_tp_ubwc_flag_hint=1; Adreno 840 keeps GMEM (no sysmem).
+        val samsungSpec = RuntimeLaunchSpecBuilder.build(
+            cfg,
+            snap.copy(
+                gpuRendererString = "Adreno (TM) 840",
+                deviceManufacturer = "samsung",
+            ),
+        )
+        assertNull(samsungSpec.env["TU_DEBUG"])
+        assertEquals("other_flag=1:enable_tp_ubwc_flag_hint=1:foo=0", samsungSpec.env["FD_DEV_FEATURES"])
+    }
 }

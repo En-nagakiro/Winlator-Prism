@@ -68,10 +68,32 @@ public final class RemoteDriverCatalog {
         }
     }
 
+    public static DriverRepo getStevenMxzRepo() {
+        List<com.winlator.cmod.core.DriverRepoConfig> defaults =
+                com.winlator.cmod.core.PrismHardwareTuning.getDefaultDriverRepos(null);
+        for (com.winlator.cmod.core.DriverRepoConfig cfg : defaults) {
+            if (cfg.getId().contains("StevenMXZ") || cfg.getApiUrl().contains("StevenMXZ")) {
+                return new DriverRepo(cfg.getName(), cfg.getApiUrl());
+            }
+        }
+        return DriverRepoConfig.getStevenMxzRepo();
+    }
+
     public static List<DriverRepo> loadDriverRepos(Context context, int limit) {
         String json = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(DriverRepoConfig.PREF_CUSTOM_DRIVER_REPOS, "");
-        return DriverRepoConfig.parseDriverReposJson(json, limit);
+        List<DriverRepo> defaultRepos = null;
+        if (json == null || json.isEmpty()) {
+            List<com.winlator.cmod.core.DriverRepoConfig> configured =
+                    com.winlator.cmod.core.PrismHardwareTuning.getDefaultDriverRepos(context);
+            if (!configured.isEmpty()) {
+                defaultRepos = new ArrayList<>(configured.size());
+                for (com.winlator.cmod.core.DriverRepoConfig cfg : configured) {
+                    defaultRepos.add(new DriverRepo(cfg.getName(), cfg.getApiUrl()));
+                }
+            }
+        }
+        return DriverRepoConfig.parseDriverReposJson(json, limit, defaultRepos);
     }
 
     public static List<Entry> loadCached(Context context) {

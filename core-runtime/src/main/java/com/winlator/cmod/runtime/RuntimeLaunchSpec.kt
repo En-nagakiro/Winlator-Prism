@@ -80,6 +80,9 @@ data class LaunchEnvironmentSnapshot(
     val wineCpuTopology: String = "",
     val compatEnvOverrides: Map<String, String> = emptyMap(),
     val guestCommandArgs: List<String> = emptyList(),
+    val deviceManufacturer: String = "",
+    val activeGraphicsDriverVersion: String = "",
+    val needsTurnipSysmemOverride: Boolean? = null,
 )
 
 /**

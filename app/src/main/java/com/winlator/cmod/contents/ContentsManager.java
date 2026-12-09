@@ -131,6 +131,28 @@ public class ContentsManager {
         return preferences.getString(PREF_REMOTE_DRIVER_PREFIX + remoteUrl.trim(), null);
     }
 
+    public Map<String, List<String>> getRecordedRemoteDriverUrlsByDriverId() {
+        Map<String, List<String>> result = new HashMap<>();
+        Map<String, ?> all = preferences.getAll();
+        if (all == null || all.isEmpty()) return result;
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            String key = entry.getKey();
+            if (key == null || !key.startsWith(PREF_REMOTE_DRIVER_PREFIX)) continue;
+            Object val = entry.getValue();
+            if (!(val instanceof String)) continue;
+            String driverId = ((String) val).trim();
+            String url = key.substring(PREF_REMOTE_DRIVER_PREFIX.length()).trim();
+            if (driverId.isEmpty() || url.isEmpty()) continue;
+            List<String> urls = result.get(driverId);
+            if (urls == null) {
+                urls = new ArrayList<>();
+                result.put(driverId, urls);
+            }
+            urls.add(url);
+        }
+        return result;
+    }
+
     public void clearRecordedDriverInstall(String driverId) {
         if (driverId == null || driverId.trim().isEmpty()) return;
         Map<String, ?> all = preferences.getAll();
@@ -257,9 +279,10 @@ public class ContentsManager {
         void onProgress(int progress);
     }
 
-    public void setRemoteProfiles(String json) {
+    public static List<ContentProfile> parseRemoteProfiles(String json) {
+        ArrayList<ContentProfile> parsed = new ArrayList<>();
+        if (json == null || json.trim().isEmpty()) return parsed;
         try {
-            remoteProfiles = new ArrayList<>();
             JSONArray content = new JSONArray(json);
             for (int i = 0; i < content.length(); i++) {
                 try {
@@ -273,7 +296,9 @@ public class ContentsManager {
                     remoteProfile.type = ContentProfile.ContentType.getTypeByName(object.getString("type"));
                     remoteProfile.verName = object.getString("verName");
                     remoteProfile.verCode = object.getInt("verCode");
-                    remoteProfiles.add(remoteProfile);
+                    if (remoteProfile.type != null && remoteProfile.verName != null) {
+                        parsed.add(remoteProfile);
+                    }
                 } catch (JSONException e) {
                     e.printStackTrace();
                 }
@@ -281,6 +306,11 @@ public class ContentsManager {
         } catch (JSONException e) {
             e.printStackTrace();
         }
+        return parsed;
+    }
+
+    public void setRemoteProfiles(String json) {
+        remoteProfiles = new ArrayList<>(parseRemoteProfiles(json));
         syncContents();
     }
 
@@ -661,6 +691,18 @@ public class ContentsManager {
         for (ContentProfile profile : profiles) {
             if (profile.remoteUrl == null && versionName.equals(profile.verName)) {
                 if (bestMatch == null || profile.verCode > bestMatch.verCode) bestMatch = profile;
+            }
+        }
+        if (bestMatch != null) return bestMatch;
+
+        // Fallback: tolerate upstream casing / .wcp suffix drift (e.g. "3.0.1-gamesir" vs "3.0.1-Gamesir").
+        String normalizedTarget = normalizeVersionKey(versionName, type);
+        if (!normalizedTarget.isEmpty()) {
+            for (ContentProfile profile : profiles) {
+                if (profile.remoteUrl == null
+                        && normalizedTarget.equals(normalizeVersionKey(profile.verName, type))) {
+                    if (bestMatch == null || profile.verCode > bestMatch.verCode) bestMatch = profile;
+                }
             }
         }
         return bestMatch;

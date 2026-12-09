@@ -1,0 +1,239 @@
+package com.winlator.cmod.core
+
+import com.winlator.cmod.box64.Box64Preset
+import com.winlator.cmod.box64.Box64PresetManager
+import com.winlator.cmod.core.config.DxvkConfigParser
+import com.winlator.cmod.core.config.WineD3DConfigParser
+import com.winlator.cmod.widget.EnvVarsView
+import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    manifest = Config.NONE,
+    sdk = [28],
+    shadows = [com.winlator.cmod.container.AudioDriverMigrationTest.GpuShadow::class]
+)
+class PrismRuntimePlumbingTest {
+
+    @Test
+    fun dxvkConfigKeyMergePreservesUiFramerateAndLatency() {
+        val env = EnvVars()
+        val dxConfig = KeyValueSet("version=2.3.1,framerate=60,maxFrameLatency=1,vkd3dVersion=None,vkd3dLevel=12_1")
+        DxvkConfigParser.applyWrapperEnvVars(dxConfig, env)
+
+        assertEquals("60", env.get("DXVK_FRAME_RATE"))
+        assertEquals("", env.get("VKD3D_FRAME_RATE"))
+        assertEquals(
+            "dxgi.maxFrameRate=60;d3d9.maxFrameRate=60;dxgi.maxFrameLatency=1",
+            env.get("DXVK_CONFIG")
+        )
+
+        // Merging shortcut DXVK_CONFIG must NOT wipe UI maxFrameRate/maxFrameLatency.
+        val shortcutEnv = EnvVars("DXVK_CONFIG=dxvk.numCompilerThreads=4;d3d11.cachedDynamicResources=a")
+        env.putAllMergingCompositeKeys(shortcutEnv)
+
+        assertEquals(
+            "dxgi.maxFrameRate=60;d3d9.maxFrameRate=60;dxgi.maxFrameLatency=1;dxvk.numCompilerThreads=4;d3d11.cachedDynamicResources=a",
+            env.get("DXVK_CONFIG")
+        )
+
+        // Explicit key override via String overload updates only that key while preserving other keys.
+        env.putAllMergingCompositeKeys("DXVK_CONFIG=dxgi.maxFrameLatency=2")
+        assertEquals(
+            "dxgi.maxFrameRate=60;d3d9.maxFrameRate=60;dxgi.maxFrameLatency=2;dxvk.numCompilerThreads=4;d3d11.cachedDynamicResources=a",
+            env.get("DXVK_CONFIG")
+        )
+
+        // Formatted DXVK_CONFIG has no spaces and round-trips safely through EnvVars(String).
+        val reparsed = EnvVars(env.toString())
+        assertEquals(env.get("DXVK_CONFIG"), reparsed.get("DXVK_CONFIG"))
+        assertEquals("60", reparsed.get("DXVK_FRAME_RATE"))
+    }
+
+    @Test
+    fun vkd3dFrameRateOnlyExportedFor213OrNewer() {
+        assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("2.14.1"))
+        assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("2.14.1-arm64ec"))
+        assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("2.13"))
+        assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("3.0a"))
+        assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("3.0.1-gamesir"))
+
+        assertFalse(DxvkConfigParser.supportsVkd3dFrameRate("2.8"))
+        assertFalse(DxvkConfigParser.supportsVkd3dFrameRate("2.12.0"))
+        assertFalse(DxvkConfigParser.supportsVkd3dFrameRate("None"))
+        assertFalse(DxvkConfigParser.supportsVkd3dFrameRate(""))
+        assertFalse(DxvkConfigParser.supportsVkd3dFrameRate(null))
+
+        val envModern = EnvVars()
+        DxvkConfigParser.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate=45,vkd3dVersion=2.14.1,vkd3dLevel=12_1"),
+            envModern
+        )
+        assertEquals("45", envModern.get("VKD3D_FRAME_RATE"))
+        assertEquals("45", envModern.get("DXVK_FRAME_RATE"))
+
+        val envLegacy = EnvVars()
+        DxvkConfigParser.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate=45,vkd3dVersion=2.8,vkd3dLevel=12_1"),
+            envLegacy
+        )
+        assertEquals("", envLegacy.get("VKD3D_FRAME_RATE"))
+        assertEquals("45", envLegacy.get("DXVK_FRAME_RATE"))
+
+        val envUncapped = EnvVars()
+        DxvkConfigParser.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate=0,vkd3dVersion=2.14.1,vkd3dLevel=12_1"),
+            envUncapped
+        )
+        assertEquals("", envUncapped.get("VKD3D_FRAME_RATE"))
+        assertEquals("", envUncapped.get("DXVK_FRAME_RATE"))
+        assertFalse(envUncapped.get("DXVK_CONFIG").contains("maxFrameRate"))
+    }
+
+    @Test
+    fun normalizedFramerateSyncsToDxvkAndVkd3dEnvAndOmitsInvalidOrZero() {
+        val envNormalized = EnvVars()
+        DxvkConfigParser.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate= 60 ,vkd3dVersion=2.14.1,vkd3dLevel=12_1"),
+            envNormalized
+        )
+        assertEquals("60", envNormalized.get("DXVK_FRAME_RATE"))
+        assertEquals("60", envNormalized.get("VKD3D_FRAME_RATE"))
+        assertTrue(envNormalized.get("DXVK_CONFIG").contains("dxgi.maxFrameRate=60;d3d9.maxFrameRate=60"))
+
+        val envInvalid = EnvVars()
+        DxvkConfigParser.applyWrapperEnvVars(
+            KeyValueSet("version=2.3.1,framerate=-5,vkd3dVersion=2.14.1,vkd3dLevel=12_1"),
+            envInvalid
+        )
+        assertEquals("", envInvalid.get("DXVK_FRAME_RATE"))
+        assertEquals("", envInvalid.get("VKD3D_FRAME_RATE"))
+        assertEquals("", envInvalid.get("DXVK_CONFIG"))
+    }
+
+    @Test
+    fun mesaVkWsiDebugAndCompositeTokensMergeWithoutOverwriting() {
+        val env = EnvVars()
+        env.mergeTokens("MESA_VK_WSI_DEBUG", "sw", ",")
+        env.mergeTokens("MESA_VK_WSI_DEBUG", "forcesync", ",")
+        env.putAllMergingCompositeKeys(EnvVars("MESA_VK_WSI_DEBUG=sw,extra VKD3D_CONFIG=nodxr WINEDLLOVERRIDES=d3dx9_43=n,b"))
+        env.putAllMergingCompositeKeys(EnvVars("VKD3D_CONFIG=single_queue,nodxr WINEDLLOVERRIDES=icu=n;d3dx9_43=native,builtin"))
+
+        assertEquals("sw,forcesync,extra", env.get("MESA_VK_WSI_DEBUG"))
+        assertEquals("nodxr,single_queue", env.get("VKD3D_CONFIG"))
+        assertEquals("d3dx9_43=native,builtin;icu=n", env.get("WINEDLLOVERRIDES"))
+    }
+
+    @Test
+    fun adaptiveTurnipDebugAppliesSysmemOnlyOnAdreno8xxAndPreservesExplicitUserTuDebug() {
+        assertTrue(GuestProgramLauncherComponent.isAdreno8xxRenderer("Adreno (TM) 830"))
+        assertTrue(GuestProgramLauncherComponent.isAdreno8xxRenderer("Adreno (TM) 825"))
+        assertTrue(GuestProgramLauncherComponent.isAdreno8xxRenderer("Adreno 840"))
+        assertFalse(GuestProgramLauncherComponent.isAdreno8xxRenderer("Adreno (TM) 740"))
+        assertFalse(GuestProgramLauncherComponent.isAdreno8xxRenderer("Adreno (TM) 750"))
+        assertFalse(GuestProgramLauncherComponent.isAdreno8xxRenderer("Mali-G720"))
+        assertFalse(GuestProgramLauncherComponent.isAdreno8xxRenderer("Samsung Xclipse 940"))
+
+        // Adreno 830 (broken GMEM) without user TU_DEBUG -> sysmem enabled.
+        val adreno830 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830, "Adreno (TM) 830", "Turnip_v27.0.0-R3")
+        assertEquals("sysmem", adreno830.get("TU_DEBUG"))
+
+        // Adreno 840 / 850 / 825 (working GMEM) without user TU_DEBUG -> keep GMEM enabled!
+        val adreno840 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno840, "Adreno (TM) 840", "Turnip_v27.0.0-R3")
+        assertFalse(adreno840.has("TU_DEBUG"))
+
+        val adreno825 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno825, "Adreno (TM) 825", "Turnip_v27.0.0-R3")
+        assertFalse(adreno825.has("TU_DEBUG"))
+
+        // Proprietary Qualcomm / System / blank driver on Adreno 830 -> do not inject Turnip-only sysmem.
+        val adreno830Proprietary = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830Proprietary, "Adreno (TM) 830", "v891.17")
+        assertFalse(adreno830Proprietary.has("TU_DEBUG"))
+
+        val adreno830PrefixedProp = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830PrefixedProp, "Adreno (TM) 830", "Adreno_v891.17")
+        assertFalse(adreno830PrefixedProp.has("TU_DEBUG"))
+
+        val adreno830BlankDriver = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno830BlankDriver, "Adreno (TM) 830", "")
+        assertFalse(adreno830BlankDriver.has("TU_DEBUG"))
+
+        // Adreno 7xx flagship without user TU_DEBUG -> unset (preserves GMEM/autotuner).
+        val adreno7 = EnvVars("WINEESYNC=1")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(adreno7, "Adreno (TM) 740")
+        assertFalse(adreno7.has("TU_DEBUG"))
+
+        // Legacy noconform stripped cleanly on Adreno 7xx.
+        val legacy7 = EnvVars("TU_DEBUG=noconform")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(legacy7, "Adreno (TM) 740")
+        assertFalse(legacy7.has("TU_DEBUG"))
+
+        // Legacy noconform stripped while keeping explicit gmem.
+        val legacyGmem = EnvVars("TU_DEBUG=noconform,gmem")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(legacyGmem, "Adreno (TM) 830")
+        assertEquals("gmem", legacyGmem.get("TU_DEBUG"))
+
+        // Explicit user TU_DEBUG on Adreno 8xx is preserved untouched.
+        val explicit8 = EnvVars("TU_DEBUG=gmem,nolrz")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(explicit8, "Adreno (TM) 830")
+        assertEquals("gmem,nolrz", explicit8.get("TU_DEBUG"))
+
+        // Explicit TU_AUTOTUNE_ALGO on Adreno 8xx prevents overriding with sysmem.
+        val autotune8 = EnvVars("TU_AUTOTUNE_ALGO=profiled")
+        GuestProgramLauncherComponent.applyAdaptiveTurnipDebug(autotune8, "Adreno (TM) 830")
+        assertFalse(autotune8.has("TU_DEBUG"))
+    }
+
+    @Test
+    fun wineD3dResolvesCorrectVendorIdAndBackfillsMissingKeys() {
+        val sampleGpuCardsJson = """
+            [
+              {"name":"NVIDIA GeForce GTX 480","deviceID":1728,"vendorID":4318},
+              {"name":"Radeon RX 5700 / 5700 XT","deviceID":29471,"vendorID":4098},
+              {"name":"Intel(R) UHD Graphics 630","deviceID":16017,"vendorID":32902}
+            ]
+        """.trimIndent()
+
+        assertEquals("4318", WineD3DConfigParser.resolveGpuFieldFromJson(sampleGpuCardsJson, "NVIDIA GeForce GTX 480", "vendorID"))
+        assertEquals("1728", WineD3DConfigParser.resolveGpuFieldFromJson(sampleGpuCardsJson, "NVIDIA GeForce GTX 480", "deviceID"))
+        assertEquals("4098", WineD3DConfigParser.resolveGpuFieldFromJson(sampleGpuCardsJson, "Radeon RX 5700 / 5700 XT", "vendorID"))
+        assertEquals("", WineD3DConfigParser.resolveGpuFieldFromJson(sampleGpuCardsJson, "", "vendorID"))
+
+        // Partial DXVK-only config switched to WineD3D must still produce well-formed WINE_D3D_CONFIG.
+        val partialDxvkOnly = KeyValueSet("version=2.3.1,framerate=30,ddrawrapper=cnc-ddraw")
+        val built = WineD3DConfigParser.buildWineD3DConfig(partialDxvkOnly, "1728", "4318")
+        assertTrue(built.contains("csmt=0x3"))
+        assertTrue(built.contains("strict_shader_math=0x1"))
+        assertTrue(built.contains("OffscreenRenderingMode=fbo"))
+        assertTrue(built.contains("VideoMemorySize=2048"))
+        assertTrue(built.contains("VideoPciDeviceID=1728"))
+        assertTrue(built.contains("VideoPciVendorID=4318"))
+        assertTrue(built.contains("renderer=gl"))
+    }
+
+    @Test
+    fun box64PresetsRestoreAvxAndEnvVarsViewDropsDeadOptions() {
+        assertEquals("0", Box64PresetManager.getEnvVars("box64", null, Box64Preset.STABILITY).get("BOX64_AVX"))
+        assertEquals("0", Box64PresetManager.getEnvVars("box64", null, Box64Preset.COMPATIBILITY).get("BOX64_AVX"))
+        assertEquals("1", Box64PresetManager.getEnvVars("box64", null, Box64Preset.INTERMEDIATE).get("BOX64_AVX"))
+        assertEquals("2", Box64PresetManager.getEnvVars("box64", null, Box64Preset.PERFORMANCE).get("BOX64_AVX"))
+
+        val zinkRow = EnvVarsView.knownEnvVars.first { it[0] == "ZINK_DESCRIPTORS" }.drop(2)
+        assertFalse(zinkRow.contains("cached"))
+        assertFalse(zinkRow.contains("notemplates"))
+        assertTrue(zinkRow.contains("db"))
+
+        val tuRow = EnvVarsView.knownEnvVars.first { it[0] == "TU_DEBUG" }.drop(2)
+        assertFalse(tuRow.contains("noconform"))
+    }
+}

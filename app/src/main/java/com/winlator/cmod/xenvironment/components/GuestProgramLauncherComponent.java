@@ -21,10 +21,13 @@ import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.core.GpuFamily;
+import com.winlator.cmod.core.PrismHardwareTuning;
 import com.winlator.cmod.core.PrismPaths;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.WineInfo;
+import com.winlator.cmod.core.config.GraphicsDriverConfigParser;
 import com.winlator.cmod.core.model.ContainerConfig;
 import com.winlator.cmod.core.model.ContainerJsonCodec;
 import com.winlator.cmod.core.model.DisplayConfig;
@@ -314,6 +317,17 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
         Map<String, String> fexcoreEnv = FEXCorePresetManager.getEnvVars(context, fexcorePreset).toMap();
         Map<String, String> compatOverrides = envVars != null ? new LinkedHashMap<>(envVars.toMap()) : Collections.emptyMap();
 
+        String activeDriverVersion = "";
+        if (container != null) {
+            String rawGfx = shortcut != null
+                    ? shortcut.getExtra("graphicsDriverConfig", container.getGraphicsDriverConfig())
+                    : container.getGraphicsDriverConfig();
+            if (rawGfx != null && !rawGfx.isEmpty()) {
+                String parsedVer = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx).get("version");
+                if (parsedVer != null) activeDriverVersion = parsedVer;
+            }
+        }
+
         List<String> commandArgs = resolveGuestCommandArgs();
         LaunchEnvironmentSnapshot snapshot = new LaunchEnvironmentSnapshot(
                 rootDir,
@@ -333,7 +347,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
                 Locale.getDefault().toString(),
                 wineCpuTopology,
                 compatOverrides,
-                commandArgs
+                commandArgs,
+                android.os.Build.MANUFACTURER != null ? android.os.Build.MANUFACTURER : "",
+                activeDriverVersion,
+                PrismHardwareTuning.needsTurnipSysmemForRenderer(gpuRenderer)
         );
         return RuntimeLaunchSpecBuilder.build(effective, snapshot);
     }
@@ -615,6 +632,33 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
             devInputDir.mkdirs();
         }
         FakeInputWriter.prepareNeutralEventFile(event0);
+    }
+
+    public static boolean isAdreno8xxRenderer(String gpuRenderer) {
+        if (gpuRenderer == null) return false;
+        GpuFamily family = PrismHardwareTuning.classifyGpuFamily(gpuRenderer);
+        return family == GpuFamily.ADRENO_85X
+                || family == GpuFamily.ADRENO_84X
+                || family == GpuFamily.ADRENO_83X
+                || family == GpuFamily.ADRENO_825
+                || family == GpuFamily.ADRENO_810_812;
+    }
+
+    public static void applyAdaptiveTurnipDebug(EnvVars execEnvVars, String gpuRenderer) {
+        applyAdaptiveTurnipDebug(execEnvVars, gpuRenderer, "");
+    }
+
+    public static void applyAdaptiveTurnipDebug(EnvVars execEnvVars, String gpuRenderer, String graphicsDriverVersion) {
+        RuntimeLaunchSpecBuilder.applyAdaptiveTurnipDebug(
+                execEnvVars,
+                gpuRenderer,
+                graphicsDriverVersion,
+                PrismHardwareTuning.needsTurnipSysmemForRenderer(gpuRenderer)
+        );
+    }
+
+    public static void stripUnsafeFdDevFeatures(EnvVars envVars, String manufacturer) {
+        RuntimeLaunchSpecBuilder.stripUnsafeFdDevFeatures(envVars, manufacturer);
     }
 
     static void configureDisplayXEnvironment(EnvVars execEnvVars, Container container, Shortcut shortcut) {

@@ -40,15 +40,18 @@ public class CoreConfigParsersTest {
         assertEquals("60", defaultCfg.get("framerate"));
 
         KeyValueSet custom = DxvkConfigParser.parseConfig(
-                "version=2.3.1,framerate=45,maxFrameLatency=1,async=1,asyncCache=1,vkd3dLevel=12_0");
+                "version=2.3.1,framerate=45,maxFrameLatency=1,async=1,asyncCache=1,vkd3dVersion=2.14.1,vkd3dLevel=12_0");
         EnvVars env = new EnvVars();
         DxvkConfigParser.setEnvVars("/tmp/cache", custom, env);
         assertEquals("45", env.get("DXVK_FRAME_RATE"));
-        assertEquals("dxgi.maxFrameRate = 45; d3d9.maxFrameRate = 45; dxgi.maxFrameLatency = 1", env.get("DXVK_CONFIG"));
+        assertEquals("45", env.get("VKD3D_FRAME_RATE"));
+        assertEquals("dxgi.maxFrameRate=45;d3d9.maxFrameRate=45;dxgi.maxFrameLatency=1", env.get("DXVK_CONFIG"));
         assertEquals("1", env.get("DXVK_ASYNC"));
         assertEquals("1", env.get("DXVK_GPLASYNCCACHE"));
         assertEquals("12_0", env.get("VKD3D_FEATURE_LEVEL"));
         assertEquals("/tmp/cache", env.get("DXVK_STATE_CACHE_PATH"));
+        assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("2.14.1"));
+        assertFalse(DxvkConfigParser.supportsVkd3dFrameRate("2.8"));
     }
 
     @Test

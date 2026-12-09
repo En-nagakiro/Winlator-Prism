@@ -124,19 +124,29 @@ object RuntimeLaunchSpecBuilder {
             execEnv.put("WINE_TO_ANDROID_CLIPBOARD", "1")
         }
 
-        // 4. Merge container/shortcut env + compat overrides (stripping MANGOHUD* and extracting user LD_PRELOAD).
-        val mergedUserEnv = LinkedHashMap<String, String>()
-        mergedUserEnv.putAll(config.env)
-        mergedUserEnv.putAll(snap.compatEnvOverrides)
-        mergedUserEnv.remove("MANGOHUD")
-        mergedUserEnv.remove("MANGOHUD_CONFIG")
-        val userPreload = mergedUserEnv.remove("LD_PRELOAD")
+        // 4. Merge container/shortcut env + compat overrides (stripping MANGOHUD* and extracting user LD_PRELOAD),
+        // preserving composite keys (DXVK_CONFIG, WINEDLLOVERRIDES, MESA_VK_WSI_DEBUG, VKD3D_CONFIG, TU_DEBUG).
+        val baseUserEnv = LinkedHashMap<String, String>(config.env)
+        val compatEnv = LinkedHashMap<String, String>(snap.compatEnvOverrides)
+        baseUserEnv.remove("MANGOHUD")
+        baseUserEnv.remove("MANGOHUD_CONFIG")
+        compatEnv.remove("MANGOHUD")
+        compatEnv.remove("MANGOHUD_CONFIG")
+        val userPreload = compatEnv.remove("LD_PRELOAD") ?: baseUserEnv.remove("LD_PRELOAD")
+        baseUserEnv.remove("LD_PRELOAD")
 
-        for ((k, v) in mergedUserEnv) {
-            execEnv.put(k, v)
-        }
+        execEnv.putAllMergingCompositeKeys(baseUserEnv)
+        execEnv.putAllMergingCompositeKeys(compatEnv)
         execEnv.remove("MANGOHUD")
         execEnv.remove("MANGOHUD_CONFIG")
+
+        applyAdaptiveTurnipDebug(
+            execEnv,
+            snap.gpuRendererString,
+            snap.activeGraphicsDriverVersion,
+            snap.needsTurnipSysmemOverride,
+        )
+        stripUnsafeFdDevFeatures(execEnv, snap.deviceManufacturer)
 
         if (!execEnv.has("WINEESYNC")) execEnv.put("WINEESYNC", "1")
         if (!execEnv.has("WINE_FAST_YIELD")) execEnv.put("WINE_FAST_YIELD", "1")
@@ -308,6 +318,63 @@ object RuntimeLaunchSpecBuilder {
                     is RegistryMutation.RemoveValue -> editor.removeValue(op.key, op.valueName)
                 }
             }
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun applyAdaptiveTurnipDebug(
+        execEnvVars: EnvVars?,
+        gpuRenderer: String?,
+        graphicsDriverVersion: String? = "",
+        needsTurnipSysmemOverride: Boolean? = null,
+    ) {
+        if (execEnvVars == null) return
+        val current = execEnvVars.get("TU_DEBUG")
+        if (current != null && current.trim().isNotEmpty()) {
+            val cleaned = EnvVars.stripTokens(current, ",", "noconform")
+            if (cleaned.isNotEmpty()) {
+                execEnvVars.put("TU_DEBUG", cleaned)
+                return
+            }
+            execEnvVars.remove("TU_DEBUG")
+        }
+        val driverVer = graphicsDriverVersion?.trim().orEmpty()
+        if (driverVer.isEmpty() || GpuFamilyClassifier.isProprietaryDriverVersion(driverVer)) {
+            return
+        }
+        val needsSysmem = needsTurnipSysmemOverride ?: GpuFamilyClassifier.defaultNeedsTurnipSysmem(gpuRenderer)
+        if (!execEnvVars.has("TU_AUTOTUNE_ALGO") && needsSysmem) {
+            execEnvVars.put("TU_DEBUG", "sysmem")
+        }
+    }
+
+    /**
+     * Strips Samsung-OneUI-specific FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1 on non-Samsung devices
+     * (prevents tile corruption on Odin 2 / OnePlus / Xiaomi Adreno 740 hardware).
+     */
+    @JvmStatic
+    fun stripUnsafeFdDevFeatures(envVars: EnvVars?, manufacturer: String?) {
+        if (envVars == null || !envVars.has("FD_DEV_FEATURES")) return
+        if (manufacturer != null && manufacturer.lowercase(Locale.ROOT).contains("samsung")) return
+        val raw = envVars.get("FD_DEV_FEATURES")
+        if (raw == null || raw.trim().isEmpty()) return
+        if (!raw.lowercase(Locale.ROOT).contains("enable_tp_ubwc_flag_hint")) return
+
+        val delimiter = if (raw.contains(":")) ":" else ","
+        val parts = raw.split(delimiter)
+        val kept = StringBuilder()
+        for (part in parts) {
+            val trimmed = part.trim()
+            if (trimmed.isEmpty()) continue
+            if (trimmed.equals("enable_tp_ubwc_flag_hint=1", ignoreCase = true)) continue
+            if (kept.isNotEmpty()) kept.append(delimiter)
+            kept.append(trimmed)
+        }
+        if (kept.isEmpty()) {
+            envVars.remove("FD_DEV_FEATURES")
+        } else {
+            envVars.put("FD_DEV_FEATURES", kept.toString())
         }
     }
 

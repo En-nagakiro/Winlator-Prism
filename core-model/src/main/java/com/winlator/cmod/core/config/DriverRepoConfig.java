@@ -22,13 +22,21 @@ public final class DriverRepoConfig {
     }
 
     public static List<DriverRepo> parseDriverReposJson(String jsonStr, int limit) {
+        return parseDriverReposJson(jsonStr, limit, null);
+    }
+
+    public static List<DriverRepo> parseDriverReposJson(String jsonStr, int limit, List<DriverRepo> defaultRepos) {
         ArrayList<DriverRepo> result = new ArrayList<>();
         if (jsonStr == null || jsonStr.isEmpty()) {
-            result.add(getStevenMxzRepo());
-            result.add(new DriverRepo(
-                    "Whitebelyash Drivers",
-                    "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"
-            ));
+            if (defaultRepos != null && !defaultRepos.isEmpty()) {
+                result.addAll(defaultRepos);
+            } else {
+                result.add(getStevenMxzRepo());
+                result.add(new DriverRepo(
+                        "Whitebelyash Drivers",
+                        "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"
+                ));
+            }
         } else {
             try {
                 JsonElement root = JsonParser.parseString(jsonStr);

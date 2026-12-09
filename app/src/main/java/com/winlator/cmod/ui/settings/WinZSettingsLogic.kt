@@ -84,7 +84,7 @@ internal fun applyTuRenderingMode(raw: String, mode: String): String {
 }
 
 internal fun isVmFingerprintHidden(raw: String): Boolean =
-    envHasToken(raw, "TU_DEBUG", "deck_emu") && envValue(raw, "FEX_HIDEHYPERVISORBIT") == "1"
+    envValue(raw, "FEX_HIDEHYPERVISORBIT") == "1"
 
 internal fun applyHideVmFingerprint(raw: String, enabled: Boolean): String = if (enabled) {
     envPut(envMergeTuDebug(raw, add = listOf("deck_emu")), "FEX_HIDEHYPERVISORBIT", "1")

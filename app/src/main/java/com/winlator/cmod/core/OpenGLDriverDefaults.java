@@ -110,19 +110,15 @@ public final class OpenGLDriverDefaults {
     }
 
     static boolean isAdreno825(String renderer, String soc) {
-        String gpu = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
-        String model = soc == null ? "" : soc.toLowerCase(Locale.ROOT);
-        return model.contains("sm8735") || (gpu.contains("adreno") &&
-                java.util.regex.Pattern.compile("(?<![0-9])825(?![0-9])").matcher(gpu).find());
+        return PrismHardwareTuning.classifyGpuFamily(renderer, "", soc) == GpuFamily.ADRENO_825;
     }
 
     public static boolean isArmMaliFamily(String renderer) {
-        return GpuFamilyClassifier.isArmMaliFamily(renderer);
+        return PrismHardwareTuning.isArmMaliFamily(renderer);
     }
 
     public static boolean isTurnipDriver(String version) {
-        String value = version == null ? "" : version.toLowerCase(Locale.ROOT);
-        return value.contains("turnip") || value.startsWith("tu-") || value.startsWith("mesa-turnip");
+        return PrismHardwareTuning.isTurnipDriverName(version);
     }
 
     private static String resolveDriverVersion(Context context, String configuredVersion) {
