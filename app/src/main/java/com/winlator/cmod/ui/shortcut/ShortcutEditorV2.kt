@@ -292,7 +292,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var fexPreset by mutableStateOf(shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()))
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
 
-    var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0"))
+    var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0").ifBlank { "0" })
     var fullscreen by mutableStateOf(shortcut.getExtra("fullscreenStretched", if (container.isFullscreenStretched()) "1" else "0") == "1")
     private var inputType by mutableIntStateOf(shortcut.getExtra("inputType", container.getInputType().toString()).toIntOrNull() ?: container.getInputType())
     var exclusive by mutableStateOf(shortcut.getExtra("exclusiveXInput").let { if (it.isBlank()) container.isExclusiveXInput() else it == "1" })
@@ -531,15 +531,15 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     val gpuNames = remember { loadShortcutGpuNamesV2(context) }
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
-    val profiles = remember {
+    val profiles = remember(stateReloadVersion) {
         linkedMapOf("0" to "None").apply {
             InputControlsManager(context).getProfiles(true).forEach { put(it.id.toString(), it.name) }
         }
     }
-    val initialCatalog = remember(state.arm64, state.revision) {
+    val initialCatalog = remember(state.arm64, state.revision, stateReloadVersion) {
         buildLocalSettingsCatalog(context, state.arm64)
     }
-    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision) {
+    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision, stateReloadVersion) {
         value = initialCatalog
         value = loadSettingsCatalog(context, state.arm64)
     }
@@ -1706,7 +1706,7 @@ private fun ShortcutCategoryV2(
                 SettingChoice(
                     uiStr(R.string.max_device_memory),
                     s.maxMemory,
-                    listOf("0", "512", "1024", "2048", "4096", "8192", "12288", "16384"),
+                    listOf("0", "512", "1024", "2048", "3072", "4096", "6144", "8192", "12288", "16384"),
                     hint = uiStr(R.string.prism_adv_hint_max_vram)
                 ) {
                     s.maxMemory = it; s.graphics("maxDeviceMemory", it)

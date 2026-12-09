@@ -166,13 +166,24 @@ object PrismPresetCatalogHost {
                                 ).show()
                                 onApplied?.run()
                             },
-                            onApplyWithOptimalDriver = { _, preset, socTier, _ ->
+                            onApplyWithOptimalDriver = { _, preset, socTier, freshResolved ->
+                                val isWineD3d = freshResolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
                                 val resolved = PrismGamePresets.applyPresetToShortcut(
                                     context = activity,
                                     shortcut = shortcut,
                                     preset = preset,
                                     requestedTier = socTier,
-                                    forceOptimalDriver = true
+                                    forceOptimalDriver = true,
+                                    installedDriverIdOverride = freshResolved.driverVersion.takeIf {
+                                        freshResolved.driverResolution.isOptimalInstalled && it.isNotBlank()
+                                    },
+                                    installedDxvkVersionOverride = freshResolved.dxvkVersion.takeIf {
+                                        !isWineD3d && freshResolved.dxvkResolution?.isOptimalInstalled == true && it.isNotBlank()
+                                    },
+                                    installedVkd3dVersionOverride = freshResolved.vkd3dVersion.takeIf {
+                                        !isWineD3d && freshResolved.vkd3dResolution?.isOptimalInstalled == true &&
+                                            it.isNotBlank() && !it.equals("None", ignoreCase = true)
+                                    }
                                 )
                                 dialog.dismiss()
                                 Toast.makeText(
@@ -316,11 +327,68 @@ internal fun PrismPresetCatalogCard(
                     activeInstallProgress = null
                 }
                 if (!isActive) return@launch
+                val installedDriverId = result.outcomes
+                    .firstOrNull { it.kind == InstallItemKind.DRIVER && it.ok }
+                    ?.installedId?.trim()?.takeIf { it.isNotEmpty() }
+                val installedDxvkVersion = result.outcomes
+                    .firstOrNull { it.kind == InstallItemKind.DXVK && it.ok }
+                    ?.installedId?.trim()?.takeIf { it.isNotEmpty() }
+                val installedVkd3dVersion = result.outcomes
+                    .firstOrNull { it.kind == InstallItemKind.VKD3D && it.ok }
+                    ?.installedId?.trim()?.takeIf { it.isNotEmpty() }
+
+                fun resolveWithInstalledOutcomes(): ResolvedPreset {
+                    val base = PrismGamePresets.resolveForSoc(
+                        preset, selectedSocTier, detectedTier, context = context
+                    )
+                    val patchedDriverRes = if (installedDriverId != null) {
+                        base.driverResolution.copy(
+                            selectedVersion = installedDriverId,
+                            isOptimalInstalled = true,
+                            missingDownloadHint = ""
+                        )
+                    } else base.driverResolution
+                    val patchedDxvkRes = if (installedDxvkVersion != null) {
+                        val supportsAsync = PrismHardwareTuning.supportsAsyncDxvkVersion(installedDxvkVersion)
+                        (base.dxvkResolution ?: com.winlator.cmod.core.ComponentResolution(
+                            selectedVersion = installedDxvkVersion,
+                            preferredVersion = installedDxvkVersion,
+                            isOptimalInstalled = true,
+                            supportsAsync = supportsAsync,
+                            missingDownloadHint = ""
+                        )).copy(
+                            selectedVersion = installedDxvkVersion,
+                            isOptimalInstalled = true,
+                            supportsAsync = supportsAsync,
+                            missingDownloadHint = ""
+                        )
+                    } else base.dxvkResolution
+                    val patchedVkd3dRes = if (installedVkd3dVersion != null) {
+                        (base.vkd3dResolution ?: com.winlator.cmod.core.ComponentResolution(
+                            selectedVersion = installedVkd3dVersion,
+                            preferredVersion = installedVkd3dVersion,
+                            isOptimalInstalled = true,
+                            supportsAsync = false,
+                            missingDownloadHint = ""
+                        )).copy(
+                            selectedVersion = installedVkd3dVersion,
+                            isOptimalInstalled = true,
+                            missingDownloadHint = ""
+                        )
+                    } else base.vkd3dResolution
+                    return base.copy(
+                        driverVersion = installedDriverId ?: base.driverVersion,
+                        dxvkVersion = installedDxvkVersion ?: base.dxvkVersion,
+                        vkd3dVersion = installedVkd3dVersion ?: base.vkd3dVersion,
+                        driverResolution = patchedDriverRes,
+                        dxvkResolution = patchedDxvkRes,
+                        vkd3dResolution = patchedVkd3dRes
+                    )
+                }
+
                 when {
                     result.allSucceeded -> {
-                        val freshResolved = PrismGamePresets.resolveForSoc(
-                            preset, selectedSocTier, detectedTier, context = context
-                        )
+                        val freshResolved = resolveWithInstalledOutcomes()
                         Toast.makeText(
                             context,
                             uiStr(R.string.prism_preset_quick_install_ok, result.succeededLabels.joinToString(" · ")),
@@ -334,9 +402,7 @@ internal fun PrismPresetCatalogCard(
                         }
                     }
                     result.anySucceeded -> {
-                        val freshResolved = PrismGamePresets.resolveForSoc(
-                            preset, selectedSocTier, detectedTier, context = context
-                        )
+                        val freshResolved = resolveWithInstalledOutcomes()
                         Toast.makeText(
                             context,
                             uiStr(R.string.prism_preset_quick_install_partial, result.succeededLabels.joinToString(" · ")),

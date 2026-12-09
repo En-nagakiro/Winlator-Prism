@@ -6,6 +6,7 @@ import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
 import com.winlator.cmod.fexcore.FEXCorePreset
+import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.ui.report.ControlStyle
 import com.winlator.cmod.ui.report.EvidenceTier
 import com.winlator.cmod.ui.report.PresetCategory
@@ -14,6 +15,7 @@ import com.winlator.cmod.ui.report.PrismConfigPayload
 import com.winlator.cmod.ui.report.PrismGamePresets
 import com.winlator.cmod.ui.report.SocTier
 import com.winlator.cmod.ui.report.TuningArchetype
+import com.winlator.cmod.ui.settings.isVmFingerprintHidden
 import com.winlator.cmod.winhandler.WinHandler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -832,5 +835,265 @@ class PrismGamePresetsValidationTest {
         )
         assertEquals(1, legacyParsed.size)
         assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, legacyParsed.first().recommendedControlsKey)
+    }
+
+    @Test
+    fun realDesktopShortcutApplyPresetPersistsAllSettingsAndRestoresOnReset() {
+        val app = RuntimeEnvironment.getApplication()
+        val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
+        val eldenRing = byId.getValue("elden_ring")
+        val danganronpa2 = byId.getValue("danganronpa_2")
+        val hollowKnight = byId.getValue("hollow_knight")
+        val sekiro = byId.getValue("sekiro")
+
+        val profilesDir = InputControlsManager.getProfilesDir(app).apply { mkdirs() }
+        val customProfileFile = File(profilesDir, "controls-200.icp")
+
+        val freqsOryon = intArrayOf(3532800, 3532800, 3532800, 3532800, 3532800, 3532800, 4320000, 4320000)
+        val hw830_16g = PrismHardwareTuning.classifyHardware("Adreno (TM) 830", "OnePlus", 16384L, freqsOryon)
+        val hwMali_12g = PrismHardwareTuning.classifyHardware("Mali-G720", "MediaTek", 12288L, freqsOryon)
+
+        fun createRealDesktopShortcut(
+            containerName: String,
+            name: String,
+            execPath: String,
+            extras: List<String>
+        ): Pair<Container, File> {
+            val root = tempFolder.newFolder("${containerName}_${System.nanoTime()}")
+            val container = Container(10).apply {
+                setRootDir(root)
+                setName(containerName)
+                setScreenSize("1280x720")
+                setGraphicsDriver("freedreno")
+                setGraphicsDriverConfig("vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device")
+                setDXWrapper("dxvk")
+                setDXWrapperConfig("version=2.3.1-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=None,maxFrameLatency=0")
+                setEmulator("FEXCore")
+                setAudioDriver("alsa-oboe")
+            }
+            val desktopDir = container.desktopDir.apply { mkdirs() }
+            val desktopFile = File(desktopDir, "$name.desktop")
+            desktopFile.writeText(buildString {
+                appendLine("[Desktop Entry]")
+                appendLine("Name=$name")
+                appendLine("Exec=$execPath")
+                appendLine()
+                appendLine("[Extra Data]")
+                extras.forEach { appendLine(it) }
+            })
+            return container to desktopFile
+        }
+
+        try {
+            val expectedEldenCtrlId = InputControlsManager(app)
+                .resolveProfileIdByKey(PrismGamePresets.CONTROLS_KEY_ELDEN_SOULS_3D)
+            assertTrue("Expected bundled elden_souls_3d profile ID > 0", expectedEldenCtrlId > 0)
+            assertFalse("Expected elden_souls_3d ID to differ from initial built-in 102", expectedEldenCtrlId == 102)
+            customProfileFile.writeText("""{"id":200,"name":"User Custom Pad","cursorSpeed":1,"elements":[]}""")
+
+            // 1. Real desktopDir Shortcut triggering preserveGameSettings() -> applyPresetToShortcut(forceOptimalDriver=false)
+            val (container, desktopFile) = createRealDesktopShortcut(
+                containerName = "real_elden",
+                name = "EldenRing",
+                execPath = "C:\\Games\\EldenRing\\eldenring.exe",
+                extras = listOf(
+                    "graphicsDriver=freedreno",
+                    "graphicsDriverConfig=vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device",
+                    "dxwrapper=dxvk",
+                    "dxwrapperConfig=version=2.3.1-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=None,maxFrameLatency=0",
+                    "audioDriver=alsa-oboe",
+                    "controlsProfile=102",
+                    "envVars=TU_DEBUG=deck_emu MY_KEEP=1",
+                    "nativeFpsLimit=60",
+                    "execArgs=-existing"
+                )
+            )
+            val shortcut = Shortcut(container, desktopFile)
+            PrismGamePresets.applyPresetToShortcut(
+                context = app,
+                shortcut = shortcut,
+                preset = eldenRing,
+                requestedTier = SocTier.AUTO,
+                forceOptimalDriver = false,
+                hardwareProfileOverride = hw830_16g,
+                installedDriversOverride = listOf("turnip27.0.0", "Mesa Turnip Driver v27.0.0 - Revision 3"),
+                installedDxvkOverride = listOf("2.3.1-gplasync", "dxvk-2.7.1-arm64ec-gplasync-fix-leegao"),
+                installedVkd3dOverride = listOf("3.0.1-Gamesir")
+            )
+
+            // Reload from disk to verify real persistence
+            val reloaded = Shortcut(container, desktopFile)
+            val gfx = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(reloaded.getExtra("graphicsDriverConfig"))
+            assertEquals("Mesa Turnip Driver v27.0.0 - Revision 3", gfx["version"])
+            assertEquals("8192", gfx["maxDeviceMemory"])
+            assertEquals("dxvk+vkd3d", reloaded.getExtra("dxwrapper"))
+            val dxCfg = KeyValueSet(reloaded.getExtra("dxwrapperConfig"))
+            assertEquals("dxvk-2.7.1-arm64ec-gplasync-fix-leegao", dxCfg.get("version"))
+            assertEquals("1", dxCfg.get("async"))
+            assertEquals("1", dxCfg.get("asyncCache"))
+            assertEquals("3.0.1-Gamesir", dxCfg.get("vkd3dVersion"))
+            assertEquals("12_1", dxCfg.get("vkd3dLevel"))
+            assertEquals("1", dxCfg.get("maxFrameLatency"))
+            assertEquals("30", dxCfg.get("framerate"))
+            assertEquals("30", reloaded.getExtra("nativeFpsLimit"))
+            assertEquals(expectedEldenCtrlId.toString(), reloaded.getExtra("controlsProfile"))
+            val env = EnvVars(reloaded.getExtra("envVars"))
+            assertEquals("deck_emu,sysmem", env.get("TU_DEBUG"))
+            assertEquals("1", env.get("FEX_HIDEHYPERVISORBIT"))
+            assertTrue(env.get("VKD3D_CONFIG").contains("nodxr"))
+            assertTrue(env.get("DXVK_CONFIG").isNotBlank())
+            assertEquals("1", env.get("MY_KEEP"))
+            assertTrue(isVmFingerprintHidden(reloaded.getExtra("envVars")))
+            assertTrue(isVmFingerprintHidden("FEX_HIDEHYPERVISORBIT=1"))
+            assertFalse(isVmFingerprintHidden("TU_DEBUG=deck_emu"))
+
+            // Reset via clearPresetBinding() -> reload from disk -> 100% exact restore!
+            assertTrue(PrismGamePresets.clearPresetBinding(reloaded))
+            val restored = Shortcut(container, desktopFile)
+            val restoredGfx = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(restored.getExtra("graphicsDriverConfig"))
+            assertEquals("turnip27.0.0", restoredGfx["version"])
+            assertEquals("4096", restoredGfx["maxDeviceMemory"])
+            assertEquals("dxvk", restored.getExtra("dxwrapper"))
+            val restoredDx = KeyValueSet(restored.getExtra("dxwrapperConfig"))
+            assertEquals("2.3.1-gplasync", restoredDx.get("version"))
+            assertEquals("60", restoredDx.get("framerate"))
+            assertEquals("60", restored.getExtra("nativeFpsLimit"))
+            assertEquals("alsa-oboe", restored.getExtra("audioDriver"))
+            assertEquals("102", restored.getExtra("controlsProfile"))
+            assertEquals("deck_emu", EnvVars(restored.getExtra("envVars")).get("TU_DEBUG"))
+            assertEquals("", EnvVars(restored.getExtra("envVars")).get("FEX_HIDEHYPERVISORBIT"))
+            assertEquals("-existing", restored.getExtra("execArgs"))
+            assertEquals("", restored.getExtra(PrismGamePresets.EXTRA_PRESET_ID))
+
+            // 2. Real shortcut audioDriver=alsa-oboe switches to pulse-audio-gn AND direct-touch clears built-in controlsProfile=102
+            val (dr2Container, dr2File) = createRealDesktopShortcut(
+                containerName = "real_dr2",
+                name = "DR2",
+                execPath = "C:\\Games\\DR2\\DR2_us.exe",
+                extras = listOf(
+                    "audioDriver=alsa-oboe",
+                    "controlsProfile=102",
+                    "graphicsDriverConfig=vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device"
+                )
+            )
+            val dr2Shortcut = Shortcut(dr2Container, dr2File)
+            PrismGamePresets.applyPresetToShortcut(
+                context = app,
+                shortcut = dr2Shortcut,
+                preset = danganronpa2,
+                requestedTier = SocTier.AUTO,
+                hardwareProfileOverride = hw830_16g
+            )
+            val dr2Reloaded = Shortcut(dr2Container, dr2File)
+            assertEquals("pulse-audio-gn", dr2Reloaded.getExtra("audioDriver"))
+            assertEquals("", dr2Reloaded.getExtra("controlsProfile"))
+            assertEquals("1", dr2Reloaded.getExtra("simTouchScreen"))
+            assertTrue(PrismGamePresets.clearPresetBinding(dr2Reloaded))
+            val dr2Restored = Shortcut(dr2Container, dr2File)
+            assertEquals("alsa-oboe", dr2Restored.getExtra("audioDriver"))
+            assertEquals("102", dr2Restored.getExtra("controlsProfile"))
+
+            // 3. User-created custom controls profile (id=200) is NEVER overwritten or cleared
+            val (customCtrlContainer, customCtrlFile) = createRealDesktopShortcut(
+                containerName = "custom_ctrl",
+                name = "CustomCtrl",
+                execPath = "C:\\Games\\DR2\\DR2_us.exe",
+                extras = listOf("controlsProfile=200")
+            )
+            val customCtrlShortcut = Shortcut(customCtrlContainer, customCtrlFile)
+            PrismGamePresets.applyPresetToShortcut(app, customCtrlShortcut, eldenRing, SocTier.AUTO, hardwareProfileOverride = hw830_16g)
+            assertEquals("200", Shortcut(customCtrlContainer, customCtrlFile).getExtra("controlsProfile"))
+            PrismGamePresets.applyPresetToShortcut(app, customCtrlShortcut, danganronpa2, SocTier.AUTO, hardwareProfileOverride = hw830_16g)
+            assertEquals("200", Shortcut(customCtrlContainer, customCtrlFile).getExtra("controlsProfile"))
+
+            // 4. Unity game on Turnip evicts crashing DXVK 3.1-arm64ec-gplasync even when optimal DXVK is NOT installed
+            val (hkContainer, hkFile) = createRealDesktopShortcut(
+                containerName = "unity_31",
+                name = "HollowKnight",
+                execPath = "C:\\Games\\HK\\hollow_knight.exe",
+                extras = listOf(
+                    "dxwrapperConfig=version=3.1-arm64ec-gplasync,async=1,asyncCache=1,framerate=60",
+                    "graphicsDriverConfig=vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device"
+                )
+            )
+            val hkShortcut = Shortcut(hkContainer, hkFile)
+            PrismGamePresets.applyPresetToShortcut(
+                context = app,
+                shortcut = hkShortcut,
+                preset = hollowKnight,
+                requestedTier = SocTier.AUTO,
+                forceOptimalDriver = false,
+                hardwareProfileOverride = hw830_16g,
+                installedDxvkOverride = emptyList()
+            )
+            val hkReloaded = Shortcut(hkContainer, hkFile)
+            val hkDx = KeyValueSet(hkReloaded.getExtra("dxwrapperConfig"))
+            assertEquals("2.3.1", hkDx.get("version"))
+            assertEquals("0", hkDx.get("async"))
+            assertEquals("0", hkDx.get("asyncCache"))
+            assertTrue(hkReloaded.getExtra("execArgs").contains("-force-gfx-direct"))
+
+            // 5. Mali / Dimensity switches shortcut OFF turnip27.0.0 back to System and updates VRAM
+            val (maliContainer, maliFile) = createRealDesktopShortcut(
+                containerName = "mali_switch",
+                name = "EldenMali",
+                execPath = "C:\\Games\\EldenRing\\eldenring.exe",
+                extras = listOf(
+                    "graphicsDriverConfig=vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device",
+                    "dxwrapperConfig=version=2.4.1-gplasync,async=1,asyncCache=1,framerate=60"
+                )
+            )
+            val maliShortcut = Shortcut(maliContainer, maliFile)
+            PrismGamePresets.applyPresetToShortcut(
+                context = app,
+                shortcut = maliShortcut,
+                preset = eldenRing,
+                requestedTier = SocTier.AUTO,
+                forceOptimalDriver = false,
+                hardwareProfileOverride = hwMali_12g
+            )
+            val maliReloaded = Shortcut(maliContainer, maliFile)
+            val maliGfx = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(maliReloaded.getExtra("graphicsDriverConfig"))
+            assertEquals("System", maliGfx["version"])
+            assertEquals("6144", maliGfx["maxDeviceMemory"])
+            assertEquals("dxvk", maliReloaded.getExtra("dxwrapper"))
+            assertEquals("1.10.3", KeyValueSet(maliReloaded.getExtra("dxwrapperConfig")).get("version"))
+            assertEquals("None", KeyValueSet(maliReloaded.getExtra("dxwrapperConfig")).get("vkd3dVersion"))
+            assertEquals("", EnvVars(maliReloaded.getExtra("envVars")).get("TU_DEBUG"))
+
+            // 6. User-pinned TU_AUTOTUNE_ALGO=profiled prevents TU_DEBUG=sysmem injection; explicit quick-install overrides always win
+            val (autoContainer, autoFile) = createRealDesktopShortcut(
+                containerName = "autotune_override",
+                name = "SekiroAuto",
+                execPath = "C:\\Games\\Sekiro\\sekiro.exe",
+                extras = listOf(
+                    "envVars=TU_AUTOTUNE_ALGO=profiled",
+                    "graphicsDriverConfig=vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device"
+                )
+            )
+            val autoShortcut = Shortcut(autoContainer, autoFile)
+            PrismGamePresets.applyPresetToShortcut(
+                context = app,
+                shortcut = autoShortcut,
+                preset = sekiro,
+                requestedTier = SocTier.AUTO,
+                forceOptimalDriver = true,
+                hardwareProfileOverride = hw830_16g,
+                installedDriversOverride = emptyList(),
+                installedDxvkOverride = emptyList(),
+                installedDriverIdOverride = "Turnip_JustInstalled_R3",
+                installedDxvkVersionOverride = "dxvk-2.7.1-just-installed-gplasync"
+            )
+            val autoReloaded = Shortcut(autoContainer, autoFile)
+            assertEquals("", EnvVars(autoReloaded.getExtra("envVars")).get("TU_DEBUG"))
+            assertEquals("profiled", EnvVars(autoReloaded.getExtra("envVars")).get("TU_AUTOTUNE_ALGO"))
+            assertEquals("Turnip_JustInstalled_R3", GraphicsDriverConfigDialog.getVersion(autoReloaded.getExtra("graphicsDriverConfig")))
+            val autoDx = KeyValueSet(autoReloaded.getExtra("dxwrapperConfig"))
+            assertEquals("dxvk-2.7.1-just-installed-gplasync", autoDx.get("version"))
+            assertEquals("1", autoDx.get("async"))
+            assertEquals("1", autoDx.get("asyncCache"))
+        } finally {
+            customProfileFile.delete()
+        }
     }
 }

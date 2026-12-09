@@ -48,7 +48,7 @@
     <string name="prism_preset_match_banner">Auto-Matched for This Game</string>
     <string name="prism_preset_apply_btn">Apply Preset</string>
     <string name="prism_preset_applied_toast">Applied "%2$s" preset to %1$s (%3$s)</string>
-    <string name="prism_preset_safe_note">Applies tuned graphics, DX, emulator, and ergonomic touch layout (for action games) — preserves local game paths, saves, custom drivers, and user-edited controls; reset restores previous settings.</string>
+    <string name="prism_preset_safe_note">Applies recommended driver, DX wrapper, dynamic VRAM, expert tuning, and touch layout — keeps paths and saves untouched; reset restores previous settings.</string>
     <string name="prism_preset_empty">No matching game presets found</string>
     <string name="prism_preset_refresh_cd">Sync online preset catalog</string>
     <string name="prism_preset_refresh_ok">Preset catalog updated (%1$d games)</string>

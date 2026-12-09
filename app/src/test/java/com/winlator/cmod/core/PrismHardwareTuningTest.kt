@@ -1,5 +1,6 @@
 package com.winlator.cmod.core
 
+import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -504,5 +505,108 @@ class PrismHardwareTuningTest {
         assertNotNull("Expected bundled prism_hardware_rules.json asset on disk", assetFile)
         assertNotNull("Expected repo presets/prism_hardware_rules.json mirror on disk", mirrorFile)
         assertEquals(assetFile!!.readText(), mirrorFile!!.readText())
+    }
+
+    @Test
+    fun matchesRevisionDriverNamesUrlMappedDriversAndPrefixedWcpComponents() {
+        // 1. Offline/manual Revision/Rev formatted driver names match R-suffixed Turnip specs.
+        val rev3A830 = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Mesa Turnip Driver v27.0.0 - Revision 3")
+        )
+        assertEquals("Mesa Turnip Driver v27.0.0 - Revision 3", rev3A830.selectedVersion)
+        assertTrue(rev3A830.isOptimalInstalled)
+
+        val rev6OneUi = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI")
+        )
+        assertEquals("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI", rev6OneUi.selectedVersion)
+        assertTrue(rev6OneUi.isOptimalInstalled)
+
+        val rev6OneUiReordered = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v26.3.0 OneUI - Revision 6")
+        )
+        assertEquals("Mesa Turnip Driver v26.3.0 OneUI - Revision 6", rev6OneUiReordered.selectedVersion)
+        assertTrue(rev6OneUiReordered.isOptimalInstalled)
+
+        // 2. Strict variant isolation: OneUI, Patched, Sync, and bounded Revision digits (R3 != R30).
+        val syncMismatch = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 3 Sync")
+        )
+        assertFalse(syncMismatch.isOptimalInstalled)
+
+        val rev30Mismatch = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 30")
+        )
+        assertFalse(rev30Mismatch.isOptimalInstalled)
+
+        val oneUiRejectedOnNonSamsung = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_7XX_FLAGSHIP, listOf("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI")
+        )
+        assertFalse(oneUiRejectedOnNonSamsung.isOptimalInstalled)
+
+        // 3. Recorded remote URL mapping in ContentsManager matches opaque local driver folder IDs.
+        val app = RuntimeEnvironment.getApplication()
+        val opaqueId = "custom_turnip_local_test_${System.nanoTime()}"
+        val driverDir = File(app.filesDir, "contents/adrenotools/$opaqueId")
+        val remoteUrl = "https://github.com/StevenMXZ/freedreno_turnip-CI/releases/download/2026/Turnip_v27.0.0-R3.zip"
+        val contentsManager = ContentsManager(app)
+        try {
+            assertTrue(driverDir.mkdirs())
+            File(driverDir, "meta.json").writeText(
+                """{"name":"Custom Opaque Driver","driverVersion":"27.0","libraryName":"libvulkan_freedreno.so"}"""
+            )
+            contentsManager.recordRemoteDriverInstall(remoteUrl, opaqueId)
+            val urlsById = contentsManager.getRecordedRemoteDriverUrlsByDriverId()
+            assertTrue(urlsById[opaqueId]?.contains(remoteUrl) == true)
+
+            val resolvedByUrl = PrismHardwareTuning.resolveInstalledDriver(app, GpuFamily.ADRENO_83X)
+            assertEquals(opaqueId, resolvedByUrl.selectedVersion)
+            assertTrue(resolvedByUrl.isOptimalInstalled)
+        } finally {
+            contentsManager.clearRecordedDriverInstall(opaqueId)
+            driverDir.deleteRecursively()
+        }
+
+        // 4. DXVK/VKD3D matching tolerates dxvk-/vkd3d- prefixes, .wcp suffixes, casing drift, and reordered tokens.
+        val dxvkPrefixed = PrismHardwareTuning.resolveInstalledDxvk(
+            null,
+            listOf("2.7.1-arm64ec-gplasync-fix-leegao"),
+            GpuFamily.ADRENO_83X,
+            isUnity = false,
+            bundledFallback = "2.3.1",
+            installedDxvk = listOf("dxvk-2.7.1-arm64ec-gplasync-fix-leegao")
+        )
+        assertEquals("dxvk-2.7.1-arm64ec-gplasync-fix-leegao", dxvkPrefixed.selectedVersion)
+        assertTrue(dxvkPrefixed.isOptimalInstalled)
+        assertTrue(dxvkPrefixed.supportsAsync)
+
+        val dxvkWcpReordered = PrismHardwareTuning.resolveInstalledDxvk(
+            null,
+            listOf("1.12.0-sarek"),
+            GpuFamily.ADRENO_6XX,
+            isUnity = false,
+            bundledFallback = "1.10.3",
+            installedDxvk = listOf("dxvk-sarek-1.12.0.wcp")
+        )
+        assertEquals("dxvk-sarek-1.12.0.wcp", dxvkWcpReordered.selectedVersion)
+        assertTrue(dxvkWcpReordered.isOptimalInstalled)
+
+        val vkd3dMixedCase = PrismHardwareTuning.resolveInstalledVkd3d(
+            null,
+            listOf("3.0.1-gamesir"),
+            bundledFallback = "2.14.1",
+            installedVkd3d = listOf("3.0.1-Gamesir")
+        )
+        assertEquals("3.0.1-Gamesir", vkd3dMixedCase.selectedVersion)
+        assertTrue(vkd3dMixedCase.isOptimalInstalled)
+
+        val vkd3dWcpPrefixed = PrismHardwareTuning.resolveInstalledVkd3d(
+            null,
+            listOf("3.0.1-gamesir"),
+            bundledFallback = "2.14.1",
+            installedVkd3d = listOf("vkd3d-3.0.1-Gamesir.wcp")
+        )
+        assertEquals("vkd3d-3.0.1-Gamesir.wcp", vkd3dWcpPrefixed.selectedVersion)
+        assertTrue(vkd3dWcpPrefixed.isOptimalInstalled)
     }
 }

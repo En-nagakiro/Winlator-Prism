@@ -48,7 +48,7 @@
     <string name="prism_preset_match_banner">已匹配当前游戏</string>
     <string name="prism_preset_apply_btn">应用预设</string>
     <string name="prism_preset_applied_toast">已为《%1$s》套用「%2$s」预设（%3$s）</string>
-    <string name="prism_preset_safe_note">应用专家调优与动作游戏推荐键位，不改动路径、存档、自定义驱动与手动修改的键位；重置可还原套用前配置。</string>
+    <string name="prism_preset_safe_note">将套用推荐驱动、转译层、动态显存、专家调优与推荐键位；不改动路径与存档，重置可一键还原套用前配置。</string>
     <string name="prism_preset_empty">未找到匹配的游戏预设，可尝试搜索英文名或引擎类型</string>
     <string name="prism_preset_refresh_cd">从云端同步最新预设</string>
     <string name="prism_preset_refresh_ok">预设库已更新（共 %1$d 款游戏）</string>

@@ -1188,15 +1188,51 @@ object PrismGamePresets {
         )
     }
 
-    private fun shouldFillDefaultDriverVersion(effectiveTier: SocTier, currentVersion: String): Boolean {
-        if (currentVersion.isEmpty()) return true
-        // Preserve ANY user-selected custom Vulkan/AdrenoTools driver (Turnip, Qualcomm v891.x/v886.x, etc.)
-        // on all tiers; only upgrade an explicit blank/System default on Turnip-capable Adreno tiers.
-        return when (effectiveTier) {
-            SocTier.SNAPDRAGON_TURNIP, SocTier.SNAPDRAGON_8_ELITE ->
-                currentVersion.equals("System", ignoreCase = true)
-            else -> false
+    private fun shouldApplyDriverVersion(
+        resolved: ResolvedPreset,
+        currentVersion: String,
+        forceOptimalDriver: Boolean,
+        explicitInstalledDriver: String
+    ): Boolean {
+        val targetVersion = explicitInstalledDriver.ifEmpty { resolved.driverVersion.trim() }
+        if (targetVersion.isEmpty()) return false
+        val isOptimalInstalled = explicitInstalledDriver.isNotEmpty() || resolved.driverResolution.isOptimalInstalled
+        return explicitInstalledDriver.isNotEmpty() ||
+            (forceOptimalDriver && isOptimalInstalled) ||
+            currentVersion.isEmpty() ||
+            !PrismHardwareTuning.isTurnipCapable(resolved.hardwareProfile.gpuFamily) ||
+            currentVersion.equals("System", ignoreCase = true) ||
+            (isOptimalInstalled && !PrismHardwareTuning.isProprietaryDriverVersion(currentVersion))
+    }
+
+    private fun hasExplicitTuRenderMode(env: EnvVars): Boolean {
+        if (env.get("TU_AUTOTUNE_ALGO").trim().isNotEmpty()) return true
+        val tokens = env.get("TU_DEBUG")
+            .split(',')
+            .map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+        return "gmem" in tokens || "sysmem" in tokens
+    }
+
+    private fun isReplaceableControlsProfile(
+        context: Context?,
+        currentProfileId: String,
+        prevAppliedCtrl: String
+    ): Boolean {
+        val trimmed = currentProfileId.trim()
+        if (trimmed.isEmpty() || trimmed == "0") return true
+        if (prevAppliedCtrl.isNotEmpty() && trimmed == prevAppliedCtrl) return true
+        val id = trimmed.toIntOrNull() ?: return false
+        if (id in 1..2 || id in 101..111) return true
+        if (context != null) {
+            val profile = runCatching {
+                InputControlsManager(context.applicationContext).getProfile(id)
+            }.getOrNull()
+            if (profile != null && (!profile.profileKey.isNullOrBlank() || profile.builtinVersion > 0)) {
+                return true
+            }
         }
+        return false
     }
 
     private fun seedMissingDxWrapperKeys(dxCfg: KeyValueSet) {
@@ -1287,6 +1323,9 @@ object PrismGamePresets {
         shortcut.putExtra(EXTRA_PRESET_ID, null)
         shortcut.putExtra("prismSceneProfile", null)
         shortcut.saveData()
+        if (shortcut.getExtra("steamAppId", "").trim().isNotEmpty()) {
+            runCatching { com.winlator.cmod.steam.SteamGames.changed() }
+        }
         return hadPreset
     }
 
@@ -1520,7 +1559,10 @@ object PrismGamePresets {
         hardwareProfileOverride: HardwareProfile? = null,
         installedDriversOverride: List<String>? = null,
         installedDxvkOverride: List<String>? = null,
-        installedVkd3dOverride: List<String>? = null
+        installedVkd3dOverride: List<String>? = null,
+        installedDriverIdOverride: String? = null,
+        installedDxvkVersionOverride: String? = null,
+        installedVkd3dVersionOverride: String? = null
     ): ResolvedPreset {
         val detected = detectedTierOverride ?: detectDeviceSocTier(context)
         val resolved = resolveForSoc(
@@ -1536,38 +1578,56 @@ object PrismGamePresets {
         val expert = resolved.effectiveExpertTuning
 
         // 0. Snapshot original user config (or restore clean pre-preset state when switching A -> B)
+        val prevAppliedCtrl = runCatching {
+            val raw = shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, null)
+            if (!raw.isNullOrBlank()) JSONObject(raw).optString("appliedControlsProfile", "").trim() else ""
+        }.getOrDefault("")
         val snapshot = prepareShortcutSnapshotForApply(shortcut)
 
-        // Snapshot user's pre-existing TU_DEBUG, audioDriver, graphicsDriverConfig, and controlsProfile before applying
-        val preExistingTuDebug = EnvVars(
+        // Snapshot user's pre-existing TU_DEBUG/TU_AUTOTUNE_ALGO, audioDriver, graphicsDriverConfig, and controlsProfile
+        val preExistingEnv = EnvVars(
             shortcut.getExtra("envVars", shortcut.container.envVars ?: "").orEmpty()
-        ).get("TU_DEBUG").trim()
+        )
+        val hasUserPinnedTuRenderMode = hasExplicitTuRenderMode(preExistingEnv)
         val preExistingShortcutAudio = shortcut.getExtra("audioDriver", "").trim()
         val preExistingControlsProfile = shortcut.getExtra("controlsProfile", "").trim()
 
         // 1. Determine final Vulkan driver first so we never emit Turnip-only TU_DEBUG onto a preserved proprietary driver
+        val explicitInstalledDriver = installedDriverIdOverride?.trim().orEmpty()
+        val effectiveDriverVersion = explicitInstalledDriver.ifEmpty { resolved.driverVersion.trim() }
         val rawGfx = shortcut.getExtra("graphicsDriverConfig", shortcut.container.graphicsDriverConfig ?: "")
             .orEmpty()
             .ifBlank { SAFE_GFX_CONFIG_SEED }
         val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
         val currentVersion = gfxMap["version"].orEmpty().trim()
-        val shouldApplyDriver = (forceOptimalDriver && resolved.driverResolution.isOptimalInstalled) ||
-            shouldFillDefaultDriverVersion(resolved.effectiveSocTier, currentVersion)
+        val shouldApplyDriver = shouldApplyDriverVersion(
+            resolved = resolved,
+            currentVersion = currentVersion,
+            forceOptimalDriver = forceOptimalDriver,
+            explicitInstalledDriver = explicitInstalledDriver
+        )
         if (shouldApplyDriver) {
-            gfxMap["version"] = resolved.driverVersion
+            gfxMap["version"] = effectiveDriverVersion
         }
         val finalDriverVersion = gfxMap["version"].orEmpty().trim()
         val skipTuDebugBecauseProprietary = !PrismHardwareTuning.isTurnipDriverName(finalDriverVersion) &&
             finalDriverVersion.isNotEmpty()
+        val preserveTuDebug = hasUserPinnedTuRenderMode || skipTuDebugBecauseProprietary
         val payloadToApply = stripTuDebugIfPreserved(
             resolved.payload,
-            if (preExistingTuDebug.isNotEmpty() || skipTuDebugBecauseProprietary) "preserve" else ""
+            if (preserveTuDebug) "preserve" else ""
         )
 
         // 2. Apply shared PrismConfigPayload fields without clobbering user driver/filter/LSFG/HUD (single save at end)
         PrismConfigCode.applyToShortcut(shortcut, payloadToApply, save = false)
-        if (expert.audioDriverOverride == null && preExistingShortcutAudio.isEmpty() && preset.audioDriver.isNotBlank()) {
-            shortcut.putExtra("audioDriver", preset.audioDriver)
+        if (expert.audioDriverOverride == null && preset.audioDriver.isNotBlank()) {
+            val containerAudio = shortcut.container?.audioDriver.orEmpty().trim()
+            val canApplyPresetAudio = preExistingShortcutAudio.isEmpty() ||
+                preExistingShortcutAudio.equals(Container.DEFAULT_AUDIO_DRIVER, ignoreCase = true) ||
+                (containerAudio.isNotEmpty() && preExistingShortcutAudio.equals(containerAudio, ignoreCase = true))
+            if (canApplyPresetAudio) {
+                shortcut.putExtra("audioDriver", preset.audioDriver)
+            }
         }
 
         // 3. Apply DX wrapper config (complete WineD3D seed, optimal installed DXVK + async/asyncCache, maxFrameLatency, VKD3D level, DDraw)
@@ -1577,20 +1637,46 @@ object PrismGamePresets {
 
         val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
         val existingDxvkVersion = dxCfg.get("version").trim()
+        val explicitInstalledDxvk = installedDxvkVersionOverride?.trim().orEmpty()
+        val effectiveDxvkVersion = if (!isWineD3d && explicitInstalledDxvk.isNotEmpty()) {
+            explicitInstalledDxvk
+        } else {
+            resolved.dxvkVersion.trim()
+        }
+        val effectiveDxvkOptimal = explicitInstalledDxvk.isNotEmpty() || (resolved.dxvkResolution?.isOptimalInstalled == true)
+        val effectiveDxvkSupportsAsync = if (explicitInstalledDxvk.isNotEmpty()) {
+            PrismHardwareTuning.supportsAsyncDxvkVersion(explicitInstalledDxvk)
+        } else {
+            resolved.dxvkResolution?.supportsAsync == true
+        }
+        val isUnityWithBlockedDxvk31 = preset.isUnity &&
+            PrismHardwareTuning.isTurnipCapable(resolved.hardwareProfile.gpuFamily) &&
+            PrismHardwareTuning.isDxvk31Series(existingDxvkVersion)
         val keepUserAsyncDxvk = !forceOptimalDriver &&
+            !effectiveDxvkOptimal &&
             !isWineD3d &&
             resolved.effectiveSocTier !in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END) &&
-            isCustomAsyncDxvkVersion(existingDxvkVersion)
-        if (!isWineD3d && resolved.dxvkVersion.isNotBlank() && !keepUserAsyncDxvk) {
-            dxCfg.put("version", resolved.dxvkVersion)
-            val asyncFlag = if (resolved.dxvkResolution?.supportsAsync == true) "1" else "0"
+            isCustomAsyncDxvkVersion(existingDxvkVersion) &&
+            !isUnityWithBlockedDxvk31
+        if (!isWineD3d && effectiveDxvkVersion.isNotEmpty() && !keepUserAsyncDxvk) {
+            dxCfg.put("version", effectiveDxvkVersion)
+            val asyncFlag = if (effectiveDxvkSupportsAsync) "1" else "0"
             dxCfg.put("async", asyncFlag)
             dxCfg.put("asyncCache", asyncFlag)
         }
         val fpsStr = resolved.fpsLimit.toString()
         dxCfg.put("framerate", fpsStr)
-        dxCfg.put("vkd3dVersion", resolved.vkd3dVersion)
-        if (!resolved.vkd3dVersion.equals("None", ignoreCase = true)) {
+        val explicitInstalledVkd3d = installedVkd3dVersionOverride?.trim().orEmpty()
+        val effectiveVkd3dVersion = if (!isWineD3d &&
+            !resolved.vkd3dVersion.equals("None", ignoreCase = true) &&
+            explicitInstalledVkd3d.isNotEmpty()
+        ) {
+            explicitInstalledVkd3d
+        } else {
+            resolved.vkd3dVersion
+        }
+        dxCfg.put("vkd3dVersion", effectiveVkd3dVersion)
+        if (!effectiveVkd3dVersion.equals("None", ignoreCase = true)) {
             dxCfg.put("vkd3dLevel", resolved.vkd3dLevel)
         }
         dxCfg.put("ddrawrapper", resolved.ddrawWrapper)
@@ -1610,9 +1696,9 @@ object PrismGamePresets {
         shortcut.putExtra("nativeFpsLimiterEnabled", null)
         shortcut.putExtra("graphicsFpsPreset", null)
 
-        // 4. Write graphicsDriverConfig with dynamic RAM-aware VRAM cap (preserving explicit user maxDeviceMemory)
+        // 4. Write graphicsDriverConfig with dynamic RAM-aware VRAM cap (original value tracked in prismPresetSnapshot)
         val targetVram = resolved.resolvedMaxDeviceMemoryMb
-        if (targetVram > 0 && (gfxMap["maxDeviceMemory"]?.toIntOrNull() ?: 0) <= 0) {
+        if (targetVram > 0) {
             gfxMap["maxDeviceMemory"] = targetVram.toString()
         }
         shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
@@ -1643,10 +1729,10 @@ object PrismGamePresets {
         var appliedControlsId = ""
         if (applyControlsProfile) {
             val ctrlKey = normalizeControlsProfileKey(resolved.recommendedControlsKey).orEmpty()
+            val canReplaceControls = isReplaceableControlsProfile(context, preExistingControlsProfile, prevAppliedCtrl)
             if (ctrlKey.isNotEmpty()) {
                 shortcut.putExtra(EXTRA_CONTROLS_PROFILE_KEY, ctrlKey)
-                val userAlreadyHasCustomProfile = preExistingControlsProfile.isNotEmpty() && preExistingControlsProfile != "0"
-                if (!userAlreadyHasCustomProfile && context != null) {
+                if (canReplaceControls && context != null) {
                     val resolvedId = runCatching {
                         InputControlsManager(context.applicationContext).resolveProfileIdByKey(ctrlKey)
                     }.getOrDefault(0)
@@ -1657,6 +1743,9 @@ object PrismGamePresets {
                 }
             } else {
                 shortcut.putExtra(EXTRA_CONTROLS_PROFILE_KEY, null)
+                if (canReplaceControls && preExistingControlsProfile.isNotEmpty() && preExistingControlsProfile != "0") {
+                    shortcut.putExtra("controlsProfile", null)
+                }
             }
         }
 
@@ -1699,14 +1788,10 @@ object PrismGamePresets {
             val extra = EnvVars(resolved.extraEnvVars)
             for (key in extra) {
                 val value = extra.get(key)
-                val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) &&
-                    (preExistingTuDebug.isNotEmpty() || skipTuDebugBecauseProprietary || env.get("TU_DEBUG").isNotBlank())
+                val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) && preserveTuDebug
                 if (value.isNotBlank() && !skipTuDebug) {
                     PrismConfigCode.putMergedEnvVar(env, key, value)
                 }
-            }
-            if (preExistingTuDebug.isNotEmpty()) {
-                env.put("TU_DEBUG", preExistingTuDebug)
             }
             if (extra.has("MESA_GL_VERSION_OVERRIDE")) {
                 shortcut.putExtra("autoMesaGlVersionOverride", "0")
@@ -1722,11 +1807,19 @@ object PrismGamePresets {
         shortcut.putExtra(EXTRA_PRESET_SNAPSHOT, snapshot.toString())
         shortcut.putExtra(EXTRA_PRESET_ID, preset.id)
         shortcut.saveData()
-        return resolved.copy(payload = payloadToApply)
+        if (shortcut.getExtra("steamAppId", "").trim().isNotEmpty()) {
+            runCatching { com.winlator.cmod.steam.SteamGames.changed() }
+        }
+        return resolved.copy(
+            payload = payloadToApply,
+            driverVersion = effectiveDriverVersion.ifEmpty { resolved.driverVersion },
+            dxvkVersion = effectiveDxvkVersion.ifEmpty { resolved.dxvkVersion },
+            vkd3dVersion = effectiveVkd3dVersion
+        )
     }
 
     /**
-     * Safely applies a resolved game preset to a Container (preserving drives, paths, saves, and custom drivers).
+     * Safely applies a resolved game preset to a Container (preserving drives, paths, saves, and proprietary drivers).
      */
     @JvmStatic
     @JvmOverloads
@@ -1740,7 +1833,10 @@ object PrismGamePresets {
         hardwareProfileOverride: HardwareProfile? = null,
         installedDriversOverride: List<String>? = null,
         installedDxvkOverride: List<String>? = null,
-        installedVkd3dOverride: List<String>? = null
+        installedVkd3dOverride: List<String>? = null,
+        installedDriverIdOverride: String? = null,
+        installedDxvkVersionOverride: String? = null,
+        installedVkd3dVersionOverride: String? = null
     ): ResolvedPreset {
         val detected = detectedTierOverride ?: detectDeviceSocTier(context)
         val resolved = resolveForSoc(
@@ -1755,21 +1851,29 @@ object PrismGamePresets {
         )
         val expert = resolved.effectiveExpertTuning
 
-        val preExistingTuDebug = EnvVars(container.envVars.orEmpty()).get("TU_DEBUG").trim()
+        val preExistingEnv = EnvVars(container.envVars.orEmpty())
+        val hasUserPinnedTuRenderMode = hasExplicitTuRenderMode(preExistingEnv)
+        val explicitInstalledDriver = installedDriverIdOverride?.trim().orEmpty()
+        val effectiveDriverVersion = explicitInstalledDriver.ifEmpty { resolved.driverVersion.trim() }
         val rawGfx = container.graphicsDriverConfig.orEmpty().ifBlank { SAFE_GFX_CONFIG_SEED }
         val gfxMap = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(rawGfx)
         val currentVersion = gfxMap["version"].orEmpty().trim()
-        val shouldApplyDriver = (forceOptimalDriver && resolved.driverResolution.isOptimalInstalled) ||
-            shouldFillDefaultDriverVersion(resolved.effectiveSocTier, currentVersion)
+        val shouldApplyDriver = shouldApplyDriverVersion(
+            resolved = resolved,
+            currentVersion = currentVersion,
+            forceOptimalDriver = forceOptimalDriver,
+            explicitInstalledDriver = explicitInstalledDriver
+        )
         if (shouldApplyDriver) {
-            gfxMap["version"] = resolved.driverVersion
+            gfxMap["version"] = effectiveDriverVersion
         }
         val finalDriverVersion = gfxMap["version"].orEmpty().trim()
         val skipTuDebugBecauseProprietary = !PrismHardwareTuning.isTurnipDriverName(finalDriverVersion) &&
             finalDriverVersion.isNotEmpty()
+        val preserveTuDebug = hasUserPinnedTuRenderMode || skipTuDebugBecauseProprietary
         val payloadToApply = stripTuDebugIfPreserved(
             resolved.payload,
-            if (preExistingTuDebug.isNotEmpty() || skipTuDebugBecauseProprietary) "preserve" else ""
+            if (preserveTuDebug) "preserve" else ""
         )
 
         PrismConfigCode.applyToContainer(container, payloadToApply, save = false)
@@ -1783,20 +1887,46 @@ object PrismGamePresets {
 
         val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
         val existingDxvkVersion = dxCfg.get("version").trim()
+        val explicitInstalledDxvk = installedDxvkVersionOverride?.trim().orEmpty()
+        val effectiveDxvkVersion = if (!isWineD3d && explicitInstalledDxvk.isNotEmpty()) {
+            explicitInstalledDxvk
+        } else {
+            resolved.dxvkVersion.trim()
+        }
+        val effectiveDxvkOptimal = explicitInstalledDxvk.isNotEmpty() || (resolved.dxvkResolution?.isOptimalInstalled == true)
+        val effectiveDxvkSupportsAsync = if (explicitInstalledDxvk.isNotEmpty()) {
+            PrismHardwareTuning.supportsAsyncDxvkVersion(explicitInstalledDxvk)
+        } else {
+            resolved.dxvkResolution?.supportsAsync == true
+        }
+        val isUnityWithBlockedDxvk31 = preset.isUnity &&
+            PrismHardwareTuning.isTurnipCapable(resolved.hardwareProfile.gpuFamily) &&
+            PrismHardwareTuning.isDxvk31Series(existingDxvkVersion)
         val keepUserAsyncDxvk = !forceOptimalDriver &&
+            !effectiveDxvkOptimal &&
             !isWineD3d &&
             resolved.effectiveSocTier !in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END) &&
-            isCustomAsyncDxvkVersion(existingDxvkVersion)
-        if (!isWineD3d && resolved.dxvkVersion.isNotBlank() && !keepUserAsyncDxvk) {
-            dxCfg.put("version", resolved.dxvkVersion)
-            val asyncFlag = if (resolved.dxvkResolution?.supportsAsync == true) "1" else "0"
+            isCustomAsyncDxvkVersion(existingDxvkVersion) &&
+            !isUnityWithBlockedDxvk31
+        if (!isWineD3d && effectiveDxvkVersion.isNotEmpty() && !keepUserAsyncDxvk) {
+            dxCfg.put("version", effectiveDxvkVersion)
+            val asyncFlag = if (effectiveDxvkSupportsAsync) "1" else "0"
             dxCfg.put("async", asyncFlag)
             dxCfg.put("asyncCache", asyncFlag)
         }
         val fpsStr = resolved.fpsLimit.toString()
         dxCfg.put("framerate", fpsStr)
-        dxCfg.put("vkd3dVersion", resolved.vkd3dVersion)
-        if (!resolved.vkd3dVersion.equals("None", ignoreCase = true)) {
+        val explicitInstalledVkd3d = installedVkd3dVersionOverride?.trim().orEmpty()
+        val effectiveVkd3dVersion = if (!isWineD3d &&
+            !resolved.vkd3dVersion.equals("None", ignoreCase = true) &&
+            explicitInstalledVkd3d.isNotEmpty()
+        ) {
+            explicitInstalledVkd3d
+        } else {
+            resolved.vkd3dVersion
+        }
+        dxCfg.put("vkd3dVersion", effectiveVkd3dVersion)
+        if (!effectiveVkd3dVersion.equals("None", ignoreCase = true)) {
             dxCfg.put("vkd3dLevel", resolved.vkd3dLevel)
         }
         dxCfg.put("ddrawrapper", resolved.ddrawWrapper)
@@ -1817,7 +1947,7 @@ object PrismGamePresets {
         container.putExtra("graphicsFpsPreset", null)
 
         val targetVram = resolved.resolvedMaxDeviceMemoryMb
-        if (targetVram > 0 && (gfxMap["maxDeviceMemory"]?.toIntOrNull() ?: 0) <= 0) {
+        if (targetVram > 0) {
             gfxMap["maxDeviceMemory"] = targetVram.toString()
         }
         container.setGraphicsDriverConfig(GraphicsDriverConfigDialog.toGraphicsDriverConfig(gfxMap))
@@ -1870,14 +2000,10 @@ object PrismGamePresets {
             val extra = EnvVars(resolved.extraEnvVars)
             for (key in extra) {
                 val value = extra.get(key)
-                val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) &&
-                    (preExistingTuDebug.isNotEmpty() || skipTuDebugBecauseProprietary || env.get("TU_DEBUG").isNotBlank())
+                val skipTuDebug = key.equals("TU_DEBUG", ignoreCase = true) && preserveTuDebug
                 if (value.isNotBlank() && !skipTuDebug) {
                     PrismConfigCode.putMergedEnvVar(env, key, value)
                 }
-            }
-            if (preExistingTuDebug.isNotEmpty()) {
-                env.put("TU_DEBUG", preExistingTuDebug)
             }
             if (extra.has("MESA_GL_VERSION_OVERRIDE")) {
                 container.putExtra("autoMesaGlVersionOverride", "0")
@@ -1887,7 +2013,12 @@ object PrismGamePresets {
         applyGameRegistryFixes(container, null, preset)
         container.putExtra(EXTRA_PRESET_ID, preset.id)
         container.saveData()
-        return resolved.copy(payload = payloadToApply)
+        return resolved.copy(
+            payload = payloadToApply,
+            driverVersion = effectiveDriverVersion.ifEmpty { resolved.driverVersion },
+            dxvkVersion = effectiveDxvkVersion.ifEmpty { resolved.dxvkVersion },
+            vkd3dVersion = effectiveVkd3dVersion
+        )
     }
 
     private fun stripTuDebugIfPreserved(
@@ -1912,7 +2043,10 @@ object PrismGamePresets {
         containerId: Int,
         preset: PrismGamePreset,
         requestedTier: SocTier = SocTier.AUTO,
-        forceOptimalDriver: Boolean = false
+        forceOptimalDriver: Boolean = false,
+        installedDriverIdOverride: String? = null,
+        installedDxvkVersionOverride: String? = null,
+        installedVkd3dVersionOverride: String? = null
     ): ResolvedPreset {
         val detected = detectDeviceSocTier(context)
         var resolved = resolveForSoc(preset, requestedTier, detected, context = context)
@@ -1926,7 +2060,10 @@ object PrismGamePresets {
                         preset = preset,
                         requestedTier = requestedTier,
                         detectedTierOverride = detected,
-                        forceOptimalDriver = forceOptimalDriver
+                        forceOptimalDriver = forceOptimalDriver,
+                        installedDriverIdOverride = installedDriverIdOverride,
+                        installedDxvkVersionOverride = installedDxvkVersionOverride,
+                        installedVkd3dVersionOverride = installedVkd3dVersionOverride
                     )
                 }
             }

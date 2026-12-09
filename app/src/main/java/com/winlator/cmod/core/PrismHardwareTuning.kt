@@ -146,6 +146,7 @@ object PrismHardwareTuning {
     private val ADRENO_6XX_REGEX = Regex("""(?<![0-9])6\d{2}(?![0-9])""")
     private val DXVK_31_REGEX = Regex("""(?<![0-9.])3\.1(?:\.\d+)?(?:$|[^0-9])""")
     private val PROPRIETARY_QCOM_REGEX = Regex("""(?<![0-9])v?8\d{2}\.\d+""", RegexOption.IGNORE_CASE)
+    private val REVISION_TOKEN_REGEX = Regex("""(?i)(?<![a-z0-9])(?:revision|rev)[\s_-]*(\d+)(?![a-z0-9])""")
     private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
 
     private val SYSTEM_DRIVER_SPEC = DriverSpec(
@@ -774,7 +775,7 @@ object PrismHardwareTuning {
 
         val topPreferred = effectiveChain.firstOrNull() ?: safeFallback
         for (wanted in effectiveChain) {
-            val matched = findMatchingVersion(wanted, availableForMatch)
+            val matched = findMatchingVersion(wanted, availableForMatch, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
             if (matched != null) {
                 return ComponentResolution(
                     selectedVersion = matched,
@@ -787,7 +788,9 @@ object PrismHardwareTuning {
         }
 
         val optimalAlready = effectiveChain.isEmpty() ||
-            normalizeComponentToken(topPreferred) == normalizeComponentToken(safeFallback)
+            normalizeComponentToken(topPreferred) == normalizeComponentToken(safeFallback) ||
+            ContentsManager.normalizeVersionKey(topPreferred, ContentProfile.ContentType.CONTENT_TYPE_DXVK) ==
+            ContentsManager.normalizeVersionKey(safeFallback, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
         return ComponentResolution(
             selectedVersion = safeFallback,
             preferredVersion = topPreferred,
@@ -836,7 +839,7 @@ object PrismHardwareTuning {
 
         val topPreferred = effectiveChain.firstOrNull() ?: safeFallback
         for (wanted in effectiveChain) {
-            val matched = findMatchingVersion(wanted, availableForMatch)
+            val matched = findMatchingVersion(wanted, availableForMatch, ContentProfile.ContentType.CONTENT_TYPE_VKD3D)
             if (matched != null) {
                 return ComponentResolution(
                     selectedVersion = matched,
@@ -849,7 +852,9 @@ object PrismHardwareTuning {
         }
 
         val optimalAlready = effectiveChain.isEmpty() ||
-            normalizeComponentToken(topPreferred) == normalizeComponentToken(safeFallback)
+            normalizeComponentToken(topPreferred) == normalizeComponentToken(safeFallback) ||
+            ContentsManager.normalizeVersionKey(topPreferred, ContentProfile.ContentType.CONTENT_TYPE_VKD3D) ==
+            ContentsManager.normalizeVersionKey(safeFallback, ContentProfile.ContentType.CONTENT_TYPE_VKD3D)
         return ComponentResolution(
             selectedVersion = safeFallback,
             preferredVersion = topPreferred,
@@ -969,10 +974,12 @@ object PrismHardwareTuning {
     @JvmStatic
     fun normalizeComponentToken(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        return NON_ALNUM_REGEX.replace(
-            raw.trim().removeSuffix(".zip").removeSuffix(".wcp").lowercase(Locale.ROOT),
-            ""
-        )
+        var s = raw.trim().lowercase(Locale.ROOT)
+        while (s.endsWith(".zip") || s.endsWith(".wcp") || s.endsWith(".xz") || s.endsWith(".zst") || s.endsWith(".tar")) {
+            s = s.substring(0, s.lastIndexOf('.'))
+        }
+        s = REVISION_TOKEN_REGEX.replace(s, "r$1")
+        return NON_ALNUM_REGEX.replace(s, "")
     }
 
     @JvmStatic
@@ -998,6 +1005,9 @@ object PrismHardwareTuning {
     private fun enumerateInstalledDriverCandidates(context: Context): List<InstalledDriverCandidate> {
         return runCatching {
             val mgr = AdrenotoolsManager(context)
+            val recordedUrlsByDriverId = runCatching {
+                ContentsManager(context).getRecordedRemoteDriverUrlsByDriverId()
+            }.getOrDefault(emptyMap())
             mgr.enumerateRendererDrivers().mapNotNull { id ->
                 val cleanId = id?.trim().orEmpty()
                 if (cleanId.isEmpty() || cleanId.equals("System", ignoreCase = true)) return@mapNotNull null
@@ -1006,9 +1016,48 @@ object PrismHardwareTuning {
                 val metaVer = runCatching { mgr.getDriverVersion(cleanId) }.getOrDefault("").trim()
                 if (metaName.isNotEmpty()) aliases.add(metaName)
                 if (metaVer.isNotEmpty()) aliases.add(metaVer)
+                for (url in recordedUrlsByDriverId[cleanId].orEmpty()) {
+                    val stem = extractDriverUrlStem(url)
+                    if (stem.isNotEmpty()) aliases.add(stem)
+                }
                 InstalledDriverCandidate(cleanId, aliases.toList())
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun extractDriverUrlStem(url: String?): String {
+        if (url.isNullOrBlank()) return ""
+        val clean = url.trim().substringBefore('?').substringBefore('#')
+        val slash = clean.lastIndexOf('/')
+        val fileName = if (slash >= 0 && slash < clean.length - 1) clean.substring(slash + 1) else clean
+        val decoded = fileName.replace("%20", " ").trim()
+        return if (decoded.endsWith(".zip", ignoreCase = true)) {
+            decoded.substring(0, decoded.length - 4).trim()
+        } else {
+            decoded
+        }
+    }
+
+    private fun hasVariantToken(text: String, token: String): Boolean {
+        val tokens = text.lowercase(Locale.ROOT)
+            .removeSuffix(".zip")
+            .split(NON_ALNUM_REGEX)
+            .filter { it.isNotEmpty() }
+        return token in tokens
+    }
+
+    private fun containsTokenBounded(haystack: String, needle: String): Boolean {
+        if (needle.isEmpty()) return false
+        var start = 0
+        while (true) {
+            val idx = haystack.indexOf(needle, start)
+            if (idx < 0) return false
+            val end = idx + needle.length
+            val prevIsDigit = idx > 0 && needle.first().isDigit() && haystack[idx - 1].isDigit()
+            val nextIsDigit = end < haystack.length && needle.last().isDigit() && haystack[end].isDigit()
+            if (!prevIsDigit && !nextIsDigit) return true
+            start = idx + 1
+        }
     }
 
     private fun findMatchingDriverCandidate(
@@ -1018,50 +1067,96 @@ object PrismHardwareTuning {
         val specNorm = normalizeComponentToken(spec.idOrToken)
         if (specNorm.isEmpty()) return null
         val specAssetNorm = normalizeComponentToken(spec.assetFileHint)
+        val specMatchKey = ContentsManager.normalizeDriverMatchKey(spec.idOrToken)
+        val specAssetMatchKey = ContentsManager.normalizeDriverMatchKey(spec.assetFileHint)
         val specShortNorm = specNorm.removePrefix("turnip")
-        val specWantsOneUi = specNorm.contains("oneui")
-        val specWantsPatched = specNorm.contains("patched") || specNorm.contains("patch")
+        val specText = "${spec.idOrToken} ${spec.assetFileHint}"
+        val specWantsOneUi = specNorm.contains("oneui") || hasVariantToken(specText, "oneui")
+        val specWantsPatched = specNorm.contains("patched") || hasVariantToken(specText, "patched") || hasVariantToken(specText, "patch")
+        val specWantsSync = hasVariantToken(specText, "sync")
 
-        // Pass 1: exact normalized match on folder id, asset hint, or meta name.
+        fun variantMatches(c: InstalledDriverCandidate): Boolean {
+            val candText = c.aliases.joinToString(" ")
+            val candLower = candText.lowercase(Locale.ROOT)
+            val candHasOneUi = candLower.contains("oneui") || hasVariantToken(candText, "oneui")
+            if (specWantsOneUi != candHasOneUi) return false
+            val candHasPatched = candLower.contains("patched") || hasVariantToken(candText, "patched") || hasVariantToken(candText, "patch")
+            if (specWantsPatched != candHasPatched) return false
+            val candHasSync = hasVariantToken(candText, "sync")
+            if (specWantsSync != candHasSync) return false
+            return true
+        }
+
+        // Pass 1: exact normalized match on folder id, asset hint, meta name, or recorded remote URL stem.
         for (c in candidates) {
+            if (!variantMatches(c)) continue
             if (c.aliases.any { alias ->
                     val n = normalizeComponentToken(alias)
-                    n == specNorm || (specAssetNorm.isNotEmpty() && n == specAssetNorm)
+                    if (n == "turnip2700" && specNorm != "turnip2700") return@any false
+                    val mk = ContentsManager.normalizeDriverMatchKey(alias)
+                    n == specNorm ||
+                        (specAssetNorm.isNotEmpty() && n == specAssetNorm) ||
+                        (mk.isNotEmpty() && (mk == specMatchKey || (specAssetMatchKey.isNotEmpty() && mk == specAssetMatchKey)))
                 }
             ) {
                 return c
             }
         }
 
-        // Pass 2: flexible substring match preserving OneUI & Patched distinctions
-        // (e.g. "Turnip v27.0.0-R3" or "v27.0.0-R3" matches "Turnip_v27.0.0-R3",
-        //  while "Turnip_v26.3.0-R6" does NOT match "Turnip_v26.3.0-R6-Oneui").
+        // Pass 2: flexible bounded substring match preserving OneUI, Patched & Sync distinctions
+        // (e.g. "Mesa Turnip Driver v27.0.0 - Revision 3" or "v27.0.0-R3" matches "Turnip_v27.0.0-R3",
+        //  while "Turnip_v26.3.0-R6" does NOT match "Turnip_v26.3.0-R6-Oneui",
+        //  and "stable-turnip-V2" does NOT match "stable-turnip-sync-V2").
+        val specShortCore = if (specWantsOneUi) specShortNorm.replace("oneui", "") else specShortNorm
         for (c in candidates) {
+            if (!variantMatches(c)) continue
             val matched = c.aliases.any { alias ->
                 val n = normalizeComponentToken(alias)
                 if (n.isEmpty()) return@any false
                 // Do not treat generic bundled "turnip2700" as matching specific R2/R3/OneUI releases.
                 if (n == "turnip2700" && specNorm != "turnip2700") return@any false
-                val candHasOneUi = n.contains("oneui")
-                if (specWantsOneUi != candHasOneUi) return@any false
-                val candHasPatched = n.contains("patched") || n.contains("patch")
-                if (specWantsPatched != candHasPatched) return@any false
-                n.contains(specNorm) ||
-                    (specShortNorm.length >= 6 && n.contains(specShortNorm)) ||
-                    (specNorm.contains(n) && n.length >= 6 && (n.startsWith("v") || n.contains("turnip") || n.contains("rutabaga")))
+                val nCore = if (specWantsOneUi) n.replace("oneui", "") else n
+                containsTokenBounded(n, specNorm) ||
+                    (specShortNorm.length >= 6 && containsTokenBounded(n, specShortNorm)) ||
+                    (specWantsOneUi && specShortCore.length >= 6 && containsTokenBounded(nCore, specShortCore)) ||
+                    (n.length >= 6 && (n.startsWith("v") || n.contains("turnip") || n.contains("rutabaga")) && containsTokenBounded(specNorm, n))
             }
             if (matched) return c
         }
         return null
     }
 
-    private fun findMatchingVersion(wanted: String, available: List<String>): String? {
+    private fun findMatchingVersion(
+        wanted: String,
+        available: List<String>,
+        type: ContentProfile.ContentType? = null
+    ): String? {
         val wantedTrim = wanted.trim()
         if (wantedTrim.isEmpty()) return null
-        available.firstOrNull { it.equals(wantedTrim, ignoreCase = true) }?.let { return it }
+        // Pass 1: exact case-insensitive match
+        available.firstOrNull { it.trim().equals(wantedTrim, ignoreCase = true) }?.let { return it }
+        // Pass 2: alphanumeric normalized token match
         val wantedNorm = normalizeComponentToken(wantedTrim)
-        if (wantedNorm.isEmpty()) return null
-        return available.firstOrNull { normalizeComponentToken(it) == wantedNorm }
+        if (wantedNorm.isNotEmpty()) {
+            available.firstOrNull { normalizeComponentToken(it) == wantedNorm }?.let { return it }
+        }
+        // Pass 3: ContentsManager normalized version key (strips type prefix like dxvk-/vkd3d- and .wcp/.xz/.zst)
+        val wantedKey = ContentsManager.normalizeVersionKey(wantedTrim, type)
+        if (wantedKey.isNotEmpty()) {
+            available.firstOrNull {
+                ContentsManager.normalizeVersionKey(it, type) == wantedKey
+            }?.let { return it }
+            // Pass 4: order-insensitive exact hyphen-token-set match (aligned with PrismComponentQuickInstaller)
+            val wantedTokens = wantedKey.split('-').filter { it.isNotEmpty() }.toSet()
+            if (wantedTokens.isNotEmpty()) {
+                available.firstOrNull { cand ->
+                    val candTokens = ContentsManager.normalizeVersionKey(cand, type)
+                        .split('-').filter { it.isNotEmpty() }.toSet()
+                    candTokens == wantedTokens
+                }?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun queryInstalledContentVersions(
