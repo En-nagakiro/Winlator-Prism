@@ -56,9 +56,9 @@ class PrismCompatPresetsTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun builtinCatalogHas185ValidEntriesAndZeroCrossCollisions() {
+    fun builtinCatalogHas187ValidEntriesAndZeroCrossCollisions() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertTrue("Expected at least 170 curated presets, got ${catalog.size}", catalog.size >= 170)
+        assertEquals("Expected 187 curated presets", 187, catalog.size)
 
         val validDxWrappers = setOf("dxvk", "dxvk+vkd3d", "wined3d")
         val validDdrawWrappers = setOf("none", "cnc-ddraw")
@@ -184,7 +184,7 @@ class PrismCompatPresetsTest {
             }
         }
 
-        // Full 185-preset self-collision sweep: every preset's CN/EN title must uniquely top-match itself
+        // Full 187-preset self-collision sweep: every preset's CN/EN title must uniquely top-match itself
         for (preset in catalog) {
             val cnMatch = PrismGamePresets.matchPresets(preset.titleCn, null, null, catalog)
             assertEquals("CN title self-match failed for ${preset.id}", preset.id, cnMatch.firstOrNull()?.preset?.id)
@@ -315,6 +315,12 @@ class PrismCompatPresetsTest {
         assertEquals("yakuza_kiwami", PrismGamePresets.matchPresets("", "D:\\Games\\Kiwami\\media\\YakuzaKiwami.exe").first().preset.id)
         assertEquals("metal_gear_rising", PrismGamePresets.matchPresets("", "D:\\Games\\MGR\\METAL GEAR RISING REVENGEANCE.exe").first().preset.id)
         assertEquals("ys_8_dana", PrismGamePresets.matchPresets("", "D:\\Games\\Ys8\\ys8.exe").first().preset.id)
+
+        // Split engine-mismatch titles: DDLC vs DDLC Plus, Skyrim SE vs Skyrim LE
+        assertEquals("doki_doki_lc", PrismGamePresets.matchPresets("", "C:\\VN\\DDLC\\DDLC.exe").first().preset.id)
+        assertEquals("doki_doki_lc_plus", PrismGamePresets.matchPresets("", "C:\\VN\\DDLCPlus\\Doki Doki Literature Club Plus.exe").first().preset.id)
+        assertEquals("skyrim_se", PrismGamePresets.matchPresets("", "D:\\Games\\SkyrimSE\\SkyrimSE.exe").first().preset.id)
+        assertEquals("skyrim_le", PrismGamePresets.matchPresets("", "D:\\Games\\Skyrim\\TESV.exe").first().preset.id)
     }
 
     @Test
@@ -537,6 +543,7 @@ class PrismCompatPresetsTest {
         assertTrue(env.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=4"))
         val hkDxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig"))
         assertEquals("60", hkDxCfg.get("framerate"))
+        assertEquals("60", shortcut.getExtra("nativeFpsLimit"))
         assertEquals("1", hkDxCfg.get("maxFrameLatency"))
         assertEquals("metroidvania_2d", shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
 
@@ -582,16 +589,33 @@ class PrismCompatPresetsTest {
     fun parsesRemoteCatalogJsonAndSkipsMalformedItems() {
         val json = """
             {
+              "schemaVersion": 1,
               "presets": [
                 {
                   "id": "custom_test_game",
                   "titleCn": "测试游戏",
                   "titleEn": "Test Game",
                   "category": "indie",
-                  "exeNames": ["TestGame.exe"],
-                  "steamAppIds": [999999],
+                  "exeNames": ["TestGame.exe", "TestGamePlus.exe"],
+                  "steamAppIds": [999999, 999998],
+                  "exeSteamAppIds": {
+                    "TestGame.exe": 999999,
+                    "TestGamePlus.exe": 999998
+                  },
                   "fpsLimit": 60,
                   "controlStyle": "touch",
+                  "expertTuning": {
+                    "fexEnvOverrides": {"FEX_MONOHACKS": "1"},
+                    "dxvkConfigOverrides": {"dxvk.numCompilerThreads": "2"},
+                    "vkd3dConfigOverrides": ["nodxr"],
+                    "dxvkMaxFrameLatency": true,
+                    "wined3dOffscreenMode": "backbuffer",
+                    "midiSoundFont": "wt_210k_G.sf2",
+                    "syncCpuTopology": true,
+                    "inputTypeMask": 12,
+                    "exclusiveXInput": false,
+                    "largeAddressAware": true
+                  },
                   "tipCn": "测试提示"
                 },
                 {
@@ -603,9 +627,26 @@ class PrismCompatPresetsTest {
         """.trimIndent()
         val parsed = PrismGamePresets.parseRemoteCatalogJson(json)
         assertEquals(1, parsed.size)
-        assertEquals("custom_test_game", parsed.first().id)
-        assertEquals(ControlStyle.DIRECT_TOUCH, parsed.first().controlStyle)
-        assertEquals(listOf(999999), parsed.first().steamAppIds)
+        val item = parsed.first()
+        assertEquals("custom_test_game", item.id)
+        assertEquals(ControlStyle.DIRECT_TOUCH, item.controlStyle)
+        assertEquals(listOf(999999, 999998), item.steamAppIds)
+        assertEquals(999998, item.resolveSteamAppIdForExe("TestGamePlus.exe"))
+        val et = item.expertTuning
+        assertNotNull(et)
+        assertEquals(mapOf("FEX_MONOHACKS" to "1"), et!!.fexEnvOverrides)
+        assertEquals(mapOf("dxvk.numCompilerThreads" to "2"), et.dxvkConfigOverrides)
+        assertEquals(setOf("nodxr"), et.vkd3dConfigOverrides)
+        assertEquals(true, et.dxvkMaxFrameLatency)
+        assertEquals("backbuffer", et.wined3dOffscreenMode)
+        assertEquals("wt_210k_G.sf2", et.midiSoundFont)
+        assertEquals(true, et.syncCpuTopology)
+        assertEquals(12, et.inputTypeMask)
+        assertEquals(false, et.exclusiveXInput)
+        assertTrue(et.largeAddressAware)
+
+        // Invalid schemaVersion rejected cleanly
+        assertTrue(PrismGamePresets.parseRemoteCatalogJson("""{"schemaVersion": 0, "presets": []}""").isEmpty())
     }
 
     // -------------------------------------------------------------------------

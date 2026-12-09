@@ -5,6 +5,8 @@ import androidx.core.os.LocaleListCompat
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -173,5 +175,58 @@ class PrismComponentMetadataTest {
         } finally {
             AppCompatDelegate.setApplicationLocales(previous)
         }
+    }
+
+    @Test
+    fun loadsBundlesAndCatalogMetadataFromJsonAssetWithSafeFallback() {
+        PrismComponentMetadata.resetCacheForTest()
+        assertTrue(
+            "Expected prism_components_metadata.json to load from catalog asset/resources",
+            PrismComponentMetadata.isLoadedFromJson()
+        )
+        assertEquals(6, PrismComponentMetadata.fixBundles.size)
+        assertEquals(117, PrismComponentMetadata.catalogMeta.size)
+        assertEquals(
+            mapOf("directshow" to "1", "directmusic" to "1"),
+            PrismComponentMetadata.fixBundles.first { it.id == "bgm_video_pack" }.enableNativeWinComponents
+        )
+        assertTrue(PrismComponentMetadata.isSubComponent("quartz"))
+        assertTrue(PrismComponentMetadata.isLegacy("vcredist6"))
+        assertFalse(PrismComponentMetadata.isLegacy("vcredist2022"))
+
+        // Malformed / invalid schemaVersion payloads are rejected cleanly.
+        assertNull(PrismComponentMetadata.parseMetadataJson("{corrupt"))
+        assertNull(PrismComponentMetadata.parseMetadataJson("""{"schemaVersion": 0, "fixBundles": []}"""))
+        val custom = PrismComponentMetadata.parseMetadataJson(
+            """
+            {
+              "schemaVersion": 1,
+              "fixBundles": [
+                {
+                  "id": "custom_pack",
+                  "titleZh": "自定义包",
+                  "titleEn": "Custom Pack",
+                  "tagZh": "测试",
+                  "tagEn": "Test",
+                  "descZh": "说明",
+                  "descEn": "Desc",
+                  "keywords": "test",
+                  "componentNames": ["d3dx9"]
+                }
+              ],
+              "catalogMeta": {
+                "d3dx9": {
+                  "titleZh": "DX9",
+                  "descZh": "测试",
+                  "category": "dx",
+                  "keywords": "dx9"
+                }
+              }
+            }
+            """.trimIndent()
+        )
+        assertNotNull(custom)
+        assertEquals(1, custom!!.fixBundles.size)
+        assertEquals(PrismComponentCategory.DIRECTX, custom.catalogMeta["d3dx9"]?.category)
     }
 }

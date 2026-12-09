@@ -19,6 +19,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.winlator.cmod.R;
+import com.winlator.cmod.core.DriverRepoConfig;
+import com.winlator.cmod.core.PrismHardwareTuning;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -117,6 +119,12 @@ public class RepositoryManagerDialog {
     }
 
     public static DriverRepo getStevenMxzRepo() {
+        List<DriverRepoConfig> defaults = PrismHardwareTuning.getDefaultDriverRepos(null);
+        for (DriverRepoConfig cfg : defaults) {
+            if (cfg.getId().contains("StevenMXZ") || cfg.getApiUrl().contains("StevenMXZ")) {
+                return new DriverRepo(cfg.getName(), cfg.getApiUrl());
+            }
+        }
         return new DriverRepo("StevenMXZ Turnip Drivers", "https://api.github.com/repos/StevenMXZ/freedreno_turnip-CI/releases");
     }
 
@@ -125,8 +133,15 @@ public class RepositoryManagerDialog {
         String jsonStr = prefs.getString("custom_driver_repos", "");
         ArrayList<DriverRepo> result = new ArrayList<>();
         if (jsonStr.isEmpty()) {
-            result.add(getStevenMxzRepo());
-            result.add(new DriverRepo("Whitebelyash Drivers", "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"));
+            List<DriverRepoConfig> defaults = PrismHardwareTuning.getDefaultDriverRepos(context);
+            if (!defaults.isEmpty()) {
+                for (DriverRepoConfig cfg : defaults) {
+                    result.add(new DriverRepo(cfg.getName(), cfg.getApiUrl()));
+                }
+            } else {
+                result.add(getStevenMxzRepo());
+                result.add(new DriverRepo("Whitebelyash Drivers", "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"));
+            }
         } else {
             try {
                 JSONArray array = new JSONArray(jsonStr);

@@ -118,13 +118,9 @@ object PrismComponentQuickInstaller {
             buildList {
                 add(dxvkRes.missingDownloadHint.trim())
                 if (gpuFamily == GpuFamily.ADRENO_6XX) {
-                    add("1.12.0-sarek")
-                    add("11.1-sarek-async")
-                    add("3.1-a6xx")
-                    add("1.10.3-async")
+                    addAll(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_ADRENO_6XX))
                 } else if (restrictLegacy) {
-                    add("1.12.0-sarek")
-                    add("1.10.3-async")
+                    addAll(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_LEGACY_VULKAN))
                 } else {
                     resolved.preset.preferredDxvkChain.forEach { cand ->
                         val trimmed = cand.trim()
@@ -351,10 +347,12 @@ object PrismComponentQuickInstaller {
                     fetchingCatalog = true
                 )
             )
+            val defaultContentsUrl = PrismHardwareTuning.getDefaultContentsUrl(appContext)
+                .ifBlank { ContentsManager.REMOTE_PROFILES }
             val contentsUrl = PreferenceManager.getDefaultSharedPreferences(appContext)
-                .getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES)
+                .getString("downloadable_contents_url", defaultContentsUrl)
                 ?.takeIf { it.isNotBlank() }
-                ?: ContentsManager.REMOTE_PROFILES
+                ?: defaultContentsUrl
             val catalogJson = Downloader.downloadString(contentsUrl)
             val remoteProfiles = if (!catalogJson.isNullOrBlank()) {
                 parseRemoteContentProfiles(catalogJson)

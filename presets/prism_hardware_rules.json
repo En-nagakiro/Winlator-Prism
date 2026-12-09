@@ -1,0 +1,401 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09",
+  "defaultContentsUrl": "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json",
+  "defaultDriverRepos": [
+    {
+      "id": "StevenMXZ/freedreno_turnip-CI",
+      "name": "StevenMXZ Turnip Drivers",
+      "apiUrl": "https://api.github.com/repos/StevenMXZ/freedreno_turnip-CI/releases"
+    },
+    {
+      "id": "whitebelyash/AdrenoToolsDrivers",
+      "name": "Whitebelyash Drivers",
+      "apiUrl": "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"
+    }
+  ],
+  "turnipSysmemRendererPatterns": [
+    "(?<![0-9])(?:83\\d|829)(?![0-9])",
+    "(?<![0-9])(?:810|812)(?![0-9])",
+    "(?<![0-9])(?:710|720|722)(?![0-9])"
+  ],
+  "dxvkChains": {
+    "MODERN_DX11": [
+      "2.7.1-arm64ec-gplasync-fix-leegao",
+      "2.6.2-arm64ec-gplasync",
+      "2.4.1-arm64ec-gplasync",
+      "2.3.1-gplasync"
+    ],
+    "UNITY_DX11": [
+      "2.7.1-arm64ec-gplasync-fix-leegao",
+      "2.4.1-arm64ec-gplasync",
+      "2.3.1-gplasync"
+    ],
+    "CLASSIC_DX9": [
+      "2.4.1-arm64ec-gplasync",
+      "2.3.1-gplasync",
+      "1.12.0-sarek",
+      "1.10.3-async"
+    ],
+    "ADRENO_6XX": [
+      "1.12.0-sarek",
+      "11.1-sarek-async",
+      "3.1-a6xx",
+      "1.10.3-async"
+    ],
+    "LEGACY_VULKAN": [
+      "1.12.0-sarek",
+      "1.10.3-async"
+    ]
+  },
+  "vkd3dChains": {
+    "MODERN_VKD3D": [
+      "3.0.1-gamesir",
+      "2.14.1-arm64ec",
+      "proton-3.0b-2763dd2"
+    ]
+  },
+  "preferredDrivers": {
+    "ADRENO_85X": [
+      {
+        "idOrToken": "Turnip-Rutabaga-v3",
+        "displayName": "Turnip Rutabaga v3",
+        "assetFileHint": "Turnip-Rutabaga-v3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_84X": [
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_Gen8_V39_Patched",
+        "displayName": "Turnip Gen8 V39 Patched",
+        "assetFileHint": "Turnip_Gen8_V39_Patched.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "mainline-turnip-V32",
+        "displayName": "Mainline Turnip V32",
+        "assetFileHint": "mainline-turnip-V32.zip",
+        "repoHint": "whitebelyash/AdrenoToolsDrivers",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_83X": [
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_Gen8_V39_Patched",
+        "displayName": "Turnip Gen8 V39 Patched",
+        "assetFileHint": "Turnip_Gen8_V39_Patched.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "mainline-turnip-V32",
+        "displayName": "Mainline Turnip V32",
+        "assetFileHint": "mainline-turnip-V32.zip",
+        "repoHint": "whitebelyash/AdrenoToolsDrivers",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_825": [
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_Gen8_V39_Patched",
+        "displayName": "Turnip Gen8 V39 Patched",
+        "assetFileHint": "Turnip_Gen8_V39_Patched.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_810_812": [
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "ADRENO_740_SAMSUNG_ONEUI": [
+      {
+        "idOrToken": "Turnip_v26.3.0-R6-Oneui",
+        "displayName": "Turnip v26.3.0-R6 OneUI",
+        "assetFileHint": "Turnip_v26.3.0-R6-Oneui.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R2-Oneui",
+        "displayName": "Turnip v27.0.0-R2 OneUI",
+        "assetFileHint": "Turnip_v27.0.0-R2-Oneui.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_7XX_FLAGSHIP": [
+      {
+        "idOrToken": "Turnip_v26.3.0-R6",
+        "displayName": "Turnip v26.3.0-R6",
+        "assetFileHint": "Turnip_v26.3.0-R6.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "stable-turnip-V2",
+        "displayName": "Stable Turnip V2",
+        "assetFileHint": "stable-turnip-V2.zip",
+        "repoHint": "whitebelyash/AdrenoToolsDrivers",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_710_720_732": [
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "ADRENO_6XX": [
+      {
+        "idOrToken": "Turnip_v26.3.0-R6",
+        "displayName": "Turnip v26.3.0-R6",
+        "assetFileHint": "Turnip_v26.3.0-R6.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "stable-turnip-V2",
+        "displayName": "Stable Turnip V2",
+        "assetFileHint": "stable-turnip-V2.zip",
+        "repoHint": "whitebelyash/AdrenoToolsDrivers",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "XCLIPSE_RDNA": [
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "MALI_IMMORTALIS": [
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "GENERIC_LOW_END": [
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ]
+  },
+  "alternativeDrivers": {
+    "ADRENO_85X": [
+      {
+        "idOrToken": "v891.17",
+        "displayName": "Qualcomm v891.17 (A8xx)",
+        "assetFileHint": "v891.17.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "ADRENO_84X": [
+      {
+        "idOrToken": "v891.17",
+        "displayName": "Qualcomm v891.17 (A8xx)",
+        "assetFileHint": "v891.17.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "Turnip-Rutabaga-v3",
+        "displayName": "Turnip Rutabaga v3",
+        "assetFileHint": "Turnip-Rutabaga-v3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_83X": [
+      {
+        "idOrToken": "v891.17",
+        "displayName": "Qualcomm v891.17 (A8xx)",
+        "assetFileHint": "v891.17.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "Turnip-Rutabaga-v3",
+        "displayName": "Turnip Rutabaga v3",
+        "assetFileHint": "Turnip-Rutabaga-v3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_825": [
+      {
+        "idOrToken": "v891.17",
+        "displayName": "Qualcomm v891.17 (A8xx)",
+        "assetFileHint": "v891.17.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "ADRENO_810_812": [
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3 (sysmem)",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "v891.17",
+        "displayName": "Qualcomm v891.17 (A8xx)",
+        "assetFileHint": "v891.17.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      }
+    ],
+    "ADRENO_740_SAMSUNG_ONEUI": [
+      {
+        "idOrToken": "v886.6",
+        "displayName": "Qualcomm v886.6 (A7xx)",
+        "assetFileHint": "v886.6.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "stable-turnip-V2",
+        "displayName": "Stable Turnip V2",
+        "assetFileHint": "stable-turnip-V2.zip",
+        "repoHint": "whitebelyash/AdrenoToolsDrivers",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_7XX_FLAGSHIP": [
+      {
+        "idOrToken": "v886.6",
+        "displayName": "Qualcomm v886.6 (A7xx)",
+        "assetFileHint": "v886.6.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "Turnip-Rutabaga-v3",
+        "displayName": "Turnip Rutabaga v3",
+        "assetFileHint": "Turnip-Rutabaga-v3.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      }
+    ],
+    "ADRENO_710_720_732": [
+      {
+        "idOrToken": "Turnip_v26.3.0-R6",
+        "displayName": "Turnip v26.3.0-R6 (sysmem)",
+        "assetFileHint": "Turnip_v26.3.0-R6.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "v886.6",
+        "displayName": "Qualcomm v886.6 (A7xx)",
+        "assetFileHint": "v886.6.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      }
+    ],
+    "ADRENO_6XX": [
+      {
+        "idOrToken": "v863.1",
+        "displayName": "Qualcomm v863.1 (A6xx/A7xx)",
+        "assetFileHint": "v863.1.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": true
+      },
+      {
+        "idOrToken": "System",
+        "displayName": "System Vulkan",
+        "assetFileHint": "",
+        "repoHint": "System",
+        "isProprietary": true
+      }
+    ],
+    "XCLIPSE_RDNA": [],
+    "MALI_IMMORTALIS": [],
+    "GENERIC_LOW_END": []
+  }
+}

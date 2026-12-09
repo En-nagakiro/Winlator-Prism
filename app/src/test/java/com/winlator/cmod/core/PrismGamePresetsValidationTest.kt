@@ -66,9 +66,9 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
-    fun all185PresetsHaveValidBundledComponentVersionsControlsKeysAndRuntimePacks() {
+    fun all187PresetsHaveValidBundledComponentVersionsControlsKeysAndRuntimePacks() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertEquals(185, catalog.size)
+        assertEquals(187, catalog.size)
 
         val validDxvkVersions = setOf("", "1.10.3", "2.3.1")
         val validVkd3dVersions = setOf("None", "2.8", "2.14.1")
@@ -224,15 +224,15 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
-    fun all99ActionShooterPresetsCarryControlsKeyAndAll86GalgameMouseStayClean() {
+    fun all100ActionShooterPresetsCarryControlsKeyAndAll87GalgameMouseStayClean() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
         val galgames = catalog.filter { it.category == PresetCategory.GALGAME_VN }
         val directTouch = catalog.filter { it.controlStyle == ControlStyle.DIRECT_TOUCH }
         val actionOrShooter = catalog.filter { it.controlStyle != ControlStyle.DIRECT_TOUCH }
 
-        assertEquals(37, galgames.size)
-        assertEquals(86, directTouch.size)
-        assertEquals(99, actionOrShooter.size)
+        assertEquals(38, galgames.size)
+        assertEquals(87, directTouch.size)
+        assertEquals(100, actionOrShooter.size)
 
         for (vn in galgames) {
             assertNull("Galgame/VN ${vn.id} must NOT force a gamepad profile", vn.recommendedControlsKey)
@@ -249,7 +249,7 @@ class PrismGamePresetsValidationTest {
         }
 
         // Verify FPS/TPS touch-aim shooters use RELATIVE_MOUSE + fps_tps_touch
-        val fpsIds = listOf("cyberpunk_2077", "fallout_4", "bioshock_remastered", "dishonored", "metro_2033_redux", "portal_2", "resident_evil_2")
+        val fpsIds = listOf("cyberpunk_2077", "fallout_4", "skyrim_se", "skyrim_le", "bioshock_remastered", "dishonored", "metro_2033_redux", "portal_2", "resident_evil_2")
         for (id in fpsIds) {
             val p = catalog.first { it.id == id }
             assertEquals("FPS $id should use RELATIVE_MOUSE", ControlStyle.RELATIVE_MOUSE, p.controlStyle)
@@ -319,7 +319,7 @@ class PrismGamePresetsValidationTest {
 
         // Genuine catalog differentiation & honest EvidenceTier + 24-flagged friction note coverage
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertEquals(141, catalog.count { it.evidenceTier == EvidenceTier.VERIFIED_COMMUNITY })
+        assertEquals(143, catalog.count { it.evidenceTier == EvidenceTier.VERIFIED_COMMUNITY })
         assertEquals(44, catalog.count { it.evidenceTier == EvidenceTier.ENGINE_BASELINE })
         for (demotedId in listOf("baldurs_gate_2_ee", "stellaris", "yakuza_kiwami", "yakuza_kiwami_2")) {
             assertEquals("Expected strict ENGINE_BASELINE on $demotedId", EvidenceTier.ENGINE_BASELINE, byId.getValue(demotedId).evidenceTier)
@@ -365,6 +365,9 @@ class PrismGamePresetsValidationTest {
                 "graphicsDriverConfig=vulkanVersion=1.3;version=Turnip-v27.0.0-R3;maxDeviceMemory=0;gpuName=Device",
                 "dxwrapper=dxvk",
                 "dxwrapperConfig=version=2.4.1-gplasync,async=1,asyncCache=1,framerate=0",
+                "nativeFpsLimit=90",
+                "nativeFpsLimiterEnabled=1",
+                "graphicsFpsPreset=90",
                 "rendererFilterMode=3",
                 "graphicsFilterMode=3",
                 "frameGen=1",
@@ -388,6 +391,10 @@ class PrismGamePresetsValidationTest {
         assertEquals("", shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
         val vnDxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig"))
         assertEquals("cnc-ddraw", vnDxCfg.get("ddrawrapper"))
+        assertEquals("30", vnDxCfg.get("framerate"))
+        assertEquals("30", shortcut.getExtra("nativeFpsLimit"))
+        assertEquals("", shortcut.getExtra("nativeFpsLimiterEnabled"))
+        assertEquals("", shortcut.getExtra("graphicsFpsPreset"))
         assertEquals("3", vnDxCfg.get("csmt"))
         assertEquals("gl", vnDxCfg.get("renderer"))
         assertEquals("fbo", vnDxCfg.get("OffscreenRenderingMode"))
@@ -425,6 +432,9 @@ class PrismGamePresetsValidationTest {
         assertEquals("1", sekiroDxCfg.get("async"))
         assertEquals("1", sekiroDxCfg.get("maxFrameLatency"))
         assertEquals("30", sekiroDxCfg.get("framerate"))
+        assertEquals("30", shortcut.getExtra("nativeFpsLimit"))
+        assertEquals("", shortcut.getExtra("nativeFpsLimiterEnabled"))
+        assertEquals("", shortcut.getExtra("graphicsFpsPreset"))
         val envAfterB = EnvVars(shortcut.getExtra("envVars"))
         assertEquals("fps", envAfterB.get("DXVK_HUD"))
         assertEquals("1", envAfterB.get("MY_USER"))
@@ -446,6 +456,9 @@ class PrismGamePresetsValidationTest {
         assertEquals("Turnip-v27.0.0-R3", GraphicsDriverConfigDialog.getVersion(shortcut.getExtra("graphicsDriverConfig")))
         assertEquals("0", GraphicsDriverConfigDialog.parseGraphicsDriverConfig(shortcut.getExtra("graphicsDriverConfig"))["maxDeviceMemory"])
         assertEquals("version=2.4.1-gplasync,async=1,asyncCache=1,framerate=0", shortcut.getExtra("dxwrapperConfig"))
+        assertEquals("90", shortcut.getExtra("nativeFpsLimit"))
+        assertEquals("1", shortcut.getExtra("nativeFpsLimiterEnabled"))
+        assertEquals("90", shortcut.getExtra("graphicsFpsPreset"))
         assertEquals(3, shortcut.getRendererFilterMode())
         assertEquals("1", shortcut.getExtra("frameGen"))
         assertEquals("lsfg", shortcut.getExtra("frameGenEngine"))
@@ -560,6 +573,8 @@ class PrismGamePresetsValidationTest {
         val propContainer = Container(2).apply {
             setRootDir(propContainerRoot)
             setGraphicsDriverConfig("vulkanVersion=1.3;version=v891.17;maxDeviceMemory=0;gpuName=Device")
+            putExtra("nativeFpsLimiterEnabled", "1")
+            putExtra("graphicsFpsPreset", "60")
         }
         val returnedResolved = PrismGamePresets.applyPresetToContainer(
             context = null,
@@ -569,6 +584,9 @@ class PrismGamePresetsValidationTest {
             forceOptimalDriver = false,
             hardwareProfileOverride = hw830
         )
+        assertEquals("30", propContainer.getExtra("nativeFpsLimit"))
+        assertEquals("", propContainer.getExtra("nativeFpsLimiterEnabled"))
+        assertEquals("", propContainer.getExtra("graphicsFpsPreset"))
         assertEquals("", EnvVars(propContainer.envVars).get("TU_DEBUG"))
         assertEquals("", EnvVars(returnedResolved.payload.safeEnvVars).get("TU_DEBUG"))
         // Downstream host callback applying returnedResolved.payload must NEVER re-inject TU_DEBUG=sysmem
@@ -707,5 +725,63 @@ class PrismGamePresetsValidationTest {
         assertEquals("fps", mergedEnv.get("DXVK_HUD"))
         assertEquals("dxgi.maxFrameLatency=1;dxvk.numCompilerThreads=2", mergedEnv.get("DXVK_CONFIG"))
         assertEquals("version=n,b;icu=n", mergedEnv.get("WINEDLLOVERRIDES"))
+    }
+
+    @Test
+    fun splitsDdlcPlusAndSkyrimLeAccuratelyAndKeepsJsonAssetSyncedWithRepoMirror() {
+        val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
+
+        // 1. DDLC Original (Ren'Py OpenGL) vs DDLC Plus! (Unity DX11)
+        val ddlc = byId.getValue("doki_doki_lc")
+        val ddlcPlus = byId.getValue("doki_doki_lc_plus")
+        assertEquals(listOf(698780), ddlc.steamAppIds)
+        assertEquals(listOf("DDLC.exe"), ddlc.exeNames)
+        assertEquals("wined3d", ddlc.dxwrapper)
+        assertEquals("", ddlc.dxvkVersion)
+        assertFalse(ddlc.isUnity)
+        assertNull(ddlc.recommendedControlsKey)
+
+        assertEquals(listOf(1388880), ddlcPlus.steamAppIds)
+        assertEquals(listOf("Doki Doki Literature Club Plus.exe"), ddlcPlus.exeNames)
+        assertEquals("dxvk", ddlcPlus.dxwrapper)
+        assertEquals("2.3.1", ddlcPlus.dxvkVersion)
+        assertTrue(ddlcPlus.isUnity)
+        assertTrue(ddlcPlus.execArgs.contains("-force-gfx-direct"))
+        assertEquals(ControlStyle.DIRECT_TOUCH, ddlcPlus.controlStyle)
+        assertNull(ddlcPlus.recommendedControlsKey)
+
+        assertEquals("doki_doki_lc", PrismGamePresets.matchPresets("", "C:\\Games\\DDLC\\DDLC.exe", 698780).first().preset.id)
+        assertEquals("doki_doki_lc_plus", PrismGamePresets.matchPresets("", "C:\\Games\\DDLC+\\Doki Doki Literature Club Plus.exe", 1388880).first().preset.id)
+
+        // 2. Skyrim SE (64-bit DX11) vs Skyrim LE (32-bit DX9 + LAA)
+        val skyrimSe = byId.getValue("skyrim_se")
+        val skyrimLe = byId.getValue("skyrim_le")
+        assertEquals(listOf(489830), skyrimSe.steamAppIds)
+        assertEquals(listOf("SkyrimSE.exe", "SkyrimSELauncher.exe"), skyrimSe.exeNames)
+        assertEquals("2.3.1", skyrimSe.dxvkVersion)
+        assertEquals(VramTier.HEAVY_3D, skyrimSe.vramTier)
+
+        assertEquals(listOf(72850), skyrimLe.steamAppIds)
+        assertEquals(listOf("TESV.exe", "SkyrimLauncher.exe"), skyrimLe.exeNames)
+        assertEquals("1.10.3", skyrimLe.dxvkVersion)
+        assertEquals(VramTier.STANDARD, skyrimLe.vramTier)
+        assertEquals(true, skyrimLe.expertTuning?.largeAddressAware)
+        assertEquals("1", EnvVars(PrismGamePresets.resolveForSoc(skyrimLe, SocTier.SNAPDRAGON_TURNIP).extraEnvVars).get("WINE_LARGE_ADDRESS_AWARE"))
+
+        assertEquals("skyrim_se", PrismGamePresets.matchPresets("", "C:\\Games\\SkyrimSE\\SkyrimSE.exe", 489830).first().preset.id)
+        assertEquals("skyrim_le", PrismGamePresets.matchPresets("", "C:\\Games\\Skyrim\\TESV.exe", 72850).first().preset.id)
+
+        // 3. Asset JSON matches repo presets/ mirror byte-for-byte
+        val assetFile = listOf(
+            File("src/main/assets/prism_catalog/prism_game_presets.json"),
+            File("app/src/main/assets/prism_catalog/prism_game_presets.json")
+        ).firstOrNull { it.isFile }
+        val mirrorFile = listOf(
+            File("../presets/prism_game_presets.json"),
+            File("presets/prism_game_presets.json")
+        ).firstOrNull { it.isFile }
+        assertNotNull("Expected bundled prism_game_presets.json asset on disk", assetFile)
+        assertNotNull("Expected repo presets/prism_game_presets.json mirror on disk", mirrorFile)
+        assertEquals(assetFile!!.readText(), mirrorFile!!.readText())
     }
 }

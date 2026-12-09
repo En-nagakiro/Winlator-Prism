@@ -3,11 +3,15 @@ package com.winlator.cmod.core
 import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -405,5 +409,100 @@ class PrismHardwareTuningTest {
         val samsungEnv = EnvVars("FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1")
         GuestProgramLauncherComponent.stripUnsafeFdDevFeatures(samsungEnv, "samsung")
         assertEquals("enable_tp_ubwc_flag_hint=1", samsungEnv.get("FD_DEV_FEATURES"))
+    }
+
+    @Test
+    fun estimatesPhysicalRamGbAcrossRealKernelMemTotalValues() {
+        assertEquals(0, PrismHardwareTuning.estimatePhysicalRamGb(0L))
+        assertEquals(0, PrismHardwareTuning.estimatePhysicalRamGb(-512L))
+        assertEquals(4, PrismHardwareTuning.estimatePhysicalRamGb(3800L))
+        assertEquals(6, PrismHardwareTuning.estimatePhysicalRamGb(5700L))
+        assertEquals(8, PrismHardwareTuning.estimatePhysicalRamGb(7400L))
+        assertEquals(8, PrismHardwareTuning.estimatePhysicalRamGb(8192L))
+        assertEquals(12, PrismHardwareTuning.estimatePhysicalRamGb(11200L))
+        assertEquals(12, PrismHardwareTuning.estimatePhysicalRamGb(12288L))
+        assertEquals(16, PrismHardwareTuning.estimatePhysicalRamGb(15100L))
+        assertEquals(16, PrismHardwareTuning.estimatePhysicalRamGb(16384L))
+        assertEquals(18, PrismHardwareTuning.estimatePhysicalRamGb(17600L))
+        assertEquals(24, PrismHardwareTuning.estimatePhysicalRamGb(22800L))
+        assertEquals(32, PrismHardwareTuning.estimatePhysicalRamGb(30800L))
+
+        // Real-world 16 GB flagship reporting ~15,100 MB MemTotal still unlocks full 8192 MB ULTRA_3A VRAM.
+        assertEquals(8192, PrismHardwareTuning.resolveMaxDeviceMemoryMb(15100L, VramTier.ULTRA_3A))
+        assertEquals(6144, PrismHardwareTuning.resolveMaxDeviceMemoryMb(11200L, VramTier.ULTRA_3A))
+        assertEquals(4096, PrismHardwareTuning.resolveMaxDeviceMemoryMb(7400L, VramTier.HEAVY_3D))
+        assertEquals(3072, PrismHardwareTuning.resolveMaxDeviceMemoryMb(5700L, VramTier.HEAVY_3D))
+        // Unknown RAM falls back conservatively to 8 GB tier.
+        assertEquals(4096, PrismHardwareTuning.resolveMaxDeviceMemoryMb(0L, VramTier.ULTRA_3A))
+    }
+
+    @Test
+    fun loadsHardwareRulesFromJsonAssetSupportsRemoteOverrideAndMatchesRepoMirror() {
+        PrismHardwareTuning.resetRulesCacheForTest()
+        assertTrue(
+            "Expected prism_hardware_rules.json to load from catalog asset/resources",
+            PrismHardwareTuning.isBundledRulesLoadedFromJson()
+        )
+        val rules = PrismHardwareTuning.loadRules(null)
+        assertEquals(1, rules.schemaVersion)
+        assertEquals(GpuFamily.entries.toSet(), rules.preferredDrivers.keys)
+        assertEquals(GpuFamily.entries.toSet(), rules.alternativeDrivers.keys)
+        assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11).isNotEmpty())
+        assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_UNITY_DX11).isNotEmpty())
+        assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_CLASSIC_DX9).isNotEmpty())
+        assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_ADRENO_6XX).contains("1.12.0-sarek"))
+        assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_LEGACY_VULKAN).contains("1.10.3-async"))
+        assertTrue(PrismHardwareTuning.getVkd3dChain(PrismHardwareTuning.VKD3D_CHAIN_MODERN).contains("3.0.1-gamesir"))
+        assertEquals(2, PrismHardwareTuning.getDefaultDriverRepos().size)
+        assertTrue(PrismHardwareTuning.getDefaultContentsUrl().contains("Winlator-Contents"))
+
+        // Malformed / invalid schemaVersion payloads are rejected cleanly.
+        assertNull(PrismHardwareTuning.parseHardwareRulesJson("{not valid json"))
+        assertNull(PrismHardwareTuning.parseHardwareRulesJson("""{"schemaVersion": 0, "dxvkChains": {"MODERN_DX11": ["2.7.1"]}}"""))
+        assertNull(PrismHardwareTuning.parseHardwareRulesJson("""{"schemaVersion": 1}"""))
+
+        // Partial remote override in cache merges cleanly over bundled rules, and corrupt cache falls back safely.
+        val app = RuntimeEnvironment.getApplication()
+        val cacheFile = File(app.filesDir, PrismHardwareTuning.CACHE_HARDWARE_RULES_FILENAME)
+        try {
+            cacheFile.writeText(
+                """
+                {
+                  "schemaVersion": 2,
+                  "dxvkChains": {
+                    "MODERN_DX11": ["2.8.0-remote-test", "2.7.1-arm64ec-gplasync-fix-leegao"]
+                  }
+                }
+                """.trimIndent()
+            )
+            PrismHardwareTuning.resetRulesCacheForTest()
+            val merged = PrismHardwareTuning.loadRules(app)
+            assertEquals(2, merged.schemaVersion)
+            assertEquals("2.8.0-remote-test", merged.dxvkChains[PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11]?.first())
+            // Unmodified chains & drivers remain intact from bundled JSON
+            assertEquals("Turnip-Rutabaga-v3", merged.preferredDrivers[GpuFamily.ADRENO_85X]?.first()?.idOrToken)
+
+            cacheFile.writeText("{corrupt_json")
+            PrismHardwareTuning.resetRulesCacheForTest()
+            val fallback = PrismHardwareTuning.loadRules(app)
+            assertEquals(1, fallback.schemaVersion)
+            assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", fallback.dxvkChains[PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11]?.first())
+        } finally {
+            cacheFile.delete()
+            PrismHardwareTuning.resetRulesCacheForTest()
+        }
+
+        // Verify assets/prism_catalog/prism_hardware_rules.json matches repo-level presets/ mirror byte-for-byte.
+        val assetFile = listOf(
+            File("src/main/assets/prism_catalog/prism_hardware_rules.json"),
+            File("app/src/main/assets/prism_catalog/prism_hardware_rules.json")
+        ).firstOrNull { it.isFile }
+        val mirrorFile = listOf(
+            File("../presets/prism_hardware_rules.json"),
+            File("presets/prism_hardware_rules.json")
+        ).firstOrNull { it.isFile }
+        assertNotNull("Expected bundled prism_hardware_rules.json asset on disk", assetFile)
+        assertNotNull("Expected repo presets/prism_hardware_rules.json mirror on disk", mirrorFile)
+        assertEquals(assetFile!!.readText(), mirrorFile!!.readText())
     }
 }

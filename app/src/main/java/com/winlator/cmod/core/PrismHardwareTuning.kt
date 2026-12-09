@@ -6,8 +6,13 @@ import android.os.Build
 import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.contents.ContentsManager
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 enum class GpuFamily {
     ADRENO_85X,
@@ -78,6 +83,23 @@ data class DriverSpec(
     val isProprietary: Boolean = false
 )
 
+data class DriverRepoConfig(
+    val id: String,
+    val name: String,
+    val apiUrl: String
+)
+
+data class HardwareRulesBundle(
+    val schemaVersion: Int,
+    val defaultContentsUrl: String,
+    val defaultDriverRepos: List<DriverRepoConfig>,
+    val turnipSysmemPatterns: List<Regex>,
+    val dxvkChains: Map<String, List<String>>,
+    val vkd3dChains: Map<String, List<String>>,
+    val preferredDrivers: Map<GpuFamily, List<DriverSpec>>,
+    val alternativeDrivers: Map<GpuFamily, List<DriverSpec>>
+)
+
 data class ComponentResolution(
     val selectedVersion: String,
     val preferredVersion: String,
@@ -88,8 +110,8 @@ data class ComponentResolution(
 
 /**
  * Hardware-aware driver, DXVK/VKD3D, VRAM, CPU affinity, and Turnip quirk tuning engine.
- * Grounded in primary upstream changelogs (Mesa Turnip, whitebelyash, StevenMXZ, DXVK v3.2.1,
- * VKD3D-Proton, and GameNative device rules).
+ * Dynamic driver mappings, DXVK/VKD3D chains, sysmem quirk patterns, and remote source URLs
+ * are data-driven via `assets/prism_catalog/prism_hardware_rules.json` (with OTA override cache).
  */
 object PrismHardwareTuning {
     const val REPO_STEVENMXZ_TURNIP = "StevenMXZ/freedreno_turnip-CI"
@@ -97,6 +119,20 @@ object PrismHardwareTuning {
     const val REPO_SYSTEM = "System"
     const val BUNDLED_TURNIP_DRIVER = "turnip27.0.0"
     const val SYSTEM_DRIVER = "System"
+
+    const val ASSET_HARDWARE_RULES_PATH = "prism_catalog/prism_hardware_rules.json"
+    const val CACHE_HARDWARE_RULES_FILENAME = "prism_hardware_rules_cache.json"
+    const val DEFAULT_REMOTE_RULES_URL =
+        "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-5.0/presets/prism_hardware_rules.json"
+    const val DEFAULT_CONTENTS_URL =
+        "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json"
+
+    const val DXVK_CHAIN_MODERN_DX11 = "MODERN_DX11"
+    const val DXVK_CHAIN_UNITY_DX11 = "UNITY_DX11"
+    const val DXVK_CHAIN_CLASSIC_DX9 = "CLASSIC_DX9"
+    const val DXVK_CHAIN_ADRENO_6XX = "ADRENO_6XX"
+    const val DXVK_CHAIN_LEGACY_VULKAN = "LEGACY_VULKAN"
+    const val VKD3D_CHAIN_MODERN = "MODERN_VKD3D"
 
     private val ADRENO_85X_REGEX = Regex("""(?<![0-9])85\d(?![0-9])""")
     private val ADRENO_84X_REGEX = Regex("""(?<![0-9])84\d(?![0-9])""")
@@ -112,11 +148,386 @@ object PrismHardwareTuning {
     private val PROPRIETARY_QCOM_REGEX = Regex("""(?<![0-9])v?8\d{2}\.\d+""", RegexOption.IGNORE_CASE)
     private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
 
-    private val ADRENO_6XX_DXVK_CHAIN = listOf("1.12.0-sarek", "11.1-sarek-async", "3.1-a6xx", "1.10.3-async")
-    private val LEGACY_VULKAN_DXVK_CHAIN = listOf("1.12.0-sarek", "1.10.3-async")
+    private val SYSTEM_DRIVER_SPEC = DriverSpec(
+        idOrToken = SYSTEM_DRIVER,
+        displayName = "System Vulkan",
+        assetFileHint = "",
+        repoHint = REPO_SYSTEM,
+        isProprietary = true
+    )
+
+    // Minimal safety net used only if the bundled JSON asset is unreadable or corrupted.
+    private val FALLBACK_RULES = HardwareRulesBundle(
+        schemaVersion = 1,
+        defaultContentsUrl = DEFAULT_CONTENTS_URL,
+        defaultDriverRepos = listOf(
+            DriverRepoConfig(
+                id = REPO_STEVENMXZ_TURNIP,
+                name = "StevenMXZ Turnip Drivers",
+                apiUrl = "https://api.github.com/repos/StevenMXZ/freedreno_turnip-CI/releases"
+            ),
+            DriverRepoConfig(
+                id = REPO_WHITEBELYASH_TURNIP,
+                name = "Whitebelyash Drivers",
+                apiUrl = "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"
+            )
+        ),
+        turnipSysmemPatterns = listOf(ADRENO_83X_REGEX, ADRENO_810_812_REGEX, ADRENO_710_720_722_REGEX),
+        dxvkChains = mapOf(
+            DXVK_CHAIN_MODERN_DX11 to listOf(
+                "2.7.1-arm64ec-gplasync-fix-leegao",
+                "2.6.2-arm64ec-gplasync",
+                "2.4.1-arm64ec-gplasync",
+                "2.3.1-gplasync"
+            ),
+            DXVK_CHAIN_UNITY_DX11 to listOf(
+                "2.7.1-arm64ec-gplasync-fix-leegao",
+                "2.4.1-arm64ec-gplasync",
+                "2.3.1-gplasync"
+            ),
+            DXVK_CHAIN_CLASSIC_DX9 to listOf(
+                "2.4.1-arm64ec-gplasync",
+                "2.3.1-gplasync",
+                "1.12.0-sarek",
+                "1.10.3-async"
+            ),
+            DXVK_CHAIN_ADRENO_6XX to listOf(
+                "1.12.0-sarek",
+                "11.1-sarek-async",
+                "3.1-a6xx",
+                "1.10.3-async"
+            ),
+            DXVK_CHAIN_LEGACY_VULKAN to listOf(
+                "1.12.0-sarek",
+                "1.10.3-async"
+            )
+        ),
+        vkd3dChains = mapOf(
+            VKD3D_CHAIN_MODERN to listOf(
+                "3.0.1-gamesir",
+                "2.14.1-arm64ec",
+                "proton-3.0b-2763dd2"
+            )
+        ),
+        preferredDrivers = GpuFamily.entries.associateWith { family ->
+            if (isTurnipCapable(family)) {
+                listOf(DriverSpec(BUNDLED_TURNIP_DRIVER, "Turnip 27.0.0", "", REPO_STEVENMXZ_TURNIP))
+            } else {
+                listOf(SYSTEM_DRIVER_SPEC)
+            }
+        },
+        alternativeDrivers = GpuFamily.entries.associateWith { emptyList() }
+    )
+
+    @Volatile
+    private var appContextRef: Context? = null
+
+    @Volatile
+    private var cachedBundledRules: HardwareRulesBundle? = null
+
+    @Volatile
+    private var bundledLoadedFromJson: Boolean = false
+
+    @Volatile
+    private var cachedRemoteRules: HardwareRulesBundle? = null
+
+    @Volatile
+    private var remoteCacheChecked: Boolean = false
+
+    internal fun rememberAppContext(context: Context?) {
+        if (context != null && appContextRef == null) {
+            appContextRef = context.applicationContext ?: context
+        }
+    }
+
+    /**
+     * Loads UTF-8 text from an asset under `app/src/main/assets/` across both Android runtime
+     * (`Context.assets` + APK zip `assets/<path>` fallback) and pure-JVM/Robolectric tests
+     * (`ClassLoader` classpath resource fallback).
+     */
+    internal fun readCatalogAssetText(context: Context?, assetPath: String): String? {
+        rememberAppContext(context)
+        val ctx = context ?: appContextRef
+        if (ctx != null) {
+            val fromAssets = runCatching {
+                ctx.assets.open(assetPath).bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            }.getOrNull()
+            if (!fromAssets.isNullOrBlank()) return fromAssets
+        }
+
+        val loaders = listOfNotNull(
+            PrismHardwareTuning::class.java.classLoader,
+            Thread.currentThread().contextClassLoader
+        ).distinct()
+        val candidates = listOf(assetPath, "assets/$assetPath")
+        for (loader in loaders) {
+            for (candidate in candidates) {
+                val text = runCatching {
+                    loader.getResourceAsStream(candidate)
+                        ?.bufferedReader(StandardCharsets.UTF_8)
+                        ?.use { it.readText() }
+                }.getOrNull()
+                if (!text.isNullOrBlank()) return text
+            }
+        }
+        return null
+    }
+
+    internal fun isBundledRulesLoadedFromJson(): Boolean {
+        loadRules(null)
+        return bundledLoadedFromJson
+    }
+
+    internal fun resetRulesCacheForTest() {
+        cachedBundledRules = null
+        bundledLoadedFromJson = false
+        cachedRemoteRules = null
+        remoteCacheChecked = false
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun loadRules(context: Context? = null): HardwareRulesBundle {
+        rememberAppContext(context)
+        val effectiveCtx = context ?: appContextRef
+
+        var base = cachedBundledRules
+        if (base == null || (!bundledLoadedFromJson && effectiveCtx != null)) {
+            val rawJson = readCatalogAssetText(effectiveCtx, ASSET_HARDWARE_RULES_PATH)
+            val parsed = parseHardwareRulesJson(rawJson)
+            if (parsed != null) {
+                base = mergeRules(FALLBACK_RULES, parsed)
+                cachedBundledRules = base
+                bundledLoadedFromJson = true
+            } else if (base == null) {
+                base = FALLBACK_RULES
+                cachedBundledRules = base
+            }
+        }
+
+        if (effectiveCtx != null && !remoteCacheChecked) {
+            loadCachedRemoteRules(effectiveCtx)
+        }
+        val remote = cachedRemoteRules
+        return if (remote != null) mergeRules(base, remote) else base
+    }
+
+    @JvmStatic
+    fun parseHardwareRulesJson(jsonText: String?): HardwareRulesBundle? {
+        if (jsonText.isNullOrBlank()) return null
+        val root = runCatching { JSONObject(jsonText.trim()) }.getOrNull() ?: return null
+        val schemaVersion = root.optInt("schemaVersion", 0)
+        if (schemaVersion < 1) return null
+
+        val defaultContentsUrl = root.optString("defaultContentsUrl", "").trim()
+
+        val repos = ArrayList<DriverRepoConfig>()
+        root.optJSONArray("defaultDriverRepos")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                val name = obj.optString("name", "").trim()
+                val apiUrl = obj.optString("apiUrl", "").trim()
+                if (name.isNotEmpty() && apiUrl.isNotEmpty()) {
+                    repos.add(DriverRepoConfig(id = id.ifEmpty { name }, name = name, apiUrl = apiUrl))
+                }
+            }
+        }
+
+        val sysmemPatterns = ArrayList<Regex>()
+        root.optJSONArray("turnipSysmemRendererPatterns")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val pat = arr.optString(i, "").trim()
+                if (pat.isNotEmpty()) {
+                    runCatching { Regex(pat) }.getOrNull()?.let { sysmemPatterns.add(it) }
+                }
+            }
+        }
+
+        val dxvkChains = parseStringListMap(root.optJSONObject("dxvkChains"))
+        val vkd3dChains = parseStringListMap(root.optJSONObject("vkd3dChains"))
+        val preferredDrivers = parseDriverMap(root.optJSONObject("preferredDrivers"))
+        val alternativeDrivers = parseDriverMap(root.optJSONObject("alternativeDrivers"))
+
+        val hasAnyPayload = defaultContentsUrl.isNotEmpty() ||
+            repos.isNotEmpty() ||
+            sysmemPatterns.isNotEmpty() ||
+            dxvkChains.isNotEmpty() ||
+            vkd3dChains.isNotEmpty() ||
+            preferredDrivers.isNotEmpty() ||
+            alternativeDrivers.isNotEmpty()
+        if (!hasAnyPayload) return null
+
+        return HardwareRulesBundle(
+            schemaVersion = schemaVersion,
+            defaultContentsUrl = defaultContentsUrl,
+            defaultDriverRepos = repos,
+            turnipSysmemPatterns = sysmemPatterns,
+            dxvkChains = dxvkChains,
+            vkd3dChains = vkd3dChains,
+            preferredDrivers = preferredDrivers,
+            alternativeDrivers = alternativeDrivers
+        )
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun refreshRemoteRules(
+        context: Context,
+        url: String = DEFAULT_REMOTE_RULES_URL
+    ): Boolean {
+        rememberAppContext(context)
+        GitHubMirrorManager.init(context)
+        val client = OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+        return runCatching {
+            GitHubMirrorManager.executeWithFallback(client, url).use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val parsed = parseHardwareRulesJson(body) ?: return@use false
+                cachedRemoteRules = parsed
+                remoteCacheChecked = true
+                runCatching {
+                    File(context.filesDir, CACHE_HARDWARE_RULES_FILENAME)
+                        .writeText(body, StandardCharsets.UTF_8)
+                }
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun getDxvkChain(name: String, context: Context? = null): List<String> {
+        val rules = loadRules(context)
+        return rules.dxvkChains[name.trim()] ?: FALLBACK_RULES.dxvkChains[name.trim()].orEmpty()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun getVkd3dChain(name: String, context: Context? = null): List<String> {
+        val rules = loadRules(context)
+        return rules.vkd3dChains[name.trim()] ?: FALLBACK_RULES.vkd3dChains[name.trim()].orEmpty()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun getDefaultDriverRepos(context: Context? = null): List<DriverRepoConfig> {
+        val repos = loadRules(context).defaultDriverRepos
+        return repos.ifEmpty { FALLBACK_RULES.defaultDriverRepos }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun getDefaultContentsUrl(context: Context? = null): String {
+        return loadRules(context).defaultContentsUrl.ifBlank { DEFAULT_CONTENTS_URL }
+    }
+
+    private fun loadCachedRemoteRules(context: Context) {
+        remoteCacheChecked = true
+        runCatching {
+            val file = File(context.filesDir, CACHE_HARDWARE_RULES_FILENAME)
+            if (!file.isFile) return
+            val parsed = parseHardwareRulesJson(file.readText(StandardCharsets.UTF_8))
+            if (parsed != null) {
+                cachedRemoteRules = parsed
+            }
+        }
+    }
+
+    private fun mergeRules(base: HardwareRulesBundle, overlay: HardwareRulesBundle): HardwareRulesBundle {
+        return HardwareRulesBundle(
+            schemaVersion = maxOf(base.schemaVersion, overlay.schemaVersion),
+            defaultContentsUrl = overlay.defaultContentsUrl.ifBlank { base.defaultContentsUrl },
+            defaultDriverRepos = overlay.defaultDriverRepos.ifEmpty { base.defaultDriverRepos },
+            turnipSysmemPatterns = overlay.turnipSysmemPatterns.ifEmpty { base.turnipSysmemPatterns },
+            dxvkChains = LinkedHashMap(base.dxvkChains).apply { putAll(overlay.dxvkChains) },
+            vkd3dChains = LinkedHashMap(base.vkd3dChains).apply { putAll(overlay.vkd3dChains) },
+            preferredDrivers = LinkedHashMap(base.preferredDrivers).apply { putAll(overlay.preferredDrivers) },
+            alternativeDrivers = LinkedHashMap(base.alternativeDrivers).apply { putAll(overlay.alternativeDrivers) }
+        )
+    }
+
+    private fun parseStringListMap(obj: JSONObject?): Map<String, List<String>> {
+        if (obj == null) return emptyMap()
+        val result = LinkedHashMap<String, List<String>>()
+        val iter = obj.keys()
+        while (iter.hasNext()) {
+            val key = iter.next().trim()
+            if (key.isEmpty()) continue
+            val arr = obj.optJSONArray(key) ?: continue
+            val values = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i, "").trim()
+                if (item.isNotEmpty()) values.add(item)
+            }
+            if (values.isNotEmpty()) result[key] = values
+        }
+        return result
+    }
+
+    private fun parseDriverMap(obj: JSONObject?): Map<GpuFamily, List<DriverSpec>> {
+        if (obj == null) return emptyMap()
+        val result = LinkedHashMap<GpuFamily, List<DriverSpec>>()
+        val iter = obj.keys()
+        while (iter.hasNext()) {
+            val key = iter.next().trim()
+            val family = GpuFamily.entries.firstOrNull { it.name.equals(key, ignoreCase = true) } ?: continue
+            val arr = obj.optJSONArray(key) ?: continue
+            result[family] = parseDriverSpecArray(arr)
+        }
+        return result
+    }
+
+    private fun parseDriverSpecArray(arr: JSONArray): List<DriverSpec> {
+        val list = ArrayList<DriverSpec>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val idOrToken = item.optString("idOrToken", "").trim()
+            if (idOrToken.isEmpty()) continue
+            val displayName = item.optString("displayName", idOrToken).trim().ifEmpty { idOrToken }
+            val assetFileHint = item.optString("assetFileHint", "").trim()
+            val repoHint = item.optString("repoHint", "").trim()
+            val isProprietary = item.optBoolean("isProprietary", false)
+            list.add(
+                DriverSpec(
+                    idOrToken = idOrToken,
+                    displayName = displayName,
+                    assetFileHint = assetFileHint,
+                    repoHint = repoHint,
+                    isProprietary = isProprietary
+                )
+            )
+        }
+        return list
+    }
+
+    /**
+     * Maps kernel-reported `MemTotal` (in MB, which omits carveout/modem/DSP reserved memory)
+     * to the device's nominal physical RAM tier in GB (e.g. ~15,100 MB -> 16 GB, ~11,200 MB -> 12 GB,
+     * ~7,400 MB -> 8 GB, ~22,800 MB -> 24 GB).
+     */
+    @JvmStatic
+    fun estimatePhysicalRamGb(totalRamMb: Long): Int {
+        if (totalRamMb <= 0L) return 0
+        return when (totalRamMb) {
+            in 3072L..4607L -> 4
+            in 4608L..6655L -> 6
+            in 6656L..8704L -> 8
+            in 10240L..13799L -> 12
+            in 13800L..16896L -> 16
+            in 16897L..19456L -> 18
+            in 19457L..25600L -> 24
+            in 25601L..33792L -> 32
+            else -> ((totalRamMb + 512L) / 1024L).toInt().coerceAtLeast(1)
+        }
+    }
 
     @JvmStatic
     fun detectHardware(context: Context?): HardwareProfile {
+        rememberAppContext(context)
         val renderer = runCatching {
             GPUInformation.getRenderer(null, context).orEmpty()
         }.getOrDefault("")
@@ -220,7 +631,8 @@ object PrismHardwareTuning {
     }
 
     /**
-     * TRUE ONLY for Adreno GPUs whose Turnip GMEM path is known broken/unstable:
+     * TRUE ONLY for Adreno GPUs whose Turnip GMEM path is known broken/unstable
+     * (data-driven via `turnipSysmemRendererPatterns` in `prism_hardware_rules.json`):
      * - Adreno 830 / 83x / 829 (whitebelyash release notes: GMEM write page faults / hangs)
      * - Adreno 810 / 812 (sysmem-only experimental Gen8)
      * - Adreno 710 / 720 / 722 (Termux/Vauzi-17 sysmem-only patches)
@@ -231,97 +643,22 @@ object PrismHardwareTuning {
     fun needsTurnipSysmemForRenderer(renderer: String?): Boolean {
         val r = renderer.orEmpty().lowercase(Locale.ROOT)
         if (!r.contains("adreno")) return false
-        return ADRENO_83X_REGEX.containsMatchIn(r) ||
-            ADRENO_810_812_REGEX.containsMatchIn(r) ||
-            ADRENO_710_720_722_REGEX.containsMatchIn(r)
+        val patterns = loadRules(null).turnipSysmemPatterns
+        return patterns.any { it.containsMatchIn(r) }
     }
 
     @JvmStatic
-    fun preferredDriversFor(gpuFamily: GpuFamily): List<DriverSpec> = when (gpuFamily) {
-        GpuFamily.ADRENO_85X -> listOf(
-            DriverSpec("Turnip-Rutabaga-v3", "Turnip Rutabaga v3", "Turnip-Rutabaga-v3.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.ADRENO_84X -> listOf(
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("Turnip_Gen8_V39_Patched", "Turnip Gen8 V39 Patched", "Turnip_Gen8_V39_Patched.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("mainline-turnip-V32", "Mainline Turnip V32", "mainline-turnip-V32.zip", REPO_WHITEBELYASH_TURNIP)
-        )
-        GpuFamily.ADRENO_83X -> listOf(
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("Turnip_Gen8_V39_Patched", "Turnip Gen8 V39 Patched", "Turnip_Gen8_V39_Patched.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("mainline-turnip-V32", "Mainline Turnip V32", "mainline-turnip-V32.zip", REPO_WHITEBELYASH_TURNIP)
-        )
-        GpuFamily.ADRENO_825 -> listOf(
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("Turnip_Gen8_V39_Patched", "Turnip Gen8 V39 Patched", "Turnip_Gen8_V39_Patched.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.ADRENO_810_812 -> listOf(
-            DriverSpec("System", "System Vulkan", "", REPO_SYSTEM, isProprietary = true)
-        )
-        GpuFamily.ADRENO_740_SAMSUNG_ONEUI -> listOf(
-            DriverSpec("Turnip_v26.3.0-R6-Oneui", "Turnip v26.3.0-R6 OneUI", "Turnip_v26.3.0-R6-Oneui.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("Turnip_v27.0.0-R2-Oneui", "Turnip v27.0.0-R2 OneUI", "Turnip_v27.0.0-R2-Oneui.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.ADRENO_7XX_FLAGSHIP -> listOf(
-            DriverSpec("Turnip_v26.3.0-R6", "Turnip v26.3.0-R6", "Turnip_v26.3.0-R6.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("stable-turnip-V2", "Stable Turnip V2", "stable-turnip-V2.zip", REPO_WHITEBELYASH_TURNIP),
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.ADRENO_710_720_732 -> listOf(
-            DriverSpec("System", "System Vulkan", "", REPO_SYSTEM, isProprietary = true)
-        )
-        GpuFamily.ADRENO_6XX -> listOf(
-            DriverSpec("Turnip_v26.3.0-R6", "Turnip v26.3.0-R6", "Turnip_v26.3.0-R6.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("stable-turnip-V2", "Stable Turnip V2", "stable-turnip-V2.zip", REPO_WHITEBELYASH_TURNIP),
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.XCLIPSE_RDNA,
-        GpuFamily.MALI_IMMORTALIS,
-        GpuFamily.GENERIC_LOW_END -> listOf(
-            DriverSpec("System", "System Vulkan", "", REPO_SYSTEM, isProprietary = true)
-        )
+    fun preferredDriversFor(gpuFamily: GpuFamily): List<DriverSpec> {
+        val rules = loadRules(null)
+        return rules.preferredDrivers[gpuFamily]
+            ?: FALLBACK_RULES.preferredDrivers[gpuFamily]
+            ?: listOf(SYSTEM_DRIVER_SPEC)
     }
 
     @JvmStatic
-    fun alternativeDriversFor(gpuFamily: GpuFamily): List<DriverSpec> = when (gpuFamily) {
-        GpuFamily.ADRENO_85X -> listOf(
-            DriverSpec("v891.17", "Qualcomm v891.17 (A8xx)", "v891.17.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true),
-            DriverSpec("System", "System Vulkan", "", REPO_SYSTEM, isProprietary = true)
-        )
-        GpuFamily.ADRENO_84X,
-        GpuFamily.ADRENO_83X -> listOf(
-            DriverSpec("v891.17", "Qualcomm v891.17 (A8xx)", "v891.17.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true),
-            DriverSpec("Turnip-Rutabaga-v3", "Turnip Rutabaga v3", "Turnip-Rutabaga-v3.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.ADRENO_825 -> listOf(
-            DriverSpec("v891.17", "Qualcomm v891.17 (A8xx)", "v891.17.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true),
-            DriverSpec("System", "System Vulkan", "", REPO_SYSTEM, isProprietary = true)
-        )
-        GpuFamily.ADRENO_810_812 -> listOf(
-            DriverSpec("Turnip_v27.0.0-R3", "Turnip v27.0.0-R3 (sysmem)", "Turnip_v27.0.0-R3.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("v891.17", "Qualcomm v891.17 (A8xx)", "v891.17.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true)
-        )
-        GpuFamily.ADRENO_740_SAMSUNG_ONEUI -> listOf(
-            DriverSpec("v886.6", "Qualcomm v886.6 (A7xx)", "v886.6.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true),
-            DriverSpec("stable-turnip-V2", "Stable Turnip V2", "stable-turnip-V2.zip", REPO_WHITEBELYASH_TURNIP)
-        )
-        GpuFamily.ADRENO_7XX_FLAGSHIP -> listOf(
-            DriverSpec("v886.6", "Qualcomm v886.6 (A7xx)", "v886.6.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true),
-            DriverSpec("Turnip-Rutabaga-v3", "Turnip Rutabaga v3", "Turnip-Rutabaga-v3.zip", REPO_STEVENMXZ_TURNIP)
-        )
-        GpuFamily.ADRENO_710_720_732 -> listOf(
-            DriverSpec("Turnip_v26.3.0-R6", "Turnip v26.3.0-R6 (sysmem)", "Turnip_v26.3.0-R6.zip", REPO_STEVENMXZ_TURNIP),
-            DriverSpec("v886.6", "Qualcomm v886.6 (A7xx)", "v886.6.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true)
-        )
-        GpuFamily.ADRENO_6XX -> listOf(
-            DriverSpec("v863.1", "Qualcomm v863.1 (A6xx/A7xx)", "v863.1.zip", REPO_STEVENMXZ_TURNIP, isProprietary = true),
-            DriverSpec("System", "System Vulkan", "", REPO_SYSTEM, isProprietary = true)
-        )
-        GpuFamily.XCLIPSE_RDNA,
-        GpuFamily.MALI_IMMORTALIS,
-        GpuFamily.GENERIC_LOW_END -> emptyList()
+    fun alternativeDriversFor(gpuFamily: GpuFamily): List<DriverSpec> {
+        val rules = loadRules(null)
+        return rules.alternativeDrivers[gpuFamily].orEmpty()
     }
 
     private data class InstalledDriverCandidate(
@@ -336,7 +673,11 @@ object PrismHardwareTuning {
         gpuFamily: GpuFamily,
         installedDrivers: List<String>? = null
     ): ComponentResolution {
-        val preferred = preferredDriversFor(gpuFamily)
+        rememberAppContext(context)
+        val rules = loadRules(context)
+        val preferred = rules.preferredDrivers[gpuFamily]
+            ?: FALLBACK_RULES.preferredDrivers[gpuFamily]
+            ?: listOf(SYSTEM_DRIVER_SPEC)
         val topSpec = preferred.firstOrNull()
         if (topSpec == null || topSpec.idOrToken.equals("System", ignoreCase = true)) {
             return ComponentResolution(
@@ -390,6 +731,7 @@ object PrismHardwareTuning {
         bundledFallback: String,
         installedDxvk: List<String>? = null
     ): ComponentResolution {
+        rememberAppContext(context)
         val baseFallback = bundledFallback.trim().ifEmpty { "2.3.1" }
         val safeFallback = when (gpuFamily) {
             GpuFamily.ADRENO_6XX,
@@ -399,14 +741,14 @@ object PrismHardwareTuning {
         }
 
         val rawChain = when (gpuFamily) {
-            GpuFamily.ADRENO_6XX -> ADRENO_6XX_DXVK_CHAIN
+            GpuFamily.ADRENO_6XX -> getDxvkChain(DXVK_CHAIN_ADRENO_6XX, context)
             GpuFamily.MALI_IMMORTALIS,
             GpuFamily.GENERIC_LOW_END -> {
                 val alreadyLegacy = preferredChain.isNotEmpty() && preferredChain.all { v ->
                     val l = v.lowercase(Locale.ROOT)
                     l.contains("sarek") || l.startsWith("1.") || l.startsWith("11.1-sarek")
                 }
-                if (alreadyLegacy) preferredChain else LEGACY_VULKAN_DXVK_CHAIN
+                if (alreadyLegacy) preferredChain else getDxvkChain(DXVK_CHAIN_LEGACY_VULKAN, context)
             }
             else -> preferredChain
         }
@@ -463,6 +805,7 @@ object PrismHardwareTuning {
         bundledFallback: String,
         installedVkd3d: List<String>? = null
     ): ComponentResolution {
+        rememberAppContext(context)
         val safeFallback = bundledFallback.trim().ifEmpty { "None" }
         val effectiveChain = preferredChain
             .map { it.trim() }
@@ -519,21 +862,21 @@ object PrismHardwareTuning {
     @JvmStatic
     fun resolveMaxDeviceMemoryMb(totalRamMb: Long, vramTier: VramTier): Int {
         // Unknown RAM defaults to conservative 8 GB tier to prevent LMKD kills.
-        val ram = if (totalRamMb <= 0L) 8192L else totalRamMb
+        val physGb = estimatePhysicalRamGb(totalRamMb).let { if (it <= 0) 8 else it }
         return when {
-            ram <= 6656L -> when (vramTier) {
+            physGb <= 6 -> when (vramTier) {
                 VramTier.LIGHT -> 2048
                 VramTier.STANDARD -> 2048
                 VramTier.HEAVY_3D -> 3072
                 VramTier.ULTRA_3A -> 3072
             }
-            ram <= 9728L -> when (vramTier) {
+            physGb <= 8 -> when (vramTier) {
                 VramTier.LIGHT -> 2048
                 VramTier.STANDARD -> 3072
                 VramTier.HEAVY_3D -> 4096
                 VramTier.ULTRA_3A -> 4096
             }
-            ram <= 13824L -> when (vramTier) {
+            physGb <= 12 -> when (vramTier) {
                 VramTier.LIGHT -> 2048
                 VramTier.STANDARD -> 4096
                 VramTier.HEAVY_3D -> 6144
