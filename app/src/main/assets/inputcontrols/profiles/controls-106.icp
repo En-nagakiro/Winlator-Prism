@@ -1,8 +1,12 @@
 {
   "id": 106,
-  "profileKey": "hack_slash_3d",
+  "profileKey": "hollow_knight_2d",
   "layoutVersion": 2,
-  "name": "3D 动作连招",
+  "builtinVersion": 3,
+  "userModified": false,
+  "drawerToggleX": 0.5,
+  "drawerToggleY": 0.068,
+  "name": "空洞骑士 / 丝之歌",
   "cursorSpeed": 1.0,
   "elements": [
     {
@@ -16,119 +20,14 @@
       ],
       "scale": 1.0,
       "deadZone": 0.12,
-      "areaWidthRatio": 0.4,
-      "areaHeightRatio": 0.58,
+      "areaWidthRatio": 0.46,
+      "areaHeightRatio": 0.78,
       "stickRadiusRatio": 0.14,
-      "x": 0.2,
-      "y": 0.7,
+      "x": 0.24,
+      "y": 0.58,
       "anchor": "left",
       "toggleSwitch": false,
       "text": "",
-      "iconId": 0
-    },
-    {
-      "type": "TRACKPAD",
-      "shape": "RECT",
-      "bindings": [
-        "GAMEPAD_RIGHT_THUMB_UP",
-        "GAMEPAD_RIGHT_THUMB_RIGHT",
-        "GAMEPAD_RIGHT_THUMB_DOWN",
-        "GAMEPAD_RIGHT_THUMB_LEFT"
-      ],
-      "scale": 1.0,
-      "widthRatio": 0.5,
-      "heightRatio": 0.84,
-      "invisibleZone": true,
-      "x": 0.75,
-      "y": 0.56,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "滑屏视角",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_L1",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 0.96,
-      "x": 0.075,
-      "y": 0.255,
-      "anchor": "left",
-      "toggleSwitch": false,
-      "text": "爆发",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_L2",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 0.94,
-      "x": 0.185,
-      "y": 0.255,
-      "anchor": "left",
-      "toggleSwitch": false,
-      "text": "切换",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_X",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.14,
-      "x": 0.92,
-      "y": 0.805,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "轻击",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_R2",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.12,
-      "x": 0.805,
-      "y": 0.835,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "闪避",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_Y",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.935,
-      "y": 0.605,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "重击",
       "iconId": 0
     },
     {
@@ -140,13 +39,50 @@
         "NONE",
         "NONE"
       ],
-      "scale": 1.02,
-      "x": 0.822,
-      "y": 0.635,
+      "scale": 1.1,
+      "x": 0.925,
+      "y": 0.79,
       "anchor": "right",
       "toggleSwitch": false,
-      "text": "跳跃",
-      "iconId": 0
+      "text": "跳",
+      "iconId": 0,
+      "subText": "A"
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_X",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.1,
+      "x": 0.815,
+      "y": 0.81,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "斩",
+      "iconId": 0,
+      "subText": "X"
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.02,
+      "x": 0.935,
+      "y": 0.59,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "冲",
+      "iconId": 0,
+      "subText": "RT"
     },
     {
       "type": "BUTTON",
@@ -158,12 +94,13 @@
         "NONE"
       ],
       "scale": 1.0,
-      "x": 0.705,
-      "y": 0.72,
+      "x": 0.825,
+      "y": 0.61,
       "anchor": "right",
       "toggleSwitch": false,
-      "text": "技能",
-      "iconId": 0
+      "text": "法",
+      "iconId": 0,
+      "subText": "B"
     },
     {
       "type": "BUTTON",
@@ -174,30 +111,88 @@
         "NONE",
         "NONE"
       ],
-      "scale": 0.96,
-      "x": 0.745,
-      "y": 0.475,
+      "scale": 1.0,
+      "x": 0.708,
+      "y": 0.76,
       "anchor": "right",
       "toggleSwitch": false,
-      "text": "锁定",
-      "iconId": 0
+      "text": "术",
+      "iconId": 0,
+      "subText": "RB"
     },
     {
       "type": "BUTTON",
       "shape": "CIRCLE",
       "bindings": [
-        "GAMEPAD_BUTTON_R3",
+        "GAMEPAD_BUTTON_L2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.96,
+      "x": 0.712,
+      "y": 0.56,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "超",
+      "iconId": 0,
+      "subText": "LT"
+    },
+    {
+      "type": "D_PAD",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_DPAD_UP",
+        "GAMEPAD_DPAD_RIGHT",
+        "GAMEPAD_DPAD_DOWN",
+        "GAMEPAD_DPAD_LEFT"
+      ],
+      "scale": 0.76,
+      "x": 0.095,
+      "y": 0.27,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L1",
         "NONE",
         "NONE",
         "NONE"
       ],
       "scale": 0.9,
-      "x": 0.875,
-      "y": 0.42,
-      "anchor": "right",
+      "x": 0.215,
+      "y": 0.225,
+      "anchor": "left",
       "toggleSwitch": false,
-      "text": "视角",
-      "iconId": 0
+      "text": "图",
+      "iconId": 0,
+      "subText": "LB",
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_Y",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.9,
+      "x": 0.31,
+      "y": 0.225,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "梦",
+      "iconId": 0,
+      "subText": "Y",
+      "inDrawer": true
     },
     {
       "type": "BUTTON",
@@ -209,12 +204,14 @@
         "NONE"
       ],
       "scale": 1.04,
-      "x": 0.435,
-      "y": 0.08,
+      "x": 0.43,
+      "y": 0.225,
       "anchor": "top_center",
       "toggleSwitch": false,
-      "text": "",
-      "iconId": 16
+      "text": "栏",
+      "iconId": 0,
+      "subText": "SELECT",
+      "inDrawer": true
     },
     {
       "type": "BUTTON",
@@ -226,12 +223,14 @@
         "NONE"
       ],
       "scale": 1.04,
-      "x": 0.565,
-      "y": 0.08,
+      "x": 0.57,
+      "y": 0.225,
       "anchor": "top_center",
       "toggleSwitch": false,
-      "text": "",
-      "iconId": 15
+      "text": "菜",
+      "iconId": 0,
+      "subText": "START",
+      "inDrawer": true
     }
   ]
 }

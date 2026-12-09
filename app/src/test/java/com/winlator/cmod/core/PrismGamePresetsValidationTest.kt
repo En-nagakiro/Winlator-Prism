@@ -264,8 +264,8 @@ class PrismGamePresetsValidationTest {
         // Nine Sols: 2D parry action
         val nineSols = PrismGamePresets.resolveForSoc(byId.getValue("nine_sols"), SocTier.SNAPDRAGON_TURNIP)
         assertEquals(TuningArchetype.PARRY_ACTION_2D, nineSols.preset.tuningArchetype)
-        assertEquals(PrismGamePresets.CONTROLS_KEY_PARRY_2D_NINE_SOLS, nineSols.recommendedControlsKey)
-        assertEquals("2D 弹反动作（九日）", nineSols.recommendedControlsLabel())
+        assertEquals(PrismGamePresets.CONTROLS_KEY_NINE_SOLS_PARRY_2D, nineSols.recommendedControlsKey)
+        assertEquals("九日", nineSols.recommendedControlsLabel())
         assertEquals(true, nineSols.effectiveExpertTuning.dxvkMaxFrameLatency)
         assertFalse(nineSols.payload.frameGenEnabled)
         assertEquals("mailbox", nineSols.payload.presentMode)
@@ -276,8 +276,8 @@ class PrismGamePresetsValidationTest {
         // Sekiro: 3D parry soulslike (FEX_DYNAMICL1CACHE=0 removed per FEX-2604)
         val sekiro = PrismGamePresets.resolveForSoc(byId.getValue("sekiro"), SocTier.SNAPDRAGON_TURNIP)
         assertEquals(TuningArchetype.PARRY_SOULSLIKE_3D, sekiro.preset.tuningArchetype)
-        assertEquals(PrismGamePresets.CONTROLS_KEY_SOULS_SEKIRO_ARPG, sekiro.recommendedControlsKey)
-        assertEquals("3D 魂系弹反（只狼）", sekiro.recommendedControlsLabel())
+        assertEquals(PrismGamePresets.CONTROLS_KEY_SEKIRO_PARRY_3D, sekiro.recommendedControlsKey)
+        assertEquals("只狼：影逝二度", sekiro.recommendedControlsLabel())
         assertEquals(true, sekiro.effectiveExpertTuning.dxvkMaxFrameLatency)
         assertFalse(sekiro.payload.frameGenEnabled)
         val sekiroEnv = EnvVars(sekiro.extraEnvVars)
@@ -783,5 +783,54 @@ class PrismGamePresetsValidationTest {
         assertNotNull("Expected bundled prism_game_presets.json asset on disk", assetFile)
         assertNotNull("Expected repo presets/prism_game_presets.json mirror on disk", mirrorFile)
         assertEquals(assetFile!!.readText(), mirrorFile!!.readText())
+    }
+
+    @Test
+    fun flagshipControlsV3BindingsAndLegacyAliasesResolveCleanly() {
+        val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
+
+        // 7 Flagship dedicated layouts
+        assertEquals(PrismGamePresets.CONTROLS_KEY_SEKIRO_PARRY_3D, byId.getValue("sekiro").recommendedControlsKey)
+        assertEquals(PrismGamePresets.CONTROLS_KEY_NINE_SOLS_PARRY_2D, byId.getValue("nine_sols").recommendedControlsKey)
+        for (soulsId in listOf("elden_ring", "dark_souls_r", "dark_souls_2_sotfs", "dark_souls_3")) {
+            assertEquals(PrismGamePresets.CONTROLS_KEY_ELDEN_SOULS_3D, byId.getValue(soulsId).recommendedControlsKey)
+        }
+        assertEquals(PrismGamePresets.CONTROLS_KEY_HOLLOW_KNIGHT_2D, byId.getValue("hollow_knight").recommendedControlsKey)
+        assertEquals(PrismGamePresets.CONTROLS_KEY_HOLLOW_KNIGHT_2D, byId.getValue("hollow_knight_silksong").recommendedControlsKey)
+        assertEquals(PrismGamePresets.CONTROLS_KEY_BLACK_MYTH_WUKONG_3D, byId.getValue("black_myth_wukong").recommendedControlsKey)
+        for (dmcId in listOf("devil_may_cry_5", "devil_may_cry_4_se", "dmc_hd_collection")) {
+            assertEquals(PrismGamePresets.CONTROLS_KEY_DMC_COMBO_3D, byId.getValue(dmcId).recommendedControlsKey)
+        }
+        assertEquals(PrismGamePresets.CONTROLS_KEY_FPS_TPS_TOUCH, byId.getValue("cyberpunk_2077").recommendedControlsKey)
+
+        // Minimal archetypes + twin-stick exception
+        for (tsId in listOf("enter_the_gungeon", "isaac_repentance", "hotline_miami", "brotato")) {
+            assertEquals(PrismGamePresets.CONTROLS_KEY_TWINSTICK_SHOOTER, byId.getValue(tsId).recommendedControlsKey)
+        }
+        for (p2dId in listOf("celeste", "dead_cells", "ori_wotw", "blasphemous", "vampire_survivors", "touhou_shmup")) {
+            assertEquals(PrismGamePresets.CONTROLS_KEY_PLATFORM_2D_MINIMAL, byId.getValue(p2dId).recommendedControlsKey)
+        }
+        for (a3dId in listOf("witcher_3", "nier_automata", "god_of_war", "persona_5_royal")) {
+            assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, byId.getValue(a3dId).recommendedControlsKey)
+        }
+
+        // Legacy v2 controls key aliases normalize cleanly to v3 canonical keys
+        assertEquals(PrismGamePresets.CONTROLS_KEY_SEKIRO_PARRY_3D, PrismGamePresets.normalizeControlsProfileKey("souls_sekiro_arpg"))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_NINE_SOLS_PARRY_2D, PrismGamePresets.normalizeControlsProfileKey("parry_2d_nine_sols"))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_PLATFORM_2D_MINIMAL, PrismGamePresets.normalizeControlsProfileKey("metroidvania_2d"))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, PrismGamePresets.normalizeControlsProfileKey("hack_slash_3d"))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_TWINSTICK_SHOOTER, PrismGamePresets.normalizeControlsProfileKey("isometric_action_shmup"))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, PrismGamePresets.normalizeControlsProfileKey("standard_gamepad"))
+        assertEquals("只狼：影逝二度", PrismGamePresets.controlsProfileLabelForKey("souls_sekiro_arpg"))
+        assertEquals(11, PrismGamePresets.VALID_CONTROLS_PROFILE_KEYS.size)
+
+        // Remote JSON using a legacy key normalizes transparently
+        val legacyParsed = PrismGamePresets.parseRemoteCatalogJson(
+            """
+            {"schemaVersion":1,"presets":[{"id":"legacy_alias_test","titleCn":"旧键测试","titleEn":"Legacy Test","category":"3d","exeNames":["Legacy.exe"],"recommendedControlsKey":"hack_slash_3d","tipCn":"测试"}]}
+            """.trimIndent()
+        )
+        assertEquals(1, legacyParsed.size)
+        assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, legacyParsed.first().recommendedControlsKey)
     }
 }

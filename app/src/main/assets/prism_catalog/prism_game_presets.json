@@ -37,7 +37,7 @@
           "FEX_MONOHACKS": "1"
         }
       },
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "hollow_knight_2d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -87,7 +87,7 @@
           "FEX_MONOHACKS": "1"
         }
       },
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "hollow_knight_2d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -172,7 +172,7 @@
       "emulator": "FEXCore",
       "fexCorePreset": "INTERMEDIATE",
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -215,7 +215,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -257,7 +257,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -374,7 +374,7 @@
           "FEX_MONOHACKS": "1"
         }
       },
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -416,7 +416,7 @@
         "XNA / .NET"
       ],
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "dotnet_indie_pack",
         "vc_dx_pack"
@@ -464,7 +464,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "retro_2d_pack",
         "vc_dx_pack"
@@ -504,7 +504,7 @@
         "XNA"
       ],
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "dotnet_indie_pack",
         "vc_dx_pack"
@@ -560,7 +560,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -604,7 +604,7 @@
       "execArgs": "-force-gfx-direct",
       "isUnity": true,
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -648,7 +648,7 @@
       "fexCorePreset": "COMPATIBILITY",
       "extraEnvVars": "MESA_GL_VERSION_OVERRIDE=4.5",
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -821,7 +821,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_action_2d",
-      "recommendedControlsKey": "parry_2d_nine_sols",
+      "recommendedControlsKey": "nine_sols_parry_2d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -862,7 +862,7 @@
       "fexCorePreset": "PERFORMANCE",
       "locale": "zh_CN.UTF-8",
       "tuningArchetype": "parry_action_2d",
-      "recommendedControlsKey": "parry_2d_nine_sols",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -909,7 +909,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_action_2d",
-      "recommendedControlsKey": "parry_2d_nine_sols",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -955,7 +955,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_action_2d",
-      "recommendedControlsKey": "parry_2d_nine_sols",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1000,7 +1000,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1137,7 +1137,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -1182,7 +1182,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "jrpg_classic_gamepad",
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -1361,7 +1361,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "jrpg_classic_gamepad",
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1406,7 +1406,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "jrpg_classic_gamepad",
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1452,7 +1452,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1492,7 +1492,7 @@
       "locale": "zh_CN.UTF-8",
       "extraEnvVars": "MESA_GL_VERSION_OVERRIDE=4.5",
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1534,7 +1534,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -1716,7 +1716,7 @@
       "execArgs": "-force-gfx-direct",
       "isUnity": true,
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1763,7 +1763,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -1858,7 +1858,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -1902,7 +1902,7 @@
       "locale": "zh_CN.UTF-8",
       "extraEnvVars": "MESA_GL_VERSION_OVERRIDE=4.5",
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -1940,7 +1940,7 @@
       "controlStyle": "gamepad",
       "emulator": "FEXCore",
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -2025,7 +2025,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_soulslike_3d",
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -2073,7 +2073,7 @@
           "nodxr"
         ]
       },
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -2124,7 +2124,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -2169,7 +2169,7 @@
         "DX9"
       ],
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -2347,7 +2347,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -2391,7 +2391,7 @@
         "XNA"
       ],
       "tuningArchetype": "parry_action_2d",
-      "recommendedControlsKey": "parry_2d_nine_sols",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "dotnet_indie_pack",
         "vc_dx_pack"
@@ -2441,7 +2441,7 @@
       ],
       "execArgs": "-dx11",
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -2493,7 +2493,7 @@
       ],
       "execArgs": "-dx11",
       "tuningArchetype": "metroidvania_2d",
-      "recommendedControlsKey": "metroidvania_2d",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -4907,7 +4907,7 @@
       "expertTuning": {
         "largeAddressAware": true
       },
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "platform_2d_minimal",
       "recommendedRuntimePackIds": [
         "retro_2d_pack",
         "vc_dx_pack"
@@ -4956,7 +4956,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack"
       ],
@@ -5141,7 +5141,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "jrpg_classic_gamepad",
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -5526,7 +5526,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "bgm_video_pack"
@@ -5721,7 +5721,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "bgm_video_pack"
@@ -5779,7 +5779,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "bgm_video_pack"
@@ -6021,7 +6021,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "isometric_action_shmup",
-      "recommendedControlsKey": "isometric_action_shmup",
+      "recommendedControlsKey": "twinstick_shooter",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6074,7 +6074,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6206,7 +6206,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6260,7 +6260,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6470,7 +6470,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_soulslike_3d",
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "elden_souls_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6524,7 +6524,7 @@
         "inputTypeMask": 4,
         "exclusiveXInput": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "elden_souls_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6579,7 +6579,7 @@
         "inputTypeMask": 4,
         "exclusiveXInput": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "sekiro_parry_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6639,7 +6639,7 @@
         "inputTypeMask": 4,
         "exclusiveXInput": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "elden_souls_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6742,7 +6742,7 @@
         "inputTypeMask": 4,
         "exclusiveXInput": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "dmc_combo_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -6793,7 +6793,7 @@
       ],
       "ffmpegSoftVideo": true,
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -6843,7 +6843,7 @@
       ],
       "ffmpegSoftVideo": true,
       "tuningArchetype": "jrpg_classic_gamepad",
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -6954,7 +6954,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7018,7 +7018,7 @@
         "inputTypeMask": 4,
         "exclusiveXInput": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "black_myth_wukong_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7076,7 +7076,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7127,7 +7127,7 @@
       ],
       "ffmpegSoftVideo": true,
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -7179,7 +7179,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7321,7 +7321,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "dmc_combo_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -7371,7 +7371,7 @@
       ],
       "ffmpegSoftVideo": true,
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -7420,7 +7420,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_soulslike_3d",
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "elden_souls_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7472,7 +7472,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -7583,7 +7583,7 @@
       "expertTuning": {
         "largeAddressAware": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7683,7 +7683,7 @@
       "expertTuning": {
         "largeAddressAware": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7830,7 +7830,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "jrpg_classic_gamepad",
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -7878,7 +7878,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -8129,7 +8129,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -8337,7 +8337,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -8392,7 +8392,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -8443,7 +8443,7 @@
       "expertTuning": {
         "largeAddressAware": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -8496,7 +8496,7 @@
       ],
       "ffmpegSoftVideo": true,
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "dmc_combo_3d",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -8556,7 +8556,7 @@
         "inputTypeMask": 12,
         "exclusiveXInput": false
       },
-      "recommendedControlsKey": "standard_gamepad",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -8673,7 +8673,7 @@
       ],
       "ffmpegSoftVideo": true,
       "tuningArchetype": "stylish_action_3d",
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack",
@@ -8725,7 +8725,7 @@
       "expertTuning": {
         "syncCpuTopology": true
       },
-      "recommendedControlsKey": "hack_slash_3d",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"
@@ -8891,7 +8891,7 @@
         "VC++ 2015-2022"
       ],
       "tuningArchetype": "parry_soulslike_3d",
-      "recommendedControlsKey": "souls_sekiro_arpg",
+      "recommendedControlsKey": "action_3d_minimal",
       "recommendedRuntimePackIds": [
         "vc_dx_pack",
         "dx11_audio_pack"

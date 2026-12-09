@@ -2,6 +2,10 @@
   "id": 104,
   "profileKey": "touch_assist_minimal",
   "layoutVersion": 2,
+  "builtinVersion": 3,
+  "userModified": false,
+  "drawerToggleX": 0.5,
+  "drawerToggleY": 0.068,
   "name": "极简触屏辅助键",
   "cursorSpeed": 1.0,
   "elements": [
@@ -15,130 +19,11 @@
         "NONE"
       ],
       "scale": 1.04,
-      "x": 0.068,
-      "y": 0.14,
+      "x": 0.08,
+      "y": 0.16,
       "anchor": "left",
       "toggleSwitch": false,
       "text": "ESC",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "KEY_TAB",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.188,
-      "y": 0.14,
-      "anchor": "left",
-      "toggleSwitch": false,
-      "text": "TAB",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "KEY_SHIFT_L",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.068,
-      "y": 0.54,
-      "anchor": "left",
-      "toggleSwitch": true,
-      "text": "SHIFT",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "KEY_CTRL_L",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.068,
-      "y": 0.7,
-      "anchor": "left",
-      "toggleSwitch": true,
-      "text": "CTRL",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "KEY_ALT_L",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.068,
-      "y": 0.86,
-      "anchor": "left",
-      "toggleSwitch": true,
-      "text": "ALT",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "KEY_F5",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.932,
-      "y": 0.14,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "F5",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "MOUSE_RIGHT_BUTTON",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.932,
-      "y": 0.54,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "右键",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "ROUND_RECT",
-      "bindings": [
-        "KEY_ENTER",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.932,
-      "y": 0.7,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "回车",
       "iconId": 0
     },
     {
@@ -151,12 +36,86 @@
         "NONE"
       ],
       "scale": 1.04,
-      "x": 0.932,
-      "y": 0.86,
+      "x": 0.92,
+      "y": 0.82,
       "anchor": "right",
       "toggleSwitch": false,
       "text": "空格",
-      "iconId": 0
+      "iconId": 0,
+      "subText": "Space"
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_TAB",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.29,
+      "y": 0.225,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "TAB",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_ENTER",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.43,
+      "y": 0.225,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "回车",
+      "iconId": 0,
+      "subText": "Enter",
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_F5",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.57,
+      "y": 0.225,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "F5",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_F9",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.04,
+      "x": 0.71,
+      "y": 0.225,
+      "anchor": "top_center",
+      "toggleSwitch": false,
+      "text": "F9",
+      "iconId": 0,
+      "inDrawer": true
     }
   ]
 }

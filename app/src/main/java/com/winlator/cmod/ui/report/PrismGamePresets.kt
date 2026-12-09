@@ -330,25 +330,49 @@ object PrismGamePresets {
     const val EXTRA_PRESET_SNAPSHOT = "prismPresetSnapshot"
     const val EXTRA_CONTROLS_PROFILE_KEY = "prismControlsProfileKey"
 
-    const val CONTROLS_KEY_PARRY_2D_NINE_SOLS = "parry_2d_nine_sols"
-    const val CONTROLS_KEY_SOULS_SEKIRO_ARPG = "souls_sekiro_arpg"
+    const val CONTROLS_KEY_SEKIRO_PARRY_3D = "sekiro_parry_3d"
+    const val CONTROLS_KEY_NINE_SOLS_PARRY_2D = "nine_sols_parry_2d"
+    const val CONTROLS_KEY_ELDEN_SOULS_3D = "elden_souls_3d"
+    const val CONTROLS_KEY_HOLLOW_KNIGHT_2D = "hollow_knight_2d"
+    const val CONTROLS_KEY_BLACK_MYTH_WUKONG_3D = "black_myth_wukong_3d"
+    const val CONTROLS_KEY_DMC_COMBO_3D = "dmc_combo_3d"
     const val CONTROLS_KEY_FPS_TPS_TOUCH = "fps_tps_touch"
+    const val CONTROLS_KEY_ACTION_3D_MINIMAL = "action_3d_minimal"
+    const val CONTROLS_KEY_PLATFORM_2D_MINIMAL = "platform_2d_minimal"
+    const val CONTROLS_KEY_TWINSTICK_SHOOTER = "twinstick_shooter"
     const val CONTROLS_KEY_TOUCH_ASSIST_MINIMAL = "touch_assist_minimal"
-    const val CONTROLS_KEY_METROIDVANIA_2D = "metroidvania_2d"
-    const val CONTROLS_KEY_HACK_SLASH_3D = "hack_slash_3d"
-    const val CONTROLS_KEY_ISOMETRIC_ACTION_SHMUP = "isometric_action_shmup"
-    const val CONTROLS_KEY_STANDARD_GAMEPAD = "standard_gamepad"
+
+    // Legacy v2 constant aliases retained for source compatibility
+    const val CONTROLS_KEY_PARRY_2D_NINE_SOLS = CONTROLS_KEY_NINE_SOLS_PARRY_2D
+    const val CONTROLS_KEY_SOULS_SEKIRO_ARPG = CONTROLS_KEY_SEKIRO_PARRY_3D
+    const val CONTROLS_KEY_METROIDVANIA_2D = CONTROLS_KEY_PLATFORM_2D_MINIMAL
+    const val CONTROLS_KEY_HACK_SLASH_3D = CONTROLS_KEY_ACTION_3D_MINIMAL
+    const val CONTROLS_KEY_ISOMETRIC_ACTION_SHMUP = CONTROLS_KEY_TWINSTICK_SHOOTER
+    const val CONTROLS_KEY_STANDARD_GAMEPAD = CONTROLS_KEY_ACTION_3D_MINIMAL
 
     @JvmField
     val VALID_CONTROLS_PROFILE_KEYS: Map<String, String> = linkedMapOf(
-        CONTROLS_KEY_PARRY_2D_NINE_SOLS to "2D 弹反动作（九日）",
-        CONTROLS_KEY_SOULS_SEKIRO_ARPG to "3D 魂系弹反（只狼）",
-        CONTROLS_KEY_FPS_TPS_TOUCH to "FPS / TPS 触屏射击",
-        CONTROLS_KEY_TOUCH_ASSIST_MINIMAL to "极简触屏辅助键",
-        CONTROLS_KEY_METROIDVANIA_2D to "2D 类银河 / 平台跳跃",
-        CONTROLS_KEY_HACK_SLASH_3D to "3D 动作连招",
-        CONTROLS_KEY_ISOMETRIC_ACTION_SHMUP to "俯视角动作 / 弹幕",
-        CONTROLS_KEY_STANDARD_GAMEPAD to "标准双摇杆手柄"
+        CONTROLS_KEY_SEKIRO_PARRY_3D to "只狼：影逝二度",
+        CONTROLS_KEY_NINE_SOLS_PARRY_2D to "九日",
+        CONTROLS_KEY_ELDEN_SOULS_3D to "艾尔登法环 / 魂系列",
+        CONTROLS_KEY_HOLLOW_KNIGHT_2D to "空洞骑士 / 丝之歌",
+        CONTROLS_KEY_BLACK_MYTH_WUKONG_3D to "黑神话：悟空",
+        CONTROLS_KEY_DMC_COMBO_3D to "鬼泣 5 / 4",
+        CONTROLS_KEY_FPS_TPS_TOUCH to "FPS / TPS 滑屏射击",
+        CONTROLS_KEY_ACTION_3D_MINIMAL to "通用 3D 动作",
+        CONTROLS_KEY_PLATFORM_2D_MINIMAL to "通用 2D 平台动作",
+        CONTROLS_KEY_TWINSTICK_SHOOTER to "双摇杆射击 / 弹幕",
+        CONTROLS_KEY_TOUCH_ASSIST_MINIMAL to "极简触屏辅助键"
+    )
+
+    @JvmField
+    val LEGACY_CONTROLS_KEY_ALIASES: Map<String, String> = mapOf(
+        "souls_sekiro_arpg" to CONTROLS_KEY_SEKIRO_PARRY_3D,
+        "parry_2d_nine_sols" to CONTROLS_KEY_NINE_SOLS_PARRY_2D,
+        "metroidvania_2d" to CONTROLS_KEY_PLATFORM_2D_MINIMAL,
+        "hack_slash_3d" to CONTROLS_KEY_ACTION_3D_MINIMAL,
+        "isometric_action_shmup" to CONTROLS_KEY_TWINSTICK_SHOOTER,
+        "standard_gamepad" to CONTROLS_KEY_ACTION_3D_MINIMAL
     )
 
     @JvmField
@@ -409,8 +433,18 @@ object PrismGamePresets {
     )
 
     @JvmStatic
-    fun controlsProfileLabelForKey(key: String?): String =
-        if (key.isNullOrBlank()) "" else VALID_CONTROLS_PROFILE_KEYS[key.trim()].orEmpty()
+    fun normalizeControlsProfileKey(key: String?): String? {
+        val trimmed = key?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val canonical = LEGACY_CONTROLS_KEY_ALIASES[trimmed] ?: trimmed
+        return canonical.takeIf { it in VALID_CONTROLS_PROFILE_KEYS }
+    }
+
+    @JvmStatic
+    fun controlsProfileLabelForKey(key: String?): String {
+        val canonical = normalizeControlsProfileKey(key) ?: return ""
+        return VALID_CONTROLS_PROFILE_KEYS[canonical].orEmpty()
+    }
 
     const val ASSET_CATALOG_PATH = "prism_catalog/prism_game_presets.json"
     const val DEFAULT_REMOTE_CATALOG_URL =
@@ -1608,7 +1642,7 @@ object PrismGamePresets {
         }
         var appliedControlsId = ""
         if (applyControlsProfile) {
-            val ctrlKey = resolved.recommendedControlsKey?.trim().orEmpty()
+            val ctrlKey = normalizeControlsProfileKey(resolved.recommendedControlsKey).orEmpty()
             if (ctrlKey.isNotEmpty()) {
                 shortcut.putExtra(EXTRA_CONTROLS_PROFILE_KEY, ctrlKey)
                 val userAlreadyHasCustomProfile = preExistingControlsProfile.isNotEmpty() && preExistingControlsProfile != "0"
@@ -2174,8 +2208,7 @@ object PrismGamePresets {
                     tuningArchetype = TuningArchetype.fromId(optSafeString(obj, "tuningArchetype"))
                         ?: TuningArchetype.MODERN_DX_STRATEGY,
                     expertTuning = parseExpertTuningSpec(obj.optJSONObject("expertTuning")),
-                    recommendedControlsKey = optSafeString(obj, "recommendedControlsKey").trim()
-                        .takeIf { it in VALID_CONTROLS_PROFILE_KEYS },
+                    recommendedControlsKey = normalizeControlsProfileKey(optSafeString(obj, "recommendedControlsKey")),
                     recommendedRuntimePackIds = readStringList(obj.optJSONArray("recommendedRuntimePackIds"))
                         .filter { it in VALID_RUNTIME_PACK_IDS },
                     recommendedRemoteComponentNote = optSafeString(obj, "recommendedRemoteComponentNote").trim(),

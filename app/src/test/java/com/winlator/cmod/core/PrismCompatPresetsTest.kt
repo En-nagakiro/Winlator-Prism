@@ -545,7 +545,7 @@ class PrismCompatPresetsTest {
         assertEquals("60", hkDxCfg.get("framerate"))
         assertEquals("60", shortcut.getExtra("nativeFpsLimit"))
         assertEquals("1", hkDxCfg.get("maxFrameLatency"))
-        assertEquals("metroidvania_2d", shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
+        assertEquals(PrismGamePresets.CONTROLS_KEY_HOLLOW_KNIGHT_2D, shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
 
         // Applying CatSystem2 (Grisaia) sets X11 displayServer, direct touch, FFmpeg, and Box64
         val (_, vnShortcut) = newTestShortcut("Grisaia", "C:\\Games\\Grisaia\\Grisaia.exe")

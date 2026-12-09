@@ -1,8 +1,12 @@
 {
   "id": 102,
-  "profileKey": "souls_sekiro_arpg",
+  "profileKey": "action_3d_minimal",
   "layoutVersion": 2,
-  "name": "3D 魂系弹反（只狼）",
+  "builtinVersion": 3,
+  "userModified": false,
+  "drawerToggleX": 0.5,
+  "drawerToggleY": 0.068,
+  "name": "通用 3D 动作",
   "cursorSpeed": 1.0,
   "elements": [
     {
@@ -16,11 +20,11 @@
       ],
       "scale": 1.0,
       "deadZone": 0.12,
-      "areaWidthRatio": 0.4,
-      "areaHeightRatio": 0.54,
+      "areaWidthRatio": 0.46,
+      "areaHeightRatio": 0.78,
       "stickRadiusRatio": 0.14,
-      "x": 0.2,
-      "y": 0.72,
+      "x": 0.24,
+      "y": 0.58,
       "anchor": "left",
       "toggleSwitch": false,
       "text": "",
@@ -37,30 +41,132 @@
       ],
       "scale": 1.0,
       "widthRatio": 0.5,
-      "heightRatio": 0.84,
+      "heightRatio": 0.88,
       "invisibleZone": true,
       "x": 0.75,
-      "y": 0.56,
+      "y": 0.54,
       "anchor": "right",
       "toggleSwitch": false,
       "text": "滑屏视角",
       "iconId": 0
     },
     {
-      "type": "D_PAD",
+      "type": "BUTTON",
       "shape": "CIRCLE",
       "bindings": [
-        "GAMEPAD_DPAD_UP",
-        "GAMEPAD_DPAD_RIGHT",
-        "GAMEPAD_DPAD_DOWN",
-        "GAMEPAD_DPAD_LEFT"
+        "GAMEPAD_BUTTON_A",
+        "NONE",
+        "NONE",
+        "NONE"
       ],
-      "scale": 0.82,
-      "x": 0.095,
-      "y": 0.24,
-      "anchor": "left",
+      "scale": 1.1,
+      "x": 0.925,
+      "y": 0.79,
+      "anchor": "right",
       "toggleSwitch": false,
-      "text": "",
+      "text": "A",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_X",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.1,
+      "x": 0.815,
+      "y": 0.81,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "X",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_B",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.02,
+      "x": 0.935,
+      "y": 0.59,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "B",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_Y",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.0,
+      "x": 0.825,
+      "y": 0.61,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "Y",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.0,
+      "x": 0.708,
+      "y": 0.76,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "RB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.96,
+      "x": 0.712,
+      "y": 0.56,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "LB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.96,
+      "x": 0.93,
+      "y": 0.39,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "RT",
       "iconId": 0
     },
     {
@@ -73,12 +179,30 @@
         "NONE"
       ],
       "scale": 0.96,
-      "x": 0.225,
-      "y": 0.25,
+      "x": 0.82,
+      "y": 0.41,
+      "anchor": "right",
+      "toggleSwitch": false,
+      "text": "LT",
+      "iconId": 0
+    },
+    {
+      "type": "D_PAD",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_DPAD_UP",
+        "GAMEPAD_DPAD_RIGHT",
+        "GAMEPAD_DPAD_DOWN",
+        "GAMEPAD_DPAD_LEFT"
+      ],
+      "scale": 0.76,
+      "x": 0.095,
+      "y": 0.27,
       "anchor": "left",
       "toggleSwitch": false,
-      "text": "钩/战",
-      "iconId": 0
+      "text": "",
+      "iconId": 0,
+      "inDrawer": true
     },
     {
       "type": "BUTTON",
@@ -89,98 +213,14 @@
         "NONE",
         "NONE"
       ],
-      "scale": 0.88,
-      "x": 0.325,
-      "y": 0.25,
+      "scale": 0.9,
+      "x": 0.215,
+      "y": 0.225,
       "anchor": "left",
       "toggleSwitch": false,
-      "text": "潜行",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_R1",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.14,
-      "x": 0.92,
-      "y": 0.805,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "攻击",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_L1",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.14,
-      "x": 0.805,
-      "y": 0.835,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "弹反",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_B",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.04,
-      "x": 0.935,
-      "y": 0.605,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "垫步",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_R2",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.02,
-      "x": 0.822,
-      "y": 0.635,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "义手",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_A",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 1.02,
-      "x": 0.705,
-      "y": 0.72,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "跳跃",
-      "iconId": 0
+      "text": "L3",
+      "iconId": 0,
+      "inDrawer": true
     },
     {
       "type": "BUTTON",
@@ -191,47 +231,14 @@
         "NONE",
         "NONE"
       ],
-      "scale": 0.98,
-      "x": 0.715,
-      "y": 0.515,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "锁定",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_X",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
       "scale": 0.9,
-      "x": 0.825,
-      "y": 0.44,
-      "anchor": "right",
+      "x": 0.31,
+      "y": 0.225,
+      "anchor": "left",
       "toggleSwitch": false,
-      "text": "道具",
-      "iconId": 0
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "GAMEPAD_BUTTON_Y",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 0.9,
-      "x": 0.93,
-      "y": 0.41,
-      "anchor": "right",
-      "toggleSwitch": false,
-      "text": "切换",
-      "iconId": 0
+      "text": "R3",
+      "iconId": 0,
+      "inDrawer": true
     },
     {
       "type": "BUTTON",
@@ -243,12 +250,13 @@
         "NONE"
       ],
       "scale": 1.04,
-      "x": 0.435,
-      "y": 0.08,
+      "x": 0.43,
+      "y": 0.225,
       "anchor": "top_center",
       "toggleSwitch": false,
       "text": "",
-      "iconId": 16
+      "iconId": 16,
+      "inDrawer": true
     },
     {
       "type": "BUTTON",
@@ -260,12 +268,13 @@
         "NONE"
       ],
       "scale": 1.04,
-      "x": 0.565,
-      "y": 0.08,
+      "x": 0.57,
+      "y": 0.225,
       "anchor": "top_center",
       "toggleSwitch": false,
       "text": "",
-      "iconId": 15
+      "iconId": 15,
+      "inDrawer": true
     }
   ]
 }
