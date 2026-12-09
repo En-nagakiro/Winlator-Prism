@@ -661,6 +661,10 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         }
     }
 
+    static boolean shouldKeepSlotAliveOnRelease(int slot) {
+        return slot == 0;
+    }
+
     private synchronized int assignSlot(int deviceId) {
         Integer existing = deviceToSlot.get(deviceId);
         if (existing != null)
@@ -670,9 +674,14 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
             if (!usedSlots.contains(slot)) {
                 usedSlots.add(slot);
                 deviceToSlot.put(deviceId, slot);
-                if (fakeInputBasePath != null && writers[slot] == null) {
-                    writers[slot] = new FakeInputWriter(fakeInputBasePath, slot);
-                    writers[slot].open();
+                if (fakeInputBasePath != null) {
+                    if (writers[slot] == null || !writers[slot].isOpen()) {
+                        writers[slot] = new FakeInputWriter(fakeInputBasePath, slot);
+                        writers[slot].open();
+                    } else {
+                        // Reuse persistent open writer (e.g. Slot 0) without unlinking event0.
+                        writers[slot].reset();
+                    }
                     Log.d("WinHandler", "Assigned device " + deviceId + " to slot " + slot);
                 }
                 return slot;
@@ -687,8 +696,14 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         if (slot != null) {
             if (fallbackSlot == slot) fallbackSlot = -1;
             if (writers[slot] != null) {
-                writers[slot].destroy();
-                writers[slot] = null;
+                if (shouldKeepSlotAliveOnRelease(slot)) {
+                    // Keep Slot 0 (event0) open and neutral mid-session so Wine/winebus never
+                    // sees ENODEV/POLLHUP and disconnects Player 1 in games like Sekiro.
+                    writers[slot].reset();
+                } else {
+                    writers[slot].destroy();
+                    writers[slot] = null;
+                }
             }
             usedSlots.remove(slot);
             controllers.remove(deviceId);

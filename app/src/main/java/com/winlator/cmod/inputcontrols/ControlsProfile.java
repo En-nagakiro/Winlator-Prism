@@ -43,6 +43,9 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     private int cachedElementCount = -1;
     private long cachedElementCountMtime = -1L;
     private long cachedElementCountSize = -1L;
+    private Boolean cachedVirtualGamepad = null;
+    private long cachedVirtualGamepadMtime = -1L;
+    private long cachedVirtualGamepadSize = -1L;
     private final Context context;
     private GamepadState gamepadState;
 
@@ -125,8 +128,57 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         this.themeColor = themeColor;
     }
 
+    public static boolean hasVirtualGamepadElements(JSONArray elementsJSONArray) {
+        if (elementsJSONArray == null) return false;
+        for (int i = 0; i < elementsJSONArray.length(); i++) {
+            JSONObject elementJSONObject = elementsJSONArray.optJSONObject(i);
+            if (elementJSONObject == null) continue;
+            JSONArray bindingsJSONArray = elementJSONObject.optJSONArray("bindings");
+            if (bindingsJSONArray == null || bindingsJSONArray.length() == 0) continue;
+            boolean hasGamepadBinding = true;
+            for (int j = 0; j < bindingsJSONArray.length(); j++) {
+                Binding binding = Binding.fromString(bindingsJSONArray.optString(j, "NONE"));
+                if (!binding.isGamepad()) {
+                    hasGamepadBinding = false;
+                    break;
+                }
+            }
+            if (hasGamepadBinding) return true;
+        }
+        return false;
+    }
+
+    public static int resolveSpinnerPositionForProfileId(List<ControlsProfile> profiles, int targetProfileId) {
+        if (profiles == null || targetProfileId <= 0) return 0;
+        for (int i = 0; i < profiles.size(); i++) {
+            if (profiles.get(i).id == targetProfileId) return i + 1;
+        }
+        return 0;
+    }
+
     public boolean isVirtualGamepad() {
-        return virtualGamepad;
+        if (elementsLoaded) return virtualGamepad;
+        if (context == null) return virtualGamepad;
+        File file = getProfileFile(context, id);
+        if (!file.isFile()) return false;
+        long mtime = file.lastModified();
+        long size = file.length();
+        if (cachedVirtualGamepad != null && cachedVirtualGamepadMtime == mtime && cachedVirtualGamepadSize == size) {
+            return cachedVirtualGamepad;
+        }
+        try {
+            JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
+            boolean detected = hasVirtualGamepadElements(profileJSONObject.optJSONArray("elements"));
+            cachedVirtualGamepad = detected;
+            cachedVirtualGamepadMtime = mtime;
+            cachedVirtualGamepadSize = size;
+            return detected;
+        } catch (Exception ignored) {
+            cachedVirtualGamepad = false;
+            cachedVirtualGamepadMtime = -1L;
+            cachedVirtualGamepadSize = -1L;
+            return false;
+        }
     }
 
     public GamepadState getGamepadState() {
@@ -250,6 +302,11 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             FileUtils.writeString(file, data.toString());
             cachedElementCountMtime = file.lastModified();
             cachedElementCountSize = file.length();
+            boolean savedVirtualGamepad = hasVirtualGamepadElements(elementsJSONArray);
+            if (elementsLoaded) virtualGamepad = savedVirtualGamepad;
+            cachedVirtualGamepad = savedVirtualGamepad;
+            cachedVirtualGamepadMtime = cachedElementCountMtime;
+            cachedVirtualGamepadSize = cachedElementCountSize;
         }
         catch (JSONException e) {}
     }
@@ -405,8 +462,8 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 if (elementJSONObject.has("mouseMoveMode")) element.setMouseMoveMode(elementJSONObject.getBoolean("mouseMoveMode"));
                 if (elementJSONObject.has("customIconPath")) element.setCustomIconPath(elementJSONObject.getString("customIconPath"));
 
-                boolean hasGamepadBinding = true;
                 JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
+                boolean hasGamepadBinding = bindingsJSONArray.length() > 0;
                 for (int j = 0; j < bindingsJSONArray.length(); j++) {
                     Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
                     element.setBindingAt(j, binding);
@@ -421,6 +478,9 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             }
             elementsLoaded = true;
             cachedElementCount = elements.size();
+            cachedVirtualGamepad = virtualGamepad;
+            cachedVirtualGamepadMtime = file.lastModified();
+            cachedVirtualGamepadSize = file.length();
         }
         catch (JSONException e) {
             e.printStackTrace();
