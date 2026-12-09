@@ -34,10 +34,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Refresh
@@ -74,6 +78,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.R
 import com.winlator.cmod.components.WindowsComponents
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.core.DriverSpec
+import com.winlator.cmod.core.GpuFamily
+import com.winlator.cmod.core.PrismHardwareTuning
 import com.winlator.cmod.ui.atelierTopSpecular
 import com.winlator.cmod.ui.prismSpectralBorder
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
@@ -82,6 +89,7 @@ import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -155,6 +163,27 @@ object PrismPresetCatalogHost {
                                     Toast.LENGTH_LONG
                                 ).show()
                                 onApplied?.run()
+                            },
+                            onApplyWithOptimalDriver = { _, preset, socTier, _ ->
+                                val resolved = PrismGamePresets.applyPresetToShortcut(
+                                    context = activity,
+                                    shortcut = shortcut,
+                                    preset = preset,
+                                    requestedTier = socTier,
+                                    forceOptimalDriver = true
+                                )
+                                dialog.dismiss()
+                                Toast.makeText(
+                                    activity,
+                                    uiStr(
+                                        R.string.prism_preset_applied_toast,
+                                        shortcut.name,
+                                        preset.titleCn,
+                                        socTierShortLabel(resolved.effectiveSocTier)
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                onApplied?.run()
                             }
                         )
                     }
@@ -176,7 +205,8 @@ fun PrismPresetCatalogDialog(
     initialTargetId: Int? = null,
     matchedPresets: List<PresetMatch> = emptyList(),
     onDismiss: () -> Unit,
-    onApplyPreset: (targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit
+    onApplyPreset: (targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit,
+    onApplyWithOptimalDriver: ((targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit)? = null
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -188,7 +218,8 @@ fun PrismPresetCatalogDialog(
             initialTargetId = initialTargetId,
             matchedPresets = matchedPresets,
             onDismiss = onDismiss,
-            onApplyPreset = onApplyPreset
+            onApplyPreset = onApplyPreset,
+            onApplyWithOptimalDriver = onApplyWithOptimalDriver
         )
     }
 }
@@ -203,14 +234,22 @@ internal fun PrismPresetCatalogCard(
     onApplyPreset: (targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit,
     appliedPresetLabel: String? = null,
     onClearPreset: (() -> Unit)? = null,
-    onOpenRuntimePacks: ((List<String>) -> Unit)? = null
+    onOpenRuntimePacks: ((List<String>) -> Unit)? = null,
+    onApplyWithOptimalDriver: ((targetId: Int, preset: PrismGamePreset, socTier: SocTier, resolved: ResolvedPreset) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val config = LocalConfiguration.current
+    val isZh = remember(config) {
+        val primary = if (!config.locales.isEmpty) config.locales[0]?.language.orEmpty() else ""
+        primary.equals("zh", ignoreCase = true)
+    }
 
     var catalog by remember { mutableStateOf(PrismGamePresets.getCatalog(context)) }
+    var installedCatalogRevision by remember { mutableStateOf(0) }
     val detectedTier = remember { PrismGamePresets.detectDeviceSocTier(context) }
     val detectedGpuLabel = remember { PrismGamePresets.getDetectedGpuLabel(context) }
+    val hardwareProfile = remember(installedCatalogRevision) { PrismHardwareTuning.detectHardware(context) }
 
     var selectedSocTier by remember { mutableStateOf(SocTier.AUTO) }
     var socMenuOpen by remember { mutableStateOf(false) }
@@ -226,14 +265,137 @@ internal fun PrismPresetCatalogCard(
         mutableStateOf(matchedPresets.firstOrNull()?.preset?.id)
     }
     var refreshing by remember { mutableStateOf(false) }
+    var activeInstallPresetId by remember { mutableStateOf<String?>(null) }
+    var activeInstallProgress by remember { mutableStateOf<InstallProgress?>(null) }
 
     val effectiveTier = if (selectedSocTier == SocTier.AUTO) detectedTier else selectedSocTier
     val filtered = remember(catalog, query, selectedCategory) {
         PrismGamePresets.searchCatalog(query, selectedCategory, catalog)
     }
     val bestMatch = matchedPresets.firstOrNull()
-    val bestMatchResolved = remember(bestMatch, selectedSocTier, detectedTier) {
-        bestMatch?.let { PrismGamePresets.resolveForSoc(it.preset, selectedSocTier, detectedTier) }
+    val bestMatchResolved = remember(bestMatch, selectedSocTier, detectedTier, installedCatalogRevision) {
+        bestMatch?.let {
+            PrismGamePresets.resolveForSoc(it.preset, selectedSocTier, detectedTier, context = context)
+        }
+    }
+
+    val startQuickInstall: (PrismGamePreset, ResolvedPreset) -> Unit = { preset, resolved ->
+        val plan = PrismComponentQuickInstaller.buildPlanForResolved(resolved)
+        if (!plan.isEmpty() && activeInstallPresetId == null) {
+            activeInstallPresetId = preset.id
+            activeInstallProgress = InstallProgress(
+                itemLabel = plan.summaryLabels().firstOrNull().orEmpty(),
+                itemIndex = 1,
+                itemCount = plan.itemCount,
+                percent = 0,
+                fetchingCatalog = true
+            )
+            scope.launch {
+                val result = try {
+                    withContext(Dispatchers.IO) {
+                        PrismComponentQuickInstaller.installPlan(
+                            context = context,
+                            plan = plan,
+                            onProgress = { progress ->
+                                scope.launch { activeInstallProgress = progress }
+                            },
+                            isCancelled = { !isActive }
+                        )
+                    }
+                } finally {
+                    installedCatalogRevision++
+                    activeInstallPresetId = null
+                    activeInstallProgress = null
+                }
+                if (!isActive) return@launch
+                when {
+                    result.allSucceeded -> {
+                        val freshResolved = PrismGamePresets.resolveForSoc(
+                            preset, selectedSocTier, detectedTier, context = context
+                        )
+                        Toast.makeText(
+                            context,
+                            uiStr(R.string.prism_preset_quick_install_ok, result.succeededLabels.joinToString(" · ")),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        val applyOptimal = onApplyWithOptimalDriver
+                        if (applyOptimal != null) {
+                            applyOptimal(selectedTargetId, preset, selectedSocTier, freshResolved)
+                        } else {
+                            onApplyPreset(selectedTargetId, preset, selectedSocTier, freshResolved)
+                        }
+                    }
+                    result.anySucceeded -> {
+                        val freshResolved = PrismGamePresets.resolveForSoc(
+                            preset, selectedSocTier, detectedTier, context = context
+                        )
+                        Toast.makeText(
+                            context,
+                            uiStr(R.string.prism_preset_quick_install_partial, result.succeededLabels.joinToString(" · ")),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        val applyOptimal = onApplyWithOptimalDriver
+                        if (applyOptimal != null) {
+                            applyOptimal(selectedTargetId, preset, selectedSocTier, freshResolved)
+                        } else {
+                            onApplyPreset(selectedTargetId, preset, selectedSocTier, freshResolved)
+                        }
+                    }
+                    else -> {
+                        Toast.makeText(
+                            context,
+                            uiStr(R.string.prism_preset_quick_install_fail, result.firstError.ifBlank { "network error" }),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    val startProprietaryDriverInstall: (PrismGamePreset, DriverSpec) -> Unit = { preset, spec ->
+        if (activeInstallPresetId == null) {
+            activeInstallPresetId = preset.id
+            activeInstallProgress = InstallProgress(
+                itemLabel = spec.displayName,
+                itemIndex = 1,
+                itemCount = 1,
+                percent = 0,
+                fetchingCatalog = true
+            )
+            scope.launch {
+                val outcome = try {
+                    withContext(Dispatchers.IO) {
+                        PrismComponentQuickInstaller.installSingleDriver(
+                            context = context,
+                            spec = spec,
+                            onProgress = { progress ->
+                                scope.launch { activeInstallProgress = progress }
+                            },
+                            isCancelled = { !isActive }
+                        )
+                    }
+                } finally {
+                    installedCatalogRevision++
+                    activeInstallPresetId = null
+                    activeInstallProgress = null
+                }
+                if (!isActive) return@launch
+                if (outcome.ok) {
+                    Toast.makeText(
+                        context,
+                        uiStr(R.string.prism_preset_prop_driver_installed, outcome.installedId ?: spec.displayName),
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        uiStr(R.string.prism_preset_quick_install_fail, outcome.error ?: "download failed"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
     }
 
     val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp.coerceAtLeast(360.dp)
@@ -460,6 +622,17 @@ internal fun PrismPresetCatalogCard(
                 )
             }
 
+            // 2b. Compact Detected Hardware Line (GPU Family + Physical RAM)
+            val ramGb = ((hardwareProfile.totalRamMb + 512L) / 1024L).coerceAtLeast(1L).toInt()
+            val hwName = hardwareProfile.gpuRenderer.ifBlank { gpuFamilyLabel(hardwareProfile.gpuFamily) }
+            Text(
+                text = uiStr(R.string.prism_preset_hw_banner, hwName, ramGb),
+                style = MaterialTheme.typography.labelSmall.technicalMonospace(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
             // Optional target container dropdown (when opened from Containers screen with multiple containers)
             if (targets.size > 1 && initialTargetId == null) {
                 val selectedName = targets.firstOrNull { it.id == selectedTargetId }?.name.orEmpty()
@@ -685,10 +858,15 @@ internal fun PrismPresetCatalogCard(
                         }
                         Surface(
                             onClick = {
-                                onApplyPreset(selectedTargetId, bestMatch.preset, selectedSocTier, bestMatchResolved)
+                                if (activeInstallPresetId == null) {
+                                    onApplyPreset(selectedTargetId, bestMatch.preset, selectedSocTier, bestMatchResolved)
+                                }
                             },
+                            enabled = activeInstallPresetId == null,
                             shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.primary.copy(
+                                alpha = if (activeInstallPresetId == null) 1f else 0.45f
+                            ),
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
                             Text(
@@ -723,19 +901,25 @@ internal fun PrismPresetCatalogCard(
                 ) {
                     items(filtered, key = { it.id }) { preset ->
                         val expanded = expandedPresetId == preset.id
-                        val resolved = remember(preset, effectiveTier) {
-                            PrismGamePresets.resolveForSoc(preset, selectedSocTier, detectedTier)
+                        val resolved = remember(preset, effectiveTier, installedCatalogRevision) {
+                            PrismGamePresets.resolveForSoc(preset, selectedSocTier, detectedTier, context = context)
                         }
+                        val isInstallingThis = activeInstallPresetId == preset.id
                         PresetItemCard(
                             preset = preset,
                             resolved = resolved,
                             expanded = expanded,
                             isAutoMatched = bestMatch?.preset?.id == preset.id,
+                            isZh = isZh,
                             tokens = tokens,
+                            installBusy = activeInstallPresetId != null,
+                            installProgress = if (isInstallingThis) activeInstallProgress else null,
                             onToggleExpand = {
                                 expandedPresetId = if (expanded) null else preset.id
                             },
                             onOpenRuntimePacks = onOpenRuntimePacks,
+                            onQuickInstallAndApply = { startQuickInstall(preset, resolved) },
+                            onInstallProprietaryDriver = { spec -> startProprietaryDriverInstall(preset, spec) },
                             onApply = {
                                 onApplyPreset(selectedTargetId, preset, selectedSocTier, resolved)
                             }
@@ -795,14 +979,28 @@ private fun PresetItemCard(
     resolved: ResolvedPreset,
     expanded: Boolean,
     isAutoMatched: Boolean,
+    isZh: Boolean,
     tokens: PrismVisualTokens,
+    installBusy: Boolean,
+    installProgress: InstallProgress?,
     onToggleExpand: () -> Unit,
     onOpenRuntimePacks: ((List<String>) -> Unit)? = null,
+    onQuickInstallAndApply: () -> Unit,
+    onInstallProprietaryDriver: (DriverSpec) -> Unit,
     onApply: () -> Unit
 ) {
     val context = LocalContext.current
     val controlsLabel = remember(resolved) { resolved.recommendedControlsLabel() }
     val expertSummary = remember(resolved) { resolved.expertSummaryLabel() }
+    val frictionNote = remember(resolved, isZh) { resolved.knownFrictionNote(isZh) }
+    val installPlan = remember(resolved) { PrismComponentQuickInstaller.buildPlanForResolved(resolved) }
+    val propDriverSpec = remember(resolved.hardwareProfile.gpuFamily, preset.preferProprietaryDriverFallback) {
+        val fam = resolved.hardwareProfile.gpuFamily
+        val showFallback = preset.preferProprietaryDriverFallback ||
+            fam == GpuFamily.ADRENO_83X ||
+            fam == GpuFamily.ADRENO_7XX_FLAGSHIP
+        if (showFallback) PrismComponentQuickInstaller.findProprietaryFallbackDriver(fam) else null
+    }
     val runtimePackTitles = remember(preset.recommendedRuntimePackIds) {
         WindowsComponents.bundleTitles(context, preset.recommendedRuntimePackIds)
     }
@@ -830,13 +1028,20 @@ private fun PresetItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = preset.titleCn,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = preset.titleCn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        EvidenceTierPill(resolved.evidenceTier, tokens)
+                    }
                     if (!preset.titleEn.equals(preset.titleCn, ignoreCase = true)) {
                         Text(
                             text = preset.titleEn,
@@ -868,6 +1073,9 @@ private fun PresetItemCard(
                     tokens
                 )
                 PresetSpecTag(resolved.payload.emulator, tokens)
+                if (frictionNote.isNotBlank()) {
+                    PresetAlertTag(uiStr(R.string.prism_preset_friction_label))
+                }
                 if (preset.isUnity) PresetSpecTag("Unity", tokens)
             }
 
@@ -878,14 +1086,85 @@ private fun PresetItemCard(
                 ) {
                     HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
 
-                    // Key-Value preview table
+                    // Honest Known Launch Friction Warning (shown prominently above spec table)
+                    if (frictionNote.isNotBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = uiStr(R.string.prism_preset_friction_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    Text(
+                                        text = frictionNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Key-Value preview table (with effective vs optimal component status + dynamic VRAM/CPU)
                     val rows = buildList {
                         add(uiStr(R.string.prism_config_row_res) to resolved.payload.screenSize.replace("x", "×"))
                         val displayLabel = if (resolved.payload.displayServer == "java") "X11" else "X++"
                         add(uiStr(R.string.prism_config_row_render) to "$displayLabel · ${resolved.payload.renderer}")
-                        add(uiStr(R.string.prism_config_row_driver) to resolved.driverVersion)
-                        add(uiStr(R.string.prism_config_row_dx) to resolved.dxSummaryLabel())
+
+                        val driverStatus = formatComponentStatus(
+                            selected = resolved.driverResolution.selectedVersion,
+                            optimalInstalled = resolved.driverResolution.isOptimalInstalled,
+                            missingHint = resolved.driverResolution.preferredVersion
+                        )
+                        add(uiStr(R.string.prism_config_row_driver) to driverStatus)
+
+                        val dxStatus = buildString {
+                            append(resolved.dxSummaryLabel())
+                            val dxRes = resolved.dxvkResolution
+                            val vkRes = resolved.vkd3dResolution
+                            val missingOpt = when {
+                                dxRes != null && !dxRes.isOptimalInstalled && dxRes.missingDownloadHint.isNotBlank() ->
+                                    dxRes.missingDownloadHint
+                                vkRes != null && !vkRes.isOptimalInstalled && vkRes.missingDownloadHint.isNotBlank() ->
+                                    "VKD3D ${vkRes.missingDownloadHint}"
+                                else -> ""
+                            }
+                            if (missingOpt.isNotEmpty()) {
+                                append(" · ")
+                                append(uiStr(R.string.prism_preset_comp_fallback, missingOpt))
+                            } else if ((dxRes != null && dxRes.supportsAsync) || (vkRes != null && vkRes.isOptimalInstalled && vkRes.selectedVersion != "None")) {
+                                append(" · ")
+                                append(uiStr(R.string.prism_preset_comp_optimal))
+                            }
+                        }
+                        add(uiStr(R.string.prism_config_row_dx) to dxStatus)
                         add(uiStr(R.string.prism_config_row_emu) to resolved.payload.emulator)
+                        if (resolved.resolvedMaxDeviceMemoryMb > 0) {
+                            add(uiStr(R.string.prism_preset_row_vram) to "${resolved.resolvedMaxDeviceMemoryMb} MB")
+                        }
+                        val cpuDisplay = if (resolved.resolvedCpuList.isNotBlank()) {
+                            "CPU ${resolved.resolvedCpuList}"
+                        } else {
+                            uiStr(R.string.prism_preset_cpu_all)
+                        }
+                        add(uiStr(R.string.prism_preset_row_cpu) to cpuDisplay)
                         add(uiStr(R.string.prism_preset_row_fps) to formatFps(resolved.fpsLimit))
                         add(uiStr(R.string.prism_preset_row_control) to controlFullLabel(preset.controlStyle))
                         if (controlsLabel.isNotBlank()) {
@@ -996,6 +1275,89 @@ private fun PresetItemCard(
                         }
                     }
 
+                    // 1-Click Optimal Remote Component / Driver Download & Apply
+                    if (!installPlan.isEmpty()) {
+                        val targetSummary = installPlan.summaryLabels().joinToString(" · ")
+                        val btnText = when {
+                            installProgress != null && installProgress.fetchingCatalog ->
+                                uiStr(R.string.prism_preset_quick_install_fetching)
+                            installProgress != null ->
+                                uiStr(R.string.prism_preset_quick_installing, installProgress.itemLabel, installProgress.percent)
+                            else ->
+                                uiStr(R.string.prism_preset_quick_install_btn, targetSummary)
+                        }
+                        Surface(
+                            onClick = { if (!installBusy) onQuickInstallAndApply() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (installProgress != null) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Outlined.CloudDownload,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = btnText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    // Optional Qualcomm Proprietary Fallback Driver Button (for A830 / A750 / flagged games)
+                    if (propDriverSpec != null) {
+                        Surface(
+                            onClick = { if (!installBusy) onInstallProprietaryDriver(propDriverSpec) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = tokens.segmentedTrackColor,
+                            border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Download,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = uiStr(R.string.prism_preset_prop_driver_btn, propDriverSpec.displayName),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     if (onOpenRuntimePacks != null && preset.recommendedRuntimePackIds.isNotEmpty()) {
                         Surface(
                             onClick = { onOpenRuntimePacks(preset.recommendedRuntimePackIds) },
@@ -1036,7 +1398,7 @@ private fun PresetItemCard(
 
                     val applyShape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(12.dp)
                     Surface(
-                        onClick = onApply,
+                        onClick = { if (!installBusy) onApply() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(42.dp)
@@ -1060,6 +1422,88 @@ private fun PresetItemCard(
             }
         }
     }
+}
+
+@Composable
+private fun EvidenceTierPill(tier: EvidenceTier, tokens: PrismVisualTokens) {
+    val isVerified = tier == EvidenceTier.VERIFIED_COMMUNITY
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(
+        shape = CircleShape,
+        color = if (isVerified) accent.copy(alpha = 0.12f) else tokens.segmentedTrackColor,
+        border = BorderStroke(
+            0.5.dp,
+            if (isVerified) accent.copy(alpha = 0.35f) else tokens.cardBorderColor
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (isVerified) {
+                Icon(
+                    Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
+            Text(
+                text = uiStr(
+                    if (isVerified) R.string.prism_preset_evidence_verified
+                    else R.string.prism_preset_evidence_baseline
+                ),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isVerified) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetAlertTag(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.error,
+            maxLines = 1
+        )
+    }
+}
+
+private fun formatComponentStatus(
+    selected: String,
+    optimalInstalled: Boolean,
+    missingHint: String
+): String = when {
+    optimalInstalled -> "$selected · ${uiStr(R.string.prism_preset_comp_optimal)}"
+    missingHint.isNotBlank() -> "$selected · ${uiStr(R.string.prism_preset_comp_fallback, missingHint)}"
+    else -> selected
+}
+
+private fun gpuFamilyLabel(family: GpuFamily): String = when (family) {
+    GpuFamily.ADRENO_85X -> "Adreno 85x"
+    GpuFamily.ADRENO_84X -> "Adreno 84x"
+    GpuFamily.ADRENO_83X -> "Adreno 83x"
+    GpuFamily.ADRENO_825 -> "Adreno 825"
+    GpuFamily.ADRENO_810_812 -> "Adreno 810/812"
+    GpuFamily.ADRENO_740_SAMSUNG_ONEUI -> "Adreno 740 (OneUI)"
+    GpuFamily.ADRENO_7XX_FLAGSHIP -> "Adreno 7xx"
+    GpuFamily.ADRENO_710_720_732 -> "Adreno 710/720/732"
+    GpuFamily.ADRENO_6XX -> "Adreno 6xx"
+    GpuFamily.XCLIPSE_RDNA -> "Xclipse RDNA"
+    GpuFamily.MALI_IMMORTALIS -> "Mali / Immortalis"
+    GpuFamily.GENERIC_LOW_END -> "Generic GPU"
 }
 
 @Composable

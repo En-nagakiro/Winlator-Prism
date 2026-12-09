@@ -90,6 +90,17 @@ fun PrismConfigImportDialog(
                 showInlinePresetCatalog = false
                 val resolved = PrismGamePresets.applyPresetToContainerById(context, targetId, preset, socTier)
                 onApply(targetId, resolved.payload)
+            },
+            onApplyWithOptimalDriver = { targetId, preset, socTier, _ ->
+                showInlinePresetCatalog = false
+                val resolved = PrismGamePresets.applyPresetToContainerById(
+                    context = context,
+                    containerId = targetId,
+                    preset = preset,
+                    requestedTier = socTier,
+                    forceOptimalDriver = true
+                )
+                onApply(targetId, resolved.payload)
             }
         )
         return
