@@ -13,7 +13,9 @@ import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GameSaveManager
+import com.winlator.cmod.core.PrismFrameRatePolicy
 import com.winlator.cmod.core.StringUtils
+import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.steam.SteamLaunch
 import com.winlator.cmod.ui.settings.DxvkAsyncMode
@@ -110,14 +112,18 @@ internal class ShortcutEditorStateV2(val shortcut: Shortcut) {
             shortcut.getExtra(key).takeIf { it.isNotEmpty() }?.let { put(key, it) }
         }
     }
+    private val initialUnifiedFrameRate = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut)
     var wrapper by mutableStateOf(StringUtils.parseIdentifier(shortcut.getExtra("dxwrapper", container.getDXWrapper())))
     var wrapperConfig by mutableStateOf(
-        shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG }
+        PrismFrameRatePolicy.withDxWrapperFramerate(
+            shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG },
+            initialUnifiedFrameRate
+        )
     )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })
     var vkd3dVersion by mutableStateOf(readConfig(wrapperConfig, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D })
     var vkd3dLevel by mutableStateOf(readConfig(wrapperConfig, "vkd3dLevel", ',').ifBlank { "12_1" })
-    var frameRate by mutableStateOf(readConfig(wrapperConfig, "framerate", ',').ifBlank { "0" })
+    var frameRate by mutableStateOf(initialUnifiedFrameRate.toString())
     var maxFrameLatency by mutableStateOf(readConfig(wrapperConfig, "maxFrameLatency", ',') == "1")
     var async by mutableStateOf(readConfig(wrapperConfig, "async", ',') == "1")
     var asyncCache by mutableStateOf(readConfig(wrapperConfig, "asyncCache", ',') == "1")
@@ -135,7 +141,7 @@ internal class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var fexPreset by mutableStateOf(shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()))
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
 
-    var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0"))
+    var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0").ifBlank { "0" })
     var fullscreen by mutableStateOf(shortcut.getExtra("fullscreenStretched", if (container.isFullscreenStretched()) "1" else "0") == "1")
     private var inputType by mutableIntStateOf(shortcut.getExtra("inputType", container.getInputType().toString()).toIntOrNull() ?: container.getInputType())
     var exclusive by mutableStateOf(shortcut.getExtra("exclusiveXInput").let { if (it.isBlank()) container.isExclusiveXInput() else it == "1" })
@@ -217,6 +223,18 @@ internal class ShortcutEditorStateV2(val shortcut: Shortcut) {
         save()
     }
 
+    fun updateFrameRate(picked: String) {
+        val clamped = PrismFrameRatePolicy.parseFpsLimit(picked)
+        val normalized = clamped.toString()
+        frameRate = normalized
+        wrapperConfig = PrismFrameRatePolicy.withDxWrapperFramerate(wrapperConfig, clamped)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_DXWRAPPER_CONFIG, wrapperConfig)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_LIMIT, normalized)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_LEGACY_ENABLED, null)
+        shortcut.putExtra(PrismFrameRatePolicy.EXTRA_LEGACY_PRESET, null)
+        save()
+    }
+
     fun selectDxvkVersion(version: String) {
         dxvkVersion = version
         wrapperValue("version", version)
@@ -289,6 +307,17 @@ internal class ShortcutEditorStateV2(val shortcut: Shortcut) {
         if (dinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()
         shortcut.putExtra("inputType", inputType.toString())
         shortcut.putExtra("exclusiveXInput", if (exclusive) "1" else "0")
+        save()
+    }
+
+    fun selectControlsProfile(profileId: String) {
+        controlsProfile = profileId
+        val resolvedId = profileId.takeUnless { it == "0" }
+        shortcut.putExtra("controlsProfile", resolvedId)
+        val resolvedKey = resolvedId?.toIntOrNull()?.let { id ->
+            runCatching { InputControlsManager(container.manager.context).getProfile(id)?.profileKey }.getOrNull()
+        }?.takeIf { it.isNotBlank() }
+        shortcut.putExtra("prismControlsProfileKey", resolvedKey)
         save()
     }
 

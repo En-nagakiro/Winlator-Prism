@@ -70,7 +70,7 @@ internal fun ShortcutInputSectionV2(
                 s.controlsProfile,
                 profiles,
                 hint = uiStr(R.string.prism_hint_game_controls)
-            ) { s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" }) }
+            ) { s.selectControlsProfile(it) }
             SettingsDivider()
             SettingToggle(
                 uiStr(R.string.ui_exclusive_input),

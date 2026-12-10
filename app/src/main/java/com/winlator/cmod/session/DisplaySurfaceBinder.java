@@ -239,6 +239,8 @@ public final class DisplaySurfaceBinder {
 
         xServerView = nativeView;
         xServerView.setCursorVisible(false);
+        xServerView.setFpsLimit(
+                com.winlator.cmod.core.PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut));
 
         configureVulkanInitialEffects(container, shortcut);
 

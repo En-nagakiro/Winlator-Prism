@@ -305,6 +305,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
 
     public InputControlsView getInputControlsView() { return inputCoordinator.getInputControlsView(); }
 
+    public float getControlsCameraSensitivity() { return inputCoordinator.getControlsCameraSensitivity(); }
+
+    public void setControlsCameraSensitivity(float value) { inputCoordinator.setControlsCameraSensitivity(value); }
+
     public void setDXWrapper(String dxwrapper) { sessionController.setDXWrapper(dxwrapper); }
 
     public EnvVars getOverrideEnvVars() { return sessionController.getOverrideEnvVars(); }

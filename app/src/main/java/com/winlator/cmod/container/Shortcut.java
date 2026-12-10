@@ -183,13 +183,16 @@ public class Shortcut {
         if ("1".equals(getExtra(SETTINGS_SNAPSHOT)) || !file.isFile()
                 || !file.getName().endsWith(".desktop") || path.isEmpty()) return;
         String environment = getEffectiveEnvVars();
+        int effectiveFps = com.winlator.cmod.core.PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, this);
+        String snapshotDxWrapperConfig = com.winlator.cmod.core.PrismFrameRatePolicy.withDxWrapperFramerate(
+                container.getDXWrapperConfig(), effectiveFps);
         // Evaluate all effective values before writing any aliases.
         String[][] values = {
             {"screenSize", container.getScreenSize()},
             {"graphicsDriver", container.getGraphicsDriver()},
             {"graphicsDriverConfig", container.getGraphicsDriverConfig()},
             {"dxwrapper", container.getDXWrapper()},
-            {"dxwrapperConfig", container.getDXWrapperConfig()},
+            {"dxwrapperConfig", snapshotDxWrapperConfig},
             {"emulator", container.getEmulator()},
             {"fexcoreVersion", container.getFEXCoreVersion()},
             {"fexcorePreset", container.getFEXCorePreset()},
@@ -238,11 +241,10 @@ public class Shortcut {
             {"pulseLatencyMs", container.getExtra("pulseLatencyMs", "auto")}
         };
         // Do not mix a game-specific limiter with the container's FPS preset.
-        if (!extraData.has("nativeFpsLimit") && !extraData.has("nativeFpsLimiterEnabled")
-                && !extraData.has("graphicsFpsPreset")) {
-            keepSetting("nativeFpsLimit", container.getExtra("nativeFpsLimit", null));
-            keepSetting("nativeFpsLimiterEnabled", container.getExtra("nativeFpsLimiterEnabled", null));
-            keepSetting("graphicsFpsPreset", container.getExtra("graphicsFpsPreset", "0"));
+        if (!extraData.has(com.winlator.cmod.core.PrismFrameRatePolicy.EXTRA_LIMIT)
+                && !extraData.has(com.winlator.cmod.core.PrismFrameRatePolicy.EXTRA_LEGACY_ENABLED)
+                && !extraData.has(com.winlator.cmod.core.PrismFrameRatePolicy.EXTRA_LEGACY_PRESET)) {
+            keepSetting(com.winlator.cmod.core.PrismFrameRatePolicy.EXTRA_LIMIT, String.valueOf(effectiveFps));
         }
         for (String[] value : values) keepSetting(value[0], value[1]);
         // Missing SSBS intentionally means Container Default in this editor.

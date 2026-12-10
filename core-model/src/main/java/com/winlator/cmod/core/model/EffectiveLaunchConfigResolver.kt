@@ -200,19 +200,21 @@ object EffectiveLaunchConfigResolver {
         if (shortcut.isSnapshotted) {
             return if (shortcutEnvRaw != null) EnvVars(shortcutEnvRaw).toMap() else container.env
         }
-        val merged = LinkedHashMap<String, String>()
+        val merged = EnvVars()
         val stripContainerAutoMesa = container.unknownExtras["autoMesaGlVersionOverride"] == "1"
         for ((k, v) in container.env) {
             if (stripContainerAutoMesa && k == "MESA_GL_VERSION_OVERRIDE") continue
-            merged[k] = v
+            merged.put(k, v)
         }
         if (!shortcutEnvRaw.isNullOrBlank()) {
             val stripShortcutAutoMesa = shortcut.overrides["autoMesaGlVersionOverride"] == "1"
+            val incoming = LinkedHashMap<String, String>()
             for ((k, v) in EnvVars(shortcutEnvRaw).toMap()) {
                 if (stripShortcutAutoMesa && k == "MESA_GL_VERSION_OVERRIDE") continue
-                merged[k] = v
+                incoming[k] = v
             }
+            merged.putAllMergingCompositeKeys(incoming)
         }
-        return merged
+        return merged.toMap()
     }
 }

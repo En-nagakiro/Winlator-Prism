@@ -65,6 +65,41 @@ public class SidebarFpsPersistenceTest {
         XServerRendererView getXServerView() { return renderer; }
         ACTIVITY_METHODS
     }
+    static class PrismFrameRatePolicy {
+        static final String EXTRA_LIMIT="nativeFpsLimit", EXTRA_LEGACY_ENABLED="nativeFpsLimiterEnabled", EXTRA_LEGACY_PRESET="graphicsFpsPreset";
+        static int clampFpsLimit(int fps) { return Math.max(0, Math.min(1000, fps)); }
+        static int parseFpsLimit(String raw) {
+            if (raw == null) return 0;
+            String t = raw.trim();
+            if (t.isEmpty()) return 0;
+            try { return clampFpsLimit(Integer.parseInt(t)); } catch (NumberFormatException e) { return 0; }
+        }
+        static int resolveEffectiveFpsLimit(Container container, Shortcut shortcut) {
+            if (shortcut != null) {
+                String lim = shortcut.getExtra(EXTRA_LIMIT, "");
+                if (!lim.isEmpty()) return parseFpsLimit(lim);
+            }
+            if (container != null) {
+                String lim = container.getExtra(EXTRA_LIMIT, "");
+                if (!lim.isEmpty()) return parseFpsLimit(lim);
+            }
+            return 0;
+        }
+        static void writeActiveTargetFpsLimit(Container container, Shortcut shortcut, int fps, boolean save) {
+            int clamped = clampFpsLimit(fps);
+            if (shortcut != null) {
+                shortcut.putExtra(EXTRA_LIMIT, String.valueOf(clamped));
+                shortcut.putExtra(EXTRA_LEGACY_ENABLED, null);
+                shortcut.putExtra(EXTRA_LEGACY_PRESET, null);
+                if (save) shortcut.saveData();
+            } else if (container != null) {
+                container.putExtra(EXTRA_LIMIT, String.valueOf(clamped));
+                container.putExtra(EXTRA_LEGACY_ENABLED, null);
+                container.putExtra(EXTRA_LEGACY_PRESET, null);
+                if (save) container.saveData();
+            }
+        }
+    }
     static class Control {
         static final String EXTRA_ENABLED="nativeFpsLimiterEnabled", EXTRA_LIMIT="nativeFpsLimit";
         static final int SLIDER_MAX_FPS=120, STEP_FPS=5, CUSTOM_POSITION=24;

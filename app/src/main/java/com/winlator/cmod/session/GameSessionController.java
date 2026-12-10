@@ -23,6 +23,7 @@ import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.OnExtractFileListener;
 import com.winlator.cmod.core.OpenGLDriverDefaults;
+import com.winlator.cmod.core.PrismFrameRatePolicy;
 import com.winlator.cmod.core.PrismGameCompatEngine;
 import com.winlator.cmod.core.PrismPaths;
 import com.winlator.cmod.core.ProcessHelper;
@@ -90,14 +91,15 @@ public final class GameSessionController {
     private String emulator = Container.DEFAULT_EMULATOR;
     private String dxwrapper = Container.DEFAULT_DXWRAPPER;
     private KeyValueSet dxwrapperConfig;
+    private int initialFpsLimit = 0;
     private String startupSelection;
     private final EnvVars envVars = new EnvVars();
     private EnvVars overrideEnvVars;
     private OnExtractFileListener onExtractFileListener;
 
     private boolean firstTimeBoot = false;
-    private short taskAffinityMask = 0;
-    private short taskAffinityMaskWoW64 = 0;
+    private int taskAffinityMask = 0;
+    private int taskAffinityMaskWoW64 = 0;
     private String wineCpuTopologyValue = "";
     private String midiSoundFont = "";
     private String lc_all = "";
@@ -303,6 +305,8 @@ public final class GameSessionController {
         inputCoordinator.applyInitialPointerSettings(container, shortcut);
         graphicsDriverConfig = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGraphicsDriverConfig);
         dxwrapperConfig = DxvkConfigParser.parseConfig(rawDxwrapperConfig, DefaultVersion.DXVK, DefaultVersion.VKD3D);
+        initialFpsLimit = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut);
+        dxwrapperConfig.put(PrismFrameRatePolicy.KEY_FRAMERATE, String.valueOf(initialFpsLimit));
 
         if (!wineInfo.isWin64()) {
             onExtractFileListener = (file, size) -> {
@@ -333,7 +337,7 @@ public final class GameSessionController {
             if (lifecycle.isStopping() || activity.isFinishing() || activity.isDestroyed()) return;
             onSetupUi.run();
             onSetupSidebarInputControls.run();
-            if (controlsProfile.isEmpty()) {
+            if (activity.getShortcut() == null && !inputCoordinator.isSimulateTouchScreen()) {
                 inputCoordinator.simulateConfirmInputControlsDialog(winHandler);
             }
             Thread bootThread = new Thread(
@@ -423,15 +427,19 @@ public final class GameSessionController {
     }
 
     private void resolveAffinityAndTopology(@NonNull Container container, @Nullable Shortcut shortcut) {
-        taskAffinityMask = (short) ProcessHelper.getAffinityMask(container.getCPUList(true));
-        taskAffinityMaskWoW64 = (short) ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
+        String containerCpuList = container.getCPUList(true);
+        String containerCpuListWoW64 = container.getCPUListWoW64(true);
+        String shortcutCpuList = shortcut != null ? shortcut.getExtra("cpuList", "") : "";
+        String shortcutCpuListWoW64 = shortcut != null ? shortcut.getExtra("cpuListWoW64", "") : "";
 
-        String affinityCpuList = container.getCPUList(true);
-        if (shortcut != null) {
-            affinityCpuList = shortcut.getExtra("cpuList", container.getCPUList(true));
-            taskAffinityMask = (short) ProcessHelper.getAffinityMask(affinityCpuList);
-            taskAffinityMaskWoW64 = taskAffinityMask;
-        }
+        String affinityCpuList = !shortcutCpuList.trim().isEmpty() ? shortcutCpuList.trim() : containerCpuList;
+        int[] affinityMasks = resolveTaskAffinityMasks(
+                containerCpuList,
+                containerCpuListWoW64,
+                shortcutCpuList,
+                shortcutCpuListWoW64);
+        taskAffinityMask = affinityMasks[0];
+        taskAffinityMaskWoW64 = affinityMasks[1];
 
         boolean syncCpuTopology = shortcut != null
                 ? shortcut.getExtra("syncCpuTopology", container.isSyncCpuTopology() ? "1" : "").equals("1")
@@ -442,6 +450,27 @@ public final class GameSessionController {
             int coreCount = affinityCpuList.split(",").length;
             wineCpuTopologyValue = coreCount + ":" + affinityCpuList;
         }
+    }
+
+    public static int[] resolveTaskAffinityMasks(
+            @Nullable String containerCpuList,
+            @Nullable String containerCpuListWoW64,
+            @Nullable String shortcutCpuList,
+            @Nullable String shortcutCpuListWoW64) {
+        String effectiveCpu = (shortcutCpuList != null && !shortcutCpuList.trim().isEmpty())
+                ? shortcutCpuList.trim()
+                : (containerCpuList != null ? containerCpuList.trim() : "");
+        String effectiveWoW64 = (shortcutCpuListWoW64 != null && !shortcutCpuListWoW64.trim().isEmpty())
+                ? shortcutCpuListWoW64.trim()
+                : (containerCpuListWoW64 != null ? containerCpuListWoW64.trim() : "");
+        return new int[]{
+                ProcessHelper.getAffinityMask(effectiveCpu),
+                ProcessHelper.getAffinityMask(effectiveWoW64)
+        };
+    }
+
+    public int getInitialFpsLimit() {
+        return initialFpsLimit;
     }
 
     private void startMidiIfConfigured() {
@@ -484,7 +513,10 @@ public final class GameSessionController {
         }
 
         String resolvedDxwrapper = this.dxwrapper;
-        if (resolvedDxwrapper.contains("dxvk")) {
+        String ddrawrapper = dxwrapperConfig != null ? dxwrapperConfig.get("ddrawrapper") : "";
+        if (ddrawrapper == null || ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
+
+        if (resolvedDxwrapper != null && resolvedDxwrapper.contains("dxvk")) {
             // Migrate removed legacy DXVK variants to their bundled base versions unless user-installed.
             String selectedDXVK = dxwrapperConfig.get("version");
             String bundledFallback = null;
@@ -500,13 +532,12 @@ public final class GameSessionController {
                 dxwrapperConfig.put("async", "0");
                 dxwrapperConfig.put("asyncCache", "0");
             }
-            String dxvkVer = dxwrapperConfig.get("version");
-            if (dxvkVer.isEmpty()) dxvkVer = DefaultVersion.DXVK;
-            String vkd3dVer = dxwrapperConfig.get("vkd3dVersion");
-            if (vkd3dVer.isEmpty()) vkd3dVer = DefaultVersion.VKD3D;
-            String ddrawrapper = dxwrapperConfig.get("ddrawrapper");
-            if (ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
-            resolvedDxwrapper = "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawrapper;
+        }
+
+        resolvedDxwrapper = RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey(resolvedDxwrapper, dxwrapperConfig);
+
+        if (RuntimeAssetExtractor.shouldExportCncDdrawConfig(ddrawrapper)) {
+            envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
         }
 
         if (!resolvedDxwrapper.equals(container.getExtra("dxwrapper"))) {
@@ -607,7 +638,9 @@ public final class GameSessionController {
 
             OpenGLDriverDefaults.migrateAutomaticMesaOverride(container);
             if (shortcut != null) OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut);
-            envVars.putAll(shortcut != null ? shortcut.getEffectiveEnvVars() : container.getEnvVars());
+            envVars.putAllMergingCompositeKeys(shortcut != null ? shortcut.getEffectiveEnvVars() : container.getEnvVars());
+            RuntimeAssetExtractor.applyImmediatePresentImageCount(envVars, graphicsDriverConfig);
+            GuestProgramLauncherComponent.stripUnsafeFdDevFeatures(envVars, android.os.Build.MANUFACTURER);
 
             assetExtractor.applyOpenGLDriverEnvVars(graphicsDriver, envVars);
 
@@ -694,8 +727,8 @@ public final class GameSessionController {
                 && !className.equalsIgnoreCase("winhandler.exe")) {
             lifecycle.markGameWindowMapped();
         }
-        if (taskAffinityMask == 0 || taskAffinityMaskWoW64 == 0 || winHandler == null) return;
         int processAffinity = wow64 ? taskAffinityMaskWoW64 : taskAffinityMask;
+        if (processAffinity == 0 || winHandler == null) return;
         if (processId > 0) {
             winHandler.setProcessAffinity(processId, processAffinity);
         } else if (className != null && !className.isEmpty()) {

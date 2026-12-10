@@ -15,6 +15,7 @@ import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.OpenGLDriverDefaults
+import com.winlator.cmod.core.PrismFrameRatePolicy
 import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.core.WineThemeManager
 import com.winlator.cmod.fexcore.FEXCorePreset
@@ -141,21 +142,25 @@ internal class ContainerEditorStateV2(
     var bcnType by mutableStateOf(readConfig(graphicsConfig, "bcnEmulationType", ';').ifBlank { "compute" })
     var bcnCache by mutableStateOf(readConfig(graphicsConfig, "bcnEmulationCache", ';') == "1")
 
+    private val initialUnifiedFrameRate = if (editing != null) {
+        PrismFrameRatePolicy.resolveContainerFpsLimit(editing)
+    } else {
+        Container.DEFAULT_FRAME_RATE
+    }
     var wrapper by mutableStateOf(editing?.dxWrapper ?: Container.DEFAULT_DXWRAPPER)
     var wrapperConfig by mutableStateOf(
-        editing?.dxWrapperConfig ?: defaultNewContainerDxWrapperConfig(
-            Container.DEFAULT_DXWRAPPERCONFIG,
-            Container.DEFAULT_FRAME_RATE
+        PrismFrameRatePolicy.withDxWrapperFramerate(
+            editing?.dxWrapperConfig ?: defaultNewContainerDxWrapperConfig(
+                Container.DEFAULT_DXWRAPPERCONFIG,
+                Container.DEFAULT_FRAME_RATE
+            ),
+            initialUnifiedFrameRate
         )
     )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })
     var vkd3dVersion by mutableStateOf(readConfig(wrapperConfig, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D })
     var vkd3dLevel by mutableStateOf(readConfig(wrapperConfig, "vkd3dLevel", ',').ifBlank { "12_1" })
-    var frameRate by mutableStateOf(
-        readConfig(wrapperConfig, "framerate", ',').ifBlank {
-            if (editing == null) Container.DEFAULT_FRAME_RATE.toString() else "0"
-        }
-    )
+    var frameRate by mutableStateOf(initialUnifiedFrameRate.toString())
     var maxFrameLatency by mutableStateOf(readConfig(wrapperConfig, "maxFrameLatency", ',') == "1")
     var async by mutableStateOf(readConfig(wrapperConfig, "async", ',') == "1")
     var asyncCache by mutableStateOf(readConfig(wrapperConfig, "asyncCache", ',') == "1")
@@ -223,6 +228,12 @@ internal class ContainerEditorStateV2(
         wrapperConfig = writeConfig(wrapperConfig, key, value, ',')
     }
 
+    fun updateFrameRate(picked: String) {
+        val normalized = PrismFrameRatePolicy.parseFpsLimit(picked).toString()
+        frameRate = normalized
+        wrapperValue(PrismFrameRatePolicy.KEY_FRAMERATE, normalized)
+    }
+
     fun selectDxvkVersion(version: String) {
         dxvkVersion = version
         wrapperValue("version", version)
@@ -255,7 +266,7 @@ internal class ContainerEditorStateV2(
         displayXPerformanceMode, displayXPresentAtRefreshRate, displayXPresentMode, displayXDynamicRange,
         displayXPrecisePresentation, frameGenEngine, frameGenEnabled, frameGenMultiplier,
         frameGenTargetRate, frameGenFlowScale, graphicsDriver, freedrenoVersion, graphicsConfig,
-        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, boxPreset, exclusive, xinput, dinput,
+        wrapper, wrapperConfig, frameRate, emulator, fexVersion, boxVersion, fexPreset, boxPreset, exclusive, xinput, dinput,
         forceSsbs, syncCpu, startup, openGlDefaultInitialized, envVars,
         cpu64.joinToString(), cpu32.joinToString(), components.entries.sortedBy { it.key }.joinToString()
     ).joinToString("|")

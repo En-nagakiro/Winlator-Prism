@@ -3075,7 +3075,7 @@
         "galgame_vn_pack",
         "bgm_video_pack"
       ],
-      "tipCn": "CatSystem2 引擎已专门预设 X11 显示服务，彻底规避 X++ 下鼠标悬停按钮卡顿问题。",
+      "tipCn": "CatSystem2 引擎已适配原生 X++ 悬停渲染路径，配合直接触控与 FFmpeg 软解开箱即用。",
       "evidenceTier": "engine_baseline",
       "vramTier": "LIGHT",
       "cpuAffinityProfile": "PERF_4_CORES"

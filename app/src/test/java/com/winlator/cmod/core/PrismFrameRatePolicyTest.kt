@@ -4,6 +4,7 @@ import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.PrismFrameRatePolicy.TargetFpsInputs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -221,5 +222,23 @@ class PrismFrameRatePolicyTest {
         assertEquals("", container.getExtra(PrismFrameRatePolicy.EXTRA_LEGACY_PRESET, ""))
         assertEquals("30", KeyValueSet(container.dxWrapperConfig).get("framerate"))
         assertEquals(30, PrismFrameRatePolicy.resolveContainerFpsLimit(container))
+    }
+
+    @Test
+    fun preserveGameSettingsSnapshotsUnifiedFpsWithoutStampingLegacyZeroPreset() {
+        val (container, shortcut) = newTestShortcut(
+            name = "DDLC",
+            containerDxConfig = "version=2.3.1,framerate=60,async=0"
+        )
+        // Container only had outside framerate=60 (no nativeFpsLimit yet)
+        shortcut.preserveGameSettings()
+
+        assertEquals("60", shortcut.getExtra(PrismFrameRatePolicy.EXTRA_LIMIT, ""))
+        assertEquals("60", KeyValueSet(shortcut.getExtra(PrismFrameRatePolicy.EXTRA_DXWRAPPER_CONFIG, "")).get("framerate"))
+        assertFalse(
+            "preserveGameSettings must not stamp legacy graphicsFpsPreset=0",
+            shortcut.getExtra(PrismFrameRatePolicy.EXTRA_LEGACY_PRESET, "").isNotEmpty()
+        )
+        assertEquals(60, PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut))
     }
 }

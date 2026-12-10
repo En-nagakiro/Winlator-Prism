@@ -21,6 +21,7 @@ import androidx.annotation.Nullable;
 import com.winlator.cmod.MainActivity;
 import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
+import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.display.AndroidDisplayInputSink;
@@ -34,7 +35,10 @@ import com.winlator.cmod.widget.TouchpadView;
 import com.winlator.cmod.winhandler.WinHandler;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * Manages virtual touchscreen InputControlsView overlay, profile selection,
@@ -109,24 +113,113 @@ public final class SessionInputControlsBinder {
         inputControlsView = new InputControlsView(activity, timeoutHandler, hideControlsRunnable);
         inputControlsView.setOverlayOpacity(
                 preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY));
+        inputControlsView.setCameraSensitivity(getControlsCameraSensitivity(preferences));
         inputControlsView.setTouchpadView(touchpadView);
         inputControlsView.setInputSink(inputSink);
         inputControlsView.setVisibility(View.GONE);
         rootView.addView(inputControlsView);
     }
 
+    public float getControlsCameraSensitivity(@NonNull SharedPreferences preferences) {
+        Shortcut shortcut = activity.getShortcut();
+        if (shortcut != null) {
+            String raw = shortcut.getExtra("controlsCameraSensitivity", "").trim();
+            if (!raw.isEmpty()) {
+                try {
+                    return PrismControlsConfig.clampCameraSensitivity(Float.parseFloat(raw));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        Container container = activity.getContainer();
+        if (container != null) {
+            String raw = container.getExtra("controlsCameraSensitivity", "").trim();
+            if (!raw.isEmpty()) {
+                try {
+                    return PrismControlsConfig.clampCameraSensitivity(Float.parseFloat(raw));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return PrismControlsConfig.getCameraSensitivity(preferences);
+    }
+
+    public void setControlsCameraSensitivity(@NonNull SharedPreferences preferences, float value) {
+        float clamped = PrismControlsConfig.clampCameraSensitivity(value);
+        String formatted = String.format(Locale.US, "%.2f", clamped);
+        Shortcut shortcut = activity.getShortcut();
+        Container container = activity.getContainer();
+        if (shortcut != null) {
+            shortcut.putExtra("controlsCameraSensitivity", formatted);
+            shortcut.saveData();
+        } else if (container != null) {
+            container.putExtra("controlsCameraSensitivity", formatted);
+            container.saveData();
+        }
+        PrismControlsConfig.setCameraSensitivity(preferences, clamped);
+        if (inputControlsView != null) {
+            inputControlsView.setCameraSensitivity(clamped);
+        }
+    }
+
+    @Nullable
+    private ControlsProfile resolveShortcutControlsProfile(@Nullable Shortcut sc) {
+        if (sc == null || inputControlsManager == null) return null;
+        String controlsProfileIdStr = sc.getExtra("controlsProfile", "").trim();
+        if (!controlsProfileIdStr.isEmpty()) {
+            try {
+                int id = Integer.parseInt(controlsProfileIdStr);
+                if (id > 0) {
+                    ControlsProfile byId = inputControlsManager.getProfile(id);
+                    if (byId != null) return byId;
+                }
+            } catch (NumberFormatException ignored) {}
+        }
+        String profileKey = sc.getExtra("prismControlsProfileKey", "").trim();
+        if (!profileKey.isEmpty()) {
+            ControlsProfile byKey = inputControlsManager.getProfileByKey(profileKey);
+            if (byKey != null) {
+                if (!String.valueOf(byKey.id).equals(controlsProfileIdStr)) {
+                    sc.putExtra("controlsProfile", String.valueOf(byKey.id));
+                    sc.saveData();
+                }
+                return byKey;
+            }
+        }
+        return null;
+    }
+
+    public static int resolveSpinnerPositionForProfileId(@Nullable List<ControlsProfile> profiles, int targetProfileId) {
+        return ControlsProfile.resolveSpinnerPositionForProfileId(profiles, targetProfileId);
+    }
+
+    public static int resolveSavedProfileIndex(
+            @Nullable List<ControlsProfile> profiles,
+            int savedProfileId,
+            int savedProfileIndex) {
+        if (profiles == null || profiles.isEmpty()) return -1;
+        if (savedProfileId > 0) {
+            for (int i = 0; i < profiles.size(); i++) {
+                if (profiles.get(i).id == savedProfileId) return i;
+            }
+            return -1;
+        }
+        if (savedProfileIndex >= 0 && savedProfileIndex < profiles.size()) {
+            return savedProfileIndex;
+        }
+        return -1;
+    }
+
     public void applyInitialProfileFromShortcut(
             @Nullable Shortcut shortcut,
+            @NonNull SharedPreferences preferences,
             @Nullable TouchpadView touchpadView,
             float globalCursorSpeed,
             @Nullable WinHandler winHandler) {
         if (shortcut == null || inputControlsManager == null) return;
-        String controlsProfile = shortcut.getExtra("controlsProfile");
-        if (!controlsProfile.isEmpty()) {
-            ControlsProfile profile = inputControlsManager.getProfile(Integer.parseInt(controlsProfile));
-            if (profile != null) {
-                showInputControls(profile, touchpadView, globalCursorSpeed, winHandler);
-            }
+        ControlsProfile profile = resolveShortcutControlsProfile(shortcut);
+        if (profile != null) {
+            showInputControls(profile, preferences, touchpadView, globalCursorSpeed, winHandler);
+        } else {
+            hideInputControls(preferences, touchpadView, globalCursorSpeed, winHandler);
         }
     }
 
@@ -152,18 +245,14 @@ public final class SessionInputControlsBinder {
 
         if (spInputControlsProfile == null) return;
 
-        Runnable loadProfileSpinner = () -> {
+        IntConsumer loadProfileSpinnerForId = (targetProfileId) -> {
             ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             ArrayList<String> profileItems = new ArrayList<>();
-            int selectedPosition = 0;
             profileItems.add("-- " + activity.getString(R.string.disabled) + " --");
             for (int i = 0; i < profiles.size(); i++) {
-                ControlsProfile profile = profiles.get(i);
-                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id) {
-                    selectedPosition = i + 1;
-                }
-                profileItems.add(profile.getName());
+                profileItems.add(profiles.get(i).getName());
             }
+            int selectedPosition = resolveSpinnerPositionForProfileId(profiles, targetProfileId);
 
             int[] profileLabels = new int[profileItems.size()];
             profileLabels[0] = R.string.sidebar_disabled_profile;
@@ -173,7 +262,7 @@ public final class SessionInputControlsBinder {
             spInputControlsProfile.setAdapter(adapter);
             spInputControlsProfile.setSelection(selectedPosition, false);
         };
-        loadProfileSpinner.run();
+        loadProfileSpinnerForId.accept(inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
 
         if (spControlsStyle != null) {
             String[] styleNames = new String[]{
@@ -240,22 +329,26 @@ public final class SessionInputControlsBinder {
             boolean isHapticsEnabled = swEnableHaptics != null && swEnableHaptics.isChecked();
             boolean isIdleFadeEnabled = swControlsIdleFade == null || swControlsIdleFade.isChecked();
             boolean isSlideAcrossEnabled = swControlsSlideAcross == null || swControlsSlideAcross.isChecked();
+            int position = spInputControlsProfile.getSelectedItemPosition();
+            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+            int selectedProfileId = (position > 0 && position - 1 < profiles.size())
+                    ? profiles.get(position - 1).id : 0;
             SharedPreferences.Editor editor = preferences.edit();
             editor.putBoolean("touchscreen_timeout_enabled", isTimeoutEnabled);
             editor.putBoolean(PrismControlsConfig.KEY_HAPTICS_ENABLED, isHapticsEnabled);
             editor.putBoolean(PrismControlsConfig.KEY_IDLE_FADE, isIdleFadeEnabled);
             editor.putBoolean(PrismControlsConfig.KEY_SLIDE_ACROSS, isSlideAcrossEnabled);
-            editor.putInt("selected_profile_index", spInputControlsProfile.getSelectedItemPosition() - 1);
+            editor.putInt("selected_profile_index", position > 0 && position - 1 < profiles.size() ? position - 1 : -1);
+            editor.putInt("selected_profile_id", selectedProfileId);
             editor.apply();
 
-            int position = spInputControlsProfile.getSelectedItemPosition();
-            ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             if (position > 0 && position - 1 < profiles.size()) {
-                showInputControls(profiles.get(position - 1), touchpadView, globalCursorSpeed, winHandler);
+                showInputControls(profiles.get(position - 1), preferences, touchpadView, globalCursorSpeed, winHandler);
             } else {
                 hideInputControls(preferences, touchpadView, globalCursorSpeed, winHandler);
             }
             inputControlsView.refreshPrismPreferences();
+            inputControlsView.setCameraSensitivity(getControlsCameraSensitivity(preferences));
 
             if (isTimeoutEnabled && inputControlsView.getVisibility() == View.VISIBLE) {
                 startTouchscreenTimeout(preferences, touchpadView);
@@ -306,15 +399,19 @@ public final class SessionInputControlsBinder {
         if (btInputControlsSettings != null) {
             btInputControlsSettings.setOnClickListener(v -> {
                 int position = spInputControlsProfile.getSelectedItemPosition();
+                ArrayList<ControlsProfile> currentProfiles = inputControlsManager.getProfiles(true);
+                int editedProfileId = (position > 0 && position - 1 < currentProfiles.size())
+                        ? currentProfiles.get(position - 1).id
+                        : (inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
                 Intent intent = new Intent(activity, MainActivity.class);
                 intent.putExtra("edit_input_controls", true);
-                intent.putExtra("selected_profile_id",
-                        position > 0 ? inputControlsManager.getProfiles(true).get(position - 1).id : 0);
+                intent.putExtra("selected_profile_id", editedProfileId);
                 editInputControlsCallback = () -> {
-                    hideInputControls(preferences, touchpadView, globalCursorSpeed, winHandler);
+                    exitLiveControlsEditMode(preferences);
                     inputControlsManager.loadProfiles(true);
-                    loadProfileSpinner.run();
+                    loadProfileSpinnerForId.accept(editedProfileId);
                     applySidebarInputControls.run();
+                    activity.refreshSidebarControls();
                 };
                 launchControlsEditor.accept(intent);
             });
@@ -389,10 +486,14 @@ public final class SessionInputControlsBinder {
         editor.putBoolean("touchscreen_haptics_enabled", isHapticsEnabled);
         editor.apply();
 
+        ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+        int selectedProfileId = preferences.getInt("selected_profile_id", 0);
         int selectedProfileIndex = preferences.getInt("selected_profile_index", -1);
-        if (selectedProfileIndex >= 0 && selectedProfileIndex < inputControlsManager.getProfiles().size()) {
-            ControlsProfile profile = inputControlsManager.getProfiles().get(selectedProfileIndex);
-            showInputControls(profile, touchpadView, globalCursorSpeed, winHandler);
+        int resolvedIdx = resolveSavedProfileIndex(profiles, selectedProfileId, selectedProfileIndex);
+
+        if (resolvedIdx >= 0 && resolvedIdx < profiles.size()) {
+            ControlsProfile profile = profiles.get(resolvedIdx);
+            showInputControls(profile, preferences, touchpadView, globalCursorSpeed, winHandler);
         } else {
             hideInputControls(preferences, touchpadView, globalCursorSpeed, winHandler);
         }
@@ -453,6 +554,7 @@ public final class SessionInputControlsBinder {
 
     public void showInputControls(
             @NonNull ControlsProfile profile,
+            @Nullable SharedPreferences preferences,
             @Nullable TouchpadView touchpadView,
             float globalCursorSpeed,
             @Nullable WinHandler winHandler) {
@@ -462,6 +564,9 @@ public final class SessionInputControlsBinder {
         if (inputControlsView == null) return;
 
         inputControlsView.setProfile(profile);
+        if (preferences != null) {
+            inputControlsView.setCameraSensitivity(getControlsCameraSensitivity(preferences));
+        }
         if (winHandler != null && winHandler.hasConnectedPhysicalController() && !userManuallyShowedControlsWithGamepad) {
             virtualControlsAutoHiddenByGamepad = true;
             inputControlsView.setShowTouchscreenControls(false);

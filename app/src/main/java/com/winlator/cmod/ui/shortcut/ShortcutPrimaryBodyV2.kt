@@ -81,7 +81,7 @@ internal fun PrismShortcutPrimaryBodyV2(
                 profiles,
                 hint = uiStr(R.string.prism_hint_game_controls)
             ) {
-                s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" })
+                s.selectControlsProfile(it)
             }
         }
 
@@ -121,8 +121,7 @@ internal fun PrismShortcutPrimaryBodyV2(
                 currentFrameRate = s.frameRate,
                 hint = uiStr(R.string.prism_hint_frame_rate_cap)
             ) { picked ->
-                s.frameRate = picked
-                s.wrapperValue("framerate", picked)
+                s.updateFrameRate(picked)
             }
             if (s.renderer == "Vulkan") {
                 SettingsDivider()

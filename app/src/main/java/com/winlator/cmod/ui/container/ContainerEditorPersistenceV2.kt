@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.container
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.core.PrismFrameRatePolicy
 import com.winlator.cmod.core.WineRegistryEditor
 import com.winlator.cmod.ui.settings.audioOutputKeys
 import com.winlator.cmod.ui.settings.cleanContainerEnvironment
@@ -59,6 +60,7 @@ internal fun saveExistingContainerV2(
     container.putExtra("frameGenFlowScale", state.frameGenFlowScale.toString())
     container.setDXWrapper(state.wrapper)
     container.setDXWrapperConfig(state.wrapperConfig)
+    PrismFrameRatePolicy.writeContainerFpsLimit(container, PrismFrameRatePolicy.parseFpsLimit(state.frameRate))
     container.setBuiltinDecoder(state.builtinDecoder)
     container.setSoftwareDecoding(state.softwareDecoding)
     container.setAudioDriver(state.audio)
@@ -109,8 +111,9 @@ internal fun buildCreateContainerJsonV2(
     put("rendererPresentMode", state.rendererPresentMode)
     if (state.rendererDriver.isNotBlank()) put("rendererDriverId", state.rendererDriver)
     if (state.filterMode != 0) put("rendererFilterMode", state.filterMode)
+    val normalizedFps = PrismFrameRatePolicy.parseFpsLimit(state.frameRate)
     put("dxwrapper", state.wrapper)
-    put("dxwrapperConfig", state.wrapperConfig)
+    put("dxwrapperConfig", PrismFrameRatePolicy.withDxWrapperFramerate(state.wrapperConfig, normalizedFps))
     put("audioDriver", state.audio)
     put("emulator", if (arm64) if (state.emulator == "FEXCore") "FEXCore" else "Box64" else "Box64")
     put("wincomponents", serializeContainerComponentsV2(state.components))
@@ -157,5 +160,6 @@ internal fun buildCreateContainerJsonV2(
             .put("frameGenFlowScale", state.frameGenFlowScale.toString())
             .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
             .put("autoMesaGlVersionOverride", "0")
+            .put(PrismFrameRatePolicy.EXTRA_LIMIT, normalizedFps.toString())
     )
 }

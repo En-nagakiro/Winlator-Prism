@@ -885,10 +885,8 @@ class PrismGamePresetsValidationTest {
         }
 
         try {
-            val expectedEldenCtrlId = PrismGamePresets.resolveControlsProfileIdByKey(
-                app,
-                PrismGamePresets.CONTROLS_KEY_ELDEN_SOULS_3D
-            )
+            val expectedEldenCtrlId = InputControlsManager(app)
+                .resolveProfileIdByKey(PrismGamePresets.CONTROLS_KEY_ELDEN_SOULS_3D)
             assertTrue("Expected bundled elden_souls_3d profile ID > 0", expectedEldenCtrlId > 0)
             assertFalse("Expected elden_souls_3d ID to differ from initial built-in 102", expectedEldenCtrlId == 102)
             customProfileFile.writeText("""{"id":200,"name":"User Custom Pad","cursorSpeed":1,"elements":[]}""")

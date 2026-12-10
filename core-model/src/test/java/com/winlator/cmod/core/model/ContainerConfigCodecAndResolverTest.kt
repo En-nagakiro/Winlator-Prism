@@ -329,4 +329,31 @@ class ContainerConfigCodecAndResolverTest {
         val minimal = ContainerJsonCodec.decode("""{"id": 8, "name": "Minimal"}""")
         assertEquals("", minimal.emulator.box64Version)
     }
+
+    @Test
+    fun nonSnapshotShortcutMergesCompositeEnvKeysWithoutOverwritingContainerEntries() {
+        val container = ContainerConfig(
+            id = 9,
+            env = linkedMapOf(
+                "DXVK_CONFIG" to "dxgi.maxFrameRate=60",
+                "WINEDLLOVERRIDES" to "d3dx9_43=n,b",
+                "TU_DEBUG" to "sysmem",
+                "VKD3D_CONFIG" to "nodxr",
+                "MESA_VK_WSI_DEBUG" to "sw",
+            ),
+        )
+        val shortcut = ShortcutOverrideSpec(
+            name = "Composite",
+            isSnapshotted = false,
+            overrides = linkedMapOf(
+                "envVars" to "DXVK_CONFIG=dxvk.numCompilerThreads=4 WINEDLLOVERRIDES=icu=n TU_DEBUG=deck_emu VKD3D_CONFIG=single_queue MESA_VK_WSI_DEBUG=forcesync",
+            ),
+        )
+        val effective = EffectiveLaunchConfigResolver.resolve(container, shortcut)
+        assertEquals("dxgi.maxFrameRate=60;dxvk.numCompilerThreads=4", effective.env["DXVK_CONFIG"])
+        assertEquals("d3dx9_43=n,b;icu=n", effective.env["WINEDLLOVERRIDES"])
+        assertEquals("sysmem,deck_emu", effective.env["TU_DEBUG"])
+        assertEquals("nodxr,single_queue", effective.env["VKD3D_CONFIG"])
+        assertEquals("sw,forcesync", effective.env["MESA_VK_WSI_DEBUG"])
+    }
 }

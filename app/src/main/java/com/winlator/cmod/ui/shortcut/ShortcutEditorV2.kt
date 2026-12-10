@@ -112,15 +112,15 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     val gpuNames = remember { loadShortcutGpuNamesV2(context) }
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
-    val profiles = remember {
+    val profiles = remember(stateReloadVersion) {
         linkedMapOf("0" to "None").apply {
             InputControlsManager(context).getProfiles(true).forEach { put(it.id.toString(), it.name) }
         }
     }
-    val initialCatalog = remember(state.arm64, state.revision) {
+    val initialCatalog = remember(state.arm64, state.revision, stateReloadVersion) {
         buildLocalSettingsCatalog(context, state.arm64)
     }
-    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision) {
+    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision, stateReloadVersion) {
         value = initialCatalog
         value = loadSettingsCatalog(context, state.arm64)
     }

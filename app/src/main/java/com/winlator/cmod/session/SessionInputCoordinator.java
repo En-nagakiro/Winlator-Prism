@@ -187,12 +187,21 @@ public final class SessionInputCoordinator {
     }
 
     public void finishInputSetupAfterStretch(@Nullable Shortcut shortcut, @Nullable WinHandler winHandler) {
-        controlsBinder.applyInitialProfileFromShortcut(shortcut, touchpadView, globalCursorSpeed, winHandler);
+        controlsBinder.applyInitialProfileFromShortcut(
+                shortcut, getPreferences(), touchpadView, globalCursorSpeed, winHandler);
         if (touchpadView != null) {
             touchpadView.setSimTouchScreen(simulateTouchScreen);
         }
         displayBinder.applyCursorVisibility(simulateTouchScreen);
         updateTouchAssistPillVisibility();
+    }
+
+    public float getControlsCameraSensitivity() {
+        return controlsBinder.getControlsCameraSensitivity(getPreferences());
+    }
+
+    public void setControlsCameraSensitivity(float value) {
+        controlsBinder.setControlsCameraSensitivity(getPreferences(), value);
     }
 
     public void setupSidebarInputControls(

@@ -230,7 +230,7 @@ internal fun ContainerVideoGraphicsSectionV2(
             SettingChoice(
                 uiStr(R.string.max_device_memory),
                 s.maxMemory,
-                listOf("0", "512", "1024", "2048", "4096", "8192", "12288", "16384"),
+                listOf("0", "512", "1024", "2048", "3072", "4096", "6144", "8192", "12288", "16384"),
                 hint = uiStr(R.string.prism_adv_hint_max_vram)
             ) {
                 s.maxMemory = it; s.graphics("maxDeviceMemory", it)

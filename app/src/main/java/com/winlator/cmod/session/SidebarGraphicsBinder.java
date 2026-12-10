@@ -15,6 +15,7 @@ import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.core.PrismFrameRatePolicy;
 import com.winlator.cmod.lsfg.LosslessScaling;
 import com.winlator.cmod.widget.SeekBar;
 import com.winlator.cmod.widget.VulkanRendererControls;
@@ -197,32 +198,33 @@ public final class SidebarGraphicsBinder {
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spNativeFPS.setAdapter(adapter);
 
-        String savedFps = getGraphicsPreference("graphicsFpsPreset");
-        int savedFpsPos = SessionLifecycleAndCrashHandler.safeParseInt(savedFps);
-        if (savedFpsPos < 0 || savedFpsPos >= fpsLabels.length) savedFpsPos = 0;
-        spNativeFPS.setSelection(savedFpsPos);
-        int initialFpsLimit = savedFpsPos < FPS_VALUES.length ? FPS_VALUES[savedFpsPos] : 0;
-        if (renderer != null) renderer.setFpsLimit(initialFpsLimit);
+        int resolvedFps = PrismFrameRatePolicy.resolveEffectiveFpsLimit(
+                activity.getContainer(), activity.getShortcut());
+        int savedFpsPos = 0;
+        for (int i = 0; i < FPS_VALUES.length; i++) {
+            if (FPS_VALUES[i] == resolvedFps) {
+                savedFpsPos = i;
+                break;
+            }
+        }
+        spNativeFPS.setSelection(savedFpsPos, false);
+        if (renderer != null) renderer.setFpsLimit(resolvedFps);
 
+        final boolean[] userSelectionReady = {false};
         spNativeFPS.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (!userSelectionReady[0]) {
+                    userSelectionReady[0] = true;
+                    return;
+                }
                 if (llStandardOptions != null) llStandardOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
                 if (llFrameGenOptions != null) llFrameGenOptions.setVisibility(isVulkanRenderer ? View.VISIBLE : View.GONE);
                 int fpsLimit = pos < FPS_VALUES.length ? FPS_VALUES[pos] : 0;
                 if (renderer != null) renderer.setFpsLimit(fpsLimit);
+                PrismFrameRatePolicy.writeActiveTargetFpsLimit(
+                        activity.getContainer(), activity.getShortcut(), fpsLimit, true);
                 saveSidebarGraphicsState();
-                Container container = activity.getContainer();
-                Shortcut shortcut = activity.getShortcut();
-                if (!isVulkanRenderer && container != null) {
-                    if (shortcut != null) {
-                        shortcut.putExtra("graphicsFpsPreset", String.valueOf(pos));
-                        shortcut.saveData();
-                    } else {
-                        container.putExtra("graphicsFpsPreset", String.valueOf(pos));
-                        container.saveData();
-                    }
-                }
             }
 
             @Override
@@ -240,8 +242,9 @@ public final class SidebarGraphicsBinder {
 
             Spinner spNativeFPS = activity.findViewById(R.id.SPNativeFPS);
             if (spNativeFPS != null) {
-                putActiveGameExtra("graphicsFpsPreset",
-                        String.valueOf(Math.max(0, spNativeFPS.getSelectedItemPosition())));
+                int pos = Math.max(0, spNativeFPS.getSelectedItemPosition());
+                int fpsLimit = pos < FPS_VALUES.length ? FPS_VALUES[pos] : 0;
+                PrismFrameRatePolicy.writeActiveTargetFpsLimit(container, shortcut, fpsLimit, false);
             }
             if (vkRenderer != null) {
                 Switch swEnableFSR = activity.findViewById(R.id.SWEnableFSR);

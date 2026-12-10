@@ -101,8 +101,7 @@ internal fun PrismContainerPrimaryBodyV2(
                 currentFrameRate = s.frameRate,
                 hint = uiStr(R.string.prism_hint_frame_rate_cap)
             ) { picked ->
-                s.frameRate = picked
-                s.wrapperValue("framerate", picked)
+                s.updateFrameRate(picked)
             }
         }
 

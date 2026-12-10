@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.TouchApp
@@ -100,6 +101,7 @@ import com.winlator.cmod.widget.SeekBar as LegacySlider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -187,6 +189,39 @@ object ModernSidebarHost {
     }
 }
 
+internal enum class SidebarHeaderMode {
+    FULL_COCKPIT,
+    SLIM_TELEMETRY,
+    NONE
+}
+
+internal fun resolveSidebarHeaderMode(panelId: Int): SidebarHeaderMode = when (panelId) {
+    R.id.LLSubInput -> SidebarHeaderMode.FULL_COCKPIT
+    R.id.LLSubGraphics,
+    R.id.LLSubScreen,
+    R.id.LLSubFPS -> SidebarHeaderMode.SLIM_TELEMETRY
+    R.id.LLSubTaskManager -> SidebarHeaderMode.NONE
+    else -> SidebarHeaderMode.NONE
+}
+
+internal const val CAMERA_SENSITIVITY_MIN = 0.3f
+internal const val CAMERA_SENSITIVITY_MAX = 2.5f
+internal const val CAMERA_SENSITIVITY_DEFAULT = 1.0f
+
+internal fun normalizeCameraSensitivity(raw: Float): Float {
+    if (!raw.isFinite()) return CAMERA_SENSITIVITY_DEFAULT
+    val clamped = raw.coerceIn(CAMERA_SENSITIVITY_MIN, CAMERA_SENSITIVITY_MAX)
+    return ((clamped * 10f).roundToInt() / 10f).coerceIn(CAMERA_SENSITIVITY_MIN, CAMERA_SENSITIVITY_MAX)
+}
+
+internal fun formatCameraSensitivity(value: Float): String {
+    val normalized = normalizeCameraSensitivity(value)
+    return String.format(Locale.US, "%.1f×", normalized)
+}
+
+internal fun isDefaultCameraSensitivity(value: Float): Boolean =
+    abs(normalizeCameraSensitivity(value) - CAMERA_SENSITIVITY_DEFAULT) < 0.01f
+
 internal fun formatCockpitFpsHeadline(snapshot: PrismLiveTelemetrySnapshot): String {
     val fps = if (snapshot.fgActive) snapshot.currentOutputFps else max(snapshot.currentOutputFps, snapshot.currentNativeFps)
     return if (fps >= 1.5f) "${fps.roundToInt()} FPS" else "-- FPS"
@@ -194,6 +229,12 @@ internal fun formatCockpitFpsHeadline(snapshot: PrismLiveTelemetrySnapshot): Str
 
 internal fun formatCockpitPowerTemp(snapshot: PrismLiveTelemetrySnapshot): String {
     val power = if (snapshot.powerW > 0.2f) String.format(Locale.US, "%.1f W", snapshot.powerW) else "-- W"
+    val temp = if (snapshot.tempC > 15f) "${snapshot.tempC.roundToInt()}°C" else "--°C"
+    return "$power · $temp"
+}
+
+internal fun formatCockpitSlimPowerTemp(snapshot: PrismLiveTelemetrySnapshot): String {
+    val power = if (snapshot.powerW > 0.2f) String.format(Locale.US, "%.1fW", snapshot.powerW) else "--W"
     val temp = if (snapshot.tempC > 15f) "${snapshot.tempC.roundToInt()}°C" else "--°C"
     return "$power · $temp"
 }
@@ -306,15 +347,27 @@ private fun Sidebar(state: ModernSidebarController) {
                     } else if (panel == R.id.LLSubTaskManager && source != null) {
                         TaskManagerPanel(source, true)
                     } else {
-                        // Top Live Telemetry Cockpit Card + 2x2 Pro Control Center Quick Tiles
-                        CockpitTelemetryCard(
-                            snapshot = state.liveTelemetry,
-                            tokens = tokens
-                        )
-                        CockpitQuickToggleRow(
-                            state = state,
-                            tokens = tokens
-                        )
+                        // Adaptive header: full telemetry + 2x2 quick tiles on the first default Input tab,
+                        // sleek ~38dp live telemetry strip on Rendering / Screen / Performance tabs.
+                        when (resolveSidebarHeaderMode(panel)) {
+                            SidebarHeaderMode.FULL_COCKPIT -> {
+                                CockpitTelemetryCard(
+                                    snapshot = state.liveTelemetry,
+                                    tokens = tokens
+                                )
+                                CockpitQuickToggleRow(
+                                    state = state,
+                                    tokens = tokens
+                                )
+                            }
+                            SidebarHeaderMode.SLIM_TELEMETRY -> {
+                                CockpitSlimTelemetryBar(
+                                    snapshot = state.liveTelemetry,
+                                    tokens = tokens
+                                )
+                            }
+                            SidebarHeaderMode.NONE -> Unit
+                        }
 
                         Text(
                             text = stringResource(section.label),
@@ -354,6 +407,12 @@ private fun Sidebar(state: ModernSidebarController) {
                                 filterMode = if (hasAdvancedDrawer) 1 else 0,
                                 tokens = tokens
                             )
+                            if (panel == R.id.LLSubInput) {
+                                PrismCameraSensitivityCard(
+                                    state = state,
+                                    tokens = tokens
+                                )
+                            }
                             if (hasAdvancedDrawer) {
                                 val expanded = state.advancedExpanded[panel] == true
                                 PrismSidebarAdvancedToggle(
@@ -407,6 +466,164 @@ private fun cockpitCardFill(tokens: PrismVisualTokens): Color = when {
     tokens.isProTitanium -> tokens.sidebarTileIdleBg.copy(alpha = 0.78f)
     tokens.isLight -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
     else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
+}
+
+/**
+ * Ultra-compact ~38dp live telemetry strip shown on Rendering / Screen / Performance tabs:
+ * live status dot + FPS readout (+ compact WFG multiplier if active) + inline 15s mini sparkline + Watts/Temp.
+ */
+@Composable
+private fun CockpitSlimTelemetryBar(
+    snapshot: PrismLiveTelemetrySnapshot,
+    tokens: PrismVisualTokens
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val spectralMid = tokens.prismSpectralColors.getOrElse(1) { accent }
+    val headlineColor = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface else accent
+    val liveDotColor = when {
+        !snapshot.hasSamples -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        tokens.isProTitanium -> tokens.statusGreen
+        else -> accent
+    }
+    val spectralBrush = remember(tokens) { prismSpectralBrush(tokens, alpha = 0.94f) }
+    val subtleLine = tokens.dividerColor
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 12.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(
+            if (tokens.isProTitanium) 0.5.dp else 0.6.dp,
+            if (tokens.isProTitanium) tokens.cardBorderColor else accent.copy(alpha = if (tokens.isLight) 0.24f else 0.30f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(liveDotColor, CircleShape)
+            )
+            Text(
+                text = formatCockpitFpsHeadline(snapshot),
+                style = MaterialTheme.typography.labelMedium.technicalMonospace().copy(
+                    fontSize = 12.sp,
+                    letterSpacing = (-0.3).sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = headlineColor,
+                maxLines = 1
+            )
+            if (snapshot.fgActive) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (tokens.isProTitanium) tokens.sidebarTileActiveBg else accent.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${snapshot.fgMultiplier}×",
+                        style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 8.5.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (tokens.isProTitanium) tokens.sidebarTileActiveFg else accent,
+                        modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.dp),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Inline mini 15s FPS sparkline
+            val samples = snapshot.recentOutputFps
+            val peak = max(60f, samples.maxOrNull() ?: 60f)
+            val (maxY, _, _) = computeFpsScale(peak)
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(18.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                if (w <= 2f || h <= 2f) return@Canvas
+                if (samples.isEmpty()) {
+                    val midY = h * 0.55f
+                    drawLine(
+                        color = subtleLine,
+                        start = Offset(0f, midY),
+                        end = Offset(w, midY),
+                        strokeWidth = 0.8.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+                    )
+                    return@Canvas
+                }
+                if (samples.size == 1) {
+                    val y = (h - (samples[0].coerceIn(0f, maxY) / maxY) * h).coerceIn(1.5f, h - 1.5f)
+                    if (tokens.isProTitanium) {
+                        drawLine(spectralBrush, Offset(0f, y), Offset(w, y), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                    } else {
+                        drawLine(accent, Offset(0f, y), Offset(w, y), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    drawCircle(liveDotColor, radius = 2.dp.toPx(), center = Offset(w - 1.5.dp.toPx(), y))
+                    return@Canvas
+                }
+                val linePath = Path()
+                val areaPath = Path()
+                var lastX = 0f
+                var lastY = h
+                samples.forEachIndexed { i, v ->
+                    val x = (i.toFloat() / (samples.size - 1)) * w
+                    val y = (h - (v.coerceIn(0f, maxY) / maxY) * h).coerceIn(1.5f, h - 1.5f)
+                    if (i == 0) {
+                        linePath.moveTo(x, y)
+                        areaPath.moveTo(x, h)
+                        areaPath.lineTo(x, y)
+                    } else {
+                        val prevX = ((i - 1).toFloat() / (samples.size - 1)) * w
+                        val prevY = (h - (samples[i - 1].coerceIn(0f, maxY) / maxY) * h).coerceIn(1.5f, h - 1.5f)
+                        val midX = (prevX + x) * 0.5f
+                        linePath.cubicTo(midX, prevY, midX, y, x, y)
+                        areaPath.cubicTo(midX, prevY, midX, y, x, y)
+                    }
+                    lastX = x
+                    lastY = y
+                }
+                areaPath.lineTo(w, h)
+                areaPath.close()
+
+                val fillTop = if (tokens.isProTitanium) spectralMid.copy(alpha = 0.20f) else accent.copy(alpha = 0.22f)
+                drawPath(
+                    path = areaPath,
+                    brush = Brush.verticalGradient(listOf(fillTop, Color.Transparent), startY = 0f, endY = h)
+                )
+                if (tokens.isProTitanium) {
+                    drawPath(
+                        path = linePath,
+                        brush = spectralBrush,
+                        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                } else {
+                    drawPath(
+                        path = linePath,
+                        color = accent,
+                        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+                drawCircle(liveDotColor, radius = 2.dp.toPx(), center = Offset(lastX, lastY))
+            }
+
+            Text(
+                text = formatCockpitSlimPowerTemp(snapshot),
+                style = MaterialTheme.typography.labelSmall.technicalMonospace().copy(fontSize = 9.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
 }
 
 /**
@@ -1180,6 +1397,102 @@ private fun FullscreenModeSelector(state: ModernSidebarController, tokens: Prism
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PrismCameraSensitivityCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    var sensitivity by remember {
+        mutableFloatStateOf(normalizeCameraSensitivity(state.activity.getControlsCameraSensitivity()))
+    }
+    LaunchedEffect(state.opened, state.selected) {
+        if (state.opened && state.selected == R.id.LLSubInput) {
+            sensitivity = normalizeCameraSensitivity(state.activity.getControlsCameraSensitivity())
+        }
+    }
+    val isDefault = isDefaultCameraSensitivity(sensitivity)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = uiStr(R.string.sidebar_camera_sensitivity),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!isDefault) {
+                        Surface(
+                            onClick = {
+                                sensitivity = CAMERA_SENSITIVITY_DEFAULT
+                                state.activity.setControlsCameraSensitivity(CAMERA_SENSITIVITY_DEFAULT)
+                            },
+                            shape = CircleShape,
+                            color = tokens.segmentedTrackColor,
+                            border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = uiStr(R.string.sidebar_camera_sensitivity_reset),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = uiStr(R.string.sidebar_camera_sensitivity_reset),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = formatCameraSensitivity(sensitivity),
+                        style = MaterialTheme.typography.labelMedium.technicalMonospace(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDefault) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
+            }
+            AtelierSlider(
+                value = sensitivity,
+                onValueChange = { raw ->
+                    val snapped = normalizeCameraSensitivity(raw)
+                    if (snapped != sensitivity) {
+                        sensitivity = snapped
+                        state.activity.setControlsCameraSensitivity(snapped)
+                    }
+                },
+                valueRange = CAMERA_SENSITIVITY_MIN..CAMERA_SENSITIVITY_MAX,
+                steps = 21,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

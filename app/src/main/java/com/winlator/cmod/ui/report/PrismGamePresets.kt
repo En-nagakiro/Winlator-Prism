@@ -20,7 +20,6 @@ import com.winlator.cmod.core.PrismCrashRecovery
 import com.winlator.cmod.core.PrismHardwareTuning
 import com.winlator.cmod.core.VramTier
 import com.winlator.cmod.fexcore.FEXCorePreset
-import com.winlator.cmod.inputcontrols.ControlsProfile
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import okhttp3.OkHttpClient
 import org.json.JSONArray
@@ -1224,47 +1223,15 @@ object PrismGamePresets {
         if (prevAppliedCtrl.isNotEmpty() && trimmed == prevAppliedCtrl) return true
         val id = trimmed.toIntOrNull() ?: return false
         if (id in 1..2 || id in 101..111) return true
-        if (context != null && hasBuiltinControlsMetadata(context, id)) {
-            return true
-        }
-        return false
-    }
-
-    private fun hasBuiltinControlsMetadata(context: Context, profileId: Int): Boolean {
-        return runCatching {
-            val file = ControlsProfile.getProfileFile(context.applicationContext, profileId)
-            if (!file.isFile) return@runCatching false
-            val obj = JSONObject(file.readText(StandardCharsets.UTF_8))
-            obj.optString("profileKey", "").isNotBlank() || obj.optInt("builtinVersion", 0) > 0
-        }.getOrDefault(false)
-    }
-
-    internal fun resolveControlsProfileIdByKey(context: Context, ctrlKey: String): Int {
-        val canonical = normalizeControlsProfileKey(ctrlKey) ?: return 0
-        val appCtx = context.applicationContext ?: context
-        runCatching { InputControlsManager(appCtx).loadProfiles(false) }
-        val profilesDir = InputControlsManager.getProfilesDir(appCtx)
-        profilesDir.listFiles()?.forEach { file ->
-            if (!file.isFile || !file.name.endsWith(".icp", ignoreCase = true)) return@forEach
-            val matchedId = runCatching {
-                val obj = JSONObject(file.readText(StandardCharsets.UTF_8))
-                val key = normalizeControlsProfileKey(obj.optString("profileKey", ""))
-                if (key == canonical) obj.optInt("id", 0) else 0
-            }.getOrDefault(0)
-            if (matchedId > 0) return matchedId
-        }
-        runCatching {
-            val assetDir = "inputcontrols/profiles"
-            appCtx.assets.list(assetDir)?.forEach { name ->
-                if (!name.endsWith(".icp", ignoreCase = true)) return@forEach
-                val text = appCtx.assets.open("$assetDir/$name").bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                val obj = JSONObject(text)
-                val key = normalizeControlsProfileKey(obj.optString("profileKey", ""))
-                val id = obj.optInt("id", 0)
-                if (key == canonical && id > 0) return id
+        if (context != null) {
+            val profile = runCatching {
+                InputControlsManager(context.applicationContext).getProfile(id)
+            }.getOrNull()
+            if (profile != null && (!profile.profileKey.isNullOrBlank() || profile.builtinVersion > 0)) {
+                return true
             }
         }
-        return 0
+        return false
     }
 
     private fun seedMissingDxWrapperKeys(dxCfg: KeyValueSet) {
@@ -1766,7 +1733,7 @@ object PrismGamePresets {
                 shortcut.putExtra(EXTRA_CONTROLS_PROFILE_KEY, ctrlKey)
                 if (canReplaceControls && context != null) {
                     val resolvedId = runCatching {
-                        resolveControlsProfileIdByKey(context, ctrlKey)
+                        InputControlsManager(context.applicationContext).resolveProfileIdByKey(ctrlKey)
                     }.getOrDefault(0)
                     if (resolvedId > 0) {
                         appliedControlsId = resolvedId.toString()

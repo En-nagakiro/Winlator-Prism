@@ -136,7 +136,7 @@ public final class RuntimeAssetExtractor {
 
         boolean useDRI3 = preferences.getBoolean("use_dri3", true);
         if (!useDRI3) {
-            envVars.put("MESA_VK_WSI_DEBUG", "sw");
+            envVars.mergeTokens("MESA_VK_WSI_DEBUG", "sw", ",");
         }
 
         envVars.put("VK_ICD_FILENAMES", imageFs.getShareDir() + "/vulkan/icd.d/wrapper_icd.aarch64.json");
@@ -205,7 +205,7 @@ public final class RuntimeAssetExtractor {
         envVars.put("WRAPPER_RESOURCE_TYPE", resourceType);
 
         String syncFrame = getGraphicsDriverOption(graphicsDriverConfig, "syncFrame", "0");
-        if ("1".equals(syncFrame)) envVars.put("MESA_VK_WSI_DEBUG", "forcesync");
+        if ("1".equals(syncFrame)) envVars.mergeTokens("MESA_VK_WSI_DEBUG", "forcesync", ",");
 
         String disablePresentWait = getGraphicsDriverOption(graphicsDriverConfig, "disablePresentWait", "0");
         if (disablePresentWait.isEmpty()) disablePresentWait = "0";
@@ -336,22 +336,86 @@ public final class RuntimeAssetExtractor {
             TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
                     "ddrawrapper/nglide.tzst", windowsDir, onExtractFileListener);
 
-            if ("none".equalsIgnoreCase(ddrawrapper)) {
+            if ("none".equalsIgnoreCase(ddrawrapper) || "wined3d".equalsIgnoreCase(ddrawrapper)) {
                 Log.d(DX_TAG, "No DDRaw wrapper has been selected, restoring original ddraw files");
                 restoreOriginalDllFiles(imageFs, wineInfo, "ddraw.dll", "d3dimm.dll");
             } else {
-                if (ddrawrapper.equals("cnc-ddraw")) {
-                    envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
-                }
-                Log.d(DX_TAG, "Extracting ddrawrapper " + ddrawrapper);
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
-                        "ddrawrapper/" + ddrawrapper + ".tzst", windowsDir, onExtractFileListener);
+                extractDDrawWrapperArchive(ddrawrapper, windowsDir, envVars, onExtractFileListener);
             }
 
             Log.d(DX_TAG, "Finished extraction of DXVK wrapper files, version: " + dxwrapper);
         } else if (dxwrapper.contains("wined3d")) {
             Log.d(DX_TAG, "Restoring original DLL files for wined3d.");
             restoreOriginalDllFiles(imageFs, wineInfo, dlls);
+
+            String[] parts = dxwrapper.split(";", -1);
+            String ddrawrapper = parts.length > 1 && !parts[1].isEmpty()
+                    ? parts[1] : Container.DEFAULT_DDRAWRAPPER;
+            if (!"none".equalsIgnoreCase(ddrawrapper) && !"wined3d".equalsIgnoreCase(ddrawrapper)) {
+                extractDDrawWrapperArchive(ddrawrapper, windowsDir, envVars, onExtractFileListener);
+            }
+        }
+    }
+
+    private void extractDDrawWrapperArchive(
+            @Nullable String ddrawrapper,
+            @NonNull File windowsDir,
+            @NonNull EnvVars envVars,
+            @Nullable OnExtractFileListener onExtractFileListener) {
+        if (ddrawrapper == null || ddrawrapper.isEmpty()) return;
+        if (shouldExportCncDdrawConfig(ddrawrapper)) {
+            envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
+        }
+        Log.d(DX_TAG, "Extracting ddrawrapper " + ddrawrapper);
+        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                "ddrawrapper/" + ddrawrapper + ".tzst", windowsDir, onExtractFileListener);
+    }
+
+    public static String resolveEffectiveDxWrapperCacheKey(
+            @Nullable String baseDxWrapper,
+            @Nullable KeyValueSet dxwrapperConfig) {
+        if (baseDxWrapper == null || baseDxWrapper.isEmpty()) return "";
+        String ddrawrapper = dxwrapperConfig != null ? dxwrapperConfig.get("ddrawrapper") : "";
+        if (ddrawrapper == null || ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
+        if (baseDxWrapper.contains("dxvk")) {
+            String dxvkVer = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
+            if (dxvkVer == null || dxvkVer.isEmpty()) dxvkVer = DefaultVersion.DXVK;
+            String vkd3dVer = dxwrapperConfig != null ? dxwrapperConfig.get("vkd3dVersion") : "";
+            if (vkd3dVer == null || vkd3dVer.isEmpty()) vkd3dVer = DefaultVersion.VKD3D;
+            return "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawrapper;
+        }
+        if (baseDxWrapper.contains("wined3d")) {
+            return "wined3d;" + ddrawrapper;
+        }
+        return baseDxWrapper;
+    }
+
+    public static boolean shouldExportCncDdrawConfig(@Nullable String ddrawrapper) {
+        return ddrawrapper != null && "cnc-ddraw".equalsIgnoreCase(ddrawrapper.trim());
+    }
+
+    public static void applyImmediatePresentImageCount(
+            @Nullable EnvVars envVars,
+            @Nullable java.util.Map<String, String> graphicsDriverConfig) {
+        if (envVars == null || graphicsDriverConfig == null) return;
+        applyImmediatePresentImageCountForMode(envVars, graphicsDriverConfig.get("presentMode"));
+    }
+
+    public static void applyImmediatePresentImageCount(
+            @Nullable EnvVars envVars,
+            @Nullable KeyValueSet graphicsDriverConfig) {
+        if (envVars == null || graphicsDriverConfig == null) return;
+        applyImmediatePresentImageCountForMode(envVars, graphicsDriverConfig.get("presentMode"));
+    }
+
+    private static void applyImmediatePresentImageCountForMode(
+            @Nullable EnvVars envVars,
+            @Nullable String presentMode) {
+        if (envVars == null || presentMode == null) return;
+        if (!presentMode.toLowerCase(Locale.ROOT).contains("immediate")) return;
+        String existing = envVars.get("WRAPPER_MAX_IMAGE_COUNT").trim();
+        if (existing.isEmpty() || "0".equals(existing)) {
+            envVars.put("WRAPPER_MAX_IMAGE_COUNT", "1");
         }
     }
 
