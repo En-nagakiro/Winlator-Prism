@@ -18,6 +18,16 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 
 ---
 
+## 界面与实机预览
+
+![游戏库、187 款预设与详情页](docs/screenshots/01-library-presets.jpg)
+
+![动作游戏双拇指渐隐键位实机](docs/screenshots/02-touch-gameplay.jpg)
+
+![自适应侧边栏、原生中文输入法与性能报告](docs/screenshots/03-sidebar-ime-report.jpg)
+
+---
+
 ## 主要功能
 
 - **钛白 / 钛黑默认外观与多主题切换**：默认跟随系统深浅色在「钛白 / 钛黑」间切换，保留「象牙白 / 炭黑 / 纯黑 OLED / 深蓝 / 深红 / 深紫」等配色；无底栏顶部胶囊导航，完整支持中文与英文界面。
@@ -38,7 +48,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 
 ## 安装与使用
 
-1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 下载 `Winlator_Prism_5.0_v2.0.apk` 并安装（包名 `com.winlator.prism`）。
+1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 或 [CNB 国内镜像（免登录直链）](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases) 下载 `Winlator_Prism_5.0_v2.0.apk` 并安装（包名 `com.winlator.prism`）。
 2. 首次启动按引导完成 GPU 驱动自动探测、存储访问权限与前台保活/忽略电池优化授权，避免系统后台清理运行中的容器。
 3. 在「游戏库」点击右上角 `+` 添加本地 `.exe`，或登录 Steam / GOG / itch.io 安装游戏。本地游戏建议放在纯英文目录中，减少路径编码错误。
 4. 遇到闪退、黑屏、无背景音乐或中文乱码时，可在游戏详情页使用「游戏预设」「运行库 / BGM」或局内侧边栏的「黑屏 / 兼容修复」。
