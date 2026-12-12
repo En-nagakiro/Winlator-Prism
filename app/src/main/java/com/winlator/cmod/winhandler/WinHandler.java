@@ -71,6 +71,7 @@ public class WinHandler {
     private static final int OSC_DEVICE_ID = -1;
     private FakeInputWriter[] writers = new FakeInputWriter[MAX_CONTROLLERS];
     private Map<Integer, Integer> deviceToSlot = new HashMap<>();
+    private Map<String, Integer> descriptorToSlot = new HashMap<>();
     private Set<Integer> usedSlots = new HashSet<>();
     private String fakeInputBasePath;
     private LocalServerSocket vibrationServer;
@@ -118,6 +119,7 @@ public class WinHandler {
         inputManager.registerInputDeviceListener(inputDeviceListener, null);
 
         preferences = PreferenceManager.getDefaultSharedPreferences(activity.getBaseContext());
+        xinputDisabled = preferences.getBoolean("xinput_toggle", false);
 
         for (int i = 0; i < MAX_CONTROLLERS; i++) {
             vibrationEnabledSlots[i] = preferences.getBoolean("vibration_slot_" + i, true);
@@ -609,6 +611,10 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     public void sendGamepadState() {
+        if (xinputDisabled) {
+            releaseSlot(OSC_DEVICE_ID);
+            return;
+        }
         final ControlsProfile profile = activity.getInputControlsView().getProfile();
         if (profile == null) {
             releaseSlot(OSC_DEVICE_ID);
@@ -633,6 +639,10 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     public void sendGamepadState(ExternalController controller) {
         if (controller == null)
             return;
+        if (xinputDisabled) {
+            releaseSlot(controller.getDeviceId());
+            return;
+        }
 
         int devId = controller.getDeviceId();
         synchronized (this) {
@@ -665,15 +675,34 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         return slot == 0;
     }
 
+    private static String resolveDeviceDescriptor(int deviceId) {
+        if (deviceId <= 0) return null;
+        InputDevice device = InputDevice.getDevice(deviceId);
+        if (device == null) return null;
+        String desc = ExternalController.getDeviceDescriptor(device);
+        return (desc != null && !desc.isEmpty()) ? desc : null;
+    }
+
     private synchronized int assignSlot(int deviceId) {
         Integer existing = deviceToSlot.get(deviceId);
         if (existing != null)
             return existing;
 
+        String descriptor = resolveDeviceDescriptor(deviceId);
+        if (descriptor != null) {
+            Integer sharedSlot = descriptorToSlot.get(descriptor);
+            if (sharedSlot != null && usedSlots.contains(sharedSlot)) {
+                deviceToSlot.put(deviceId, sharedSlot);
+                Log.d("WinHandler", "Reused slot " + sharedSlot + " for composite device " + deviceId);
+                return sharedSlot;
+            }
+        }
+
         for (int slot = 0; slot < MAX_CONTROLLERS; slot++) {
             if (!usedSlots.contains(slot)) {
                 usedSlots.add(slot);
                 deviceToSlot.put(deviceId, slot);
+                if (descriptor != null) descriptorToSlot.put(descriptor, slot);
                 if (fakeInputBasePath != null) {
                     if (writers[slot] == null || !writers[slot].isOpen()) {
                         writers[slot] = new FakeInputWriter(fakeInputBasePath, slot);
@@ -693,7 +722,17 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
     private synchronized void releaseSlot(int deviceId) {
         Integer slot = deviceToSlot.remove(deviceId);
+        controllers.remove(deviceId);
         if (slot != null) {
+            boolean stillShared = deviceToSlot.containsValue(slot);
+            if (stillShared) {
+                Log.d("WinHandler", "Composite node " + deviceId + " disconnected; slot " + slot + " still active.");
+                return;
+            }
+            Iterator<Map.Entry<String, Integer>> it = descriptorToSlot.entrySet().iterator();
+            while (it.hasNext()) {
+                if (slot.equals(it.next().getValue())) it.remove();
+            }
             if (fallbackSlot == slot) fallbackSlot = -1;
             if (writers[slot] != null) {
                 if (shouldKeepSlotAliveOnRelease(slot)) {
@@ -706,7 +745,6 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
                 }
             }
             usedSlots.remove(slot);
-            controllers.remove(deviceId);
             Log.d("WinHandler", "Device " + deviceId + " disconnected (or OSC disabled). Slot released: " + slot);
         }
     }
@@ -737,6 +775,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
             }
         }
         deviceToSlot.clear();
+        descriptorToSlot.clear();
         usedSlots.clear();
         controllers.clear();
         fallbackSlot = -1;

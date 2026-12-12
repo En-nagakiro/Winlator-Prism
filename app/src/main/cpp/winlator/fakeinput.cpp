@@ -137,6 +137,7 @@ std::atomic<int (*)(int, const char *, int, ...)> my_openat{nullptr};
 std::atomic<int (*)(const char *, struct stat *)> my_stat{nullptr};
 std::atomic<int (*)(int, struct stat *)> my_fstat{nullptr};
 std::atomic<int (*)(const char *, struct dirent ***, int (*)(const struct dirent *), int (*)(const struct dirent **, const struct dirent **))> my_scandir{nullptr};
+std::atomic<DIR *(*)(const char *)> my_opendir{nullptr};
 std::atomic<int (*)(int, const char *, uint32_t)> my_inotify_add_watch{nullptr};
 std::atomic<int (*)(int)> my_close{nullptr};
 std::atomic<ssize_t (*)(int, const void *, size_t)> my_write{nullptr};
@@ -251,6 +252,7 @@ static void library_init() {
     (void)resolve_next(my_stat, "stat");
     (void)resolve_next(my_fstat, "fstat");
     (void)resolve_next(my_scandir, "scandir");
+    (void)resolve_next(my_opendir, "opendir");
     (void)resolve_next(my_inotify_add_watch, "inotify_add_watch");
     (void)resolve_next(my_close, "close");
     (void)resolve_next(my_write, "write");
@@ -306,7 +308,7 @@ EXPORT int open(const char *pathname, int flags, ...) {
                 pathname = allocated_path;
                 isFromInput = true;
             }
-        } else if (!strcmp(pathname, "/dev/input")) {
+        } else if (!strcmp(pathname, "/dev/input") || !strcmp(pathname, "/dev/input/")) {
             pathname = get_hook_dir();
         }
     }
@@ -350,7 +352,7 @@ EXPORT int openat(int dirfd, const char *pathname, int flags, ...) {
                 pathname = allocated_path;
                 isFromInput = true;
             }
-        } else if (!strcmp(pathname, "/dev/input")) {
+        } else if (!strcmp(pathname, "/dev/input") || !strcmp(pathname, "/dev/input/")) {
             pathname = get_hook_dir();
         }
     }
@@ -386,7 +388,7 @@ EXPORT int stat(const char *pathname, struct stat *statbuf) {
                 pathname = allocated_path;
                 event_number = get_event_number(get_event(allocated_path));
             }
-        } else if (!strcmp(pathname, "/dev/input")) {
+        } else if (!strcmp(pathname, "/dev/input") || !strcmp(pathname, "/dev/input/")) {
             pathname = get_hook_dir();
         }
     }
@@ -422,7 +424,7 @@ EXPORT int scandir(const char *dirp, struct dirent ***namelist,
                    int (*compar)(const struct dirent **, const struct dirent **)) {
     auto real_scandir = resolve_next(my_scandir, "scandir");
 
-    if (dirp && !strcmp(dirp, "/dev/input")) {
+    if (dirp && (!strcmp(dirp, "/dev/input") || !strcmp(dirp, "/dev/input/"))) {
         dirp = get_hook_dir();
     }
 
@@ -431,6 +433,20 @@ EXPORT int scandir(const char *dirp, struct dirent ***namelist,
         return -1;
     }
     return real_scandir(dirp, namelist, filter, compar);
+}
+
+EXPORT DIR *opendir(const char *name) {
+    auto real_opendir = resolve_next(my_opendir, "opendir");
+
+    if (name && (!strcmp(name, "/dev/input") || !strcmp(name, "/dev/input/"))) {
+        name = get_hook_dir();
+    }
+
+    if (!real_opendir) {
+        errno = ENOSYS;
+        return nullptr;
+    }
+    return real_opendir(name);
 }
 
 EXPORT int inotify_add_watch(int fd, const char *pathname, uint32_t mask) {
@@ -443,7 +459,7 @@ EXPORT int inotify_add_watch(int fd, const char *pathname, uint32_t mask) {
             if (allocated_path) {
                 pathname = allocated_path;
             }
-        } else if (!strcmp(pathname, "/dev/input")) {
+        } else if (!strcmp(pathname, "/dev/input") || !strcmp(pathname, "/dev/input/")) {
             pathname = get_hook_dir();
         }
     }

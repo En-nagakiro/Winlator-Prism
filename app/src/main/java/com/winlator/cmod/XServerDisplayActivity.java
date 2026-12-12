@@ -5,9 +5,6 @@ import static com.winlator.cmod.core.AppUtils.showToast;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.graphics.Rect;
 import android.graphics.Color;
@@ -51,7 +48,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
-import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.GravityCompat;
@@ -287,16 +283,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private GuestProgramLauncherComponent guestProgramLauncherComponent;
     private EnvVars overrideEnvVars;
-
-    private void createNotifcationChannel() {
-        String name = "Winlator";
-        String description = com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_winlator_xserver_messages);
-        int importance = NotificationManager.IMPORTANCE_HIGH;
-        NotificationChannel channel = new NotificationChannel(NOTIFICATION_CHANNEL_ID, name, importance);
-        channel.setDescription(description);
-        NotificationManager notificationManager = getSystemService(NotificationManager.class);
-        notificationManager.createNotificationChannel(channel);
-    }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
@@ -653,6 +639,23 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean removeLoadingBarWhenBootingGames = PreferenceManager.getDefaultSharedPreferences(this)
                 .getBoolean("remove_loading_bar_when_booting_games", false);
+        String launchDisplayLabel = isNativeX11Enabled() ? "X++" : "X11";
+        boolean launchUseDisplayX = isDisplayXEnabled();
+        boolean launchUseEgl = !launchUseDisplayX && (shortcut != null
+                ? shortcut.getRendererNative()
+                : container.getRendererNative());
+        String launchRendererLabel = launchUseDisplayX ? "DisplayX" : (launchUseEgl ? "EGL" : "Vulkan");
+        String launchRendererDriverId = shortcut != null
+                ? shortcut.getRendererDriverId()
+                : container.getRendererDriverId();
+        boolean nonSystemRendererDriver = launchRendererDriverId != null
+                && !launchRendererDriverId.trim().isEmpty()
+                && !"system".equalsIgnoreCase(launchRendererDriverId.trim());
+        preloaderDialog.setLaunchDiagnosticContext(
+                com.winlator.cmod.ui.PrismLaunchStages.buildDiagnosticSummary(
+                        launchDisplayLabel, launchRendererLabel, graphicsDriver, launchRendererDriverId),
+                nonSystemRendererDriver
+        );
         preloaderDialog.setLaunchCancel(() -> {
             if (exiting.get()) return;
             launchCancelled = true;
@@ -768,22 +771,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
         }
 
-        createNotifcationChannel();
-
-        Intent notificationIntent = new Intent(this, XServerDisplayActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent,
-                PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_ab_gear_0011)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running, do not kill or swipe this notification")
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(false)
-                .setOngoing(true)
-                .addAction(R.drawable.icon_exit, "Exit", com.winlator.cmod.services.NotificationService.exitPendingIntent(this));
-
-        NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, builder.build());
+        // Keep a single localized foreground notification managed by NotificationService
+        // (including direct shortcut launches that bypass MainActivity) and clear any legacy ID.
+        NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
+        com.winlator.cmod.services.NotificationService.ensureStarted(this);
 
         Runnable runnable = () -> {
             if (exiting.get() || isFinishing() || isDestroyed()) return;
@@ -1467,6 +1458,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container);
         WineUtils.ensureChineseFontSupport(this, container);
+        com.winlator.cmod.core.WineAudioCompatPatcher.ensureMsacm32FormatSuggestCompatibility(
+                this, container, imageFs.getWinePath());
+        com.winlator.cmod.core.WineAudioCompatPatcher.ensureQuartzDirectSoundFocusCompatibility(
+                this, container, imageFs.getWinePath());
 
         int inputType = container.getInputType();
         if (shortcut != null) {
@@ -3797,29 +3792,27 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        boolean handledByInputControls = false;
         boolean handledByWinHandler = false;
         boolean handledByTouchpadView = false;
 
-        if (winHandler != null) {
+        if (inputControlsView != null && ExternalController.isJoystickDevice(event)) {
+            handledByInputControls = inputControlsView.onGenericMotionEvent(event);
+        }
+
+        if (!handledByInputControls && winHandler != null) {
             handledByWinHandler = winHandler.onGenericMotionEvent(event);
-            if (handledByWinHandler) {
-
-            }
         }
 
-        if (touchpadView != null) {
+        if (!handledByInputControls && !handledByWinHandler && touchpadView != null) {
             handledByTouchpadView = touchpadView.onExternalMouseEvent(event);
-            if (handledByTouchpadView) {
-
-            }
         }
 
-        boolean handledBySuper = super.dispatchGenericMotionEvent(event);
-        if (!handledBySuper) {
-
+        if (handledByInputControls || handledByWinHandler || handledByTouchpadView) {
+            return true;
         }
 
-        return handledByWinHandler || handledByTouchpadView || handledBySuper;
+        return super.dispatchGenericMotionEvent(event);
     }
 
     private static final int RECAPTURE_DELAY_MS = 10000;

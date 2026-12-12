@@ -29,7 +29,9 @@
     <string name="prism_adv_hint_dx_refresh">Paces presentation to display refresh to smooth frametimes.</string>
     <string name="prism_adv_hint_dx_hdr">Enable only on HDR displays with HDR-capable titles.</string>
     <string name="prism_adv_hint_present_mode">fifo prevents tearing; mailbox lowers latency.</string>
-    <string name="prism_adv_hint_renderer_driver">Vulkan driver used by the display compositor.</string>
+    <string name="prism_adv_hint_renderer_driver">Host X11 compositor driver; keep System (Turnip can hang container launch).</string>
+    <string name="prism_adv_warn_renderer_driver_non_system">Non-System compositor driver may stall launch at Start Window.</string>
+    <string name="prism_adv_action_reset_system">Reset to System</string>
     <string name="prism_adv_hint_texture_filter">Upscaling filter; FSR / SGSR sharpen lower resolutions.</string>
     <string name="prism_adv_hint_gl_driver">Freedreno for Snapdragon open drivers; Zink translates to Vulkan.</string>
     <string name="prism_adv_hint_freedreno_ver">OpenGL Mesa build used with Freedreno; keep Bundled by default.</string>
@@ -257,6 +259,15 @@
     <string name="prism_launch_stage_window">Start Window</string>
     <string name="prism_launch_cancel">Cancel Launch</string>
     <string name="prism_launch_eyebrow">LAUNCHING SESSION</string>
+    <string name="prism_launch_slow_title">Still waiting for game window…</string>
+    <string name="prism_launch_slow_wine_exited">Wine process exited before opening a window.</string>
+    <string name="prism_launch_slow_tip_renderer">Renderer Driver is not System — switch it back to System in settings.</string>
+    <string name="prism_launch_slow_tip_general">Try X11 display, keep Renderer Driver on System, or enable logs in Settings (Winlator/logs).</string>
+
+    <string name="prism_store_folder_saf_hint">Android 11+ blocks selecting storage root or Download directly. Enter a subfolder first, or enter a path below.</string>
+    <string name="prism_store_folder_path_label">Folder path</string>
+    <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
+    <string name="prism_store_folder_apply">Apply Path</string>
 
     <string name="prism_cockpit_live_fps">LIVE TELEMETRY</string>
     <string name="prism_sidebar_fps_15s">15s FPS</string>

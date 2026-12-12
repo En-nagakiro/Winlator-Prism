@@ -199,7 +199,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     public ExternalController getController(int deviceId) {
         InputDevice device = InputDevice.getDevice(deviceId);
         if (!ExternalController.isGameController(device)) return null;
-        return getController(device.getDescriptor());
+        return getController(ExternalController.getDeviceDescriptor(device));
     }
 
     @NonNull

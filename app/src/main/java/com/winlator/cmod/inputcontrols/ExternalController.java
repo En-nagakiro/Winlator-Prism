@@ -178,16 +178,30 @@ public class ExternalController {
         return obj instanceof ExternalController ? Objects.equals(((ExternalController) obj).id, this.id) : super.equals(obj);
     }
 
+    static boolean shouldUseRxRyForRightStick(InputDevice device, int source) {
+        if (device == null) return false;
+        InputDevice.MotionRange rxRange = findMotionRange(device, MotionEvent.AXIS_RX, source);
+        InputDevice.MotionRange ryRange = findMotionRange(device, MotionEvent.AXIS_RY, source);
+        if (rxRange == null) return false;
+        InputDevice.MotionRange zRange = findMotionRange(device, MotionEvent.AXIS_Z, source);
+        if (zRange == null) return true;
+        if (ryRange != null) {
+            InputDevice.MotionRange rzRange = findMotionRange(device, MotionEvent.AXIS_RZ, source);
+            // If AXIS_Z is unipolar [0, 1] (used as a trigger) or AXIS_RZ is absent, right stick lives on RX/RY.
+            if (rzRange == null || zRange.getMin() >= -0.1f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void processJoystickInput(MotionEvent event, int historyPos) {
         state.thumbLX = getCenteredAxis(event, MotionEvent.AXIS_X, historyPos);
         state.thumbLY = getCenteredAxis(event, MotionEvent.AXIS_Y, historyPos);
 
         InputDevice device = event.getDevice();
         int source = event.getSource();
-        boolean useRxRyForRightStick = device != null
-                && findMotionRange(device, MotionEvent.AXIS_Z, source) == null
-                && findMotionRange(device, MotionEvent.AXIS_RX, source) != null;
-        if (useRxRyForRightStick) {
+        if (shouldUseRxRyForRightStick(device, source)) {
             state.thumbRX = getCenteredAxis(event, MotionEvent.AXIS_RX, historyPos);
             state.thumbRY = getCenteredAxis(event, MotionEvent.AXIS_RY, historyPos);
         } else {
@@ -199,10 +213,10 @@ public class ExternalController {
             float axisX = getCenteredAxis(event, MotionEvent.AXIS_HAT_X, historyPos);
             float axisY = getCenteredAxis(event, MotionEvent.AXIS_HAT_Y, historyPos);
 
-            state.dpad[0] = axisY == -1.0f && Math.abs(state.thumbLY) < ControlElement.STICK_DEAD_ZONE;
-            state.dpad[1] = axisX == 1.0f && Math.abs(state.thumbLX) < ControlElement.STICK_DEAD_ZONE;
-            state.dpad[2] = axisY == 1.0f && Math.abs(state.thumbLY) < ControlElement.STICK_DEAD_ZONE;
-            state.dpad[3] = axisX == -1.0f && Math.abs(state.thumbLX) < ControlElement.STICK_DEAD_ZONE;
+            state.dpad[0] = axisY <= -0.5f;
+            state.dpad[1] = axisX >= 0.5f;
+            state.dpad[2] = axisY >= 0.5f;
+            state.dpad[3] = axisX <= -0.5f;
         }
     }
 
@@ -524,16 +538,16 @@ public class ExternalController {
 
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
-                state.dpad[0] = pressed && Math.abs(state.thumbLY) < ControlElement.STICK_DEAD_ZONE;
+                state.dpad[0] = pressed;
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                state.dpad[1] = pressed && Math.abs(state.thumbLX) < ControlElement.STICK_DEAD_ZONE;
+                state.dpad[1] = pressed;
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                state.dpad[2] = pressed && Math.abs(state.thumbLY) < ControlElement.STICK_DEAD_ZONE;
+                state.dpad[2] = pressed;
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                state.dpad[3] = pressed && Math.abs(state.thumbLX) < ControlElement.STICK_DEAD_ZONE;
+                state.dpad[3] = pressed;
                 return true;
         }
         return false;
@@ -739,23 +753,77 @@ public class ExternalController {
         return isControllerCandidate(device) && !isBlocked(getDeviceDescriptor(device));
     }
 
+    private static boolean isSystemNonGamepadName(String lowerName) {
+        if (lowerName == null || lowerName.isEmpty()) return false;
+        if ("uinput-xiaomi".equals(lowerName) || "ui-input-xiaomi".equals(lowerName)) return true;
+        return lowerName.contains("uinput-fpc")
+                || lowerName.contains("uinput-goodix")
+                || lowerName.contains("uinput-silead")
+                || lowerName.contains("uinput-nav")
+                || lowerName.contains("fingerprint")
+                || lowerName.contains("sec_e-pen")
+                || lowerName.contains("wacom")
+                || lowerName.contains("stylus")
+                || lowerName.contains("touchscreen")
+                || lowerName.contains("gpio-keys")
+                || lowerName.contains("qpnp_pon")
+                || lowerName.contains("pmic_pwrkey")
+                || lowerName.contains("hbtp_vm")
+                || lowerName.contains("headset")
+                || lowerName.contains("earphone")
+                || lowerName.contains("avrcp");
+    }
+
+    private static boolean isLikelyThirdPartyGamepadName(String lowerName) {
+        if (lowerName == null || lowerName.isEmpty()) return false;
+        return lowerName.contains("gamepad")
+                || lowerName.contains("joystick")
+                || lowerName.contains("controller")
+                || lowerName.contains("gamesir")
+                || lowerName.contains("flydigi")
+                || lowerName.contains("beitong")
+                || lowerName.contains("8bitdo")
+                || lowerName.contains("bigbigwon")
+                || lowerName.contains("gulikit")
+                || lowerName.contains("mobapad")
+                || lowerName.contains("kishi")
+                || lowerName.contains("backbone")
+                || lowerName.contains("ipega")
+                || lowerName.contains("mocute")
+                || lowerName.contains("shanwan");
+    }
+
+    private static boolean hasAnyGamepadKeys(InputDevice device) {
+        for (boolean present : device.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_2)) {
+            if (present) return true;
+        }
+        return false;
+    }
+
     private static boolean isControllerCandidate(InputDevice device) {
         if (device == null || device.isVirtual()) return false;
         String name = device.getName();
         String lowerName = name != null ? name.toLowerCase(Locale.ROOT) : "";
-        // Xiaomi's uinput device and fingerprint sensors can advertise gamepad sources even when non-virtual.
-        if ("uinput-xiaomi".equals(lowerName) || "ui-input-xiaomi".equals(lowerName)) return false;
-        if (lowerName.contains("uinput-fpc") || lowerName.contains("fingerprint")) return false;
+        // Reject OEM uinput devices, fingerprint/stylus/button/audio nodes that can advertise gamepad sources.
+        if (isSystemNonGamepadName(lowerName)) return false;
 
         int sources = device.getSources();
         if (isKnownPhysicalGamepad(device, lowerName, sources)) {
             return true;
         }
 
-        // A mouse can advertise a joystick source without acting as a gamepad.
+        // Plain mice can advertise a joystick source; allow composite HID gamepads with mouse/touchpad
+        // only when they advertise gamepad buttons or a known gamepad name.
         boolean hasGamepad = (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;
-        boolean hasJoystick = (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-                && (sources & InputDevice.SOURCE_MOUSE) == 0;
+        boolean hasRawJoystick = (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+        boolean hasMouse = (sources & InputDevice.SOURCE_MOUSE) != 0;
+        boolean hasJoystick = hasRawJoystick && (!hasMouse || isLikelyThirdPartyGamepadName(lowerName) || hasAnyGamepadKeys(device));
         if (!hasGamepad && !hasJoystick) return false;
 
         if (device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
@@ -767,16 +835,7 @@ public class ExternalController {
         for (InputDevice.MotionRange range : device.getMotionRanges()) {
             if ((range.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
         }
-        for (boolean present : device.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
-                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
-                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
-                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
-                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
-                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
-                KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_2)) {
-            if (present) return true;
-        }
-        return false;
+        return hasAnyGamepadKeys(device);
     }
 
     public static boolean isControllerKeyEvent(KeyEvent event) {
@@ -800,14 +859,12 @@ public class ExternalController {
     public float getCenteredAxis(MotionEvent event, int axis, int historyPos) {
         if (axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y) {
             float value = event.getAxisValue(axis);
-            return Math.abs(value) == 1.0f ? value : 0.0f;
+            return Math.abs(value) >= 0.5f ? Math.signum(value) : 0.0f;
         }
 
         InputDevice device = event.getDevice();
         InputDevice.MotionRange range = findMotionRange(device, axis, event.getSource());
-        if (range == null) return 0.0f;
-
-        float flat = range.getFlat();
+        float flat = range != null ? range.getFlat() : 0.0f;
         float value = historyPos < 0 ? event.getAxisValue(axis) : event.getHistoricalAxisValue(axis, historyPos);
 
         if (Math.abs(value) <= flat) return 0.0f;
@@ -834,28 +891,40 @@ public class ExternalController {
     public static int getButtonIdxByKeyCode(int keyCode) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_BUTTON_1:
                 return IDX_BUTTON_A;
             case KeyEvent.KEYCODE_BUTTON_B:
+            case KeyEvent.KEYCODE_BUTTON_2:
                 return IDX_BUTTON_B;
             case KeyEvent.KEYCODE_BUTTON_X:
+            case KeyEvent.KEYCODE_BUTTON_3:
                 return IDX_BUTTON_X;
             case KeyEvent.KEYCODE_BUTTON_Y:
+            case KeyEvent.KEYCODE_BUTTON_4:
                 return IDX_BUTTON_Y;
             case KeyEvent.KEYCODE_BUTTON_L1:
+            case KeyEvent.KEYCODE_BUTTON_5:
                 return IDX_BUTTON_L1;
             case KeyEvent.KEYCODE_BUTTON_R1:
+            case KeyEvent.KEYCODE_BUTTON_6:
                 return IDX_BUTTON_R1;
             case KeyEvent.KEYCODE_BUTTON_SELECT:
+            case KeyEvent.KEYCODE_BUTTON_9:
                 return IDX_BUTTON_SELECT;
             case KeyEvent.KEYCODE_BUTTON_START:
+            case KeyEvent.KEYCODE_BUTTON_10:
                 return IDX_BUTTON_START;
             case KeyEvent.KEYCODE_BUTTON_THUMBL:
+            case KeyEvent.KEYCODE_BUTTON_11:
                 return IDX_BUTTON_L3;
             case KeyEvent.KEYCODE_BUTTON_THUMBR:
+            case KeyEvent.KEYCODE_BUTTON_12:
                 return IDX_BUTTON_R3;
             case KeyEvent.KEYCODE_BUTTON_L2:
+            case KeyEvent.KEYCODE_BUTTON_7:
                 return IDX_BUTTON_L2;
             case KeyEvent.KEYCODE_BUTTON_R2:
+            case KeyEvent.KEYCODE_BUTTON_8:
                 return IDX_BUTTON_R2;
             default:
                 return -1;

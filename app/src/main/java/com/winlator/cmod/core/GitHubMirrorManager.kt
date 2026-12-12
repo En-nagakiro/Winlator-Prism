@@ -265,12 +265,74 @@ object GitHubMirrorManager {
         return first + rest
     }
 
+    private val BINARY_ARCHIVE_EXTENSIONS = listOf(
+        ".tar.xz", ".txz", ".xz",
+        ".tar.zst", ".tzst", ".zst",
+        ".tar.gz", ".tgz", ".gz",
+        ".zip", ".7z", ".exe", ".msi", ".cab"
+    )
+
+    private val XZ_MAGIC = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
+    private val ZSTD_MAGIC = byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte())
+    private val GZIP_MAGIC = byteArrayOf(0x1F, 0x8B.toByte())
+    private val SEVENZ_MAGIC = byteArrayOf(0x37, 0x7A, 0xBC.toByte(), 0xAF.toByte(), 0x27, 0x1C)
+    private val ZIP_MAGICS = listOf(
+        byteArrayOf(0x50, 0x4B, 0x03, 0x04),
+        byteArrayOf(0x50, 0x4B, 0x05, 0x06),
+        byteArrayOf(0x50, 0x4B, 0x07, 0x08)
+    )
+
+    private fun prefixMatches(buffer: ByteArray, length: Int, expected: ByteArray): Boolean {
+        val checkLen = minOf(length, buffer.size, expected.size)
+        if (checkLen <= 0) return false
+        for (i in 0 until checkLen) {
+            if (buffer[i] != expected[i]) return false
+        }
+        return true
+    }
+
+    private fun prefixMatchesZstd(buffer: ByteArray, length: Int): Boolean {
+        if (prefixMatches(buffer, length, ZSTD_MAGIC)) return true
+        val checkLen = minOf(length, buffer.size, 4)
+        if (checkLen <= 0) return false
+        if ((buffer[0].toInt() and 0xF0) != 0x50) return false
+        if (checkLen >= 2 && buffer[1] != 0x2A.toByte()) return false
+        if (checkLen >= 3 && buffer[2] != 0x4D.toByte()) return false
+        if (checkLen >= 4 && buffer[3] != 0x18.toByte()) return false
+        return true
+    }
+
     internal fun looksLikeMirrorHtmlError(originalUrl: String, contentType: String?): Boolean {
         if (contentType == null) return false
         val ct = contentType.lowercase(Locale.US)
-        if (!ct.contains("text/html")) return false
-        val lower = originalUrl.lowercase(Locale.US)
-        return !(lower.endsWith(".html") || lower.endsWith(".htm"))
+        val cleanPath = originalUrl.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        if (ct.contains("text/html")) {
+            return !(cleanPath.endsWith(".html") || cleanPath.endsWith(".htm"))
+        }
+        if ((ct.contains("text/plain") || ct.contains("application/json"))
+            && BINARY_ARCHIVE_EXTENSIONS.any { cleanPath.endsWith(it) }
+        ) {
+            return true
+        }
+        return false
+    }
+
+    internal fun looksLikeCorruptArchivePayload(originalUrl: String, buffer: ByteArray, length: Int): Boolean {
+        if (length <= 0) return false
+        val cleanPath = originalUrl.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        return when {
+            cleanPath.endsWith(".tar.xz") || cleanPath.endsWith(".txz") || cleanPath.endsWith(".xz") ->
+                !prefixMatches(buffer, length, XZ_MAGIC)
+            cleanPath.endsWith(".tar.zst") || cleanPath.endsWith(".tzst") || cleanPath.endsWith(".zst") ->
+                !prefixMatchesZstd(buffer, length)
+            cleanPath.endsWith(".zip") ->
+                ZIP_MAGICS.none { prefixMatches(buffer, length, it) }
+            cleanPath.endsWith(".tar.gz") || cleanPath.endsWith(".tgz") || cleanPath.endsWith(".gz") ->
+                !prefixMatches(buffer, length, GZIP_MAGIC)
+            cleanPath.endsWith(".7z") ->
+                !prefixMatches(buffer, length, SEVENZ_MAGIC)
+            else -> false
+        }
     }
 
     internal fun looksLikeHtmlInterceptionBody(originalUrl: String, buffer: ByteArray, length: Int): Boolean {
@@ -372,11 +434,13 @@ object GitHubMirrorManager {
                     resp.close()
                     throw IOException("Mirror stalled at 0 bytes for $targetUrl")
                 }
-                if (looksLikeHtmlInterceptionBody(originalUrl, peekBytes, peekBytes.size)) {
+                if (looksLikeHtmlInterceptionBody(originalUrl, peekBytes, peekBytes.size)
+                    || looksLikeCorruptArchivePayload(originalUrl, peekBytes, peekBytes.size)
+                ) {
                     resp.close()
                     markCandidateUnhealthy(targetUrl, originalUrl)
-                    Log.w(TAG, "Candidate returned disguised HTML interception page ($targetUrl); falling back")
-                    lastException = IOException("Mirror returned HTML interception page from $targetUrl")
+                    Log.w(TAG, "Candidate returned disguised HTML or corrupt archive header ($targetUrl); falling back")
+                    lastException = IOException("Mirror returned invalid archive/HTML payload from $targetUrl")
                     continue
                 }
                 val contentLength = body.contentLength()
@@ -648,8 +712,10 @@ object GitHubMirrorManager {
                             lastProgressMs.set(clockMs())
                             if (!firstChunkChecked) {
                                 firstChunkChecked = true
-                                if (looksLikeHtmlInterceptionBody(originalUrl, buffer, bytesRead)) {
-                                    throw IOException("Mirror returned HTML interception page from $targetUrl")
+                                if (looksLikeHtmlInterceptionBody(originalUrl, buffer, bytesRead)
+                                    || looksLikeCorruptArchivePayload(originalUrl, buffer, bytesRead)
+                                ) {
+                                    throw IOException("Mirror returned invalid archive/HTML payload from $targetUrl")
                                 }
                             }
                             output.write(buffer, 0, bytesRead)

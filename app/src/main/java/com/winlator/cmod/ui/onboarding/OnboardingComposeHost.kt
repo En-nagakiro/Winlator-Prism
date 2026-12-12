@@ -386,7 +386,8 @@ private fun prepareInitialContainer(
                 }
                 put("extraData", JSONObject()
                     .put("simTouchScreen", "1")
-                    .put("softwareDecoding", "1"))
+                    .put("softwareDecoding", "1")
+                    .put("openGlDefaultInitialized", "1"))
             }
 
             manager.createContainerAsync(data, contents) { created ->

@@ -26,16 +26,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -432,6 +435,55 @@ val LocalPrismVisualTokens = staticCompositionLocalOf {
     prismVisualTokens(WinlatorThemeType.TITANIUM_DARK, systemDark = true)
 }
 
+internal object PrismAdaptiveDensity {
+    const val MIN_LANDSCAPE_HEIGHT_DP = 416f
+    const val MIN_LANDSCAPE_WIDTH_DP = 760f
+    const val MIN_PORTRAIT_WIDTH_DP = 384f
+    const val MIN_PORTRAIT_HEIGHT_DP = 680f
+    const val MIN_SCALE = 0.78f
+    const val MIN_FONT_SCALE = 0.85f
+    const val MAX_FONT_SCALE = 1.12f
+
+    fun computeScale(screenWidthDp: Int, screenHeightDp: Int): Float {
+        if (screenWidthDp <= 0 || screenHeightDp <= 0) return 1f
+        val rawScale = if (screenWidthDp > screenHeightDp) {
+            minOf(
+                screenHeightDp / MIN_LANDSCAPE_HEIGHT_DP,
+                screenWidthDp / MIN_LANDSCAPE_WIDTH_DP
+            )
+        } else {
+            minOf(
+                screenWidthDp / MIN_PORTRAIT_WIDTH_DP,
+                screenHeightDp / MIN_PORTRAIT_HEIGHT_DP
+            )
+        }
+        return rawScale.coerceIn(MIN_SCALE, 1f)
+    }
+
+    fun adapt(baseDensity: Density, screenWidthDp: Int, screenHeightDp: Int): Density {
+        val scale = computeScale(screenWidthDp, screenHeightDp)
+        val clampedFontScale = baseDensity.fontScale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+        if (scale >= 0.999f && clampedFontScale == baseDensity.fontScale) return baseDensity
+        return Density(
+            density = baseDensity.density * scale,
+            fontScale = clampedFontScale
+        )
+    }
+}
+
+internal val LocalPrismRawDensity = staticCompositionLocalOf<Density?> { null }
+
+@Composable
+internal fun rememberPrismAdaptiveDensityPair(): Pair<Density, Density> {
+    val current = LocalDensity.current
+    val raw = LocalPrismRawDensity.current ?: current
+    val cfg = LocalConfiguration.current
+    val adapted = remember(raw, cfg.screenWidthDp, cfg.screenHeightDp) {
+        PrismAdaptiveDensity.adapt(raw, cfg.screenWidthDp, cfg.screenHeightDp)
+    }
+    return raw to adapted
+}
+
 internal val WinlatorTypography = Typography(
     displaySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-1.1).sp),
     headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.9).sp),
@@ -474,10 +526,15 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
     val colors = winlatorColorScheme(theme, systemDark)
     val isLight = theme.isLightFor(systemDark)
     val tokens = prismVisualTokens(theme, systemDark)
+    val (rawDensity, adaptedDensity) = rememberPrismAdaptiveDensityPair()
     ConfigureComposeHostFocus()
     HideSystemBars(theme, colors, isLight)
     ApplyLegacyChrome(theme, colors, isLight)
-    CompositionLocalProvider(LocalPrismVisualTokens provides tokens) {
+    CompositionLocalProvider(
+        LocalPrismVisualTokens provides tokens,
+        LocalPrismRawDensity provides rawDensity,
+        LocalDensity provides adaptedDensity
+    ) {
         MaterialTheme(colorScheme = colors, typography = WinlatorTypography, shapes = WinlatorShapes) {
             Surface(
                 color = MaterialTheme.colorScheme.background,

@@ -487,7 +487,7 @@ object PrismGameCompatEngine {
                 shortcut.putExtra("simTouchScreen", "1")
                 shortcut.putExtra("enableRelativeMouse", "0")
                 shortcut.putExtra("frameGen", "0")
-                shortcut.putExtra("screenSize", "1280x720")
+                shortcut.putExtra("screenSize", "1024x768")
                 shortcut.putExtra("fullscreenStretched", "0")
                 val rawDxConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
                 val cfg = KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG)
@@ -498,7 +498,7 @@ object PrismGameCompatEngine {
                 }
                 cfg.put("ddrawrapper", "cnc-ddraw")
                 shortcut.putExtra("dxwrapperConfig", cfg.toString())
-                shortcut.putExtra("wincomponents", "direct3d=1,directsound=0,directmusic=1,directshow=1,directplay=0,xaudio=0,vcrun2010=1")
+                shortcut.putExtra("wincomponents", "direct3d=1,directsound=0,directmusic=1,directshow=0,directplay=0,xaudio=0,vcrun2010=1")
                 shortcut.putExtra("builtinDecoder", "gstreamer")
                 shortcut.putExtra("softwareDecoding", "1")
                 shortcut.putExtra("startupSelection", Container.STARTUP_SELECTION_NORMAL.toString())

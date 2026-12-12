@@ -70,7 +70,7 @@ object SteamSheets {
     }
     fun game(context: Context, id: Int) {
         if (!SteamSettings.enabled(context)) return
-        context.startForegroundService(Intent(context, SteamService::class.java))
+        SteamService.ensureStarted(context)
         show(context) { dismiss ->
             val state = observeSteam()
             val apps = rememberSteamLibrary(context, state.library)
@@ -100,8 +100,13 @@ object SteamSheets {
                 }
             }
             if (SteamSession.installRequestId == id) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            if (SteamSession.installError.isNotBlank()) Text(SteamSession.installError,
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error)
+            val sheetError = SteamSession.visibleErrorForApp(id, state.status, state.id, state.downloading)
+            if (sheetError.isNotBlank()) Text(
+                steamStatusText(sheetError),
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
             SteamStoreDetails(id, installed, state)
             if (state.downloading && state.id == id) SteamDownloadPanel(state)
             else if (!state.signedIn) {

@@ -87,7 +87,15 @@ internal fun SteamStoreDetails(id: Int, installed: Boolean, state: SteamUiSnapsh
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val lookup: ((Int) -> JSONObject)? = if (state.signedIn && !installed) SteamSession::info else null
-                val depots = SteamCatalog.depots(pics, branch, language, lookup)
+                val effectiveLanguage = SteamCatalog.resolveEffectiveLanguage(
+                    info = pics,
+                    branch = branch,
+                    preferredLanguage = language,
+                    explicitChoice = SteamInstallOptions.hasExplicitLanguage(context, id),
+                    locale = java.util.Locale.getDefault(),
+                    sourceInfo = lookup
+                )
+                val depots = SteamCatalog.depots(pics, branch, effectiveLanguage, lookup)
                 SteamCatalog.estimatedSize(depots, JSONObject(state.library)) ?: 0L
             }.getOrDefault(0L)
         }

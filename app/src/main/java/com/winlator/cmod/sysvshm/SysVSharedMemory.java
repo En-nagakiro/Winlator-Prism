@@ -19,10 +19,33 @@ public class SysVSharedMemory {
         System.loadLibrary("winlator");
     }
 
+    private static final SysVSharedMemoryAllocator.Backend NATIVE_BACKEND = new SysVSharedMemoryAllocator.Backend() {
+        @Override
+        public int createAshmem(int index, long size) {
+            return ashmemCreateRegion(index, size);
+        }
+
+        @Override
+        public int createMemfd(String name, int size) {
+            return createMemoryFd(name, size);
+        }
+
+        @Override
+        public SysVSharedMemoryAllocator.Allocation createSharedMemory(String name, int size) {
+            return createSharedMemoryAllocation(name, size);
+        }
+
+        @Override
+        public void closeFd(int fd) {
+            XConnectorEpoll.closeFd(fd);
+        }
+    };
+
     private static class SHMemory {
         private int fd;
         private long size;
         private ByteBuffer data;
+        private AutoCloseable owner;
     }
 
     public int getFd(int shmid) {
@@ -35,27 +58,31 @@ public class SysVSharedMemory {
     public int get(long size) {
         synchronized (shmemories) {
             int index = shmemories.size();
-            int fd = ashmemCreateRegion(index, size);
-            if (fd < 0) fd = createSharedMemory("sysvshm-"+index, (int)size);
-            if (fd < 0) return -1;
+            SysVSharedMemoryAllocator.Allocation allocation =
+                    SysVSharedMemoryAllocator.allocate(NATIVE_BACKEND, index, size);
+            if (allocation == null || allocation.fd < 0) return -1;
 
             SHMemory shmemory = new SHMemory();
             int id = ++maxSHMemoryId;
-            shmemory.fd = fd;
+            shmemory.fd = allocation.fd;
             shmemory.size = size;
+            shmemory.owner = allocation.owner;
             shmemories.put(id, shmemory);
             return id;
         }
     }
 
     public void delete(int shmid) {
-        SHMemory shmemory = shmemories.get(shmid);
-        if (shmemory != null) {
-            if (shmemory.fd != -1) {
-                XConnectorEpoll.closeFd(shmemory.fd);
+        synchronized (shmemories) {
+            SHMemory shmemory = shmemories.get(shmid);
+            if (shmemory != null) {
+                int fd = shmemory.fd;
+                AutoCloseable owner = shmemory.owner;
                 shmemory.fd = -1;
+                shmemory.owner = null;
+                SysVSharedMemoryAllocator.release(NATIVE_BACKEND, fd, owner);
+                shmemories.remove(shmid);
             }
-            shmemories.remove(shmid);
         }
     }
 
@@ -92,20 +119,26 @@ public class SysVSharedMemory {
         }
     }
 
-    private static int createSharedMemory(String name, int size) {
+    private static SysVSharedMemoryAllocator.Allocation createSharedMemoryAllocation(String name, int size) {
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
                 SharedMemory sharedMemory = SharedMemory.create(name, size);
                 try {
                     Method method = sharedMemory.getClass().getMethod("getFd");
                     Object ret = method.invoke(sharedMemory);
-                    if (ret != null) return (int)ret;
+                    if (ret instanceof Integer) {
+                        int fd = (Integer) ret;
+                        if (fd >= 0) {
+                            return new SysVSharedMemoryAllocator.Allocation(fd, sharedMemory);
+                        }
+                    }
                 }
                 catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException e) {}
+                sharedMemory.close();
             }
         }
-        catch (ErrnoException e) {}
-        return -1;
+        catch (ErrnoException | RuntimeException e) {}
+        return null;
     }
 
     @FastNative

@@ -29,7 +29,9 @@
     <string name="prism_adv_hint_dx_refresh">按屏幕刷新率节拍呈现，减少帧间隔抖动。</string>
     <string name="prism_adv_hint_dx_hdr">仅 HDR 屏幕且游戏支持时开启。</string>
     <string name="prism_adv_hint_present_mode">fifo 稳帧防撕裂；mailbox 延迟更低。</string>
-    <string name="prism_adv_hint_renderer_driver">负责画面合成输出的底层 Vulkan 驱动。</string>
+    <string name="prism_adv_hint_renderer_driver">宿主机 X11 合成器驱动，请保持 System（改为 Turnip 易导致启动卡死）。</string>
+    <string name="prism_adv_warn_renderer_driver_non_system">当前未选 System，可能导致启动卡在“启动游戏窗口”。</string>
+    <string name="prism_adv_action_reset_system">恢复 System</string>
     <string name="prism_adv_hint_texture_filter">低分辨率拉伸算法，FSR / SGSR 可锐化画面。</string>
     <string name="prism_adv_hint_gl_driver">Freedreno 适合骁龙开源驱动，Zink 转译至 Vulkan。</string>
     <string name="prism_adv_hint_freedreno_ver">Freedreno 对应的 OpenGL 驱动版本，默认内置即可。</string>
@@ -257,6 +259,15 @@
     <string name="prism_launch_stage_window">启动游戏窗口</string>
     <string name="prism_launch_cancel">取消启动</string>
     <string name="prism_launch_eyebrow">正在启动容器</string>
+    <string name="prism_launch_slow_title">等待游戏窗口超时，仍在启动或已卡住…</string>
+    <string name="prism_launch_slow_wine_exited">Wine 进程已退出，容器未能打开窗口。</string>
+    <string name="prism_launch_slow_tip_renderer">当前渲染驱动（Renderer Driver）不是 System，请先改回 System。</string>
+    <string name="prism_launch_slow_tip_general">可尝试切换为 X11、保持渲染驱动为 System，或在设置中开启日志（Winlator/logs）。</string>
+
+    <string name="prism_store_folder_saf_hint">Android 11+ 禁止直接选择根目录或 Download 根目录，请先进入子文件夹，或在下方直接填写路径。</string>
+    <string name="prism_store_folder_path_label">目录路径</string>
+    <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
+    <string name="prism_store_folder_apply">应用路径</string>
 
     <string name="prism_cockpit_live_fps">实时性能曲线</string>
     <string name="prism_sidebar_fps_15s">15秒帧率</string>

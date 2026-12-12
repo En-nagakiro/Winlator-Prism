@@ -200,7 +200,8 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
                 keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
                 keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-                keyCode == KeyEvent.KEYCODE_DPAD_CENTER;
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                (keyCode >= KeyEvent.KEYCODE_BUTTON_1 && keyCode <= KeyEvent.KEYCODE_BUTTON_12);
     }
 
 }

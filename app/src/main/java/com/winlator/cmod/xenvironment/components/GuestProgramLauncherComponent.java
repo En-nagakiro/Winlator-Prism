@@ -392,7 +392,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         execEnvVars.put("XDG_DATA_DIRS", rootDir.getPath() + "/usr/share");
         execEnvVars.put("LD_LIBRARY_PATH", rootDir.getPath() + "/usr/lib" + ":" + "/system/lib64");
         execEnvVars.put("XDG_CONFIG_DIRS", rootDir.getPath() + "/usr/etc/xdg");
-        execEnvVars.put("GST_PLUGIN_PATH", rootDir.getPath() + "/usr/lib/gstreamer-1.0");
+        com.winlator.cmod.core.WineAudioCompatPatcher.configureGstreamerEnv(execEnvVars, rootDir);
         execEnvVars.put("FONTCONFIG_PATH", rootDir.getPath() + "/usr/etc/fonts");
         execEnvVars.put("VK_LAYER_PATH", rootDir.getPath() + "/usr/share/vulkan/implicit_layer.d" + ":" + rootDir.getPath() + "/usr/share/vulkan/explicit_layer.d");
         execEnvVars.put("WRAPPER_LAYER_PATH", rootDir.getPath() + "/usr/lib");
@@ -560,6 +560,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             com.winlator.cmod.core.VideoDecoderSettings.apply(execEnvVars,
                     shortcut != null ? shortcut.getBuiltinDecoder() : container.getBuiltinDecoder(),
                     shortcut != null ? shortcut.getSoftwareDecoding() : container.getSoftwareDecoding());
+            if (execEnvVars.has("WINE_USE_DMO")
+                    && !com.winlator.cmod.core.WineAudioCompatPatcher.isWinedmoCompatible(
+                            imageFs.getWinePath(), imageFs.getLibDir())) {
+                Log.w("GuestLauncher", "Disabling WINE_USE_DMO: winedmo.so FFmpeg SONAME is incompatible with imagefs libs; falling back to GStreamer");
+                execEnvVars.remove("WINE_USE_DMO");
+            }
         }
 
         // Apply after custom environment variables so the saved compatibility option wins.
