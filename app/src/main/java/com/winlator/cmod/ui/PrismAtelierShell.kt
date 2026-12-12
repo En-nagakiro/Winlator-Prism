@@ -508,7 +508,7 @@ fun PrismAtelierWordmark(
         tokens.isProTitanium -> tokens.cardBorderColor
         else -> badgeRing
     }
-    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0"
+    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0.1"
 
     Row(
         modifier = modifier,
