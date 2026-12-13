@@ -370,6 +370,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
     }
 
+    public boolean isAutoOrientationEnabled() {
+        return !orientationLocked && ORIENTATION_MODE_AUTO.equals(orientationMode);
+    }
+
+    public void setAutoOrientationMode() {
+        orientationLocked = false;
+        orientationMode = ORIENTATION_MODE_AUTO;
+        persistOrientationPreferences();
+        applyOrientationMode();
+    }
+
     public boolean isOrientationLocked() {
         return orientationLocked;
     }
@@ -413,20 +424,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 .apply();
     }
 
-    private void applyOrientationMode() {
-        switch (orientationMode) {
-            case ORIENTATION_MODE_VERTICAL:
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                break;
-            case ORIENTATION_MODE_HORIZONTAL:
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-                break;
-            default:
-                setRequestedOrientation(orientationLocked
-                        ? ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                        : ActivityInfo.SCREEN_ORIENTATION_USER);
-                break;
+    public static int resolveRequestedOrientation(String mode, boolean locked) {
+        if (ORIENTATION_MODE_VERTICAL.equals(mode)) {
+            return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         }
+        if (ORIENTATION_MODE_HORIZONTAL.equals(mode)) {
+            return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        }
+        return locked
+                ? ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                : ActivityInfo.SCREEN_ORIENTATION_USER;
+    }
+
+    private void applyOrientationMode() {
+        setRequestedOrientation(resolveRequestedOrientation(orientationMode, orientationLocked));
         invalidateOptionsMenu();
     }
 

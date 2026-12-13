@@ -102,7 +102,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             File destination) {
         ContentProfile profile = resolveInstalledRuntimeProfile(type, version);
         if (profile != null) return contentsManager.applyContent(profile);
-        if (type == ContentProfile.ContentType.CONTENT_TYPE_FEXCORE && "2611".equals(version))
+        if (type == ContentProfile.ContentType.CONTENT_TYPE_FEXCORE
+                && com.winlator.cmod.core.DefaultVersion.FEXCORE.equals(version))
             destination = environment.getImageFs().getRootDir();
         return TarCompressorUtils.extract(
                 TarCompressorUtils.Type.ZSTD,
@@ -161,7 +162,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
     }
 
-    private void extractEmulatorsDlls() {;
+    public static String resolveEffectiveFexCoreVersion(String configuredVersion, boolean hasInstalledProfile) {
+        if (configuredVersion == null || configuredVersion.isEmpty())
+            return com.winlator.cmod.core.DefaultVersion.FEXCORE;
+        if (!hasInstalledProfile && "2611".equals(configuredVersion))
+            return com.winlator.cmod.core.DefaultVersion.FEXCORE;
+        return configuredVersion;
+    }
+
+    private void extractEmulatorsDlls() {
         Context context = environment.getContext();
         File rootDir = environment.getImageFs().getRootDir();
         File system32dir = new File(rootDir + "/home/xuser/.wine/drive_c/windows/system32");
@@ -199,12 +208,21 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         ContentProfile fexcoreProfile = resolveInstalledRuntimeProfile(
                 ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, fexcoreVersion);
+        String resolvedFexcoreVersion = resolveEffectiveFexCoreVersion(fexcoreVersion, fexcoreProfile != null);
+        boolean retiredBundledFexCore = !Objects.equals(resolvedFexcoreVersion, fexcoreVersion);
+        if (retiredBundledFexCore) {
+            fexcoreVersion = resolvedFexcoreVersion;
+            fexcoreProfile = resolveInstalledRuntimeProfile(
+                    ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, fexcoreVersion);
+        }
         boolean fexcoreFilesMissing = fexcoreProfile != null
                 && !contentsManager.isContentApplied(fexcoreProfile);
-        boolean bundledUnixlibs = fexcoreProfile == null && "2611".equals(fexcoreVersion);
+        boolean bundledUnixlibs = fexcoreProfile == null
+                && com.winlator.cmod.core.DefaultVersion.FEXCORE.equals(fexcoreVersion);
+        String bundledFexRevision = com.winlator.cmod.core.DefaultVersion.FEXCORE + "-unixlibs";
         File unixlibDir = new File(rootDir, "usr/lib/wine/aarch64-unix");
         boolean bundledUnixlibsMissing = bundledUnixlibs
-                && (!"2611-unixlibs".equals(container.getExtra("fexcoreBundledRevision"))
+                && (!bundledFexRevision.equals(container.getExtra("fexcoreBundledRevision"))
                 || !new File(unixlibDir, "libarm64ecfex.so").isFile()
                 || !new File(unixlibDir, "libwow64fex.so").isFile());
         if (!Objects.equals(fexcoreVersion, container.getExtra("fexcoreVersion")) || fexcoreFilesMissing || bundledUnixlibsMissing) {
@@ -220,11 +238,19 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                     system32dir);
             if (applied) {
                 container.putExtra("fexcoreVersion", fexcoreVersion);
-                if (bundledUnixlibs) container.putExtra("fexcoreBundledRevision", "2611-unixlibs");
+                if (bundledUnixlibs) container.putExtra("fexcoreBundledRevision", bundledFexRevision);
                 containerDataChanged = true;
             } else {
                 Log.e("GuestProgramLauncherComponent", "Unable to apply FEXCore version " + fexcoreVersion);
             }
+        }
+        if (retiredBundledFexCore && Objects.equals(fexcoreVersion, container.getExtra("fexcoreVersion"))) {
+            if ("2611".equals(container.getFEXCoreVersion())) container.setFEXCoreVersion(fexcoreVersion);
+            if (shortcut != null && "2611".equals(shortcut.getExtra("fexcoreVersion", null))) {
+                shortcut.putExtra("fexcoreVersion", fexcoreVersion);
+                shortcut.saveData();
+            }
+            containerDataChanged = true;
         }
         if (containerDataChanged) container.saveData();
     }

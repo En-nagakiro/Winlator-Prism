@@ -1,0 +1,138 @@
+name: Sync Release from CNB
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release git tag (e.g. v5.0-prism-2.0.2)"
+        required: true
+        type: string
+      title:
+        description: "GitHub Release title (e.g. Winlator Prism 5.0 (v2.0.2))"
+        required: true
+        type: string
+      apk_name:
+        description: "APK filename on CNB Release (e.g. Winlator_Prism_5.0_v2.0.2.apk)"
+        required: true
+        type: string
+      cnb_repo:
+        description: "CNB repository slug"
+        required: false
+        default: "En-nagakiro/Winlator-Prism"
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  sync-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout tagged ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Download signed APK and SHA-256 from CNB Release
+        env:
+          TAG: ${{ inputs.tag }}
+          APK_NAME: ${{ inputs.apk_name }}
+          CNB_REPO: ${{ inputs.cnb_repo }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          BASE_URL="https://cnb.cool/${CNB_REPO}/-/releases/download/${TAG}"
+          echo "Downloading ${APK_NAME}.sha256 from CNB..."
+          curl -fSL --retry 3 --retry-delay 3 -o "$RUNNER_TEMP/release/${APK_NAME}.sha256" "${BASE_URL}/${APK_NAME}.sha256"
+          echo "Downloading ${APK_NAME} from CNB..."
+          curl -fSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/release/${APK_NAME}" "${BASE_URL}/${APK_NAME}"
+
+          EXPECTED_SHA="$(awk '{print tolower($1)}' "$RUNNER_TEMP/release/${APK_NAME}.sha256" | tr -d '\r\n')"
+          ACTUAL_SHA="$(sha256sum "$RUNNER_TEMP/release/${APK_NAME}" | awk '{print tolower($1)}')"
+          echo "Expected SHA-256: ${EXPECTED_SHA}"
+          echo "Actual   SHA-256: ${ACTUAL_SHA}"
+          if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+            echo "::error::SHA-256 mismatch for ${APK_NAME}"
+            exit 1
+          fi
+          ls -lh "$RUNNER_TEMP/release"
+
+      - name: Fetch release notes
+        env:
+          TAG: ${{ inputs.tag }}
+          CNB_REPO: ${{ inputs.cnb_repo }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release/notes.md"
+          python3 - "$CNB_REPO" "$TAG" "$NOTES_FILE" <<'PY'
+          import json
+          import sys
+          import urllib.request
+          from pathlib import Path
+
+          cnb_repo, tag, out_path = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+          body = ""
+          try:
+              req = urllib.request.Request(
+                  f"https://api.cnb.cool/{cnb_repo}/-/releases/tags/{tag}",
+                  headers={"Accept": "application/vnd.cnb.api+json"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                  body = (data.get("body") or "").strip()
+          except Exception as exc:
+              print(f"CNB API notes fetch skipped ({exc}); falling back to RELEASE_NOTES.md")
+
+          if not body and Path("RELEASE_NOTES.md").is_file():
+              text = Path("RELEASE_NOTES.md").read_text(encoding="utf-8")
+              sections = text.split("\n## ")
+              if len(sections) > 1:
+                  first = sections[1].splitlines()
+                  body = "\n".join(first[1:]).strip()
+              else:
+                  body = text.strip()
+
+          if not body:
+              body = f"Release {tag}"
+          out_path.write_text(body + "\n", encoding="utf-8")
+          print(f"Prepared release notes ({len(body)} chars)")
+          PY
+
+      - name: Publish GitHub Release with verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+          APK_NAME: ${{ inputs.apk_name }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          APK_FILE="$RUNNER_TEMP/release/${APK_NAME}"
+          SHA_FILE="$RUNNER_TEMP/release/${APK_NAME}.sha256"
+          NOTES_FILE="$RUNNER_TEMP/release/notes.md"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} exists; updating notes and replacing assets..."
+            gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
+            gh release upload "$TAG" "$APK_FILE" "$SHA_FILE" --clobber
+          else
+            EXTRA_ARGS=()
+            if [ "$PRERELEASE" = "true" ]; then
+              EXTRA_ARGS+=(--prerelease)
+            else
+              EXTRA_ARGS+=(--latest)
+            fi
+            gh release create "$TAG" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              "${EXTRA_ARGS[@]}" \
+              "$APK_FILE" "$SHA_FILE"
+          fi
+
+          gh release view "$TAG" --json url,tagName,name,isDraft,assets

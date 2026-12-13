@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GridView
@@ -508,7 +509,7 @@ fun PrismAtelierWordmark(
         tokens.isProTitanium -> tokens.cardBorderColor
         else -> badgeRing
     }
-    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0.1"
+    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0.2"
 
     Row(
         modifier = modifier,
@@ -1026,6 +1027,7 @@ fun AtelierOrientationMenuButton(
     val tokens = LocalPrismVisualTokens.current
     var expanded by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
+    val isAuto = remember(activity, revision) { activity?.isAutoOrientationEnabled ?: true }
     val state = remember(activity, revision) {
         Triple(
             activity?.isOrientationLocked ?: false,
@@ -1090,42 +1092,75 @@ fun AtelierOrientationMenuButton(
                 HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
             }
             DropdownMenuItem(
-                text = { Text(uiStr(R.string.ui_lock_screen_orientation)) },
-                trailingIcon = {
-                    AtelierSwitch(checked = state.first, onCheckedChange = {
-                        activity?.toggleOrientationLock()
-                        revision++
-                    })
-                },
+                text = { Text(uiStr(R.string.ui_orientation_auto)) },
+                trailingIcon = if (isAuto) {
+                    {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else null,
                 onClick = {
-                    activity?.toggleOrientationLock()
+                    activity?.setAutoOrientationMode()
                     revision++
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(uiStr(R.string.ui_vertical_mode)) },
-                trailingIcon = {
-                    AtelierSwitch(checked = state.second, onCheckedChange = {
-                        activity?.toggleVerticalMode()
-                        revision++
-                    })
-                },
-                onClick = {
-                    activity?.toggleVerticalMode()
-                    revision++
+                    expanded = false
                 }
             )
             DropdownMenuItem(
                 text = { Text(uiStr(R.string.ui_horizontal_mode)) },
-                trailingIcon = {
-                    AtelierSwitch(checked = state.third, onCheckedChange = {
-                        activity?.toggleHorizontalMode()
-                        revision++
-                    })
-                },
+                trailingIcon = if (state.third) {
+                    {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else null,
                 onClick = {
                     activity?.toggleHorizontalMode()
                     revision++
+                    expanded = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(uiStr(R.string.ui_vertical_mode)) },
+                trailingIcon = if (state.second) {
+                    {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else null,
+                onClick = {
+                    activity?.toggleVerticalMode()
+                    revision++
+                    expanded = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(uiStr(R.string.ui_lock_screen_orientation)) },
+                trailingIcon = if (state.first) {
+                    {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else null,
+                onClick = {
+                    activity?.toggleOrientationLock()
+                    revision++
+                    expanded = false
                 }
             )
         }

@@ -75,11 +75,20 @@ public final class OrientationOverflowView extends AppCompatImageButton {
         popup.setClippingEnabled(true);
 
         content.addView(createRow(
-                com.winlator.cmod.ui.UiStrings.get(R.string.ui_lock_screen_orientation),
-                activity.isOrientationLocked(),
-                false,
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_orientation_auto),
+                activity.isAutoOrientationEnabled(),
+                true,
                 v -> {
-                    activity.toggleOrientationLock();
+                    activity.setAutoOrientationMode();
+                    popup.dismiss();
+                }
+        ));
+        content.addView(createRow(
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_horizontal_mode),
+                activity.isHorizontalModeEnabled(),
+                true,
+                v -> {
+                    activity.toggleHorizontalMode();
                     popup.dismiss();
                 }
         ));
@@ -93,11 +102,11 @@ public final class OrientationOverflowView extends AppCompatImageButton {
                 }
         ));
         content.addView(createRow(
-                com.winlator.cmod.ui.UiStrings.get(R.string.ui_horizontal_mode),
-                activity.isHorizontalModeEnabled(),
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_lock_screen_orientation),
+                activity.isOrientationLocked(),
                 true,
                 v -> {
-                    activity.toggleHorizontalMode();
+                    activity.toggleOrientationLock();
                     popup.dismiss();
                 }
         ));

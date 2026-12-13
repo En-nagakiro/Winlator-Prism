@@ -598,9 +598,24 @@ public class ControlElement {
         return boundingBox;
     }
 
+    public static final float FIXED_DIRECTIONAL_HOTZONE_MULTIPLIER = 1.65f;
+
     private Rect computeBoundingBox() {
         boolean v2 = isLayoutV2();
-        float unit = v2 ? inputControlsView.getLayoutUnit() : inputControlsView.getSnappingSize();
+        float unit;
+        if (v2) {
+            unit = inputControlsView.getLayoutUnit();
+        } else {
+            float snap = inputControlsView.getSnappingSize();
+            int maxW = inputControlsView.getMaxWidth();
+            int maxH = inputControlsView.getMaxHeight();
+            if (maxH > 0 && maxW > maxH) {
+                float heightCapped = Math.max(6f, (maxH * (16f / 9f)) / 100f);
+                unit = Math.min(snap, heightCapped);
+            } else {
+                unit = snap;
+            }
+        }
         float halfWidth = 0f;
         float halfHeight = 0f;
 
@@ -1487,6 +1502,34 @@ public class ControlElement {
         for (int i = 0; i < bindings.length; i++) {
             if (bindings[i] != Binding.NONE) inputControlsView.handleInputEvent(bindings[i], active);
         }
+    }
+
+    public boolean isFixedDirectionalControl() {
+        return type == Type.STICK || type == Type.D_PAD;
+    }
+
+    public boolean containsExpandedHotzone(float px, float py) {
+        if (inputControlsView == null || inputControlsView.isEditMode() || !isFixedDirectionalControl()) {
+            return false;
+        }
+        Rect box = getBoundingBox();
+        float cx = box.centerX();
+        float cy = box.centerY();
+        float r = Math.min(box.width(), box.height()) * 0.5f * FIXED_DIRECTIONAL_HOTZONE_MULTIPLIER;
+        float dx = px - cx;
+        float dy = py - cy;
+        return dx * dx + dy * dy <= r * r;
+    }
+
+    public boolean handleTouchDownFromHotzone(int pointerId, float x, float y) {
+        if (currentPointerId == -1 && containsExpandedHotzone(x, y)) {
+            currentPointerId = pointerId;
+            stickSpringActive = false;
+            inputControlsView.startElementAnimations();
+            invalidateSelf();
+            return handleTouchMove(pointerId, x, y);
+        }
+        return false;
     }
 
     public boolean handleTouchDown(int pointerId, float x, float y) {

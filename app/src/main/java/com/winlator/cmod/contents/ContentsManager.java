@@ -289,7 +289,9 @@ public class ContentsManager {
                     JSONObject object = content.getJSONObject(i);
                     String remoteUrl = object.getString("remoteUrl");
                     if ("https://github.com/StevenMXZ/Winlator-Contents/releases/download/1.0/Proton.9.0-x86_64.wcp".equals(remoteUrl)
-                            || "https://github.com/StevenMXZ/Winlator-Contents/releases/download/1.0/proton-10-arm64ec.wcp.xz".equals(remoteUrl))
+                            || "https://github.com/StevenMXZ/Winlator-Contents/releases/download/1.0/proton-10-arm64ec.wcp.xz".equals(remoteUrl)
+                            || "https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2611.wcp".equals(remoteUrl)
+                            || "https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2612.wcp".equals(remoteUrl))
                         continue;
                     ContentProfile remoteProfile = new ContentProfile();
                     remoteProfile.remoteUrl = remoteUrl;

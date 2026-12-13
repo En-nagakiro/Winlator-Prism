@@ -70,6 +70,7 @@ public class TouchpadView extends View {
     private Finger fingerPointerButtonRight;
     private float scrollAccumY = 0;
     private boolean scrolling = false;
+    private boolean suppressTwoFingerScroll = false;
     private final XServer xServer;
     private Runnable fourFingersTapCallback;
     private final float[] xform = XForm.getInstance();
@@ -358,7 +359,8 @@ public class TouchpadView extends View {
                     directState = DIRECT_FOUR_FINGER;
                     break;
                 }
-                if (pointerCount == 2 && (directState == DIRECT_PENDING || directState == DIRECT_IDLE)) {
+                if (pointerCount == 2 && !suppressTwoFingerScroll
+                        && (directState == DIRECT_PENDING || directState == DIRECT_IDLE)) {
                     // Cancel any pending single-finger tap so 2-finger gesture never clicks dialogue
                     directPrimaryPointerId = event.getPointerId(0);
                     directSecondaryPointerId = event.getPointerId(1);
@@ -367,9 +369,10 @@ public class TouchpadView extends View {
                     directTwoFingerScrollAccumPx = 0f;
                     directTwoFingerScrolled = false;
                     directState = DIRECT_TWO_FINGER;
-                } else if (directState == DIRECT_IDLE && pointerCount == 1) {
+                } else if (directState == DIRECT_IDLE && (pointerCount == 1 || suppressTwoFingerScroll)) {
                     int pid = event.getPointerId(actionIndex);
                     directPrimaryPointerId = pid;
+                    directSecondaryPointerId = MotionEvent.INVALID_POINTER_ID;
                     directDownRawX = event.getX(actionIndex);
                     directDownRawY = event.getY(actionIndex);
                     transformAndClamp(directDownRawX, directDownRawY, clampedTmp);
@@ -403,7 +406,7 @@ public class TouchpadView extends View {
                         transformAndClamp(event.getX(idx), event.getY(idx), clampedTmp);
                         xServer.injectPointerMove(clampedTmp[0], clampedTmp[1]);
                     }
-                } else if (directState == DIRECT_TWO_FINGER && pointerCount >= 2) {
+                } else if (directState == DIRECT_TWO_FINGER && pointerCount >= 2 && !suppressTwoFingerScroll) {
                     int idx0 = event.findPointerIndex(directPrimaryPointerId);
                     int idx1 = event.findPointerIndex(directSecondaryPointerId);
                     if (idx0 >= 0 && idx1 >= 0) {
@@ -433,7 +436,7 @@ public class TouchpadView extends View {
                         fourFingersTapCallback.run();
                     }
                     directState = DIRECT_LONG_PRESS_FIRED;
-                } else if (directState == DIRECT_TWO_FINGER && !directTwoFingerScrolled) {
+                } else if (directState == DIRECT_TWO_FINGER && !directTwoFingerScrolled && !suppressTwoFingerScroll) {
                     long elapsed = SystemClock.uptimeMillis() - directTwoFingerDownMs;
                     if (elapsed <= TWO_FINGER_TAP_MAX_MS) {
                         performDirectHaptic();
@@ -441,6 +444,15 @@ public class TouchpadView extends View {
                         fireDirectRightClick(directDownX, directDownY);
                         directTwoFingerScrolled = true; // prevent double-fire on final ACTION_UP
                     }
+                } else if (directState == DIRECT_PENDING && liftedId == directPrimaryPointerId) {
+                    cancelDirectTimers();
+                    float upRawX = event.getX(actionIndex);
+                    float upRawY = event.getY(actionIndex);
+                    transformAndClamp(upRawX, upRawY, clampedTmp);
+                    spawnRipple(upRawX, upRawY, false);
+                    fireDirectLeftTap(clampedTmp[0], clampedTmp[1]);
+                    directPrimaryPointerId = MotionEvent.INVALID_POINTER_ID;
+                    directState = DIRECT_IDLE;
                 } else if (directState == DIRECT_DRAGGING && liftedId == directPrimaryPointerId) {
                     releaseDirectLeftIfHeld();
                     directState = DIRECT_IDLE;
@@ -724,7 +736,7 @@ public class TouchpadView extends View {
             final float resolutionScale = 1000.0f / Math.min(xServer.screenInfo.width, xServer.screenInfo.height);
             float currDistance = (float) Math.hypot(finger1.x - finger2.x, finger1.y - finger2.y) * resolutionScale;
 
-            if (currDistance < MAX_TWO_FINGERS_SCROLL_DISTANCE) {
+            if (!suppressTwoFingerScroll && currDistance < MAX_TWO_FINGERS_SCROLL_DISTANCE) {
                 scrollAccumY += ((finger1.y + finger2.y) * 0.5f) - (finger1.lastY + finger2.lastY) * 0.5f;
 
                 if (scrollAccumY < -100) {
@@ -957,6 +969,24 @@ public class TouchpadView extends View {
         stateListDrawable.addState(new int[]{android.R.attr.state_focused}, focusedDrawable);
         stateListDrawable.addState(new int[]{}, defaultDrawable);
         return stateListDrawable;
+    }
+
+    public void setSuppressTwoFingerScroll(boolean suppress) {
+        this.suppressTwoFingerScroll = suppress;
+        if (suppress) {
+            scrollAccumY = 0;
+            scrolling = false;
+            if (directState == DIRECT_TWO_FINGER) {
+                directTwoFingerScrollAccumPx = 0f;
+                directTwoFingerScrolled = false;
+                directSecondaryPointerId = MotionEvent.INVALID_POINTER_ID;
+                directState = DIRECT_IDLE;
+            }
+        }
+    }
+
+    public boolean isSuppressTwoFingerScroll() {
+        return suppressTwoFingerScroll;
     }
 
     public void setSimTouchScreen(boolean simTouchScreen) {

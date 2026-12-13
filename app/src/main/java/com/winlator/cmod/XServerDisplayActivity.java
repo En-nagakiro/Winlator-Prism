@@ -1906,23 +1906,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         if (!BuildConfig.IS_LITE) initPrismSessionTelemetry();
 
-        String shortcutFullscreenStretched = shortcut != null ? shortcut.getExtra("fullscreenStretched") : null;
-
-        boolean shouldStretch = false;
-
-        if (shortcut != null && shortcutFullscreenStretched != null) {
-
-            shouldStretch = shortcutFullscreenStretched.equals("1");
-        } else if (container != null && container.isFullscreenStretched()) {
-
-            shouldStretch = true;
-        }
-
-        if (shouldStretch) {
-
+        int persistedDisplayMode = resolvePersistedDisplayMode(shortcut, container, isSidebarSoftStretchSupported());
+        if (persistedDisplayMode != 0) {
+            if (persistedDisplayMode == 2 && xServerView instanceof VulkanRendererControls) {
+                ((VulkanRendererControls) xServerView).setStretchMode(1);
+                softStretchEnabled = true;
+            }
             renderer.toggleFullscreen();
             touchpadView.toggleFullscreen();
         }
+        View initSoftButton = findViewById(R.id.BTItemSoftStretch);
+        if (initSoftButton != null) initSoftButton.setSelected(softStretchEnabled);
 
         if (shortcut != null) {
             ControlsProfile profile = resolveShortcutControlsProfile(shortcut);
@@ -2094,9 +2088,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (btItemToggleFullscreen != null) {
             btItemToggleFullscreen.setOnClickListener(v -> {
                 if (xServerView != null) {
-                    xServerView.toggleFullscreen();
-                    if (touchpadView != null)
-                        touchpadView.toggleFullscreen();
+                    setSidebarDisplayMode(isSidebarFullscreenStretched() ? 0 : 1);
                 }
                 drawerLayout.closeDrawers();
             });
@@ -2260,6 +2252,40 @@ public class XServerDisplayActivity extends AppCompatActivity {
         setSidebarDisplayMode(stretch ? 1 : 0);
     }
 
+    public static int resolvePersistedDisplayMode(Shortcut shortcut, Container container, boolean softStretchSupported) {
+        boolean stretch = false;
+        String shortcutStretch = shortcut != null ? shortcut.getExtra("fullscreenStretched", null) : null;
+        if (shortcutStretch != null && !shortcutStretch.isEmpty()) {
+            stretch = "1".equals(shortcutStretch);
+        } else if (container != null) {
+            stretch = container.isFullscreenStretched();
+        }
+        if (!stretch) return 0;
+
+        boolean soft = false;
+        String shortcutSoft = shortcut != null ? shortcut.getExtra("softStretch", null) : null;
+        if (shortcutSoft != null && !shortcutSoft.isEmpty()) {
+            soft = "1".equals(shortcutSoft);
+        } else if (container != null) {
+            soft = "1".equals(container.getExtra("softStretch", "0"));
+        }
+        return (soft && softStretchSupported) ? 2 : 1;
+    }
+
+    public static void persistSidebarDisplayMode(Shortcut shortcut, Container container, int mode) {
+        boolean fullscreen = mode != 0;
+        boolean soft = mode == 2;
+        if (shortcut != null) {
+            shortcut.putExtra("fullscreenStretched", fullscreen ? "1" : "0");
+            shortcut.putExtra("softStretch", soft ? "1" : "0");
+            shortcut.saveData();
+        } else if (container != null) {
+            container.setFullscreenStretched(fullscreen);
+            container.putExtra("softStretch", soft ? "1" : "0");
+            container.saveData();
+        }
+    }
+
     public void setSidebarDisplayMode(int mode) {
         if (xServerView == null || mode < 0 || mode > 2
                 || (mode == 2 && !isSidebarSoftStretchSupported())) return;
@@ -2274,6 +2300,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         View softButton = findViewById(R.id.BTItemSoftStretch);
         if (softButton != null) softButton.setSelected(newSoft);
+        persistSidebarDisplayMode(shortcut, container, mode);
     }
 
     private int activeSidebarItemId = R.id.BTItemFPS;

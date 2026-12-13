@@ -1407,6 +1407,7 @@ public class InputControlsView extends View {
                         setDrawerExpanded(!drawerExpanded);
                         triggerClickHaptic();
                         handled = true;
+                        syncTouchpadScrollSuppression();
                         break;
                     }
 
@@ -1447,6 +1448,30 @@ public class InputControlsView extends View {
                         }
                     }
 
+                    // Stage 2: Dedicated expanded hotzone for fixed sticks and D-pads so
+                    // slight thumb misses around the rim engage the directional control instead
+                    // of leaking into the underlying touchpad/camera.
+                    if (!handled) {
+                        ControlElement bestHotzone = null;
+                        float bestHotzoneDistSq = Float.MAX_VALUE;
+                        for (ControlElement element : profile.getElements()) {
+                            if (element.isInDrawer() && !drawerExpanded) continue;
+                            if (element.isFixedDirectionalControl()
+                                    && !element.isFingerDown()
+                                    && element.containsExpandedHotzone(x, y)) {
+                                float d = element.distanceSquaredToCenter(x, y);
+                                if (d < bestHotzoneDistSq) {
+                                    bestHotzoneDistSq = d;
+                                    bestHotzone = element;
+                                }
+                            }
+                        }
+                        if (bestHotzone != null && bestHotzone.handleTouchDownFromHotzone(pointerId, x, y)) {
+                            handled = true;
+                            triggerTickHaptic();
+                        }
+                    }
+
                     if (!handled) {
                         for (ControlElement element : profile.getElements()) {
                             if (element.isInDrawer() && !drawerExpanded) continue;
@@ -1460,6 +1485,7 @@ public class InputControlsView extends View {
                             }
                         }
                     }
+                    syncTouchpadScrollSuppression();
                     if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 }
@@ -1513,6 +1539,7 @@ public class InputControlsView extends View {
                         }
                         if (!pointerHandled) forwardMoveToTouchpad = true;
                     }
+                    syncTouchpadScrollSuppression();
                     if (forwardMoveToTouchpad && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 }
@@ -1524,6 +1551,7 @@ public class InputControlsView extends View {
                         if (!drawerExpanded && utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
                             scheduleUtilityIdleFade();
                         }
+                        syncTouchpadScrollSuppression();
                         break;
                     }
                     slideActivePointers.remove(pointerId);
@@ -1539,6 +1567,7 @@ public class InputControlsView extends View {
                     if (releasedUtility && !drawerExpanded && !hasActiveUtilityTouch()) {
                         scheduleUtilityIdleFade();
                     }
+                    syncTouchpadScrollSuppression();
                     if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 case MotionEvent.ACTION_CANCEL:
@@ -1551,11 +1580,27 @@ public class InputControlsView extends View {
                     if (!drawerExpanded && utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
                         scheduleUtilityIdleFade();
                     }
+                    syncTouchpadScrollSuppression();
                     if (touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
             }
         }
         return true;
+    }
+
+    private boolean hasAnyActiveControlTouch() {
+        if (drawerTogglePointerId != -1 || slideActivePointers.size() > 0) return true;
+        if (profile == null) return false;
+        for (ControlElement element : profile.getElements()) {
+            if (element.isFingerDown()) return true;
+        }
+        return false;
+    }
+
+    private void syncTouchpadScrollSuppression() {
+        if (touchpadView != null) {
+            touchpadView.setSuppressTwoFingerScroll(hasAnyActiveControlTouch());
+        }
     }
 
 

@@ -209,6 +209,7 @@ public class Shortcut {
             {"exclusiveXInput", flag(container.isExclusiveXInput())},
             {"startupSelection", String.valueOf(container.getStartupSelection())},
             {"fullscreenStretched", flag(container.isFullscreenStretched())},
+            {"softStretch", container.getExtra("softStretch", "0")},
             {"simTouchScreen", container.getExtra("simTouchScreen", "0")},
             {"hudMode", container.getExtra("hudMode").isEmpty()
                     ? (container.isShowFPS() ? "2" : "0") : container.getExtra("hudMode")},
