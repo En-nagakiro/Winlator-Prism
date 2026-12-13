@@ -149,6 +149,16 @@ public class Shortcut {
     }
 
     // Migrate existing games before changing their container's defaults.
+    public static boolean migrateRetiredBundledFexCore(Shortcut shortcut, boolean hasInstalledFex2611) {
+        if (hasInstalledFex2611 || shortcut == null) return false;
+        if ("2611".equals(shortcut.getExtra("fexcoreVersion", null))) {
+            shortcut.putExtra("fexcoreVersion", com.winlator.cmod.core.DefaultVersion.FEXCORE);
+            shortcut.saveData();
+            return true;
+        }
+        return false;
+    }
+
     public static void preserveContainerGameSettings(Container container) {
         File[] files = container.getDesktopDir().listFiles(f ->
                 f.isFile() && f.getName().endsWith(".desktop"));

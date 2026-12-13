@@ -88,6 +88,8 @@ public class ControlElement {
     private float areaWidthRatio = 0.38f;
     private float areaHeightRatio = 0.64f;
     private float stickRadiusRatio = 0.14f;
+    private float touchAreaWidthRatio = 0f;
+    private float touchAreaHeightRatio = 0f;
     private float widthRatio = 0f;
     private float heightRatio = 0f;
     private boolean invisibleZone = false;
@@ -345,6 +347,45 @@ public class ControlElement {
     public void setStickRadiusRatio(float value) {
         if (Float.isNaN(value) || Float.isInfinite(value)) return;
         stickRadiusRatio = Math.max(0.05f, Math.min(0.3f, value));
+    }
+
+    public float getTouchAreaWidthRatio() { return touchAreaWidthRatio; }
+    public void setTouchAreaWidthRatio(float value) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) return;
+        touchAreaWidthRatio = value <= 0f ? 0f : Math.max(0.08f, Math.min(0.85f, value));
+    }
+
+    public float getTouchAreaHeightRatio() { return touchAreaHeightRatio; }
+    public void setTouchAreaHeightRatio(float value) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) return;
+        touchAreaHeightRatio = value <= 0f ? 0f : Math.max(0.08f, Math.min(0.85f, value));
+    }
+
+    public boolean hasCustomTouchArea() {
+        return isFixedDirectionalControl() && (touchAreaWidthRatio > 0f || touchAreaHeightRatio > 0f);
+    }
+
+    public Rect getCustomTouchAreaRect() {
+        Rect box = getBoundingBox();
+        if (inputControlsView == null || !hasCustomTouchArea()) return new Rect(box);
+        boolean v2 = isLayoutV2();
+        int maxW = Math.max(1, inputControlsView.getMaxWidth());
+        int maxH = Math.max(1, inputControlsView.getMaxHeight());
+        int wSpan = Math.max(1, v2 ? inputControlsView.getSafeWidth() : maxW);
+        int hSpan = Math.max(1, v2 ? inputControlsView.getSafeHeight() : maxH);
+        int defaultW = Math.round(box.width() * FIXED_DIRECTIONAL_HOTZONE_MULTIPLIER);
+        int defaultH = Math.round(box.height() * FIXED_DIRECTIONAL_HOTZONE_MULTIPLIER);
+        int zoneW = touchAreaWidthRatio > 0f ? Math.max(box.width(), Math.round(wSpan * touchAreaWidthRatio)) : defaultW;
+        int zoneH = touchAreaHeightRatio > 0f ? Math.max(box.height(), Math.round(hSpan * touchAreaHeightRatio)) : defaultH;
+        int hw = zoneW / 2;
+        int hh = zoneH / 2;
+        int cx = box.centerX();
+        int cy = box.centerY();
+        int left = Math.max(0, Math.min(box.left, cx - hw));
+        int top = Math.max(0, Math.min(box.top, cy - hh));
+        int right = Math.min(maxW, Math.max(box.right, cx + hw));
+        int bottom = Math.min(maxH, Math.max(box.bottom, cy + hh));
+        return new Rect(left, top, right, bottom);
     }
 
     public float getWidthRatio() { return widthRatio; }
@@ -943,7 +984,10 @@ public class ControlElement {
     }
 
     private void invalidateSelf() {
-        Rect rect = getBoundingBox();
+        Rect rect = new Rect(getBoundingBox());
+        if (inputControlsView.isEditMode() && hasCustomTouchArea()) {
+            rect.union(getCustomTouchAreaRect());
+        }
         int pad = Math.max(4, inputControlsView.getSnappingSize() * 2);
         if (type == Type.STICK) pad = Math.max(pad, rect.width() / 4);
         if (type == Type.DYNAMIC_STICK) pad = Math.max(pad, getDynamicStickRadiusPixels() * 2);
@@ -1105,6 +1149,17 @@ public class ControlElement {
         Rect boundingBox = getBoundingBox();
         float strokeWidth = Math.max(1f, snappingSize * 0.16f * scale);
         boolean active = isVisuallyPressed();
+
+        if (inputControlsView.isEditMode() && hasCustomTouchArea()) {
+            Rect zone = getCustomTouchAreaRect();
+            float corner = snappingSize * 1.2f;
+            int accent = getThemeColor();
+            setupPaint(paint, Paint.Style.FILL, withAlpha(accent, selected ? 34 : 16), 0);
+            canvas.drawRoundRect(zone.left, zone.top, zone.right, zone.bottom, corner, corner, paint);
+            setupPaint(paint, Paint.Style.STROKE, withAlpha(accent, selected ? 185 : 95),
+                    Math.max(1f, snappingSize * 0.12f));
+            canvas.drawRoundRect(zone.left, zone.top, zone.right, zone.bottom, corner, corner, paint);
+        }
 
         switch (type) {
             case BUTTON: {
@@ -1398,6 +1453,9 @@ public class ControlElement {
                 elementJSONObject.put("areaWidthRatio", areaWidthRatio);
                 elementJSONObject.put("areaHeightRatio", areaHeightRatio);
                 elementJSONObject.put("stickRadiusRatio", stickRadiusRatio);
+            } else if (isFixedDirectionalControl() && hasCustomTouchArea()) {
+                if (touchAreaWidthRatio > 0f) elementJSONObject.put("touchAreaWidthRatio", touchAreaWidthRatio);
+                if (touchAreaHeightRatio > 0f) elementJSONObject.put("touchAreaHeightRatio", touchAreaHeightRatio);
             } else if (type == Type.TRACKPAD && (widthRatio > 0f || heightRatio > 0f)) {
                 elementJSONObject.put("widthRatio", widthRatio);
                 elementJSONObject.put("heightRatio", heightRatio);
@@ -1511,6 +1569,10 @@ public class ControlElement {
     public boolean containsExpandedHotzone(float px, float py) {
         if (inputControlsView == null || inputControlsView.isEditMode() || !isFixedDirectionalControl()) {
             return false;
+        }
+        if (hasCustomTouchArea()) {
+            Rect zone = getCustomTouchAreaRect();
+            return px >= zone.left && px <= zone.right && py >= zone.top && py <= zone.bottom;
         }
         Rect box = getBoundingBox();
         float cx = box.centerX();

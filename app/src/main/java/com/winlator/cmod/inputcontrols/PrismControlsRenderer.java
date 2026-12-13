@@ -152,6 +152,10 @@ public final class PrismControlsRenderer {
         float opacity = element.getRenderOpacity();
         if (opacity <= 0.005f && !view.isEditMode()) return;
 
+        if (view.isEditMode() && element.hasCustomTouchArea()) {
+            drawFixedTouchZoneEditOverlay(canvas, element);
+        }
+
         switch (element.getType()) {
             case BUTTON:
                 drawButton(canvas, element, bounds, opacity, minimal);
@@ -904,6 +908,24 @@ public final class PrismControlsRenderer {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xEED4BA8B);
         canvas.drawCircle(bounds.left + 4f * dp, bounds.top + 4f * dp, 3.0f * dp, paint);
+    }
+
+    private void drawFixedTouchZoneEditOverlay(Canvas canvas, ControlElement element) {
+        Rect zone = element.getCustomTouchAreaRect();
+        if (zone.isEmpty()) return;
+        boolean sel = element.isSelected();
+        resetPaint();
+        rectF.set(zone.left, zone.top, zone.right, zone.bottom);
+        float radius = 14f * dp;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(sel ? 0x2467C2FF : 0x12FFFFFF);
+        canvas.drawRoundRect(rectF, radius, radius, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth((sel ? 1.6f : 1.1f) * dp);
+        paint.setPathEffect(selectionDashEffect);
+        paint.setColor(sel ? 0xCC67C2FF : 0x66FFFFFF);
+        canvas.drawRoundRect(rectF, radius, radius, paint);
+        paint.setPathEffect(null);
     }
 
     private void drawEditSelectionRing(Canvas canvas, ControlElement element, Rect bounds) {

@@ -515,6 +515,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
+            boolean hasInstalledFex2611 = ContentsManager.hasInstalledContentVersion(
+                    this, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611");
+            Shortcut.migrateRetiredBundledFexCore(shortcut, hasInstalledFex2611);
             if (!com.winlator.cmod.steam.SteamLaunch.canLaunch(this, shortcut)) {
                 android.widget.Toast.makeText(this, "Configure the Steam game first, then enable Steam and sign in if required.", android.widget.Toast.LENGTH_LONG).show();
                 releasePrefixLease();

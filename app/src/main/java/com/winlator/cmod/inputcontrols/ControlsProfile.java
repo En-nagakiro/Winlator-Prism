@@ -430,6 +430,11 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                         element.setAreaHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
                     if (elementJSONObject.has("stickRadiusRatio"))
                         element.setStickRadiusRatio((float)elementJSONObject.getDouble("stickRadiusRatio"));
+                } else if (element.isFixedDirectionalControl()) {
+                    if (elementJSONObject.has("touchAreaWidthRatio"))
+                        element.setTouchAreaWidthRatio((float)elementJSONObject.getDouble("touchAreaWidthRatio"));
+                    if (elementJSONObject.has("touchAreaHeightRatio"))
+                        element.setTouchAreaHeightRatio((float)elementJSONObject.getDouble("touchAreaHeightRatio"));
                 } else if (element.getType() == ControlElement.Type.TRACKPAD) {
                     if (elementJSONObject.has("widthRatio"))
                         element.setWidthRatio((float)elementJSONObject.getDouble("widthRatio"));

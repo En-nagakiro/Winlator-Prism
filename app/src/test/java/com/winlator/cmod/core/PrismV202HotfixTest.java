@@ -364,4 +364,162 @@ public class PrismV202HotfixTest {
         assertTrue(r1.top >= view.getSafeTop());
         assertTrue(r2.bottom <= view.getSafeBottom());
     }
+
+    @Test
+    public void fixedStickAndDpadCustomTouchAreaExpandsHitboxWithoutStealingDirectButtonHits() throws Exception {
+        XServer xServer = new XServer(new ScreenInfo("1280x720"), "", new KeyValueSet(""));
+        TouchpadView touchpad = new TouchpadView(context, xServer, null, null);
+        touchpad.layout(0, 0, 2400, 1080);
+        InputControlsView view = createSizedControlsView(2400, 1080, touchpad, xServer);
+
+        ControlsProfile profile = new ControlsProfile(context, 101);
+        profile.setLayoutVersion(ControlsProfile.LAYOUT_VERSION_V2);
+
+        ControlElement stick = new ControlElement(view);
+        stick.setType(ControlElement.Type.STICK);
+        stick.setX(420);
+        stick.setY(700);
+        stick.setScale(1.0f);
+        stick.setTouchAreaWidthRatio(0.42f);
+        stick.setTouchAreaHeightRatio(0.60f);
+        stick.setBindingAt(0, Binding.GAMEPAD_LEFT_THUMB_UP);
+        stick.setBindingAt(1, Binding.GAMEPAD_LEFT_THUMB_RIGHT);
+        stick.setBindingAt(2, Binding.GAMEPAD_LEFT_THUMB_DOWN);
+        stick.setBindingAt(3, Binding.GAMEPAD_LEFT_THUMB_LEFT);
+
+        assertTrue(stick.hasCustomTouchArea());
+        Rect zone = stick.getCustomTouchAreaRect();
+        Rect box = stick.getBoundingBox();
+        assertTrue(zone.width() > box.width() * 2);
+        assertTrue(zone.height() > box.height() * 2);
+
+        ControlElement dpad = new ControlElement(view);
+        dpad.setType(ControlElement.Type.D_PAD);
+        dpad.setX(1800);
+        dpad.setY(700);
+        dpad.setScale(1.0f);
+        dpad.setTouchAreaWidthRatio(0.30f);
+        dpad.setTouchAreaHeightRatio(0.45f);
+        assertTrue(dpad.hasCustomTouchArea());
+
+        // Nearby button sitting inside the stick's expanded custom touch zone
+        ControlElement nearbyBtn = new ControlElement(view);
+        nearbyBtn.setType(ControlElement.Type.BUTTON);
+        nearbyBtn.setShape(ControlElement.Shape.CIRCLE);
+        nearbyBtn.setX(zone.right - 60);
+        nearbyBtn.setY(box.centerY());
+        nearbyBtn.setScale(1.0f);
+        nearbyBtn.setBindingAt(0, Binding.GAMEPAD_BUTTON_L1);
+
+        profile.addElement(stick);
+        profile.addElement(dpad);
+        profile.addElement(nearbyBtn);
+        view.setProfile(profile);
+
+        // Far corner inside custom touch area (outside default 1.65x circle) must engage stick
+        float farX = zone.left + 20f;
+        float farY = zone.top + 20f;
+        assertFalse(stick.containsPoint(farX, farY));
+        assertTrue(stick.containsExpandedHotzone(farX, farY));
+
+        long now = SystemClock.uptimeMillis();
+        MotionEvent downFar = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, farX, farY, 0);
+        view.onTouchEvent(downFar);
+        assertTrue("Custom touch zone corner must engage fixed stick", stick.isFingerDown());
+        MotionEvent upFar = MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, farX, farY, 0);
+        view.onTouchEvent(upFar);
+        assertFalse(stick.isFingerDown());
+        downFar.recycle();
+        upFar.recycle();
+
+        // Direct tap on button inside the custom touch area must still prioritize the button
+        float btnX = nearbyBtn.getBoundingBox().centerX();
+        float btnY = nearbyBtn.getBoundingBox().centerY();
+        MotionEvent downBtn = MotionEvent.obtain(now + 40, now + 40, MotionEvent.ACTION_DOWN, btnX, btnY, 0);
+        view.onTouchEvent(downBtn);
+        assertTrue("Direct button hit must win over custom stick touch area", nearbyBtn.isFingerDown());
+        assertFalse("Custom stick touch area must not steal direct button hit", stick.isFingerDown());
+        downBtn.recycle();
+
+        // JSON serialization roundtrip preserves touchAreaWidthRatio / touchAreaHeightRatio
+        org.json.JSONObject serialized = stick.toJSONObject();
+        assertEquals(0.42, serialized.getDouble("touchAreaWidthRatio"), 0.001);
+        assertEquals(0.60, serialized.getDouble("touchAreaHeightRatio"), 0.001);
+    }
+
+    @Test
+    public void loadTimeFexCore2611MigrationUpdatesContainerAndShortcutsUnless2611WcpInstalled() throws Exception {
+        File imageFsRoot = com.winlator.cmod.xenvironment.ImageFs.find(context).getRootDir();
+        File homeDir = new File(imageFsRoot, "home");
+        File containerDir = new File(homeDir, "xuser-99");
+        File fexContentDir = com.winlator.cmod.contents.ContentsManager.getContentTypeDir(
+                context, com.winlator.cmod.contents.ContentProfile.ContentType.CONTENT_TYPE_FEXCORE);
+        FileUtils.delete(containerDir);
+        FileUtils.delete(fexContentDir);
+        try {
+            File desktopDir = new File(containerDir, ".wine/drive_c/users/xuser/Desktop");
+            assertTrue(desktopDir.mkdirs() || desktopDir.isDirectory());
+
+            org.json.JSONObject containerJson = new org.json.JSONObject();
+            containerJson.put("id", 99);
+            containerJson.put("name", "Legacy 2611");
+            containerJson.put("fexcoreVersion", "2611");
+            org.json.JSONObject extra = new org.json.JSONObject();
+            extra.put("fexcoreVersion", "2611");
+            containerJson.put("extraData", extra);
+            FileUtils.writeString(new File(containerDir, ".container"), containerJson.toString());
+
+            File shortcutFile = new File(desktopDir, "LegacyGame.desktop");
+            FileUtils.writeString(
+                    shortcutFile,
+                    "[Desktop Entry]\nName=LegacyGame\nExec=wine C:\\\\game.exe\nType=Application\n\n"
+                            + "[Extra Data]\ngameSettingsSnapshot=1\nfexcoreVersion=2611\n"
+            );
+
+            // Case 1: With local 2611 WCP installed -> must preserve 2611 on both container and shortcut
+            File installed2611Dir = new File(fexContentDir, "2611-1");
+            assertTrue(installed2611Dir.mkdirs() || installed2611Dir.isDirectory());
+            FileUtils.writeString(
+                    new File(installed2611Dir, com.winlator.cmod.contents.ContentsManager.PROFILE_NAME),
+                    "{\"type\":\"FEXCore\",\"versionName\":\"2611\",\"versionCode\":1,\"description\":\"test\",\"files\":[]}"
+            );
+            assertTrue(com.winlator.cmod.contents.ContentsManager.hasInstalledContentVersion(
+                    context, com.winlator.cmod.contents.ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611"));
+
+            com.winlator.cmod.container.ContainerManager mgrWithInstalled =
+                    new com.winlator.cmod.container.ContainerManager(context);
+            Container preserved = mgrWithInstalled.getContainerById(99);
+            assertNotNull(preserved);
+            assertEquals("2611", preserved.getFEXCoreVersion());
+            List<Shortcut> preservedShortcuts = mgrWithInstalled.loadShortcuts();
+            Shortcut preservedSc = preservedShortcuts.stream()
+                    .filter(s -> s.file.equals(shortcutFile))
+                    .findFirst().orElse(null);
+            assertNotNull(preservedSc);
+            assertEquals("2611", preservedSc.getExtra("fexcoreVersion"));
+
+            // Case 2: Without local 2611 WCP -> migrates both container & shortcut to 2612,
+            // while keeping extraData.fexcoreVersion="2611" so launch still extracts fexcore-2612.tzst
+            FileUtils.delete(fexContentDir);
+            assertFalse(com.winlator.cmod.contents.ContentsManager.hasInstalledContentVersion(
+                    context, com.winlator.cmod.contents.ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611"));
+
+            com.winlator.cmod.container.ContainerManager mgrMigrated =
+                    new com.winlator.cmod.container.ContainerManager(context);
+            Container migrated = mgrMigrated.getContainerById(99);
+            assertNotNull(migrated);
+            assertEquals("2612", migrated.getFEXCoreVersion());
+            assertEquals("2611", migrated.getExtra("fexcoreVersion"));
+
+            List<Shortcut> migratedShortcuts = mgrMigrated.loadShortcuts();
+            Shortcut migratedSc = migratedShortcuts.stream()
+                    .filter(s -> s.file.equals(shortcutFile))
+                    .findFirst().orElse(null);
+            assertNotNull(migratedSc);
+            assertEquals("2612", migratedSc.getExtra("fexcoreVersion"));
+        } finally {
+            FileUtils.delete(containerDir);
+            FileUtils.delete(fexContentDir);
+        }
+    }
 }

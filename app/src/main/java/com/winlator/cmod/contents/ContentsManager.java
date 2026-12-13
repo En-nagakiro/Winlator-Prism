@@ -578,6 +578,35 @@ public class ContentsManager {
         return new File(getContentDir(context), type.toString());
     }
 
+    public static boolean hasInstalledContentVersion(
+            Context context,
+            ContentProfile.ContentType type,
+            String version) {
+        if (context == null || type == null || version == null || version.trim().isEmpty()) {
+            return false;
+        }
+        String target = version.trim();
+        File typeDir = getContentTypeDir(context, type);
+        File[] dirs = typeDir.listFiles();
+        if (dirs == null) return false;
+        for (File dir : dirs) {
+            File proFile = new File(dir, PROFILE_NAME);
+            if (!proFile.isFile()) continue;
+            try {
+                JSONObject obj = new JSONObject(FileUtils.readString(proFile));
+                String typeName = obj.optString(ContentProfile.MARK_TYPE, "");
+                if (!type.toString().equals(typeName)) continue;
+                String verName = obj.optString(ContentProfile.MARK_VERSION_NAME, "").trim();
+                int verCode = obj.optInt(ContentProfile.MARK_VERSION_CODE, 0);
+                String versionId = verName + "-" + verCode;
+                if (target.equals(verName) || target.equals(versionId)) {
+                    return true;
+                }
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
     public static File getTmpDir(Context context) {
         return new File(context.getFilesDir(), "tmp/" + ContentDirName.CONTENT_MAIN_DIR_NAME);
     }
