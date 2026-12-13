@@ -1,5 +1,7 @@
 # Winlator Prism 5.0 发布说明
 
+**简体中文** | [English](RELEASE_NOTES_EN.md)
+
 基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支开发，遵循 **GPL-3.0** 开源协议。
 
 ---

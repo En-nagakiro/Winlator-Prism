@@ -2,7 +2,11 @@
   <img src="logo.png" width="108" alt="Winlator Prism" />
 </p>
 
-<h1 align="center">Winlator Prism 5.0 (v2.0)</h1>
+<h1 align="center">Winlator Prism 5.0</h1>
+
+<p align="center">
+  <b>简体中文</b> | <a href="README_EN.md">English</a>
+</p>
 
 <p align="center">
   基于 <a href="https://github.com/StevenMXZ/Winlator-Ludashi">Winlator-Ludashi 5.0</a> 构建的独立开源 Android Windows 兼容层中文发行版（GPL-3.0）
@@ -14,7 +18,7 @@
 
 Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行环境，使用独立包名 `com.winlator.prism`，可与原版 Winlator、Winlator-Ludashi 或 Winlator CMOD 同机共存。
 
-自 **v2.0** 起合并为单一完整版本发布，不再单独维护 Lite 分支。常用操作与排障开关前置在首屏，进阶参数收纳于可折叠的「进阶高级设置（专家区）」。版本更新记录见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+自 **v2.0** 起合并为单一完整版本发布，不再单独维护 Lite 分支。常用操作与排障开关前置在首屏，进阶参数收纳于可折叠的「进阶高级设置（专家区）」。版本更新记录见 [RELEASE_NOTES.md](RELEASE_NOTES.md)（[English](RELEASE_NOTES_EN.md)）。
 
 ---
 

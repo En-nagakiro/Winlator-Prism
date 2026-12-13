@@ -1,0 +1,73 @@
+# Winlator Prism 5.0 Release Notes
+
+[简体中文](RELEASE_NOTES.md) | **English**
+
+Built on upstream [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0`, licensed under **GPL-3.0**.
+
+---
+
+## v2.0.2 (`5.0-prism-2.0.2`)
+
+Compatibility and interaction fixes for `v2.0.1` (`Winlator_Prism_5.0_v2.0.2.apk`, package `com.winlator.prism`). Supports direct in-place upgrade over `v2.0` / `v2.0.1` while keeping existing containers and saves.
+
+### Fixes & Improvements
+- **Bundled Official PPA FEXCore `2612` (ARMv8.0-A Baseline)**: Replaced the bundled FEXCore runtime with the official PPA `2612` build compiled for baseline ARMv8.0-A (zero hardcoded LSE/RCPC instructions in the DLL), automatically migrating containers pointing to retired bundled `2611` and skipping incompatible remote `2611` / `2612` overrides in the component catalog. Fixes container startup crashes on Snapdragon 680, Snapdragon 888, and similar SoCs while retaining runtime hardware acceleration on flagship chips.
+- **In-Game Display Mode Persistence**: Switching **Fit / Fullscreen Stretch / Soft Stretch** in the in-game sidebar now saves immediately to the active shortcut or container and restores on the next launch instead of resetting after swiping the app away.
+- **Home Orientation Menu Fixes**: Added a direct **Auto-rotate** option, clarified portrait/landscape orientation labels so they are not mistaken for cover layout switches, and updated **Force landscape** to allow 180° two-way landscape auto-flip instead of locking to one side.
+- **Virtual Controls Touch & Short-Landscape Improvements**:
+  - Added an expanded hit zone around fixed sticks and D-pads (without overriding direct taps on neighboring buttons) so slight thumb misses do not leak to the underlying touchpad;
+  - Suppressed underlying two-finger wheel scroll while any virtual control is held;
+  - Added short-wide landscape (e.g. `2400×1080`) anti-overlap separation and height-capped legacy scaling for in-game virtual controls.
+- **Subreaper Child Cleanup Hardening**: Added `SIGTERM` parent-death signaling for the primary child spawned by the subreaper process to reduce orphaned Wine processes after abnormal exits.
+
+---
+
+## v2.0.1 (`5.0-prism-2.0.1`)
+
+Hotfix update for `v2.0` (`Winlator_Prism_5.0_v2.0.1.apk`, package `com.winlator.prism`), supporting direct in-place upgrade.
+
+### Fixes & Improvements
+- **Windows Runtime Extraction Fix**: Fixed `could not unpack` errors when installing Visual C++ 2005–2013 and other direct runtime archives lacking parent directory entries; added `.tzst` extraction support plus archive magic-byte and error-response validation for mirror downloads.
+- **Physical Gamepad Recognition & Mapping**: Allowed composite third-party controllers carrying mouse/touchpad sources, completed generic button (`BUTTON_1..12`) and right-stick axis mappings, stopped handled controller motion events from leaking into mouse mode, prevented multi-node slot collisions, and fixed stick/D-pad-to-keyboard/mouse mapping failures.
+- **Legacy Game Audio Compatibility**: Fixed missing in-game BGM in *Romance of the Three Kingdoms X* / *PK* and silent audio in legacy games and visual novels, avoiding broken built-in decoder conflicts.
+- **Notification & Startup Stability**: Removed the duplicate hardcoded English notification so only one foreground notification remains; fixed Android 15/16 shared-memory allocation fallback and silent graphics-driver resets when editing existing containers; added recovery guidance for non-system renderer drivers and live status/process probing on slow starts.
+- **Multi-Aspect & Short-Landscape UI Scaling**: Added bounded adaptive density scaling for `2400×1080` short-wide screens, high display scaling, and large system fonts, fixing bottom cover crowding, detail button clipping, and launch-curtain / onboarding overlap while keeping normal large screens and tablets unchanged.
+- **Steam Download & Folder Improvements**: Separated download tasks from library sync polling, updated Android 14+ foreground service and CA bundle handling, fixed non-English depot language fallback and stale failed-folder locks, and added manual/shortcut external folder selection in store settings.
+
+---
+
+## v2.0 (`5.0-prism-2.0`)
+
+Unified into a single full package (`Winlator_Prism_5.0_v2.0.apk`, package `com.winlator.prism`); the separate Lite edition is retired.
+
+### UI & Visual Overhaul
+- **Default Titanium White / Titanium Black Theme**: High-contrast achromatic theme following system light/dark mode by default, keeping Ivory, Charcoal, OLED Black, Deep Blue, Crimson, and Deep Purple available.
+- **Persistent Top Capsule Navigation**: Stable tab transitions across Library, Containers, Controls, and Settings with clean rotation handling.
+- **Redesigned Portrait & Landscape Library**: Hero stage, one-handed switcher strip, grid/list views, landscape controller navigation, official cover/banner fetching with sequel validation, neutral generated covers for local `.exe` shortcuts, and per-game recent average FPS badges.
+- **Bento Detail Page & 3-Stage Launch Curtain**: 2×2 telemetry cards, pinned preset access, dual-column action grid, and cancellable 3-stage launch progress.
+- **Hardware Spec Cards & Concise Copy**: Container cards show runtime, driver, translator, resolution, and `C:`/shader storage bars; onboarding adds auto GPU detection; cleaned up redundant UI copy across Chinese and English strings.
+
+### Adaptive Sidebar & Bento Performance Reports
+- **Adaptive Overlay Sidebar**: Opens directly to 2×2 quick toggles and a 15-second FPS graph on the Input tab, collapsing to a compact telemetry strip on other tabs; added per-game persisted camera swipe sensitivity.
+- **Bento Performance Reports**: Redesigned preview and gallery export showing average FPS, `1% Low`, frame-gen vs. native graph, session duration, power/temperature, driver info, and process-isolation status.
+
+### Controls, Input & Settings Streamlining
+- **Zero-Delay Direct Touch & Floating Assist Pill**: Instant tap/drag, two-finger right-click tap, two-finger scroll, optional long-press right-click, and a draggable collapsible edge pill.
+- **Native Android IME Support**: Type Chinese, Japanese, and Unicode text directly in-game via the Android system keyboard.
+- **Minimal Dual-Thumb Presets**: 7 flagship action/shooter touch layouts and 4 universal minimal layouts with invisible floating sticks, right-half swipe camera, corner utility drawers, notch/gesture safe-area projection, ABXY slide-across, haptics, and automatic physical gamepad takeover.
+
+### Presets, Runtimes & Platform Stability
+- **187 Hardware-Adaptive Presets & One-Tap Component Install**: Expanded indie, action, JRPG, and visual novel coverage with online catalog updates, per-GPU/RAM/CPU tuning, one-tap missing component downloads, and lossless pre-preset restore.
+- **Windows Runtime & Audio Repair Center**: Added Wine Mono 11.3 and .NET 10 LTS with offline snapshots, CJK font mapping, proxy DLL detection, and crash/black-screen recovery guidance.
+- **Storage, Store & Android 15–17 Hardening**: Resolved external-storage Unity black-screen hangs, cold-install driver detection, unified FPS limiting (`30 / 60 / Unlimited / Custom`), 16 KB page alignment, native process isolation, offline Steam fallback with 5 local cloud-save snapshots, and 5-node GitHub mirror failover.
+
+---
+
+## v1.0 (`5.0-prism-1.0`)
+
+- Initial Winlator Prism 5.0 release (`com.winlator.prism`) based on Winlator-Ludashi 5.0.
+- Introduced top capsule navigation, open-source WFG frame generation, Android 15/16 subreaper isolation, GitHub download mirrors, Simplified Chinese localization, performance HUD/reports, and `PRISM1:...` config codes.
+
+---
+
+See [README_EN.md](README_EN.md) for full documentation and credits, and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) for third-party licenses.
