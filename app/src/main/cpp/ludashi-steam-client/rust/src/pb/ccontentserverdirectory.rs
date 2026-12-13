@@ -69,6 +69,7 @@ pub struct CContentServerDirectoryServerInfo {
 impl CContentServerDirectoryServerInfo {
     pub fn use_https(&self) -> bool {
         self.https_support.eq_ignore_ascii_case("mandatory")
+            || self.https_support.eq_ignore_ascii_case("optional")
     }
 
     pub fn port(&self) -> u16 {
@@ -208,5 +209,19 @@ mod tests {
         assert_eq!(parsed.allowed_app_ids, [480, 730]);
         assert!(parsed.use_https());
         assert_eq!(parsed.port(), 443);
+
+        let optional_https = CContentServerDirectoryServerInfo {
+            https_support: "optional".into(),
+            ..Default::default()
+        };
+        assert!(optional_https.use_https());
+        assert_eq!(optional_https.port(), 443);
+
+        let unavailable_https = CContentServerDirectoryServerInfo {
+            https_support: "unavailable".into(),
+            ..Default::default()
+        };
+        assert!(!unavailable_https.use_https());
+        assert_eq!(unavailable_https.port(), 80);
     }
 }
