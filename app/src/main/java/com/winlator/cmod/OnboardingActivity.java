@@ -78,6 +78,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final String PREF_ASKED_NOTIFICATIONS = "prism_onboarding_asked_notifications";
     private static final String PREF_ASKED_LEGACY_STORAGE = "prism_onboarding_asked_legacy_storage";
     private static final String BUNDLED_RUNTIME_ID = "bundled:" + ProtonPackageManager.DEFAULT_IDENTIFIER;
+    public static final String BUNDLED_FEXCORE_ID = "bundled:FEXCore:" + DefaultVersion.FEXCORE;
     private static final String BUNDLED_RUNTIME_NAME =
             ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER) != null
                     ? ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER).title
@@ -112,6 +113,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private String pendingInstallVersion;
     private int pendingInstallVersionCode;
     private boolean autoInstallDispatched;
+    private volatile boolean catalogBuilt;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -407,6 +409,7 @@ public class OnboardingActivity extends AppCompatActivity {
         synchronized (catalog) {
             catalog.clear();
             catalog.addAll(rebuilt);
+            catalogBuilt = true;
         }
     }
 
@@ -445,10 +448,38 @@ public class OnboardingActivity extends AppCompatActivity {
         return null;
     }
 
+    public static OnboardingComponent createBundledFexCoreComponent() {
+        return new OnboardingComponent(
+                BUNDLED_FEXCORE_ID,
+                "FEXCore",
+                DefaultVersion.FEXCORE,
+                true,
+                true,
+                false,
+                null,
+                false,
+                true
+        );
+    }
+
+    public static void appendBundledFexCoreIfAbsent(List<OnboardingComponent> components) {
+        if (components == null) return;
+        for (OnboardingComponent existing : components) {
+            if ("FEXCore".equals(existing.getType())
+                    && existing.getInstalled()
+                    && DefaultVersion.FEXCORE.equalsIgnoreCase(existing.getName().trim())) {
+                return;
+            }
+        }
+        components.add(createBundledFexCoreComponent());
+    }
+
     private void syncComposeCatalog() {
         if (composeController == null) return;
         ArrayList<OnboardingComponent> ui = new ArrayList<>();
+        boolean includeBundledFexCore;
         synchronized (catalog) {
+            includeBundledFexCore = catalogBuilt;
             for (ComponentItem item : catalog) {
                 String runtime = (item.type.equals("Wine") || item.type.equals("Proton")) && item.installed
                         ? item.entryName : null;
@@ -465,6 +496,9 @@ public class OnboardingActivity extends AppCompatActivity {
                         false
                 ));
             }
+        }
+        if (includeBundledFexCore) {
+            appendBundledFexCoreIfAbsent(ui);
         }
 
         Set<String> installedDriverIds = new HashSet<>();

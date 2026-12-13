@@ -144,4 +144,46 @@ class ComponentCenterCatalogTest {
         val boxRows = filterOnboardingComponents(catalog, ComponentGroup.EMULATOR, "Box64", "", recommended)
         assertEquals(listOf("box-44", "box-35"), boxRows.map { it.id })
     }
+
+    @Test
+    fun bundledFexCoreCardIsReadOnlyRecommendedAndVisibleAcrossTabs() {
+        val catalog = mutableListOf(
+            item("fex-2610", "FEXCore", "2610"),
+            item("fex-2603", "FEXCore", "2603"),
+            item("fex-custom", "FEXCore", "2612-PPA-unix", installed = true)
+        )
+        com.winlator.cmod.OnboardingActivity.appendBundledFexCoreIfAbsent(catalog)
+
+        val bundled = catalog.firstOrNull { it.id == com.winlator.cmod.OnboardingActivity.BUNDLED_FEXCORE_ID }
+        assertTrue(bundled != null)
+        assertEquals("FEXCore", bundled!!.type)
+        assertEquals(com.winlator.cmod.core.DefaultVersion.FEXCORE, bundled.name)
+        assertTrue(bundled.installed)
+        assertFalse(bundled.removable)
+        assertTrue(bundled.bundled)
+
+        val recommended = recommendedComponentIds(catalog)
+        assertTrue(bundled.id in recommended)
+        assertFalse("fex-2610" in recommended)
+
+        val fexRows = filterOnboardingComponents(catalog, ComponentGroup.EMULATOR, "FEXCore", "", recommended)
+        assertTrue(fexRows.any { it.id == bundled.id })
+        assertTrue(fexRows.take(2).any { it.id == bundled.id })
+
+        val installedRows = filterOnboardingComponents(catalog, ComponentGroup.INSTALLED, "all", "", recommended)
+        assertTrue(installedRows.any { it.id == bundled.id })
+
+        val searchRows = filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "2612", recommended)
+        assertTrue(searchRows.any { it.id == bundled.id })
+    }
+
+    @Test
+    fun bundledFexCoreCardDoesNotDuplicateInstalledExactOverride() {
+        val catalog = mutableListOf(
+            item("fex-override", "FEXCore", com.winlator.cmod.core.DefaultVersion.FEXCORE, installed = true)
+        )
+        com.winlator.cmod.OnboardingActivity.appendBundledFexCoreIfAbsent(catalog)
+        assertEquals(1, catalog.size)
+        assertEquals("fex-override", catalog.first().id)
+    }
 }
