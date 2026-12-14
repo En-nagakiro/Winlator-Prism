@@ -54,7 +54,7 @@ Starting from **v2.0**, Prism ships as a single unified build (the separate Lite
 
 ## Installation & Usage
 
-1. Download `Winlator_Prism_5.0_v2.0.2.apk` (package ID `com.winlator.prism`) from [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) or [CNB Mirror (no login required)](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases).
+1. Download `Winlator_Prism_5.0_v2.0.3.apk` (package ID `com.winlator.prism`) from [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) or [CNB Mirror (no login required)](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases).
 2. Follow the first-launch onboarding to run GPU driver detection, grant storage access, and allow foreground keep-alive / battery-optimization exemption so Android does not kill active containers in the background.
 3. Tap `+` in **Library** to add a local `.exe`, or sign in to Steam / GOG / itch.io to install games. Keep local game folders on ASCII-only paths to avoid Wine path-encoding issues.
 4. If a game crashes, black-screens, loses BGM, or renders garbled text, use **Presets**, **Runtimes / BGM** on the game detail page, or the in-game recovery options.

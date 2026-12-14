@@ -6,6 +6,19 @@ Built on upstream [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winl
 
 ---
 
+## v2.0.3 (`5.0-prism-2.0.3`)
+
+Controls, Steam downloader hardening, and diagnostics update for `v2.0.2` (`Winlator_Prism_5.0_v2.0.3.apk`, package `com.winlator.prism`). Supports direct in-place upgrade while keeping existing containers and saves.
+
+### New & Improved
+- **Editable Touch Area for Fixed Stick & D-Pad**: Added **Touch Area Width / Height** sliders (`Default` or `8%–85%`) in the controls editor with a dashed edit-mode preview frame, leaving visual artwork unchanged and preserving direct button tap priority.
+- **Steam Downloader CDN Hardening**: Preferred HTTPS CDN edges, filtered unusable and proxy servers, expanded fast failover retries up to 12 servers, and surfaced exact HTTP status codes on download failures.
+- **Component Center & Legacy Migration Polish**: Added a read-only built-in `FEXCore 2612` card in the Component Center, and migrated containers/shortcuts referencing retired bundled `2611` to `2612` on load when no local `2611` package is installed.
+- **Usage Notice, Self-Troubleshooting & Full Diagnostics Copy**: Added a startup troubleshooting & support-boundary notice dialog (with a toggleable "don't auto-show" checkbox and Settings entry) plus one-tap **Copy Diagnostics** supporting Full Overview, Specific Game, or Specific Container snapshots with automatic redaction of sensitive environment variables (also available in shortcut and container menus).
+- **Settings & About Improvements**: Added **Default Start Page** (`Auto / Library / Containers`) under Appearance, pointed **App Updates** directly to the project Releases page, removed stale `v2.0` suffixes from the About dialog, and added the CNB mirror link.
+
+---
+
 ## v2.0.2 (`5.0-prism-2.0.2`)
 
 Compatibility and interaction fixes for `v2.0.1` (`Winlator_Prism_5.0_v2.0.2.apk`, package `com.winlator.prism`). Supports direct in-place upgrade over `v2.0` / `v2.0.1` while keeping existing containers and saves.
