@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
@@ -229,6 +230,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     InsetGroupDivider()
                     AppLanguagePreference()
                     InsetGroupDivider()
+                    DefaultStartPagePreference()
+                    InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
                         context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
                     }
@@ -420,8 +423,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
             item("about-group") {
                 GroupCard {
+                    GroupedNavRow(Icons.AutoMirrored.Outlined.HelpOutline, uiStr(R.string.prism_support_notice_entry_title), null) {
+                        activity?.let { com.winlator.cmod.ui.PrismSupportNoticeDialog.show(it, fromSettings = true) }
+                    }
+                    InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.Refresh, uiStr(R.string.ui_app_updates), null) {
-                        activity?.let { com.winlator.cmod.core.UpstreamUpdates.show(it) }
+                        activity?.let { com.winlator.cmod.ui.PrismAboutDialog.openReleasesPage(it) }
                     }
                     InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }

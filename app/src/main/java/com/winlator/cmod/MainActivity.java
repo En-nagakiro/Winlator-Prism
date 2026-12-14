@@ -261,10 +261,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (selectedMenuItemId > 0) {
                 menuItemId = selectedMenuItemId;
             } else {
-                List<Shortcut> shortcuts = containerManager.loadShortcuts();
-                menuItemId = (shortcuts != null && !shortcuts.isEmpty())
-                        ? R.id.main_menu_shortcuts
-                        : R.id.main_menu_containers;
+                String startPageMode = com.winlator.cmod.ui.settings.StartPageSettings.getMode(this);
+                boolean hasShortcuts = false;
+                if (com.winlator.cmod.ui.settings.StartPageSettings.MODE_AUTO.equals(startPageMode)) {
+                    List<Shortcut> shortcuts = containerManager.loadShortcuts();
+                    hasShortcuts = shortcuts != null && !shortcuts.isEmpty();
+                }
+                menuItemId = com.winlator.cmod.ui.settings.StartPageSettings.resolveStartDestination(startPageMode, hasShortcuts);
             }
 
             if (actionBar != null) actionBar.setDisplayHomeAsUpEnabled(false);
@@ -272,9 +275,27 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             navigationView.setCheckedItem(menuItemId);
             selectBottomDestination(menuItemId);
 
-            if (!ImageFsInstaller.installIfNeeded(this, () -> requestAppPermissions())) {
+            boolean installingImageFs = ImageFsInstaller.installIfNeeded(this, () -> requestAppPermissions());
+            if (!installingImageFs) {
                 if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                     startForegroundService(notificationService);
+            }
+
+            final boolean isFreshCreate = savedInstanceState == null;
+            if (com.winlator.cmod.ui.PrismSupportNoticeDialog.shouldShowOnLaunch(
+                    com.winlator.cmod.ui.PrismSupportNoticeDialog.isStartupSuppressed(this),
+                    isFreshCreate,
+                    false,
+                    selectedMenuItemId,
+                    isBigPictureModeEnabled,
+                    installingImageFs)) {
+                getWindow().getDecorView().post(() -> com.winlator.cmod.ui.PrismSupportNoticeDialog.showIfNeededOnLaunch(
+                        MainActivity.this,
+                        isFreshCreate,
+                        false,
+                        selectedMenuItemId,
+                        isBigPictureModeEnabled,
+                        installingImageFs));
             }
         }
     }
