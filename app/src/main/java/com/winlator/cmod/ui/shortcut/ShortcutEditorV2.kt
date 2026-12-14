@@ -681,6 +681,14 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                                 DropdownMenuItem(text = { Text(uiStr(R.string.ui_preset_copy_from_game)) }, onClick = { presetsMenu = false; copyDialog = true })
                                 DropdownMenuItem(text = { Text(uiStr(R.string.ui_preset_import_settings)) }, onClick = { presetsMenu = false; importLauncher.launch("*/*") })
                                 DropdownMenuItem(text = { Text(uiStr(R.string.ui_preset_export_settings)) }, onClick = { presetsMenu = false; exportLauncher.launch(shortcut.name + "-settings.desktop") })
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                DropdownMenuItem(
+                                    text = { Text(uiStr(R.string.prism_diag_copy_menu)) },
+                                    onClick = {
+                                        presetsMenu = false
+                                        com.winlator.cmod.ui.PrismDiagnosticsBuilder.copyShortcutDiagnosticsAsync(context, shortcut)
+                                    }
+                                )
                             }
                         }
                     }

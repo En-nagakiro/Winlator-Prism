@@ -313,12 +313,19 @@
     <string name="prism_support_notice_ts_4">实体手柄游戏内无响应：关闭系统无障碍服务占用、切 XInput 模式，并确认设置中未开启「禁用 XInput」。</string>
     <string name="prism_support_notice_ts_5">首次启动耗时较长：首次解压环境需数十秒属正常现象，请耐心等待。</string>
     <string name="prism_support_notice_report_title">确属软件自身缺陷？反馈前必须备齐以下 3 项（缺一不受理）</string>
-    <string name="prism_support_notice_report_1">1. 设备与软件信息：手机型号、芯片 / GPU、Android 版本、Prism 版本号（点下方「复制设备信息」一键生成）。</string>
-    <string name="prism_support_notice_report_2">2. 稳定复现步骤与截图：从头复现的最小操作步骤，以及容器 / 快捷方式关键设置截图。</string>
-    <string name="prism_support_notice_report_3">3. 运行日志：到「设置 → 高级设置 → 日志」开启 Winlator 日志（必要时加开 Wine 调试日志），复现后附上 Winlator/logs/ 下对应日志文件。</string>
+    <string name="prism_support_notice_report_1">完整诊断信息：点下方「复制诊断信息」选择对应游戏或容器（自动打包设备、已装组件、所属容器与该游戏全部参数；也可在单个游戏或容器菜单内一键复制）。</string>
+    <string name="prism_support_notice_report_2">稳定复现步骤与截图：从头复现的最小操作步骤，以及容器 / 快捷方式关键设置截图。</string>
+    <string name="prism_support_notice_report_3">运行日志：到「设置 → 高级设置 → 日志」开启 Winlator 日志（必要时加开 Wine 调试日志），复现后附上 Winlator/logs/ 下对应日志文件。</string>
     <string name="prism_support_notice_report_footer">如果你对某个游戏真的很有执念，那么你可以备足上述信息向作者寻求帮助。</string>
     <string name="prism_support_notice_dont_show">下次启动不再自动弹出（可在「设置 → 关于」重新查看）</string>
-    <string name="prism_support_notice_copy_info">复制设备信息</string>
-    <string name="prism_support_notice_copied">已复制设备与版本信息</string>
+    <string name="prism_support_notice_copy_info">复制诊断信息</string>
+    <string name="prism_support_notice_copied">已复制完整诊断信息</string>
     <string name="prism_support_notice_ack">我已知晓</string>
+    <string name="prism_diag_copy_menu">复制诊断信息</string>
+    <string name="prism_diag_copied_target">已复制「%1$s」诊断信息</string>
+    <string name="prism_diag_picker_title">选择要复制的诊断范围</string>
+    <string name="prism_diag_picker_overview">全部概览（设备 + 全部容器与游戏清单）</string>
+    <string name="prism_diag_picker_games">指定游戏（设备 + 所属容器 + 游戏全部参数）</string>
+    <string name="prism_diag_picker_containers">指定容器（设备 + 容器全部配置）</string>
+    <string name="prism_diag_picker_back">返回</string>
 </resources>
