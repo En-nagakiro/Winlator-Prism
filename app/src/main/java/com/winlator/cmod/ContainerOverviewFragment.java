@@ -48,7 +48,7 @@ public class ContainerOverviewFragment extends Fragment {
         }
         callbacks = createCallbacks();
         overviewRoot = new FrameLayout(requireContext());
-        renderOverview();
+        renderOverview(false);
         return overviewRoot;
     }
 
@@ -113,8 +113,14 @@ public class ContainerOverviewFragment extends Fragment {
     }
 
     private void renderOverview() {
+        renderOverview(true);
+    }
+
+    private void renderOverview(boolean reloadContainer) {
         if (!isAdded() || overviewRoot == null || callbacks == null) return;
-        container = new ContainerManager(requireContext()).getContainerById(containerId);
+        if (reloadContainer || container == null) {
+            container = new ContainerManager(requireContext()).getContainerById(containerId);
+        }
         if (container == null) return;
 
         ContainerOverviewModel model = new ContainerOverviewModel(

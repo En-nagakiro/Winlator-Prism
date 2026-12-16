@@ -613,14 +613,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void setDetailMode(boolean detail) {
+        setDetailMode(detail, detail);
+    }
+
+    public void setDetailMode(boolean detail, boolean showLegacyToolbar) {
         this.detailMode = detail;
         setBottomNavigationVisible(false);
-        setMainToolbarVisible(detail);
+        setMainToolbarVisible(detail && showLegacyToolbar);
         prismShellController.setVisible(!detail);
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
-            actionBar.setDisplayHomeAsUpEnabled(detail);
-            if (detail) actionBar.setHomeAsUpIndicator(R.drawable.ui_ic_back);
+            actionBar.setDisplayHomeAsUpEnabled(detail && showLegacyToolbar);
+            if (detail && showLegacyToolbar) actionBar.setHomeAsUpIndicator(R.drawable.ui_ic_back);
         }
     }
 

@@ -113,6 +113,7 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -347,36 +348,41 @@ private fun GameDetailScreen(
 
     val storeSize = LocalStoreSize.current
     val steamDataRevision = if (steamId != null) com.winlator.cmod.steam.SteamUserData.contentRevision.intValue else 0
-    val stats by produceState(GameStats(), shortcut?.file?.path, steamId, steamDataRevision, resumeSerial) {
-        val loaded = withContext(Dispatchers.IO) {
-            shortcut?.let { GameStatsLoader.load(context, it) } ?: GameStats()
-        }
-        val steamPlay = withContext(Dispatchers.IO) {
-            steamId?.let { com.winlator.cmod.steam.SteamUserData.game(context, it) }
-        }
-        val basic = loaded.copy(
-            playtimeMillis = maxOf(
-                loaded.playtimeMillis,
-                steamPlay?.optLong("playtimeForever")?.coerceAtLeast(0L)?.times(60000L) ?: 0L
-            ),
-            lastPlayedMillis = maxOf(
-                loaded.lastPlayedMillis,
-                steamPlay?.optLong("rtimeLastPlayed")?.coerceAtLeast(0L)?.times(1000L) ?: 0L
-            )
-        )
-        value = basic
-        value = withContext(Dispatchers.IO) {
+    val detailTelemetry by produceState(GameStats() to 0, shortcut?.file?.path, title, steamId, steamDataRevision, resumeSerial) {
+        // Let the 240ms fragment push transition finish before triggering secondary stat recompositions.
+        if (resumeSerial == 0) delay(250L)
+        val firstPass = withContext(Dispatchers.IO) {
+            val loaded = shortcut?.let { GameStatsLoader.load(context, it) } ?: GameStats()
+            val steamPlay = steamId?.let { com.winlator.cmod.steam.SteamUserData.game(context, it) }
+            val fps = PrismGameFpsStore.getAvgFps(context, title)
             val cached = shortcut?.let { GameStatsLoader.cachedSize(context, it) }
-            val existingSize = storeSize ?: shortcut?.let {
-                if (cached?.fresh == true) cached.text else GameStatsLoader.sizeText(context, it)
+            val fastSize = storeSize ?: if (cached?.fresh == true) cached.text else null
+            val basic = loaded.copy(
+                playtimeMillis = maxOf(
+                    loaded.playtimeMillis,
+                    steamPlay?.optLong("playtimeForever")?.coerceAtLeast(0L)?.times(60000L) ?: 0L
+                ),
+                lastPlayedMillis = maxOf(
+                    loaded.lastPlayedMillis,
+                    steamPlay?.optLong("rtimeLastPlayed")?.coerceAtLeast(0L)?.times(1000L) ?: 0L
+                ),
+                sizeText = fastSize
+            )
+            basic to fps
+        }
+        value = firstPass
+        if (firstPass.first.sizeText == null) {
+            val computedSize = withContext(Dispatchers.IO) {
+                shortcut?.let { GameStatsLoader.sizeText(context, it) }
+                    ?: steamId?.let { installedSteamSizeText(context, it) }
             }
-            basic.copy(sizeText = existingSize ?: steamId?.let { installedSteamSizeText(context, it) })
+            if (computedSize != null) {
+                value = firstPass.first.copy(sizeText = computedSize) to firstPass.second
+            }
         }
     }
-
-    val lastAvgFps by produceState(0, title, resumeSerial) {
-        value = withContext(Dispatchers.IO) { PrismGameFpsStore.getAvgFps(context, title) }
-    }
+    val stats = detailTelemetry.first
+    val lastAvgFps = detailTelemetry.second
 
     val metadataRevision = GameDetailComposeHost.shortcutMetadataRevision.intValue
     val modeBadge = remember(shortcut, subtitle, resumeSerial, metadataRevision) {

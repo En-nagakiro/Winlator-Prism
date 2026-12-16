@@ -51,6 +51,14 @@ class PrismMotionAndRefreshTest {
     }
 
     @Test
+    fun formatRuntimeLabelFast_formatsWithoutDiskSync() {
+        assertEquals("Proton 11.0-7 arm64ec", com.winlator.cmod.GameDetailFragment.formatRuntimeLabelFast("proton-11.0-7-arm64ec"))
+        assertEquals("Proton 9 x86_64", com.winlator.cmod.GameDetailFragment.formatRuntimeLabelFast("proton-9.0-x86_64"))
+        assertEquals("Wine 9.20 arm64ec", com.winlator.cmod.GameDetailFragment.formatRuntimeLabelFast("wine-9.20-arm64ec"))
+        assertEquals("Wine", com.winlator.cmod.GameDetailFragment.formatRuntimeLabelFast(""))
+    }
+
+    @Test
     fun resolveInitPhaseStringRes_tracksLifecyclePhases() {
         assertEquals(R.string.prism_init_phase_system, resolveInitPhaseStringRes(coreReady = false, progress = 0))
         assertEquals(R.string.prism_init_phase_system, resolveInitPhaseStringRes(coreReady = false, progress = 74))

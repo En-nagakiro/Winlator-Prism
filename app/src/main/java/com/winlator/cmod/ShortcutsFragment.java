@@ -923,6 +923,11 @@ public class ShortcutsFragment extends Fragment {
         File banner = new File(getBannerDir(), baseName + ".png");
         requestCover(shortcut, cover, autoIcon, userIcon);
         requestBanner(shortcut, banner, userIcon);
+        if (getActivity() instanceof MainActivity) {
+            // Hide persistent header and clear top padding BEFORE Frame 0 of the transition
+            // so FLFragmentContainer never re-layouts or jumps mid-slide.
+            ((MainActivity) getActivity()).setDetailMode(true, false);
+        }
         getParentFragmentManager().beginTransaction()
                 .setReorderingAllowed(true)
                 .setCustomAnimations(
@@ -931,7 +936,7 @@ public class ShortcutsFragment extends Fragment {
                         R.anim.prism_detail_pop_enter,
                         R.anim.prism_detail_pop_exit)
                 .addToBackStack(null)
-                .replace(R.id.FLFragmentContainer, new GameDetailFragment(shortcut.file.getPath()))
+                .replace(R.id.FLFragmentContainer, new GameDetailFragment(shortcut))
                 .commit();
     }
 

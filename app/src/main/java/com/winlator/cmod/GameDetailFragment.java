@@ -60,6 +60,11 @@ public class GameDetailFragment extends Fragment {
         this.shortcutPath = shortcutPath;
     }
 
+    public GameDetailFragment(@NonNull Shortcut preloadedShortcut) {
+        this.shortcutPath = preloadedShortcut.file != null ? preloadedShortcut.file.getPath() : "";
+        this.shortcut = preloadedShortcut;
+    }
+
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -74,13 +79,15 @@ public class GameDetailFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup parent,
                              @Nullable Bundle savedInstanceState) {
-        ContainerManager manager = new ContainerManager(requireContext());
-        File requestedShortcut = new File(shortcutPath);
-        if (requestedShortcut.isFile()) {
-            for (com.winlator.cmod.container.Container container : manager.getContainers()) {
-                if (container.getDesktopDir().equals(requestedShortcut.getParentFile())) {
-                    shortcut = new Shortcut(container, requestedShortcut);
-                    break;
+        if (shortcut == null) {
+            ContainerManager manager = new ContainerManager(requireContext());
+            File requestedShortcut = new File(shortcutPath);
+            if (requestedShortcut.isFile()) {
+                for (com.winlator.cmod.container.Container container : manager.getContainers()) {
+                    if (container.getDesktopDir().equals(requestedShortcut.getParentFile())) {
+                        shortcut = new Shortcut(container, requestedShortcut);
+                        break;
+                    }
                 }
             }
         }
@@ -90,19 +97,21 @@ public class GameDetailFragment extends Fragment {
             return new FrameLayout(requireContext());
         }
 
+        applyDetailChrome();
         if (((AppCompatActivity) requireActivity()).getSupportActionBar() != null) {
             ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(shortcut.name);
         }
         String baseName = FileUtils.getBasename(shortcut.file.getPath());
+        boolean landscape = isLandscape();
         File userArtwork = new File(Environment.getExternalStorageDirectory(),
                 "Winlator/icons/" + baseName + ".user.png");
-        File banner = new File(Environment.getExternalStorageDirectory(),
-                "Winlator/banners/" + baseName + ".png");
-        File cover = new File(Environment.getExternalStorageDirectory(),
-                "Winlator/covers/" + baseName + ".png");
+        File primaryArt = new File(Environment.getExternalStorageDirectory(),
+                (landscape ? "Winlator/banners/" : "Winlator/covers/") + baseName + ".png");
+        File secondaryArt = new File(Environment.getExternalStorageDirectory(),
+                (landscape ? "Winlator/covers/" : "Winlator/banners/") + baseName + ".png");
         String artworkPath = userArtwork.isFile() ? userArtwork.getPath()
-                : banner.isFile() ? banner.getPath()
-                : cover.isFile() ? cover.getPath() : null;
+                : primaryArt.isFile() ? primaryArt.getPath()
+                : secondaryArt.isFile() ? secondaryArt.getPath() : null;
         Bitmap fallback = shortcut.icon;
 
         View content = GameDetailComposeHost.create(
@@ -213,7 +222,6 @@ public class GameDetailFragment extends Fragment {
                     }
                 }
         );
-        content.post(this::applyDetailChrome);
         return content;
     }
 
@@ -408,17 +416,36 @@ public class GameDetailFragment extends Fragment {
     }
 
     private String buildEnvironmentSubtitle() {
-        String runtime = shortcut.container.getWineVersion();
-        try {
-            ContentsManager contents = new ContentsManager(requireContext());
-            contents.syncContents();
-            WineInfo info = WineInfo.fromIdentifier(requireContext(), contents, runtime);
-            String version = info.fullVersion();
-            if (version.endsWith(".0")) version = version.substring(0, version.length() - 2);
-            runtime = ("proton".equalsIgnoreCase(info.type) ? "Proton " : "Wine ") + version + " " + info.getArch();
-        } catch (Exception ignored) {}
+        String runtime = formatRuntimeLabelFast(shortcut.container != null ? shortcut.container.getWineVersion() : "");
         String renderer = shortcut.getUseDisplayX() ? "DisplayX" : shortcut.getRendererNative() ? "EGL" : "Vulkan";
         return runtime + "  •  " + renderer;
+    }
+
+    public static String formatRuntimeLabelFast(@Nullable String rawIdentifier) {
+        if (rawIdentifier == null) return "Wine";
+        String id = rawIdentifier.trim();
+        if (id.isEmpty()) return "Wine";
+        String lower = id.toLowerCase(java.util.Locale.ROOT);
+        String prefix;
+        String rest;
+        if (lower.startsWith("proton-")) {
+            prefix = "Proton ";
+            rest = id.substring(7);
+        } else if (lower.startsWith("wine-")) {
+            prefix = "Wine ";
+            rest = id.substring(5);
+        } else {
+            return id;
+        }
+        int lastDash = rest.lastIndexOf('-');
+        if (lastDash > 0 && lastDash < rest.length() - 1) {
+            String ver = rest.substring(0, lastDash);
+            String arch = rest.substring(lastDash + 1);
+            if (ver.endsWith(".0")) ver = ver.substring(0, ver.length() - 2);
+            return prefix + ver + " " + arch;
+        }
+        if (rest.endsWith(".0")) rest = rest.substring(0, rest.length() - 2);
+        return prefix + rest;
     }
 
     private void runShortcut() {
@@ -446,9 +473,7 @@ public class GameDetailFragment extends Fragment {
     private void applyDetailChrome() {
         if (!(getActivity() instanceof MainActivity)) return;
         MainActivity activity = (MainActivity) getActivity();
-        activity.setDetailMode(true);
-        activity.setBottomNavigationVisible(false);
-        activity.setMainToolbarVisible(false);
+        activity.setDetailMode(true, false);
     }
 
     @Override
@@ -459,10 +484,8 @@ public class GameDetailFragment extends Fragment {
 
     @Override
     public void onPause() {
-        if (!isLandscape() && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).setDetailMode(false);
-            ((MainActivity) getActivity()).setBottomNavigationVisible(true);
-            ((MainActivity) getActivity()).setMainToolbarVisible(true);
+        if (isRemoving() && getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).setDetailMode(false, false);
         }
         super.onPause();
     }

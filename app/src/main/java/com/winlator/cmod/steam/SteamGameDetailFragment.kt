@@ -158,6 +158,11 @@ class SteamGameDetailFragment : Fragment() {
     }
     override fun onResume() {
         super.onResume()
-        (activity as? MainActivity)?.apply { setDetailMode(true); setBottomNavigationVisible(false); setMainToolbarVisible(false) }
+        (activity as? MainActivity)?.setDetailMode(true, false)
+    }
+
+    override fun onPause() {
+        if (isRemoving) (activity as? MainActivity)?.setDetailMode(false, false)
+        super.onPause()
     }
 }
