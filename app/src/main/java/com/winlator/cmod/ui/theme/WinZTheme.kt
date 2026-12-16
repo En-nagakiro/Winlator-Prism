@@ -581,12 +581,16 @@ private fun ConfigureComposeHostFocus() {
     }
 }
 
+private val appliedWindowChromeKeys = java.util.WeakHashMap<Activity, String>()
+
 @Composable
 private fun HideSystemBars(theme: WinlatorThemeType, colors: ColorScheme, isLight: Boolean) {
     val activity = LocalContext.current.findActivity()
     DisposableEffect(activity, theme, isLight) {
         val window = activity?.window
-        if (window != null) {
+        val key = "bars:${theme.id}:$isLight:${colors.background.toArgb()}"
+        if (window != null && appliedWindowChromeKeys[activity] != key) {
+            appliedWindowChromeKeys[activity] = key
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.statusBarColor = colors.background.toArgb()
             window.navigationBarColor = colors.background.toArgb()
@@ -600,11 +604,16 @@ private fun HideSystemBars(theme: WinlatorThemeType, colors: ColorScheme, isLigh
     }
 }
 
+private val appliedLegacyChromeKeys = java.util.WeakHashMap<Activity, String>()
+
 @Composable
 private fun ApplyLegacyChrome(theme: WinlatorThemeType, colors: ColorScheme, isLight: Boolean) {
     val activity = LocalContext.current.findActivity()
     DisposableEffect(activity, theme, isLight) {
-        activity?.let { host ->
+        val key = "chrome:${theme.id}:$isLight:${colors.background.toArgb()}"
+        if (activity != null && appliedLegacyChromeKeys[activity] != key) {
+            appliedLegacyChromeKeys[activity] = key
+            val host = activity
             val background = colors.background.toArgb()
             val surface = colors.surface.toArgb()
             val onSurface = colors.onSurface.toArgb()

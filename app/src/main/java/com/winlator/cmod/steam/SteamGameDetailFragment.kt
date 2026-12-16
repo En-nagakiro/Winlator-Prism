@@ -37,7 +37,7 @@ class SteamGameDetailFragment : Fragment() {
         val title = SteamGames.info(context, appId).optJSONObject("common")?.optString("name").orEmpty().ifBlank { "Steam $appId" }
         SteamLibrary.requestArtwork(context, "steam://$appId", "cover")
         SteamLibrary.requestArtwork(context, "steam://$appId", "banner")
-        return GameDetailComposeHost.createSteam(context, title, File(context.cacheDir, "steam-art/$appId-banner.jpg").path, appId, object : SteamDetailCallbacks {
+        val view = GameDetailComposeHost.createSteam(context, title, File(context.cacheDir, "steam-art/$appId-banner.jpg").path, appId, object : SteamDetailCallbacks {
             override fun onPlay() {
                 val shortcut = SteamGames.shortcut(context, appId)
                 if (shortcut == null || !SteamGames.configured(context, appId)) { setupPlay(true); return }
@@ -125,6 +125,9 @@ class SteamGameDetailFragment : Fragment() {
                     })
             }
         })
+        postponeEnterTransition(80L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        androidx.core.view.OneShotPreDrawListener.add(view) { startPostponedEnterTransition() }
+        return view
     }
     private fun setupPlay(play: Boolean) {
         if (SteamSession.gameActive || preparing || SteamLaunch.modeStatus(appId)?.busy == true) return

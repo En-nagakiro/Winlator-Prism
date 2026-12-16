@@ -209,7 +209,6 @@ object GameDetailComposeHost {
         shortcut: Shortcut,
         callbacks: GameDetailCallbacks
     ): ComposeView {
-        applyAppFullscreen(context as? MainActivity)
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {

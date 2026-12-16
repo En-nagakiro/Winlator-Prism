@@ -92,8 +92,11 @@ object SteamLibrary {
     fun open(context: Context, path: String) {
         val id = appId(path)
         if (id != null && File(context.filesDir, "steam-library/$id.json").isFile && context is com.winlator.cmod.MainActivity) {
+            val fm = context.supportFragmentManager
+            val current = fm.findFragmentById(com.winlator.cmod.R.id.FLFragmentContainer)
+            if (current is SteamGameDetailFragment) return
             context.setDetailMode(true, false)
-            context.supportFragmentManager.beginTransaction()
+            val tx = fm.beginTransaction()
                 .setReorderingAllowed(true)
                 .setCustomAnimations(
                     com.winlator.cmod.R.anim.prism_detail_enter,
@@ -101,7 +104,8 @@ object SteamLibrary {
                     com.winlator.cmod.R.anim.prism_detail_pop_enter,
                     com.winlator.cmod.R.anim.prism_detail_pop_exit
                 )
-                .replace(com.winlator.cmod.R.id.FLFragmentContainer, SteamGameDetailFragment.newInstance(id))
+            if (current != null) tx.hide(current)
+            tx.add(com.winlator.cmod.R.id.FLFragmentContainer, SteamGameDetailFragment.newInstance(id))
                 .addToBackStack("steam-game").commit()
             return
         }

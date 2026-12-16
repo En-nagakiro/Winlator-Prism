@@ -199,6 +199,19 @@ public class ShortcutsFragment extends Fragment {
     }
 
     @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden) {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).setDetailMode(false);
+            }
+            if (manager != null && libraryController != null) {
+                loadShortcutsList();
+            }
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         if (getActivity() instanceof MainActivity) {
@@ -912,6 +925,9 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private void openGameDetails(Shortcut shortcut) {
+        if (!isAdded() || getParentFragmentManager().findFragmentById(R.id.FLFragmentContainer) != this) {
+            return;
+        }
         if (!shortcut.getExtra("steamAppId").isEmpty()) {
             com.winlator.cmod.steam.SteamLibrary.INSTANCE.open(requireContext(), "steam://" + shortcut.getExtra("steamAppId"));
             return;
@@ -924,8 +940,6 @@ public class ShortcutsFragment extends Fragment {
         requestCover(shortcut, cover, autoIcon, userIcon);
         requestBanner(shortcut, banner, userIcon);
         if (getActivity() instanceof MainActivity) {
-            // Hide persistent header and clear top padding BEFORE Frame 0 of the transition
-            // so FLFragmentContainer never re-layouts or jumps mid-slide.
             ((MainActivity) getActivity()).setDetailMode(true, false);
         }
         getParentFragmentManager().beginTransaction()
@@ -935,8 +949,9 @@ public class ShortcutsFragment extends Fragment {
                         R.anim.prism_detail_exit_behind,
                         R.anim.prism_detail_pop_enter,
                         R.anim.prism_detail_pop_exit)
+                .hide(this)
+                .add(R.id.FLFragmentContainer, new GameDetailFragment(shortcut))
                 .addToBackStack(null)
-                .replace(R.id.FLFragmentContainer, new GameDetailFragment(shortcut))
                 .commit();
     }
 

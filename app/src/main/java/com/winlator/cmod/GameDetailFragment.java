@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.documentfile.provider.DocumentFile;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
@@ -222,6 +223,10 @@ public class GameDetailFragment extends Fragment {
                     }
                 }
         );
+        // Wait until the new ComposeView completes its initial composition & layout pass
+        // before starting the 120Hz push animation clock, preventing a Frame-0 teleport.
+        postponeEnterTransition(80L, java.util.concurrent.TimeUnit.MILLISECONDS);
+        OneShotPreDrawListener.add(content, this::startPostponedEnterTransition);
         return content;
     }
 

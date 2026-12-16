@@ -49,6 +49,8 @@ public class ContainerOverviewFragment extends Fragment {
         callbacks = createCallbacks();
         overviewRoot = new FrameLayout(requireContext());
         renderOverview(false);
+        postponeEnterTransition(80L, java.util.concurrent.TimeUnit.MILLISECONDS);
+        androidx.core.view.OneShotPreDrawListener.add(overviewRoot, this::startPostponedEnterTransition);
         return overviewRoot;
     }
 
