@@ -44,11 +44,11 @@ Starting from **v2.0**, Prism ships as a single unified build (the separate Lite
 - **Direct Touch, Dual-Thumb Touch Controls & Native IME**: Zero-delay direct touch supports single-finger tap/drag, two-finger right-click tap, two-finger scroll, optional long-press right-click, and a collapsible floating assist pill (`Skip`, `Right-click`, `Backlog`, `ESC`, `Keyboard`). Ships with 7 action/shooter game presets and 4 minimal universal layouts featuring invisible floating sticks, right-half swipe camera, expanded fixed-stick/D-pad touch zones, two-finger scroll suppression while holding virtual buttons, short-landscape anti-overlap layout, and Android system IME input (including Chinese/Japanese text).
 - **Out-of-the-Box Compatibility & Recovery Tools**:
   - **187 hardware-adaptive game presets** with online catalog refresh, automatic top-pinned match highlighting, per-device VRAM/CPU/DXVK/VKD3D selection, one-tap missing component downloads, and lossless restore to pre-preset settings;
-  - **Built-in open-source WFG frame generation** (no external files required), plus optional import for a user-supplied licensed `Lossless.dll` (LSFG);
+  - **Built-in open-source WFG frame generation** (no external files required), plus optional import, update, and removal for a user-supplied licensed `Lossless.dll` (LSFG);
   - **Windows Runtime & Audio Repair Center** featuring Wine Mono 11.3, .NET 10 LTS, Visual C++ 2005–2022, DirectX, audio/codec packages, and per-item rollback;
   - **Official PPA ARMv8.0-A FEXCore `2612`** bundled by default for broad SoC compatibility (including Snapdragon 680 / 888) while keeping runtime hardware acceleration on flagship chips;
   - **Crash / Black-Screen Recovery** offering quick switches for translator, DX wrapper, display backend, locale, software decoding, proxy DLL detection, and non-ASCII path warnings.
-- **Store Integration, Mirrors & Android 15–17 Support**: Integrates Steam, GOG, and itch.io with offline launch fallback and local cloud-save protection snapshots; built-in GitHub download mirrors with automatic failover; 16 KB page alignment and Android 15–17 process isolation support.
+- **Steam Integration, Edge Form Factors & Android 15–17 Support**: Integrates Steam with global/per-game language overrides, owned DLC selection, offline launch fallback, and local cloud-save protection snapshots; adapts UI layouts and resolution presets across foldables, square/4:3/3:2 handhelds, narrow cover screens, and 21:9 ultra-wide displays; includes GitHub download mirrors with failover, 16 KB page alignment, and Android 15–17 process isolation.
 
 ---
 
@@ -56,7 +56,7 @@ Starting from **v2.0**, Prism ships as a single unified build (the separate Lite
 
 1. Download `Winlator_Prism_6.0.0_Caustic.apk` (package ID `com.winlator.prism`) from [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) or [CNB Mirror (no login required)](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases).
 2. Follow the first-launch onboarding to run GPU driver detection, grant storage access, and allow foreground keep-alive / battery-optimization exemption so Android does not kill active containers in the background.
-3. Tap `+` in **Library** to add a local `.exe`, or sign in to Steam / GOG / itch.io to install games. Keep local game folders on ASCII-only paths to avoid Wine path-encoding issues.
+3. Tap `+` in **Library** to add a local `.exe`, or sign in to Steam to install games. Keep local game folders on ASCII-only paths to avoid Wine path-encoding issues.
 4. If a game crashes, black-screens, loses BGM, or renders garbled text, use **Presets**, **Runtimes / BGM** on the game detail page, or the in-game recovery options.
 
 ---
