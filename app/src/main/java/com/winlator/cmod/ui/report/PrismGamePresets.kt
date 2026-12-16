@@ -453,8 +453,8 @@ object PrismGamePresets {
 
     const val ASSET_CATALOG_PATH = "prism_catalog/prism_game_presets.json"
     const val DEFAULT_REMOTE_CATALOG_URL =
-        "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-5.0/presets/prism_game_presets.json"
-    private const val CACHE_FILENAME = "prism_presets_cache.json"
+        "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-v6-presets/presets/prism_game_presets.json"
+    const val CACHE_FILENAME = "prism_v6_presets_cache.json"
     private const val SAFE_DXWRAPPER_CONFIG_SEED =
         "version=2.3.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
     private const val SAFE_GFX_CONFIG_SEED =

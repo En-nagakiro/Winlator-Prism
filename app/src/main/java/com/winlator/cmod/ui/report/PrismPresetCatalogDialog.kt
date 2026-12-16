@@ -284,7 +284,7 @@ internal fun PrismPresetCatalogCard(
     var activeInstallProgress by remember { mutableStateOf<InstallProgress?>(null) }
 
     val effectiveTier = if (selectedSocTier == SocTier.AUTO) detectedTier else selectedSocTier
-    val engineBaselines = remember(catalog) { PrismGamePresets.getEngineBaselines(context) }
+    val engineBaselines = remember(catalog, installedCatalogRevision) { PrismGamePresets.getEngineBaselines(context) }
     val filtered = remember(catalog, engineBaselines, query, selectedCategory, showEngineBaselines) {
         if (showEngineBaselines) {
             PrismGamePresets.searchCatalog(query, null, engineBaselines)
@@ -564,14 +564,17 @@ internal fun PrismPresetCatalogCard(
                             if (!refreshing) {
                                 refreshing = true
                                 scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        PrismGamePresets.refreshRemoteCatalog(context)
+                                    val (res, rulesOk) = withContext(Dispatchers.IO) {
+                                        val presetRes = PrismGamePresets.refreshRemoteCatalog(context)
+                                        val hwOk = PrismHardwareTuning.refreshRemoteRules(context)
+                                        presetRes to hwOk
                                     }
                                     catalog = PrismGamePresets.getCatalog(context)
+                                    installedCatalogRevision++
                                     refreshing = false
                                     Toast.makeText(
                                         context,
-                                        if (res.ok) uiStr(R.string.prism_preset_refresh_ok, res.mergedCount)
+                                        if (res.ok || rulesOk) uiStr(R.string.prism_preset_refresh_ok, res.mergedCount)
                                         else uiStr(R.string.prism_preset_refresh_offline, res.mergedCount),
                                         Toast.LENGTH_SHORT
                                     ).show()

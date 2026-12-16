@@ -255,4 +255,14 @@ class PrismEngineBaselineFallbackTest {
         assertTrue("AMD Radeon RX 7800 XT" in names)
         assertTrue("Intel(R) Arc(TM) A770 Graphics" in names)
     }
+
+    @Test
+    fun v6OtaCatalogUrlsAndCachesAreIsolatedFromLegacy50Branch() {
+        assertTrue(PrismGamePresets.DEFAULT_REMOTE_CATALOG_URL.contains("/prism-v6-presets/presets/prism_game_presets.json"))
+        assertFalse(PrismGamePresets.DEFAULT_REMOTE_CATALOG_URL.contains("/prism-5.0/"))
+        assertTrue(PrismHardwareTuning.DEFAULT_REMOTE_RULES_URL.contains("/prism-v6-presets/presets/prism_hardware_rules.json"))
+        assertFalse(PrismHardwareTuning.DEFAULT_REMOTE_RULES_URL.contains("/prism-5.0/"))
+        assertTrue(PrismGamePresets.CACHE_FILENAME.startsWith("prism_v6_"))
+        assertTrue(PrismHardwareTuning.CACHE_HARDWARE_RULES_FILENAME.startsWith("prism_v6_"))
+    }
 }

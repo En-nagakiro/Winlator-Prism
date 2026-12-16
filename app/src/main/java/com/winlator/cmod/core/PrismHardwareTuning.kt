@@ -121,9 +121,9 @@ object PrismHardwareTuning {
     const val SYSTEM_DRIVER = "System"
 
     const val ASSET_HARDWARE_RULES_PATH = "prism_catalog/prism_hardware_rules.json"
-    const val CACHE_HARDWARE_RULES_FILENAME = "prism_hardware_rules_cache.json"
+    const val CACHE_HARDWARE_RULES_FILENAME = "prism_v6_hardware_rules_cache.json"
     const val DEFAULT_REMOTE_RULES_URL =
-        "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-5.0/presets/prism_hardware_rules.json"
+        "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-v6-presets/presets/prism_hardware_rules.json"
     const val DEFAULT_CONTENTS_URL =
         "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json"
 

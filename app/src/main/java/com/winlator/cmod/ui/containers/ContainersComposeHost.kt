@@ -223,7 +223,7 @@ private fun ContainersScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var pendingDeleteContainer by remember { mutableStateOf<ContainerUiModel?>(null) }
     var lastReportPreview by remember { mutableStateOf<Pair<PrismReportSnapshot, android.graphics.Bitmap?>?>(null) }
-    val hasLastReport = remember(containers.size) {
+    val hasLastReport = remember(containers.size, resumeNonce) {
         !BuildConfig.IS_LITE && PrismReportStore.hasLastReport(context)
     }
 
@@ -243,16 +243,6 @@ private fun ContainersScreen(
                     if (snap != null) {
                         lastReportPreview = snap to PrismReportStore.loadScreenshot(snap.screenshotPath)
                     }
-                }
-            )
-        }
-        if (!BuildConfig.IS_LITE && containers.isNotEmpty()) {
-            AtelierActionButton(
-                icon = Icons.Outlined.ContentPaste,
-                contentDescription = uiStr(R.string.prism_config_import),
-                onClick = {
-                    importTargetId = null
-                    showImportDialog = true
                 }
             )
         }
