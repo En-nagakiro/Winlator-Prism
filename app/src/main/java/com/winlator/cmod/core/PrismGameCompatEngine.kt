@@ -552,11 +552,11 @@ object PrismGameCompatEngine {
         val existingArgs = shortcut.getExtra("execArgs").trim()
         when (probe.engine) {
             PrismPeInspector.DetectedEngine.GODOT -> {
+                // Do NOT force --rendering-driver opengl3 on first import: Godot 4 games that rely on
+                // Forward+/Vulkan shaders can fail to launch under OpenGL3. Leave native renderer intact
+                // and let users switch Vulkan <-> OpenGL3 via Compat Rescue or Godot engine presets.
                 shortcut.putExtra("prismSceneProfile", "engine_godot")
                 shortcut.putExtra("autoProxyDlls", "1")
-                if (existingArgs.isEmpty()) {
-                    shortcut.putExtra("execArgs", "--rendering-driver opengl3")
-                }
                 shortcut.saveData()
             }
             PrismPeInspector.DetectedEngine.CHROMIUM_NWJS -> {
@@ -574,11 +574,11 @@ object PrismGameCompatEngine {
                 shortcut.saveData()
             }
             PrismPeInspector.DetectedEngine.UNITY -> {
+                // Keep first-import non-invasive for Unity: avoid forcing -force-gfx-direct silently
+                // on heavy 3D Unity titles where single-threaded rendering can hurt FPS; keep it in
+                // the opt-in Unity engine baseline and Compat Rescue.
                 shortcut.putExtra("prismSceneProfile", "engine_unity")
                 shortcut.putExtra("autoProxyDlls", "1")
-                if (existingArgs.isEmpty()) {
-                    shortcut.putExtra("execArgs", "-force-gfx-direct")
-                }
                 shortcut.saveData()
             }
             PrismPeInspector.DetectedEngine.MODERN_DX12 -> {

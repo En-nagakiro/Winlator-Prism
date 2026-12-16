@@ -135,7 +135,8 @@ class PrismEngineBaselineFallbackTest {
         val context = RuntimeEnvironment.getApplication()
         PrismGamePresets.resetCatalogCacheForTest()
         val baselines = PrismGamePresets.getEngineBaselines(context)
-        assertEquals(9, baselines.size)
+        assertEquals(10, baselines.size)
+        assertTrue(baselines.any { it.id == "engine_godot_opengl_baseline" && it.execArgs.contains("--rendering-driver opengl3") })
 
         val expectedEngines = listOf(
             PrismPeInspector.DetectedEngine.UNITY,
@@ -173,7 +174,7 @@ class PrismEngineBaselineFallbackTest {
         assertEquals("engine_godot_baseline", godotFallback[0].preset.id)
         assertEquals(MatchReason.ENGINE_CATEGORY, godotFallback[0].reason)
         assertEquals("Godot", godotFallback[0].detectedEngineLabel)
-        assertTrue(godotFallback[0].preset.execArgs.contains("--rendering-driver opengl3"))
+        assertTrue(godotFallback[0].preset.execArgs.contains("--rendering-driver vulkan"))
 
         // 2. Unlisted DX12-only 3D game -> matches Modern DX12 baseline with dxvk+vkd3d
         val dx12Dir = tempFolder.newFolder("UnlistedDx12")
@@ -208,13 +209,23 @@ class PrismEngineBaselineFallbackTest {
 
     @Test
     fun autoDetectionProtectsNewUnlistedShortcutsWithoutClobberingExplicitUserArgs() {
-        // Godot new shortcut gets --rendering-driver opengl3
+        // Godot new shortcut stays non-invasive on first import (does NOT force opengl3, avoiding Vulkan-only regressions)
         val godotDir = tempFolder.newFolder("AutoGodot")
         val godotExe = File(godotDir, "IndieGodot.exe")
         writeSyntheticPe(godotExe, is64Bit = true, dllNames = listOf("kernel32.dll"), appendGdpcTrailer = true)
         val scGodot = newShortcutForExe(godotExe, "IndieGodot")
         PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scGodot, godotExe)
-        assertEquals("--rendering-driver opengl3", scGodot.getExtra("execArgs"))
+        assertEquals("engine_godot", scGodot.getExtra("prismSceneProfile"))
+        assertEquals("", scGodot.getExtra("execArgs"))
+
+        // NW.js / RPG Maker new shortcut gets Chromium sandbox-disable flags (mandatory under Wine)
+        val nwDir = tempFolder.newFolder("AutoNwjs")
+        File(nwDir, "nw.dll").writeText("nw")
+        val nwExe = File(nwDir, "Game.exe").apply { writeBytes(byteArrayOf(1)) }
+        val scNw = newShortcutForExe(nwExe, "AutoNwjs")
+        PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scNw, nwExe)
+        assertTrue(scNw.getExtra("execArgs").contains("--no-sandbox"))
+        assertEquals("wined3d", scNw.getExtra("dxwrapper"))
 
         // Existing user execArgs must NOT be overwritten
         val unityDir = tempFolder.newFolder("AutoUnityKeepArgs")

@@ -9071,18 +9071,63 @@
     {
       "id": "engine_godot_baseline",
       "engineKey": "GODOT",
-      "titleCn": "Godot 引擎通用防黑屏方案",
-      "titleEn": "Godot Engine Anti-Black-Screen Baseline",
+      "titleCn": "Godot 引擎通用方案（Vulkan）",
+      "titleEn": "Godot Engine Baseline (Vulkan)",
       "category": "indie",
       "aliases": [
         "Godot",
         "Godot 4",
+        "Godot Vulkan",
         "Godot 通用"
       ],
       "searchKeywords": [
         "godot",
+        "vulkan",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "dxvk",
+      "dxvkVersion": "2.3.1",
+      "fpsLimit": 60,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "execArgs": "--rendering-driver vulkan",
+      "tuningArchetype": "metroidvania_2d",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack"
+      ],
+      "preferredDxvkChain": [
+        "2.7.1-arm64ec-gplasync-fix-leegao",
+        "2.4.1-arm64ec-gplasync",
+        "2.3.1-gplasync"
+      ],
+      "vramTier": "LIGHT",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "显式启用 --rendering-driver vulkan，避开 Godot 4.3+ Windows 默认 DX12 黑屏并保留原生 Vulkan 着色器兼容；骁龙 Turnip 机型优先推荐。",
+      "knownFrictionNoteCn": "若在天玑/Mali、旧驱动或 Godot 3 游戏上黑屏/闪退，请改用「Godot 引擎兼容方案（OpenGL3）」或在兼容急救中一键切至 OpenGL3。",
+      "knownFrictionNoteEn": "If black-screen occurs on Mali/system drivers or Godot 3 titles, switch to the Godot OpenGL3 baseline or toggle OpenGL3 in Compat Rescue."
+    },
+    {
+      "id": "engine_godot_opengl_baseline",
+      "engineKey": "GODOT_OPENGL3",
+      "titleCn": "Godot 引擎兼容方案（OpenGL3）",
+      "titleEn": "Godot Engine Compatibility Baseline (OpenGL3)",
+      "category": "indie",
+      "aliases": [
+        "Godot OpenGL",
+        "Godot GL3",
+        "Godot 兼容"
+      ],
+      "searchKeywords": [
+        "godot",
+        "opengl",
         "opengl3",
         "黑屏",
+        "兼容",
         "通用",
         "引擎"
       ],
@@ -9106,9 +9151,9 @@
       "vramTier": "LIGHT",
       "cpuAffinityProfile": "BIG_MID_CORES",
       "evidenceTier": "engine_baseline",
-      "tipCn": "自动附加 --rendering-driver opengl3 绕过 Godot 4 默认 Vulkan/DX12 渲染器在移动端驱动上的黑屏与闪退。",
-      "knownFrictionNoteCn": "若游戏本身为 Godot 3 或需原生 Vulkan，可在单游戏启动参数中移除 --rendering-driver opengl3。",
-      "knownFrictionNoteEn": "Remove --rendering-driver opengl3 in shortcut args if a Godot 3 title or specific shader requires Vulkan."
+      "tipCn": "附加 --rendering-driver opengl3，适合 Godot 4 在 Vulkan/DX12 下黑屏或天玑/三星/系统驱动回退使用。",
+      "knownFrictionNoteCn": "依赖 Forward+/Vulkan 专属着色器的 Godot 4 游戏在 OpenGL3 下可能无法进游戏，请改用「Godot 引擎通用方案（Vulkan）」。",
+      "knownFrictionNoteEn": "Godot 4 titles requiring Forward+/Vulkan shaders may fail to launch on OpenGL3; use the Godot Vulkan baseline instead."
     },
     {
       "id": "engine_unreal_dx11_baseline",
