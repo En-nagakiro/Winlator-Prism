@@ -159,10 +159,14 @@ public final class SessionLifecycleAndCrashHandler {
         incrementPlayCount();
     }
 
-    public void configureLaunchPreloader(@NonNull Runnable onCancelExit) {
+    public void configureLaunchPreloader(
+            @NonNull Runnable onCancelExit,
+            @Nullable String diagnosticSummary,
+            boolean nonSystemRendererDriver) {
         if (preloaderDialog == null) return;
         boolean removeLoadingBarWhenBootingGames = PreferenceManager.getDefaultSharedPreferences(activity)
                 .getBoolean("remove_loading_bar_when_booting_games", false);
+        preloaderDialog.setLaunchDiagnosticContext(diagnosticSummary, nonSystemRendererDriver);
         preloaderDialog.setLaunchCancel(() -> {
             if (isStopping()) return;
             launchCancelled = true;

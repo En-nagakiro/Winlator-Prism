@@ -109,6 +109,14 @@ public class ContainersFragment extends Fragment {
             }
 
             @Override
+            public void onCopyDiagnostics(int containerId) {
+                Container container = new ContainerManager(requireContext()).getContainerById(containerId);
+                if (container != null) {
+                    com.winlator.cmod.ui.PrismDiagnosticsBuilder.copyContainerDiagnosticsAsync(requireContext(), container);
+                }
+            }
+
+            @Override
             public void onExportConfigCode(int containerId) {
                 if (BuildConfig.IS_LITE) return;
                 Container container = new ContainerManager(requireContext()).getContainerById(containerId);

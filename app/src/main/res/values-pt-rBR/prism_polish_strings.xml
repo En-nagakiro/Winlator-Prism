@@ -270,4 +270,50 @@
     <string name="prism_store_folder_apply">Aplicar caminho</string>
     <string name="prism_cockpit_tile_fg_lsfg">LSFG</string>
     <string name="prism_sidebar_wfg_frame_generation">Geração de Quadros WFG</string>
+
+    <string name="prism_adv_warn_renderer_driver_non_system">Um driver de compositor fora do Sistema pode travar a inicialização na tela Iniciando Janela.</string>
+    <string name="prism_adv_action_reset_system">Redefinir para Sistema</string>
+    <string name="prism_about_cnb_title">Lançamentos CNB (Espelho China)</string>
+    <string name="prism_release_open_failed">Não foi possível abrir o navegador. Acesse a página GitHub Releases manualmente.</string>
+    <string name="prism_launch_slow_title">Ainda aguardando a janela do jogo…</string>
+    <string name="prism_launch_slow_wine_exited">O processo do Wine encerrou antes de abrir uma janela.</string>
+    <string name="prism_launch_slow_tip_renderer">O Driver de Renderização não está em Sistema — volte para Sistema nas configurações.</string>
+    <string name="prism_launch_slow_tip_general">Tente o servidor X11, mantenha o Driver de Renderização em Sistema ou ative os logs nas Configurações (Winlator/logs).</string>
+
+    <string name="prism_start_page_title">Página Inicial Padrão</string>
+    <string name="prism_start_page_auto">Automático (Biblioteca se houver jogos)</string>
+    <string name="prism_start_page_shortcuts">Biblioteca</string>
+    <string name="prism_start_page_containers">Containers</string>
+
+    <string name="prism_support_notice_entry_title">Solução de Problemas e Aviso de Suporte</string>
+    <string name="prism_support_notice_title">Aviso de Uso e Solução de Problemas</string>
+    <string name="prism_support_notice_subtitle">Leia os limites de suporte antes de relatar qualquer problema</string>
+    <string name="prism_support_notice_policy_title">AVISO RIGOROSO · SOLICITAÇÕES FORA DO ESCOPO NÃO SÃO ATENDIDAS</string>
+    <string name="prism_support_notice_policy_1">Problemas de jogos específicos: tela preta, travamentos, falta de áudio, engasgos, ajustes de parâmetros ou arquivos / patches / versões crackeadas de qualquer jogo individual.</string>
+    <string name="prism_support_notice_policy_2">Peculiaridades de dispositivo e driver: falhas isoladas de compatibilidade causadas por modelos específicos de celular, modificações de ROM OEM ou drivers de GPU de terceiros.</string>
+    <string name="prism_support_notice_policy_3">Pedidos inviáveis de recursos: baixar espelhos comerciais fechados (ex.: GameHub), integrar Lossless Scaling ou pedidos sem base de código aberto e escopo viável de manutenção.</string>
+    <string name="prism_support_notice_policy_4">Reclamações inverificáveis: relatos vagos sem passos reproduzíveis ou prova de bug no aplicativo (ex.: \"tela preta / não abre / sem som\").</string>
+    <string name="prism_support_notice_policy_footer">Nenhum dos itens acima receberá resposta ou acompanhamento em comentários, mensagens diretas ou issues.</string>
+    <string name="prism_support_notice_ts_title">PROBLEMAS COMUNS EM JOGOS · AUTODIAGNÓSTICO</string>
+    <string name="prism_support_notice_ts_1">Tela preta / travamento / 0 FPS: troque a Versão do Driver Gráfico (Turnip / Sistema) ou o Wrapper DX (DXVK / WineD3D) nas configurações do atalho; jogos Godot ou OpenGL antigos podem exigir argumentos próprios de renderização.</string>
+    <string name="prism_support_notice_ts_2">Sem áudio / sem BGM: instale os runtimes do Windows e codecs de mídia dentro do container ou alterne as configurações de áudio / tradução.</string>
+    <string name="prism_support_notice_ts_3">Login ou download da Steam travado: geralmente restrições de rede ou região de CDN — prepare uma rota de rede funcional; ative o Modo Offline para jogos Steam single-player.</string>
+    <string name="prism_support_notice_ts_4">Controle físico ignorado no jogo: desative serviços de Acessibilidade conflitantes do Android, coloque o controle em modo XInput e verifique se Desativar XInput está desligado nas Configurações.</string>
+    <string name="prism_support_notice_ts_5">Primeira inicialização lenta: extrair o ambiente de execução pela primeira vez pode levar dezenas de segundos — aguarde a conclusão.</string>
+    <string name="prism_support_notice_report_title">BUG REAL DO APP? TODOS OS 3 ITENS SÃO OBRIGATÓRIOS (RELATOS INCOMPLETOS SERÃO IGNORADOS)</string>
+    <string name="prism_support_notice_report_1">Diagnóstico completo: toque em Copiar Diagnóstico abaixo e selecione o jogo ou container específico (inclui automaticamente dispositivo, componentes instalados, container e configurações do jogo; também disponível no menu de cada jogo/container).</string>
+    <string name="prism_support_notice_report_2">Passos mínimos de reprodução e capturas: passos exatos para reproduzir do zero de forma confiável, além de capturas das configurações do container / atalho.</string>
+    <string name="prism_support_notice_report_3">Logs de execução: ative Logs do Winlator (e Wine Debug se necessário) em Configurações → Avançado → Logs, reproduza o bug e anexe o arquivo de log de Winlator/logs/.</string>
+    <string name="prism_support_notice_report_footer">Se você realmente deseja fazer um jogo específico funcionar, reúna todas as informações acima antes de pedir ajuda ao autor.</string>
+    <string name="prism_support_notice_dont_show">Não mostrar automaticamente ao iniciar (reabra quando quiser em Configurações → Sobre)</string>
+    <string name="prism_support_notice_copy_info">Copiar Diagnóstico</string>
+    <string name="prism_support_notice_copied">Diagnóstico completo copiado</string>
+    <string name="prism_support_notice_ack">Entendi</string>
+    <string name="prism_diag_copy_menu">Copiar Diagnóstico</string>
+    <string name="prism_diag_copied_target">Diagnóstico copiado para %1$s</string>
+    <string name="prism_diag_picker_title">Selecionar Escopo do Diagnóstico</string>
+    <string name="prism_diag_picker_overview">Visão Geral Completa (Dispositivo + Todos os Containers e Jogos)</string>
+    <string name="prism_diag_picker_games">Jogo Específico (Dispositivo + Container + Configurações do Jogo)</string>
+    <string name="prism_diag_picker_containers">Container Específico (Dispositivo + Configurações do Container)</string>
+    <string name="prism_diag_picker_back">Voltar</string>
 </resources>

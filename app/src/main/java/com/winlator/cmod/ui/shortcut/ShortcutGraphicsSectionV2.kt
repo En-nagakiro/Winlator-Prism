@@ -13,6 +13,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.FrameGenerationSettings
+import com.winlator.cmod.ui.settings.RendererDriverSettingRow
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.SettingDriverChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
@@ -146,11 +147,9 @@ internal fun ShortcutGraphicsSectionV2(
                     }
                     catalog?.let { c ->
                         SettingsDivider()
-                        SettingMappedChoice(
-                            uiStr(R.string.ui_renderer_driver),
-                            s.rendererDriver,
-                            c.rendererDrivers,
-                            hint = uiStr(R.string.prism_adv_hint_renderer_driver)
+                        RendererDriverSettingRow(
+                            selectedId = s.rendererDriver,
+                            rendererDrivers = c.rendererDrivers
                         ) {
                             s.rendererDriver = it
                             s.saveRenderer()

@@ -164,6 +164,7 @@ interface ContainersCallbacks {
     fun onRemove(containerId: Int)
     fun onStorage(containerId: Int)
     fun onRuntimes(containerId: Int) {}
+    fun onCopyDiagnostics(containerId: Int) {}
     fun onExportConfigCode(containerId: Int) {}
     fun onImportConfigCode(containerId: Int, payload: PrismConfigPayload) {}
 }
@@ -603,6 +604,11 @@ private fun ContainerCard(
                             leadingIcon = { Icon(Icons.Outlined.Storage, null, modifier = Modifier.size(19.dp)) },
                             text = { Text(uiStr(R.string.ui_storage_usage)) },
                             onClick = { menuExpanded = false; callbacks.onStorage(container.id) }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(19.dp)) },
+                            text = { Text(uiStr(R.string.prism_diag_copy_menu)) },
+                            onClick = { menuExpanded = false; callbacks.onCopyDiagnostics(container.id) }
                         )
                         if (!BuildConfig.IS_LITE) {
                             HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)

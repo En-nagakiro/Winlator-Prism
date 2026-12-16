@@ -944,6 +944,63 @@ internal fun SettingChoice(
     }
 }
 
+internal fun isNonSystemRendererDriver(driverId: String?): Boolean =
+    !driverId.isNullOrBlank() && !driverId.equals("system", ignoreCase = true)
+
+@Composable
+internal fun RendererDriverSettingRow(
+    selectedId: String,
+    rendererDrivers: Map<String, String>,
+    onSelectedId: (String) -> Unit
+) {
+    SettingMappedChoice(
+        label = uiStr(R.string.ui_renderer_driver),
+        selectedId = selectedId,
+        entries = rendererDrivers,
+        hint = uiStr(R.string.prism_adv_hint_renderer_driver),
+        onSelectedId = onSelectedId
+    )
+    if (isNonSystemRendererDriver(selectedId)) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = uiStr(R.string.prism_adv_warn_renderer_driver_non_system),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    onClick = { onSelectedId("system") },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = uiStr(R.string.prism_adv_action_reset_system),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SettingMappedChoice(
     label: String,

@@ -1,9 +1,11 @@
 package com.winlator.cmod.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.BorderStroke
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.winlator.cmod.BuildConfig
 import com.winlator.cmod.R
+import com.winlator.cmod.core.AppUtils
 import com.winlator.cmod.core.ProcessHelper
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
@@ -89,6 +92,26 @@ private val OpenSourceComponents = listOf(
 )
 
 object PrismAboutDialog {
+    const val GITHUB_RELEASES_URL = "https://github.com/En-nagakiro/Winlator-Prism/releases"
+    const val CNB_RELEASES_URL = "https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases"
+
+    @JvmStatic
+    fun formatVersionLabel(versionName: String, isLite: Boolean): String {
+        val clean = versionName.trim().removePrefix("v").removePrefix("V")
+        return if (isLite) "v$clean · Lite" else "v$clean"
+    }
+
+    @JvmStatic
+    fun openReleasesPage(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val opened = runCatching {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)))
+        }.isSuccess
+        if (!opened) {
+            AppUtils.showToast(activity, UiStrings.get(R.string.prism_release_open_failed))
+        }
+    }
+
     @JvmStatic
     fun show(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -134,7 +157,7 @@ private fun PrismAboutCard(
     val uriHandler = LocalUriHandler.current
     val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp.coerceAtLeast(340.dp)
     val subreaperLabel = uiStr(if (subreaperActive) R.string.prism_subreaper_active else R.string.prism_subreaper_inactive)
-    val editionSuffix = if (BuildConfig.IS_LITE) "Lite" else "v2.0"
+    val versionLabel = PrismAboutDialog.formatVersionLabel(versionName, BuildConfig.IS_LITE)
     val iconShape = RoundedCornerShape(15.dp)
 
     val backdropInteraction = remember { MutableInteractionSource() }
@@ -209,7 +232,7 @@ private fun PrismAboutCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "v$versionName · $editionSuffix",
+                            text = versionLabel,
                             style = MaterialTheme.typography.labelMedium.technicalMonospace(),
                             color = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurfaceVariant
                             else MaterialTheme.colorScheme.primary,
@@ -257,6 +280,11 @@ private fun PrismAboutCard(
                         title = uiStr(R.string.prism_about_github_title),
                         detail = "En-nagakiro/Winlator-Prism",
                         url = "https://github.com/En-nagakiro/Winlator-Prism"
+                    ),
+                    AboutCreditLink(
+                        title = uiStr(R.string.prism_about_cnb_title),
+                        detail = "cnb.cool/En-nagakiro/Winlator-Prism",
+                        url = PrismAboutDialog.CNB_RELEASES_URL
                     ),
                     AboutCreditLink(
                         title = uiStr(R.string.prism_about_bilibili_title),

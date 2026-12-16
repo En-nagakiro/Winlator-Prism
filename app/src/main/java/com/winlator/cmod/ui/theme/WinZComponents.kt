@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -41,7 +42,12 @@ import androidx.compose.foundation.verticalScroll
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val colors = winlatorColorScheme(theme, systemDark)
     val tokens = prismVisualTokens(theme, systemDark)
-    CompositionLocalProvider(LocalPrismVisualTokens provides tokens) {
+    val (rawDensity, adaptedDensity) = rememberPrismAdaptiveDensityPair()
+    CompositionLocalProvider(
+        LocalPrismVisualTokens provides tokens,
+        LocalPrismRawDensity provides rawDensity,
+        LocalDensity provides adaptedDensity
+    ) {
         MaterialTheme(colorScheme = colors, typography = WinlatorTypography, shapes = WinlatorShapes, content = content)
     }
 }

@@ -66,8 +66,24 @@ public class PreloaderDialog {
     private com.winlator.cmod.ui.PrismLaunchCurtainController launchCurtainController;
     private View launchCurtainView;
     private volatile int currentLaunchStage = STAGE_PREPARE_ENV;
+    private volatile String launchDiagnosticSummary = "";
+    private volatile boolean launchNonSystemRendererDriver = false;
 
     public void setLaunchCancel(Runnable action) { launchCancel = action; }
+
+    public void setLaunchDiagnosticContext(String summary, boolean nonSystemRendererDriver) {
+        this.launchDiagnosticSummary = summary != null ? summary : "";
+        this.launchNonSystemRendererDriver = nonSystemRendererDriver;
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        activity.runOnUiThread(() -> {
+            if (launchCurtainController != null) {
+                launchCurtainController.setDiagnosticContext(
+                        launchDiagnosticSummary,
+                        launchNonSystemRendererDriver
+                );
+            }
+        });
+    }
     private Bitmap artworkBitmap;
     private volatile String theGamesDbRequestKey;
 
@@ -187,14 +203,17 @@ public class PreloaderDialog {
                         launchTitleText,
                         currentLaunchStage,
                         artworkBitmap,
-                        launchCancel != null
+                        launchCancel != null,
+                        launchDiagnosticSummary,
+                        launchNonSystemRendererDriver
                 );
         View curtain = com.winlator.cmod.ui.PrismLaunchCurtainHost.createView(
                 activity,
                 controller,
                 launchCancel,
                 dialog,
-                root
+                root,
+                () -> !ProcessHelper.listRunningWineProcesses().isEmpty()
         );
         if (curtain != null && root instanceof FrameLayout) {
             root.setBackgroundColor(Color.TRANSPARENT);

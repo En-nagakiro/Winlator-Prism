@@ -3,7 +3,9 @@ package com.winlator.cmod.ui
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,11 +42,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -70,11 +77,15 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.technicalMonospace
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 object PrismLaunchStages {
     const val STAGE_PREPARE_ENV = 0
     const val STAGE_LOAD_DRIVER = 1
     const val STAGE_START_WINDOW = 2
+    const val STAGE_WINDOW_SLOW_THRESHOLD_MS = 25_000L
 
     @JvmStatic
     fun clamp(stage: Int): Int = stage.coerceIn(STAGE_PREPARE_ENV, STAGE_START_WINDOW)
@@ -92,6 +103,28 @@ object PrismLaunchStages {
         STAGE_LOAD_DRIVER -> R.string.prism_launch_stage_driver
         else -> R.string.prism_launch_stage_window
     }
+
+    @JvmStatic
+    fun isSlowWindowLaunch(stage: Int, elapsedInStageMs: Long): Boolean =
+        clamp(stage) == STAGE_START_WINDOW && elapsedInStageMs >= STAGE_WINDOW_SLOW_THRESHOLD_MS
+
+    @JvmStatic
+    fun buildDiagnosticSummary(
+        displayServer: String?,
+        renderer: String?,
+        graphicsDriver: String?,
+        rendererDriverId: String?
+    ): String {
+        val parts = ArrayList<String>(4)
+        displayServer?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+        renderer?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+        graphicsDriver?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+        val rDriver = rendererDriverId?.trim().orEmpty()
+        if (rDriver.isNotEmpty() && !rDriver.equals("system", ignoreCase = true)) {
+            parts.add("Renderer: $rDriver")
+        }
+        return parts.joinToString(" · ")
+    }
 }
 
 @Stable
@@ -99,11 +132,16 @@ class PrismLaunchCurtainController(
     initialTitle: String,
     initialStage: Int = PrismLaunchStages.STAGE_PREPARE_ENV,
     initialArtwork: Bitmap? = null,
-    val canCancel: Boolean = true
+    val canCancel: Boolean = true,
+    initialDiagnosticSummary: String = "",
+    initialNonSystemRendererDriver: Boolean = false
 ) {
     internal val title = mutableStateOf(initialTitle)
     internal val stage = mutableIntStateOf(PrismLaunchStages.clamp(initialStage))
     internal val artwork = mutableStateOf(initialArtwork)
+    internal val diagnosticSummary = mutableStateOf(initialDiagnosticSummary)
+    internal val nonSystemRendererDriver = mutableStateOf(initialNonSystemRendererDriver)
+    internal val wineProcessActive = mutableStateOf<Boolean?>(null)
 
     fun setStage(nextStage: Int) {
         val clamped = PrismLaunchStages.clamp(nextStage)
@@ -114,6 +152,11 @@ class PrismLaunchCurtainController(
 
     fun setArtwork(bitmap: Bitmap?) {
         artwork.value = bitmap
+    }
+
+    fun setDiagnosticContext(summary: String?, nonSystemRenderer: Boolean) {
+        diagnosticSummary.value = summary.orEmpty()
+        nonSystemRendererDriver.value = nonSystemRenderer
     }
 }
 
@@ -149,7 +192,8 @@ object PrismLaunchCurtainHost {
         controller: PrismLaunchCurtainController,
         onCancel: Runnable?,
         dialog: android.app.Dialog? = null,
-        rootView: android.view.View? = null
+        rootView: android.view.View? = null,
+        wineAliveProbe: java.util.concurrent.Callable<Boolean>? = null
     ): ComposeView? {
         val lifecycleOwner = activity as? LifecycleOwner ?: return null
         val savedStateOwner = activity as? SavedStateRegistryOwner ?: return null
@@ -167,7 +211,8 @@ object PrismLaunchCurtainHost {
                     key(LocalConfiguration.current.locales.toLanguageTags()) {
                         PrismLaunchCurtainScreen(
                             controller = controller,
-                            onCancel = onCancel
+                            onCancel = onCancel,
+                            wineAliveProbe = wineAliveProbe
                         )
                     }
                 }
@@ -179,11 +224,35 @@ object PrismLaunchCurtainHost {
 @Composable
 private fun PrismLaunchCurtainScreen(
     controller: PrismLaunchCurtainController,
-    onCancel: Runnable?
+    onCancel: Runnable?,
+    wineAliveProbe: java.util.concurrent.Callable<Boolean>?
 ) {
     val currentStage = controller.stage.intValue
     val title = controller.title.value
     val artwork = controller.artwork.value
+    val diagnosticSummary = controller.diagnosticSummary.value
+    val nonSystemRendererDriver = controller.nonSystemRendererDriver.value
+    val wineProcessActive = controller.wineProcessActive.value
+    var showSlowHint by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentStage) {
+        if (currentStage != PrismLaunchStages.STAGE_START_WINDOW) {
+            showSlowHint = false
+            controller.wineProcessActive.value = null
+            return@LaunchedEffect
+        }
+        delay(PrismLaunchStages.STAGE_WINDOW_SLOW_THRESHOLD_MS)
+        showSlowHint = true
+        while (true) {
+            if (wineAliveProbe != null) {
+                val alive = withContext(Dispatchers.IO) {
+                    runCatching { wineAliveProbe.call() }.getOrNull()
+                }
+                controller.wineProcessActive.value = alive
+            }
+            delay(4_000L)
+        }
+    }
     val targetProgress = PrismLaunchStages.progressFraction(currentStage)
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
@@ -262,13 +331,19 @@ private fun PrismLaunchCurtainScreen(
         val narrowWidth = LocalConfiguration.current.screenWidthDp < 420
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .widthIn(max = 500.dp)
-                .fillMaxWidth()
-                .padding(horizontal = if (narrowWidth) 16.dp else 24.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (narrowWidth) 16.dp else 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.Center
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 500.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             // Prism crest with optical refraction rim
             Box(contentAlignment = Alignment.Center) {
                 Box(
@@ -466,32 +541,79 @@ private fun PrismLaunchCurtainScreen(
                     }
                 }
             }
-        }
 
-        // Bottom clean Cancel button
-        if (controller.canCancel && onCancel != null) {
-            Surface(
-                onClick = { onCancel.run() },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 26.dp),
-                shape = CircleShape,
-                color = Color(0xB8141416),
-                contentColor = Color(0xFFE5E5EA),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Outlined.Close, null, Modifier.size(15.dp))
-                    Text(
-                        text = uiStr(R.string.prism_launch_cancel),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
+            AnimatedVisibility(visible = showSlowHint, enter = fadeIn(tween(260))) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = surfaceGlass,
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (wineProcessActive == false || nonSystemRendererDriver) Color(0x88FF9F0A)
+                        else Color.White.copy(alpha = 0.14f)
                     )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (wineProcessActive == false) {
+                                uiStr(R.string.prism_launch_slow_wine_exited)
+                            } else {
+                                uiStr(R.string.prism_launch_slow_title)
+                            },
+                            color = if (wineProcessActive == false || nonSystemRendererDriver) Color(0xFFFFD60A) else primaryInk,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (diagnosticSummary.isNotBlank()) {
+                            Text(
+                                text = diagnosticSummary,
+                                color = mutedInk,
+                                style = MaterialTheme.typography.labelSmall.technicalMonospace(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (nonSystemRendererDriver) {
+                                uiStr(R.string.prism_launch_slow_tip_renderer)
+                            } else {
+                                uiStr(R.string.prism_launch_slow_tip_general)
+                            },
+                            color = mutedInk,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
+            }
+            // Bottom clean Cancel button kept in vertical flow so short landscape / slow hints never overlap
+            if (controller.canCancel && onCancel != null) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    onClick = { onCancel.run() },
+                    shape = CircleShape,
+                    color = Color(0xB8141416),
+                    contentColor = Color(0xFFE5E5EA),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Outlined.Close, null, Modifier.size(15.dp))
+                        Text(
+                            text = uiStr(R.string.prism_launch_cancel),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
             }
         }
     }

@@ -320,7 +320,24 @@ public final class GameSessionController {
             };
         }
 
-        lifecycle.configureLaunchPreloader(onCancelExit);
+        String launchDisplayLabel = "X++";
+        boolean launchUseDisplayX = displayBinder.isDisplayXEnabled(container, shortcut);
+        boolean launchUseEgl = !launchUseDisplayX && (shortcut != null
+                ? shortcut.getRendererNative()
+                : container.getRendererNative());
+        String launchRendererLabel = launchUseDisplayX ? "DisplayX" : (launchUseEgl ? "EGL" : "Vulkan");
+        String launchRendererDriverId = shortcut != null
+                ? shortcut.getRendererDriverId()
+                : container.getRendererDriverId();
+        boolean nonSystemRendererDriver = launchRendererDriverId != null
+                && !launchRendererDriverId.trim().isEmpty()
+                && !"system".equalsIgnoreCase(launchRendererDriverId.trim());
+        lifecycle.configureLaunchPreloader(
+                onCancelExit,
+                com.winlator.cmod.ui.PrismLaunchStages.buildDiagnosticSummary(
+                        launchDisplayLabel, launchRendererLabel, graphicsDriver, launchRendererDriverId),
+                nonSystemRendererDriver
+        );
         displayBinder.initDisplayConfig(
                 container, shortcut, screenSize, winHandler, inputCoordinator.isRelativeMouseMovement());
 

@@ -29,7 +29,9 @@
     <string name="prism_adv_hint_dx_refresh">按屏幕刷新率节拍呈现，减少帧间隔抖动。</string>
     <string name="prism_adv_hint_dx_hdr">仅 HDR 屏幕且游戏支持时开启。</string>
     <string name="prism_adv_hint_present_mode">fifo 稳帧防撕裂；mailbox 延迟更低。</string>
-    <string name="prism_adv_hint_renderer_driver">负责画面合成输出的底层 Vulkan 驱动。</string>
+    <string name="prism_adv_hint_renderer_driver">宿主机 X11 合成器驱动，请保持 System（改为 Turnip 易导致启动卡死）。</string>
+    <string name="prism_adv_warn_renderer_driver_non_system">当前未选 System，可能导致启动卡在“启动游戏窗口”。</string>
+    <string name="prism_adv_action_reset_system">恢复 System</string>
     <string name="prism_adv_hint_texture_filter">低分辨率拉伸算法，FSR / SGSR 可锐化画面。</string>
     <string name="prism_adv_hint_gl_driver">Freedreno 适合骁龙开源驱动，Zink 转译至 Vulkan。</string>
     <string name="prism_adv_hint_freedreno_ver">Freedreno 对应的 OpenGL 驱动版本，默认内置即可。</string>
@@ -189,7 +191,9 @@
     <string name="prism_onboarding_pro_subtitle">免配置运行 Windows 游戏与程序</string>
     <string name="prism_onboarding_theme_more">更多配色</string>
     <string name="prism_onboarding_theme_more_sub">蓝 · 红 · 紫</string>
-    <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
+    <string name="prism_about_title">Winlator Prism</string>
+    <string name="prism_about_cnb_title">CNB 国内镜像发布页</string>
+    <string name="prism_release_open_failed">无法打开浏览器，请手动访问项目发布页</string>
     <string name="prism_about_license">GPL-3.0 开源协议</string>
     <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
     <string name="prism_about_project_section">项目与作者</string>
@@ -257,11 +261,22 @@
     <string name="prism_launch_stage_window">启动游戏窗口</string>
     <string name="prism_launch_cancel">取消启动</string>
     <string name="prism_launch_eyebrow">正在启动容器</string>
+    <string name="prism_launch_slow_title">等待游戏窗口超时，仍在启动或已卡住…</string>
+    <string name="prism_launch_slow_wine_exited">Wine 进程已退出，容器未能打开窗口。</string>
+    <string name="prism_launch_slow_tip_renderer">当前渲染驱动（Renderer Driver）不是 System，请先改回 System。</string>
+    <string name="prism_launch_slow_tip_general">可尝试切换为 X11、保持渲染驱动为 System，或在设置中开启日志（Winlator/logs）。</string>
+
+    <string name="prism_store_folder_saf_hint">Android 11+ 禁止直接选择根目录或 Download 根目录，请先进入子文件夹，或在下方直接填写路径。</string>
+    <string name="prism_store_folder_path_label">目录路径</string>
+    <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
+    <string name="prism_store_folder_apply">应用路径</string>
 
     <string name="prism_cockpit_live_fps">实时性能曲线</string>
     <string name="prism_sidebar_fps_15s">15秒帧率</string>
     <string name="prism_cockpit_waiting">等待游戏渲染帧…</string>
     <string name="prism_cockpit_tile_fg">WFG 补帧</string>
+    <string name="prism_cockpit_tile_fg_lsfg">LSFG 补帧</string>
+    <string name="prism_sidebar_wfg_frame_generation">WFG 帧生成</string>
     <string name="prism_cockpit_tile_touch">直触屏</string>
     <string name="prism_cockpit_tile_hud">性能 HUD</string>
     <string name="prism_cockpit_tile_kbd">输入键盘</string>
@@ -277,10 +292,42 @@
     <string name="prism_report_subreaper_clean">0 后台残留</string>
     <string name="prism_report_subreaper_active">进程隔离已启用</string>
 
-    <string name="prism_store_folder_saf_hint">Android 11+ 禁止直接选择根目录或 Download 根目录，请先进入子文件夹，或在下方直接填写路径。</string>
-    <string name="prism_store_folder_path_label">目录路径</string>
-    <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
-    <string name="prism_store_folder_apply">应用路径</string>
-    <string name="prism_cockpit_tile_fg_lsfg">LSFG 补帧</string>
-    <string name="prism_sidebar_wfg_frame_generation">WFG 帧生成</string>
+    <!-- 默认启动页 -->
+    <string name="prism_start_page_title">默认启动页</string>
+    <string name="prism_start_page_auto">自动（有游戏时进游戏库）</string>
+    <string name="prism_start_page_shortcuts">游戏库</string>
+    <string name="prism_start_page_containers">容器</string>
+
+    <!-- 使用须知与自助排障弹窗 -->
+    <string name="prism_support_notice_entry_title">排障指南与反馈须知</string>
+    <string name="prism_support_notice_title">使用须知与自助排障</string>
+    <string name="prism_support_notice_subtitle">提问或反馈前，请务必先读完以下硬性规则</string>
+    <string name="prism_support_notice_policy_title">严正声明 · 以下问题一律不受理</string>
+    <string name="prism_support_notice_policy_1">任何单个游戏问题：单游戏的黑屏、闪退、无声、卡顿、参数调教，以及游戏本体 / 补丁 / 破解源异常，全部自行折腾。</string>
+    <string name="prism_support_notice_policy_2">个别机型与驱动兼容：特定手机型号、厂商魔改系统或第三方显卡驱动引发的个别异常，无真机环境不予处理。</string>
+    <string name="prism_support_notice_policy_3">超出合理范围的功能许愿：如拉取盖世等第三方商业闭源镜像、集成「小黄鸭」等无开源基础或脱离维护边界的要求，一律拒绝。</string>
+    <string name="prism_support_notice_policy_4">无证据的空口反馈：拿不出复现步骤、无法证明属于软件自身缺陷的笼统提问（如只丢一句“进不去 / 黑屏 / 没声音”），直接忽略。</string>
+    <string name="prism_support_notice_policy_footer">上述情况在评论区、私信与 Issue 均不回复、不跟进。</string>
+    <string name="prism_support_notice_ts_title">常见游戏异常自助排查</string>
+    <string name="prism_support_notice_ts_1">黑屏 / 闪退 / 0 帧：到快捷方式「高级设置 → 图形驱动」切换驱动版本（Turnip / 系统驱动）或更换「DX 转译器」（DXVK / WineD3D）；Godot、老 OpenGL 游戏请自行按引擎要求添加渲染启动参数。</string>
+    <string name="prism_support_notice_ts_2">无声 / 缺 BGM：在容器内安装「Windows 运行库」及多媒体解码组件，或切换容器音频 / 转译方案。</string>
+    <string name="prism_support_notice_ts_3">Steam 登不上或下不动：多为网络或地区节点问题，请自备可用网络环境；正版单机先切离线模式。</string>
+    <string name="prism_support_notice_ts_4">实体手柄游戏内无响应：关闭系统无障碍服务占用、切 XInput 模式，并确认设置中未开启「禁用 XInput」。</string>
+    <string name="prism_support_notice_ts_5">首次启动耗时较长：首次解压环境需数十秒属正常现象，请耐心等待。</string>
+    <string name="prism_support_notice_report_title">确属软件自身缺陷？反馈前必须备齐以下 3 项（缺一不受理）</string>
+    <string name="prism_support_notice_report_1">完整诊断信息：点下方「复制诊断信息」选择对应游戏或容器（自动打包设备、已装组件、所属容器与该游戏全部参数；也可在单个游戏或容器菜单内一键复制）。</string>
+    <string name="prism_support_notice_report_2">稳定复现步骤与截图：从头复现的最小操作步骤，以及容器 / 快捷方式关键设置截图。</string>
+    <string name="prism_support_notice_report_3">运行日志：到「设置 → 高级设置 → 日志」开启 Winlator 日志（必要时加开 Wine 调试日志），复现后附上 Winlator/logs/ 下对应日志文件。</string>
+    <string name="prism_support_notice_report_footer">如果你对某个游戏真的很有执念，那么你可以备足上述信息向作者寻求帮助。</string>
+    <string name="prism_support_notice_dont_show">下次启动不再自动弹出（可在「设置 → 关于」重新查看）</string>
+    <string name="prism_support_notice_copy_info">复制诊断信息</string>
+    <string name="prism_support_notice_copied">已复制完整诊断信息</string>
+    <string name="prism_support_notice_ack">我已知晓</string>
+    <string name="prism_diag_copy_menu">复制诊断信息</string>
+    <string name="prism_diag_copied_target">已复制「%1$s」诊断信息</string>
+    <string name="prism_diag_picker_title">选择要复制的诊断范围</string>
+    <string name="prism_diag_picker_overview">全部概览（设备 + 全部容器与游戏清单）</string>
+    <string name="prism_diag_picker_games">指定游戏（设备 + 所属容器 + 游戏全部参数）</string>
+    <string name="prism_diag_picker_containers">指定容器（设备 + 容器全部配置）</string>
+    <string name="prism_diag_picker_back">返回</string>
 </resources>
