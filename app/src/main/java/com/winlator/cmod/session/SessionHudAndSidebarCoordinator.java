@@ -130,6 +130,12 @@ public final class SessionHudAndSidebarCoordinator {
         return drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START);
     }
 
+    public boolean isSidebarOpen() {
+        return drawerLayout != null
+                && (drawerLayout.isDrawerOpen(GravityCompat.START)
+                || drawerLayout.isDrawerVisible(GravityCompat.START));
+    }
+
     public void openDrawer() {
         if (drawerLayout != null && !drawerLayout.isDrawerOpen(GravityCompat.START)) {
             drawerLayout.openDrawer(GravityCompat.START);
@@ -170,7 +176,13 @@ public final class SessionHudAndSidebarCoordinator {
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
+            public void onDrawerSlide(View drawerView, float slideOffset) {
+                if (slideOffset > 0f) callbacks.onReleasePointerForSidebar();
+            }
+
+            @Override
             public void onDrawerOpened(View drawerView) {
+                callbacks.onReleasePointerForSidebar();
                 if (modernSidebar != null) modernSidebar.onOpened(lifecycle.isPaused());
                 else openSidebarPanel(activeSidebarItemId, activeSidebarPanelId);
             }
@@ -179,6 +191,7 @@ public final class SessionHudAndSidebarCoordinator {
             public void onDrawerClosed(View drawerView) {
                 if (modernSidebar != null) modernSidebar.onClosed();
                 hideAllSidebarPanels();
+                callbacks.onRestorePointerAfterSidebar();
             }
         });
 
@@ -201,6 +214,7 @@ public final class SessionHudAndSidebarCoordinator {
     }
 
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        ModernSidebarHost.applyAdaptiveDrawerWidth(activity);
         if (sidebarLocales != null && !sidebarLocales.equals(newConfig.getLocales())) {
             sidebarLocales = newConfig.getLocales();
             UiStrings.invalidate();
@@ -267,6 +281,8 @@ public final class SessionHudAndSidebarCoordinator {
         void onShowVibrationDialog();
         void onBindSidebarMouseSwitches();
         @Nullable TouchpadView getTouchpadView();
+        void onReleasePointerForSidebar();
+        void onRestorePointerAfterSidebar();
         void onExitClicked();
     }
 

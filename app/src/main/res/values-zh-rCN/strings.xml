@@ -699,4 +699,8 @@
     <string name="gog_resume_download">继续</string>
     <string name="gog_delete_download">删除下载</string>
     <string name="gog_download_cancelled">已取消</string>
+    <string name="steam_default_language">Steam 默认语言</string>
+    <string name="ui_steam_language">Steam 游戏语言</string>
+    <string name="ui_store_default">跟随商店默认</string>
+    <string name="ui_update">更新</string>
 </resources>

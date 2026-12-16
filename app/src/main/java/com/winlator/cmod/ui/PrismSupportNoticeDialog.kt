@@ -319,7 +319,11 @@ private fun SupportNoticeCard(
     onDismiss: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp.coerceAtLeast(360.dp)
+    val maxCardHeight = PrismEdgeLayout.dialogMaxHeightDp(
+        LocalConfiguration.current.screenHeightDp,
+        fraction = 0.80f,
+        minPreferredDp = 300f
+    ).dp
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
     val buttonShape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(13.dp)

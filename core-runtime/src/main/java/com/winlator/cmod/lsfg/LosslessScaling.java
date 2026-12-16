@@ -31,8 +31,16 @@ public final class LosslessScaling {
     private static final String CACHE_FP16 = "shaders-fp16.cache";
     private static final String STAGED_DLL = "Lossless.staged";
 
-    static {
-        System.loadLibrary("ludashix11");
+    private static volatile boolean nativeLoaded;
+
+    private static void ensureNativeLoaded() {
+        if (nativeLoaded) return;
+        synchronized (LosslessScaling.class) {
+            if (!nativeLoaded) {
+                System.loadLibrary("ludashix11");
+                nativeLoaded = true;
+            }
+        }
     }
 
     private LosslessScaling() {}
@@ -55,12 +63,14 @@ public final class LosslessScaling {
     public static int getStatus(Context context, boolean preferFp16) {
         File cache = resolveCacheFile(context, preferFp16);
         if (cache == null) return STATUS_NOT_INSTALLED;
+        ensureNativeLoaded();
         return nativeInspectCache(cache.getAbsolutePath());
     }
 
     public static int getVariant(Context context, boolean preferFp16) {
         File cache = resolveCacheFile(context, preferFp16);
         if (cache == null) return VARIANT_NONE;
+        ensureNativeLoaded();
         return nativeCacheVariant(cache.getAbsolutePath());
     }
 
@@ -83,6 +93,7 @@ public final class LosslessScaling {
         deleteQuietly(pending32);
         deleteQuietly(pending16);
         try {
+            ensureNativeLoaded();
             int status = nativeBuildCache(dll.getAbsolutePath(), pending32.getAbsolutePath(), false);
             if (status != STATUS_OK) return status;
             int variant = nativeCacheVariant(pending32.getAbsolutePath());
@@ -107,6 +118,14 @@ public final class LosslessScaling {
             deleteQuietly(pending32);
             deleteQuietly(pending16);
         }
+    }
+
+    public static synchronized void clear(Context context) {
+        deleteQuietly(getCacheFile(context, false));
+        deleteQuietly(getCacheFile(context, true));
+        File store = getStoreDir(context);
+        deleteQuietly(new File(store, CACHE_FP32 + ".pending"));
+        deleteQuietly(new File(store, CACHE_FP16 + ".pending"));
     }
 
     public static synchronized int installFrom(Context context, Uri uri) {

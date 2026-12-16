@@ -721,6 +721,7 @@ fun PrismFloatingSilkTabs(
     val trackBorder = if (onArtwork) Color.White.copy(alpha = 0.16f) else tokens.cardBorderColor
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val ultraNarrowPortrait = !compact && PrismEdgeLayout.isUltraCompactPortraitWidth(screenWidthDp)
     val narrowPortrait = !compact && screenWidthDp < 420
     val compactTight = compact && screenWidthDp < 780
     val density = LocalDensity.current
@@ -850,12 +851,13 @@ fun PrismFloatingSilkTabs(
                         Row(
                             modifier = Modifier.padding(
                                 horizontal = when {
+                                    ultraNarrowPortrait -> 4.dp
                                     compactTight -> 8.dp
                                     compact -> 13.dp
                                     narrowPortrait -> 6.dp
                                     else -> 6.dp
                                 },
-                                vertical = if (compact || narrowPortrait) 7.dp else 8.dp
+                                vertical = if (ultraNarrowPortrait) 6.dp else if (compact || narrowPortrait) 7.dp else 8.dp
                             ),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -864,13 +866,23 @@ fun PrismFloatingSilkTabs(
                                 imageVector = dest.icon,
                                 contentDescription = null,
                                 tint = iconColor,
-                                modifier = Modifier.size(if (narrowPortrait || compactTight) 14.dp else 15.dp)
+                                modifier = Modifier.size(
+                                    when {
+                                        ultraNarrowPortrait -> 13.dp
+                                        narrowPortrait || compactTight -> 14.dp
+                                        else -> 15.dp
+                                    }
+                                )
                             )
-                            Spacer(Modifier.width(if (narrowPortrait || compactTight) 3.dp else 5.dp))
+                            Spacer(Modifier.width(if (ultraNarrowPortrait) 2.dp else if (narrowPortrait || compactTight) 3.dp else 5.dp))
                             Text(
                                 text = uiStr(dest.labelRes),
                                 color = labelColor,
-                                fontSize = if (narrowPortrait || compactTight) 11.5.sp else 12.5.sp,
+                                fontSize = when {
+                                    ultraNarrowPortrait -> 10.5.sp
+                                    narrowPortrait || compactTight -> 11.5.sp
+                                    else -> 12.5.sp
+                                },
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -900,7 +912,8 @@ fun PrismAtelierStudioHeader(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
-    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val singleRowHeader = PrismEdgeLayout.useSingleRowHeader(configuration.screenWidthDp, configuration.screenHeightDp)
+    val shortHeaderHeight = configuration.screenHeightDp < 440
     val navigate: (Int) -> Unit = { destId -> activity?.navigateToMainDestination(destId) }
 
     Column(
@@ -944,12 +957,12 @@ fun PrismAtelierStudioHeader(
             return@Column
         }
 
-        if (landscape) {
+        if (singleRowHeader) {
             val landscapePad = if (configuration.screenWidthDp < 780) 12.dp else 20.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = landscapePad, vertical = 10.dp),
+                    .padding(horizontal = landscapePad, vertical = if (shortHeaderHeight) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PrismAtelierWordmark(onArtwork = onArtwork)
@@ -975,17 +988,23 @@ fun PrismAtelierStudioHeader(
                 HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)
             }
         } else {
-            // Portrait Tier 1: Real Prism Icon + Architectural Hairline Wordmark + Actions
+            val ultraNarrow = PrismEdgeLayout.isUltraCompactPortraitWidth(configuration.screenWidthDp)
+            // Tier 1: Real Prism Icon + Architectural Hairline Wordmark + Actions
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+                    .padding(
+                        start = if (ultraNarrow) 12.dp else 16.dp,
+                        end = if (ultraNarrow) 8.dp else 12.dp,
+                        top = if (shortHeaderHeight) 6.dp else 12.dp,
+                        bottom = if (shortHeaderHeight) 4.dp else 8.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PrismAtelierWordmark(onArtwork = onArtwork)
                 Spacer(Modifier.weight(1f))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (ultraNarrow) 2.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (slotVersion >= 0L) actions()
@@ -994,7 +1013,7 @@ fun PrismAtelierStudioHeader(
             if (subHeader != null && slotVersion >= 0L) {
                 subHeader()
             }
-            // Portrait Tier 2: Floating Silk Pills Tab Cluster
+            // Tier 2: Floating Silk Pills Tab Cluster
             PrismFloatingSilkTabs(
                 selectedDestination = selectedDestination,
                 onSelect = navigate,
@@ -1002,7 +1021,11 @@ fun PrismAtelierStudioHeader(
                 onArtwork = onArtwork,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                    .padding(
+                        start = if (ultraNarrow) 8.dp else 12.dp,
+                        end = if (ultraNarrow) 8.dp else 12.dp,
+                        bottom = if (shortHeaderHeight) 6.dp else 10.dp
+                    )
             )
             if (!onArtwork) {
                 HorizontalDivider(thickness = 0.5.dp, color = LocalPrismVisualTokens.current.dividerColor)

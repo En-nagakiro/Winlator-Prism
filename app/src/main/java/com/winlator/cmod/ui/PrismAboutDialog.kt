@@ -155,7 +155,11 @@ private fun PrismAboutCard(
 ) {
     val tokens = LocalPrismVisualTokens.current
     val uriHandler = LocalUriHandler.current
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp.coerceAtLeast(340.dp)
+    val maxCardHeight = PrismEdgeLayout.dialogMaxHeightDp(
+        LocalConfiguration.current.screenHeightDp,
+        fraction = 0.86f,
+        minPreferredDp = 300f
+    ).dp
     val subreaperLabel = uiStr(if (subreaperActive) R.string.prism_subreaper_active else R.string.prism_subreaper_inactive)
     val versionLabel = PrismAboutDialog.formatVersionLabel(versionName, BuildConfig.IS_LITE)
     val iconShape = RoundedCornerShape(15.dp)

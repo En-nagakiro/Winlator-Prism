@@ -7,8 +7,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -42,6 +44,7 @@ import com.winlator.cmod.widget.XServerRendererView;
 import com.winlator.cmod.winhandler.MouseEventFlags;
 import com.winlator.cmod.winhandler.WinHandler;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -72,6 +75,9 @@ public final class SessionInputCoordinator {
     private boolean isMouseDisabled = false;
     private boolean simulateTouchScreen = false;
     private boolean syncingMouseSwitches = false;
+    private BooleanSupplier sidebarOpenSupplier = () -> false;
+    private PointerIcon systemArrowPointerIcon;
+    private PointerIcon hiddenPointerIcon;
 
     public SessionInputCoordinator(
             @NonNull XServerDisplayActivity activity,
@@ -110,6 +116,57 @@ public final class SessionInputCoordinator {
             preferences = PreferenceManager.getDefaultSharedPreferences(activity);
         }
         return preferences;
+    }
+
+    public void setSidebarOpenSupplier(@NonNull BooleanSupplier supplier) {
+        this.sidebarOpenSupplier = supplier;
+    }
+
+    public boolean isSidebarOpen() {
+        return sidebarOpenSupplier != null && sidebarOpenSupplier.getAsBoolean();
+    }
+
+    private PointerIcon getSystemArrowPointerIcon() {
+        if (systemArrowPointerIcon == null) {
+            systemArrowPointerIcon = PointerIcon.getSystemIcon(activity, PointerIcon.TYPE_ARROW);
+        }
+        return systemArrowPointerIcon;
+    }
+
+    private PointerIcon getHiddenPointerIcon() {
+        if (hiddenPointerIcon == null) {
+            hiddenPointerIcon = PointerIcon.load(activity.getResources(), R.drawable.hidden_pointer_arrow);
+        }
+        return hiddenPointerIcon;
+    }
+
+    public void releasePointerForSidebar() {
+        PointerIcon defaultIcon = getSystemArrowPointerIcon();
+        if (touchpadView != null) {
+            touchpadView.releasePointerCapture();
+            if (touchpadView.hasFocus()) touchpadView.clearFocus();
+            touchpadView.setPointerIcon(defaultIcon);
+        }
+        InputControlsView inputControlsView = controlsBinder.getInputControlsView();
+        if (inputControlsView != null) {
+            inputControlsView.setPointerIcon(defaultIcon);
+        }
+    }
+
+    public void restorePointerAfterSidebar() {
+        PointerIcon hiddenIcon = getHiddenPointerIcon();
+        if (touchpadView != null) {
+            touchpadView.setPointerIcon(hiddenIcon);
+        }
+        InputControlsView inputControlsView = controlsBinder.getInputControlsView();
+        if (inputControlsView != null) {
+            inputControlsView.setPointerIcon(hiddenIcon);
+        }
+        if (cursorLock && touchpadView != null && activity.hasWindowFocus()
+                && !isImeOpen() && !isSidebarOpen()) {
+            touchpadView.requestFocus();
+            touchpadView.requestPointerCapture();
+        }
     }
 
     public void initOnCreate(@NonNull Handler mainHandler, @NonNull SharedPreferences prefs) {
@@ -404,9 +461,11 @@ public final class SessionInputCoordinator {
                 || activity.isFinishing() || activity.isDestroyed()) return;
         displayBinder.applyImmersiveDisplayBounds();
         if (touchpadView != null) {
-            touchpadView.requestFocus();
-            if (cursorLock && activity.hasWindowFocus()) {
-                touchpadView.requestPointerCapture();
+            if (!isSidebarOpen()) {
+                touchpadView.requestFocus();
+                if (cursorLock && activity.hasWindowFocus()) {
+                    touchpadView.requestPointerCapture();
+                }
             }
             touchpadView.updateTransformNow();
         }
@@ -430,15 +489,27 @@ public final class SessionInputCoordinator {
     }
 
     public void onWindowFocusChanged(boolean hasFocus) {
-        if (hasFocus) {
-            if (!isImeOpen()) {
-                displayBinder.applyImmersiveDisplayBounds();
-                if (touchpadView != null && cursorLock) {
-                    touchpadView.requestPointerCapture();
+        if (hasFocus && !isImeOpen()) {
+            displayBinder.applyImmersiveDisplayBounds();
+        }
+        if (touchpadView == null) return;
+        if (isSidebarOpen()) {
+            releasePointerForSidebar();
+            return;
+        }
+        if (hasFocus && !isImeOpen() && cursorLock) {
+            touchpadView.requestFocus();
+            touchpadView.requestPointerCapture();
+            touchpadView.postDelayed(() -> {
+                if (cursorLock && touchpadView != null && activity.hasWindowFocus()
+                        && !touchpadView.hasPointerCapture()
+                        && !isImeOpen()
+                        && !isSidebarOpen()) {
                     touchpadView.requestFocus();
+                    touchpadView.requestPointerCapture();
                 }
-            }
-        } else if (touchpadView != null) {
+            }, 100);
+        } else if (!hasFocus) {
             touchpadView.releasePointerCapture();
         }
     }
@@ -457,6 +528,17 @@ public final class SessionInputCoordinator {
     }
 
     public boolean dispatchGenericMotionEvent(@NonNull MotionEvent event, @Nullable WinHandler winHandler) {
+        if (isSidebarOpen()) {
+            return false;
+        }
+        if (cursorLock && touchpadView != null && activity.hasWindowFocus()
+                && !touchpadView.hasPointerCapture()
+                && !isImeOpen()
+                && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            touchpadView.requestFocus();
+            touchpadView.requestPointerCapture();
+        }
+
         boolean handledByInputControls = false;
         boolean handledByWinHandler = false;
         boolean handledByTouchpadView = false;

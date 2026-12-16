@@ -700,4 +700,8 @@
 <string name="gog_resume_download">Continuar</string>
 <string name="gog_delete_download">Excluir download</string>
 <string name="gog_download_cancelled">Cancelado</string>
+    <string name="steam_default_language">Idioma padrão da Steam</string>
+    <string name="ui_steam_language">Idioma da Steam</string>
+    <string name="ui_store_default">Padrão da Loja</string>
+    <string name="ui_update">Atualizar</string>
 </resources>

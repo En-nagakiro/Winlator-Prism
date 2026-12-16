@@ -303,7 +303,8 @@ private fun GameDetailScreen(
 ) {
     val activity = LocalContext.current as? MainActivity
     val context = LocalContext.current.applicationContext
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val cfg = LocalConfiguration.current
+    val landscape = com.winlator.cmod.ui.PrismEdgeLayout.useTwoPaneLayout(cfg.screenWidthDp, cfg.screenHeightDp)
     if (landscape) KeepLandscapeChromeHidden(activity, restoreChromeOnPortrait = false)
     DisposableEffect(activity, landscape) {
         activity?.setBottomNavigationVisible(false)
@@ -683,12 +684,13 @@ private fun PortraitBentoDetail(
         2f / 3f
     }
     val isTallOrSquareArtwork = isHighResPosterBitmap(artwork) && artworkAspectRatio < 1.25f
+    val heroMinHeight = minOf(280f, (configuration.screenHeightDp * 0.56f).coerceAtLeast(190f))
     val heroHeight = (computePortraitPosterStageHeightDp(
         screenWidthDp = configuration.screenWidthDp,
         screenHeightDp = configuration.screenHeightDp,
         hasTallOrSquarePoster = isTallOrSquareArtwork,
         posterAspectRatio = artworkAspectRatio
-    ) * if (isTallOrSquareArtwork) 0.94f else 0.86f).coerceIn(280f, 620f).dp
+    ) * if (isTallOrSquareArtwork) 0.94f else 0.86f).coerceIn(heroMinHeight, 620f).dp
 
     Column(
         Modifier
@@ -865,13 +867,19 @@ private fun LandscapeBentoDetail(
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         ) {
             val spreadMaxHeight = maxHeight
+            val compactSpread = spreadMaxHeight < 380.dp || maxWidth < 680.dp
             ArtControls(favorite, toggle)
 
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 20.dp, end = 20.dp, top = 66.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(
+                        start = if (compactSpread) 14.dp else 20.dp,
+                        end = if (compactSpread) 14.dp else 20.dp,
+                        top = if (spreadMaxHeight < 380.dp) 54.dp else 66.dp,
+                        bottom = if (spreadMaxHeight < 380.dp) 10.dp else 16.dp
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(if (compactSpread) 12.dp else 16.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 // Left Spread: Title + Subtitle + 2x2 Frosted Titanium Stat Bento Tiles + Store Info

@@ -217,9 +217,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         } else {
             PrismShellHeaderSpacer(activity)
         }
+        val settingsHPadding = com.winlator.cmod.ui.PrismEdgeLayout.settingsHorizontalPaddingDp(
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        ).dp
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(start = settingsHPadding, end = settingsHPadding, top = 10.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item("hardware-plate") {

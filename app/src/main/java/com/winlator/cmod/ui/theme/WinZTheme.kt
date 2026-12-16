@@ -439,11 +439,15 @@ internal object PrismAdaptiveDensity {
     const val MIN_PORTRAIT_WIDTH_DP = 384f
     const val MIN_PORTRAIT_HEIGHT_DP = 680f
     const val MIN_SCALE = 0.78f
+    const val MIN_SCALE_ULTRA_COMPACT = 0.72f
     const val MIN_FONT_SCALE = 0.85f
     const val MAX_FONT_SCALE = 1.12f
 
     fun computeScale(screenWidthDp: Int, screenHeightDp: Int): Float {
         if (screenWidthDp <= 0 || screenHeightDp <= 0) return 1f
+        val shortestDp = minOf(screenWidthDp, screenHeightDp)
+        // Large unfolded foldables & tablets (e.g. 600x640dp, 720x700dp) already have ample space.
+        if (shortestDp >= 560) return 1f
         val rawScale = if (screenWidthDp > screenHeightDp) {
             minOf(
                 screenHeightDp / MIN_LANDSCAPE_HEIGHT_DP,
@@ -455,7 +459,8 @@ internal object PrismAdaptiveDensity {
                 screenHeightDp / MIN_PORTRAIT_HEIGHT_DP
             )
         }
-        return rawScale.coerceIn(MIN_SCALE, 1f)
+        val minFloor = if (shortestDp < 340) MIN_SCALE_ULTRA_COMPACT else MIN_SCALE
+        return rawScale.coerceIn(minFloor, 1f)
     }
 
     fun adapt(baseDensity: Density, screenWidthDp: Int, screenHeightDp: Int): Density {

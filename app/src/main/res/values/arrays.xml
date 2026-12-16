@@ -12,15 +12,24 @@
         <item>800x600 (4:3)</item>
         <item>854x480 (16:9)</item>
         <item>960x544 (16:9)</item>
+        <item>720x720 (1:1)</item>
+        <item>960x960 (1:1)</item>
         <item>1024x768 (4:3)</item>
+        <item>1080x720 (3:2)</item>
+        <item>1200x1080 (10:9)</item>
         <item>1280x576 (20:9)</item>
         <item>1280x720 (16:9)</item>
+        <item>1280x800 (16:10)</item>
         <item>1280x1024 (5:4)</item>
         <item>1366x768 (16:9)</item>
         <item>1440x900 (16:10)</item>
+        <item>1440x960 (3:2)</item>
         <item>1600x720 (20:9)</item>
+        <item>1680x720 (21:9)</item>
         <item>1600x900 (16:9)</item>
+        <item>1920x864 (20:9)</item>
         <item>1920x1080 (16:9)</item>
+        <item>1920x1200 (16:10)</item>
     </string-array>
     <string-array name="graphics_driver_entries">
         <item>Wrapper</item>

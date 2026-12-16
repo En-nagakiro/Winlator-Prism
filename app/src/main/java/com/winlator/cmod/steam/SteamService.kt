@@ -547,19 +547,29 @@ object SteamSession {
         val s = session ?: error("Steam is starting")
         check(s.state() == 3) { "Sign in first" }
         val info = info(id)
+        val isDemo = info.optJSONObject("common")?.optString("type").equals("demo", true)
         val name = SteamCatalog.installName(info)
         val branch = SteamInstallOptions.branch(context, id)
         val preferredLanguage = SteamInstallOptions.language(context, id)
-        val explicitLanguage = SteamInstallOptions.hasExplicitLanguage(context, id)
+        val explicitLanguage = SteamInstallOptions.hasGameLanguage(context, id)
+        val liveLibrary = JSONObject(s.getLibrarySnapshotJson())
+        if (!isDemo && SteamCatalog.dlcDepotApps(info).isNotEmpty()) {
+            check(SteamCatalog.packageMetadataReady(liveLibrary)) {
+                context.getString(R.string.steam_dlc_wait_licenses)
+            }
+        }
+        val selectedDlc = SteamCatalog.selectedDlc(info, liveLibrary, SteamInstallOptions.excludedDlc(context, id))
         val language = SteamCatalog.resolveEffectiveLanguage(
             info = info,
             branch = branch,
             preferredLanguage = preferredLanguage,
             explicitChoice = explicitLanguage,
             locale = java.util.Locale.getDefault(),
-            sourceInfo = ::info
+            sourceInfo = ::info,
+            selectedDlc = selectedDlc
         )
-        val depots = SteamCatalog.depots(info, branch, language, ::info)
+        val depots = SteamCatalog.depots(info, branch, language, selectedDlc, ::info)
+        val previousRecord = runCatching { SteamGames.info(context, id) }.getOrDefault(JSONObject())
         val freeToDownload = info.optJSONObject("common")?.let {
             it.optString("freetodownload", it.optString("FreeToDownload")) in listOf("1", "true")
         } == true
@@ -601,7 +611,8 @@ object SteamSession {
                                         File(dir, ".ludashi_depot/denied.depots").takeIf { it.isFile }
                                             ?.useLines { lines -> lines.mapNotNull { it.toIntOrNull() }.toSet() }
                                     }.getOrNull().orEmpty()
-                                    record.put("ludashiInstalledDepots", SteamCatalog.manifestList(depots.filterNot { it.id in denied }))
+                                    record.put("ludashiInstalledDepots", SteamCatalog.installedManifestList(
+                                        previousRecord, depots, depots.filterNot { it.id in denied }))
                                     SteamInstallRecord.write(context.filesDir, id, record)
                                     finalized = true
                                     SteamGoldberg.invalidate(dir)

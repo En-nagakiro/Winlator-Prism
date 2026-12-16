@@ -209,6 +209,32 @@ internal fun PrismShortcutPrimaryBodyV2(
                 if (picked.isBlank()) s.selectFollowContainerLocale()
                 else s.selectExplicitLocale(picked)
             }
+            val steamAppId = s.shortcut.getExtra("steamAppId").toIntOrNull()
+            if (steamAppId != null && steamAppId > 0) {
+                SettingsDivider()
+                val storeDefaultLabel = uiStr(R.string.ui_store_default)
+                var steamLangChoice by remember(steamAppId) {
+                    mutableStateOf(
+                        if (com.winlator.cmod.steam.SteamInstallOptions.hasGameLanguage(context, steamAppId)) {
+                            com.winlator.cmod.steam.SteamInstallOptions.language(context, steamAppId)
+                        } else storeDefaultLabel
+                    )
+                }
+                val steamLangOptions = remember(storeDefaultLabel) {
+                    listOf(storeDefaultLabel) + com.winlator.cmod.steam.SteamSettings.ALL_LANGUAGES
+                }
+                SettingChoice(
+                    uiStr(R.string.ui_steam_language),
+                    steamLangChoice,
+                    steamLangOptions
+                ) { picked ->
+                    if (!com.winlator.cmod.steam.SteamSession.downloading && !com.winlator.cmod.steam.SteamSession.gameActive) {
+                        val value = if (picked == storeDefaultLabel) "" else picked
+                        com.winlator.cmod.steam.SteamInstallOptions.setLanguage(context, steamAppId, value)
+                        steamLangChoice = if (value.isEmpty()) storeDefaultLabel else value
+                    }
+                }
+            }
             SettingsDivider()
             val isWineD3d = s.wrapper.equals("wined3d", ignoreCase = true)
             PrismSegmentSelector(

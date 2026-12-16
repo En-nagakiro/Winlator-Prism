@@ -77,7 +77,8 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     val scope = rememberCoroutineScope()
 
     var category by remember { mutableStateOf("General") }
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val cfg = LocalConfiguration.current
+    val landscape = com.winlator.cmod.ui.PrismEdgeLayout.useTwoPaneLayout(cfg.screenWidthDp, cfg.screenHeightDp)
     var revision by remember { mutableIntStateOf(0) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var creating by remember { mutableStateOf(false) }

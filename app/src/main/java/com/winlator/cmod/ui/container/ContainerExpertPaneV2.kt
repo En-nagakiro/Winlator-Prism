@@ -59,12 +59,15 @@ internal fun ContainerExpertPaneV2(
     installRuntime: (String, String, (String) -> Unit) -> Unit
 ) {
     if (landscape) {
+        val railWidth = com.winlator.cmod.ui.PrismEdgeLayout.expertRailWidthDp(
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        ).dp
         Row(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Surface(
-                Modifier.width(220.dp).fillMaxHeight(),
+                Modifier.width(railWidth).fillMaxHeight(),
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)

@@ -7,11 +7,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,8 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.lsfg.LosslessScaling
 import kotlinx.coroutines.Dispatchers
@@ -149,9 +153,30 @@ fun FrameGenerationSettings(
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (cacheStatus == LosslessScaling.STATUS_OK) {
-                    Text(uiStr(R.string.ui_lsfg_ready), color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        uiStr(R.string.ui_lsfg_ready),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    OutlinedButton(
+                        enabled = !importing,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        onClick = { picker.launch(arrayOf("application/octet-stream", "application/x-msdownload", "*/*")) },
+                    ) { Text(if (importing) uiStr(R.string.ui_importing) else uiStr(R.string.ui_update), maxLines = 1) }
+                    OutlinedButton(
+                        enabled = !importing,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        onClick = {
+                            LosslessScaling.clear(context)
+                            cacheStatus = LosslessScaling.getStatus(context, true)
+                            if (enabled) onEnabledChanged(false)
+                        },
+                    ) { Text(uiStr(R.string.remove), maxLines = 1) }
                 } else Button(
                     enabled = !importing,
                     onClick = { picker.launch(arrayOf("application/octet-stream", "application/x-msdownload", "*/*")) },

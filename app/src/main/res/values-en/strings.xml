@@ -791,4 +791,8 @@ E.g. <b>META</b> for <i>META key</i>, \n
 <string name="gog_resume_download">Resume</string>
 <string name="gog_delete_download">Delete download</string>
 <string name="gog_download_cancelled">Cancelled</string>
+    <string name="steam_default_language">Default Steam Language</string>
+    <string name="ui_steam_language">Steam Language</string>
+    <string name="ui_store_default">Store Default</string>
+    <string name="ui_update">Update</string>
 </resources>

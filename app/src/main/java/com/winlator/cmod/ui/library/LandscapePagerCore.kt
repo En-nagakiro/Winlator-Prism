@@ -300,9 +300,19 @@ internal fun LandscapePagerCore(
         )
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val ultraCompactHeight = maxHeight < 365.dp
             val compactHeight = maxHeight < 410.dp
-            val ribbonCardWidth = if (compactHeight) 82.dp else 98.dp
-            val ribbonCardHeight = if (compactHeight) 114.dp else 138.dp
+            val narrowStage = maxWidth < 560.dp
+            val ribbonCardWidth = when {
+                ultraCompactHeight -> 72.dp
+                compactHeight -> 82.dp
+                else -> 98.dp
+            }
+            val ribbonCardHeight = when {
+                ultraCompactHeight -> 98.dp
+                compactHeight -> 114.dp
+                else -> 138.dp
+            }
 
             Column(Modifier.fillMaxSize()) {
                 // Header + Filter row coordinated with PrismPersistentHeader (onArtwork = true)
@@ -346,7 +356,7 @@ internal fun LandscapePagerCore(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = if (narrowStage) 14.dp else 24.dp)
                 ) {
                     ConsoleStatusStrip(
                         status = statusState,
@@ -361,6 +371,11 @@ internal fun LandscapePagerCore(
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.Center
                     ) {
+                        val titleEndPad = when {
+                            narrowStage -> if (statusState.gamepadConnected) 132.dp else 92.dp
+                            statusState.gamepadConnected -> 208.dp
+                            else -> 124.dp
+                        }
                         Text(
                             text = item.name,
                             color = stageInk,
@@ -368,10 +383,10 @@ internal fun LandscapePagerCore(
                             fontWeight = FontWeight.Bold,
                             maxLines = if (compactHeight) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = if (statusState.gamepadConnected) 208.dp else 124.dp)
+                            modifier = Modifier.padding(end = titleEndPad)
                         )
 
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(if (ultraCompactHeight) 4.dp else 7.dp))
 
                         // Environment / hardware / FPS monospace pills
                         Row(
@@ -403,10 +418,11 @@ internal fun LandscapePagerCore(
                             }
                         }
 
-                        Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
+                        Spacer(Modifier.height(if (ultraCompactHeight) 7.dp else if (compactHeight) 10.dp else 14.dp))
 
                         // High-contrast monochrome Launch CTA pill + frosted titanium Details & Presets pills
                         Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

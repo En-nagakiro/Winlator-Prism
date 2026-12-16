@@ -98,10 +98,14 @@ object SteamGoldberg {
             File(target.parentFile, target.name + ".ludashi-original").takeIf { it.isFile }?.copyTo(target, true)
         }
     }
-    private fun writeOfflineConfig(settingsDir: File, user: PrismSteamOffline.CachedUserMetadata) {
+    private fun writeOfflineConfig(
+        settingsDir: File,
+        user: PrismSteamOffline.CachedUserMetadata,
+        languageOverride: String? = null,
+    ) {
         if (!settingsDir.isDirectory && !settingsDir.mkdirs()) return
         val safeName = user.personaName.replace('\r', ' ').replace('\n', ' ').trim().ifBlank { "PrismPlayer" }
-        val safeLang = user.language.replace('\r', ' ').replace('\n', ' ').trim().ifBlank { "english" }
+        val safeLang = (languageOverride ?: user.language).replace('\r', ' ').replace('\n', ' ').trim().ifBlank { "english" }
         val userIni = File(settingsDir, "configs.user.ini")
         val header = "; prism-auto-offline"
         if (!userIni.exists() || runCatching { userIni.readText().startsWith(header) }.getOrDefault(false)) {
@@ -118,7 +122,13 @@ object SteamGoldberg {
             offlineMarker.writeText("1\n")
         }
     }
-    @JvmOverloads fun prepare(context: Context, game: File, id: Int, progress: ((String, Long, Long) -> Unit)? = null) {
+    @JvmOverloads fun prepare(
+        context: Context,
+        game: File,
+        id: Int,
+        progress: ((String, Long, Long) -> Unit)? = null,
+        language: String? = null,
+    ) {
         invalidate(game)
         val dlls = apiDlls(game).filter { it.isFile }
         if (dlls.isEmpty()) {
@@ -129,13 +139,18 @@ object SteamGoldberg {
         ensureInstalled(context, progress)
         progress?.invoke("prepare", 0L, 0L)
         val cachedUser = PrismSteamOffline.readCachedUserMetadata(context, id)
+        val resolvedLang = language?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
         dlls.forEach { dll ->
             val backup = File(dll.parentFile, dll.name + ".ludashi-original")
             if (!backup.exists()) dll.copyTo(backup)
             val arch = if (dll.name.equals("steam_api64.dll", true)) "x64" else "x86"
             File(root(context), "regular/$arch/${dll.name.lowercase()}").copyTo(dll, true)
             File(dll.parentFile, "steam_appid.txt").writeText(id.toString())
-            writeOfflineConfig(File(dll.parentFile, "steam_settings"), cachedUser)
+            val settingsDir = File(dll.parentFile, "steam_settings").apply { mkdirs() }
+            writeOfflineConfig(settingsDir, cachedUser, resolvedLang)
+            if (resolvedLang != null) {
+                File(settingsDir, "force_language.txt").writeText(resolvedLang)
+            }
         }
     }
 }

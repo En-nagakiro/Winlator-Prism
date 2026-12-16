@@ -190,7 +190,10 @@ object InputControlsComposeHost {
 private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks) {
     val selectedProfile = model.profiles.firstOrNull { it.id == model.selectedProfileId }
     val configuration = LocalConfiguration.current
-    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val landscape = com.winlator.cmod.ui.PrismEdgeLayout.useTwoPaneLayout(
+        configuration.screenWidthDp,
+        configuration.screenHeightDp
+    )
     val activity = LocalContext.current as? MainActivity
     val editOnlyMode = activity?.isEditInputControlsMode() == true
     val connectedCount = remember(model.controllers) { model.controllers.count { it.connected && !it.blocked } }

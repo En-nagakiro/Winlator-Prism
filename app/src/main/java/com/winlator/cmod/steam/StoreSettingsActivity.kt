@@ -54,7 +54,10 @@ class StoreSettingsActivity : ImmersiveSteamActivity() {
                     IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.steam_ui_back)) }
                     Text(uiStr(R.string.gog_steam_settings_title), style = MaterialTheme.typography.titleLarge)
                 }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val contentHPadding = com.winlator.cmod.ui.PrismEdgeLayout.settingsHorizontalPaddingDp(
+                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                ).dp
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = contentHPadding, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     StoreSection {
                         Row(Modifier.fillMaxWidth().clickable(enabled = SteamSettings.enabled(this@StoreSettingsActivity)) { startActivity(Intent(this@StoreSettingsActivity, SteamActivity::class.java)) }.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(painterResource(R.drawable.ic_steam), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -102,6 +105,27 @@ class StoreSettingsActivity : ImmersiveSteamActivity() {
                             }
                         }
                         StoreSection {
+                            var defaultLanguage by remember { mutableStateOf(SteamSettings.defaultLanguage(this@StoreSettingsActivity)) }
+                            var languageMenu by remember { mutableStateOf(false) }
+                            Box {
+                                ListItem(
+                                    headlineContent = { Text(uiStr(R.string.steam_default_language)) },
+                                    supportingContent = { Text(defaultLanguage) },
+                                    leadingContent = { Icon(Icons.Outlined.Language, null) },
+                                    trailingContent = { Icon(Icons.Outlined.ExpandMore, null) },
+                                    modifier = Modifier.clickable(enabled = !SteamSession.gameActive) { languageMenu = true }
+                                )
+                                DropdownMenu(languageMenu, { languageMenu = false }) {
+                                    SteamSettings.ALL_LANGUAGES.forEach { option ->
+                                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                                            defaultLanguage = option
+                                            SteamSettings.setDefaultLanguage(this@StoreSettingsActivity, option)
+                                            languageMenu = false
+                                        })
+                                    }
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                             Box {
                                 ListItem(headlineContent = { Text(uiStr(R.string.steam_ui_download_speed)) }, supportingContent = { Text(speedLabel(tier)) }, leadingContent = { Icon(Icons.Outlined.Speed, null) },
                                     trailingContent = { Icon(Icons.Outlined.ExpandMore, null) }, modifier = Modifier.clickable { speedMenu = true })

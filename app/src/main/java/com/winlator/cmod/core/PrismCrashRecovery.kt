@@ -848,7 +848,11 @@ private fun CrashRecoveryDialogContent(
     onDismiss: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.84f).dp.coerceAtLeast(360.dp)
+    val maxCardHeight = com.winlator.cmod.ui.PrismEdgeLayout.dialogMaxHeightDp(
+        LocalConfiguration.current.screenHeightDp,
+        fraction = 0.84f,
+        minPreferredDp = 300f
+    ).dp
     val buttonShape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(13.dp)
 
     var revision by remember { mutableIntStateOf(0) }

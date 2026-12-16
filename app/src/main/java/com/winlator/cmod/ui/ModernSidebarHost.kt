@@ -177,6 +177,7 @@ object ModernSidebarHost {
             background = null
             setBackgroundColor(AndroidColor.TRANSPARENT)
         }
+        applyAdaptiveDrawerWidth(activity)
         if (root is IngameSidebarThemeLayout) {
             root.enableFloatingTransparentSurface()
         } else {
@@ -194,6 +195,19 @@ object ModernSidebarHost {
         }
         root.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return controller
+    }
+
+    @JvmStatic
+    fun applyAdaptiveDrawerWidth(activity: XServerDisplayActivity) {
+        val drawerPane = activity.findViewById<View>(R.id.SidebarScrollView) ?: return
+        val cfg = activity.resources.configuration
+        val widthDp = PrismEdgeLayout.sidebarDrawerWidthDp(cfg.screenWidthDp)
+        val widthPx = (widthDp * activity.resources.displayMetrics.density).roundToInt()
+        val lp = drawerPane.layoutParams
+        if (lp != null && lp.width != widthPx) {
+            lp.width = widthPx
+            drawerPane.layoutParams = lp
+        }
     }
 }
 
@@ -300,17 +314,21 @@ private fun Sidebar(state: ModernSidebarController) {
         shadowElevation = if (isLight) 10.dp else 6.dp,
         tonalElevation = 0.dp
     ) {
-        Row(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compactDrawer = maxWidth < 290.dp
+            val railWidth = if (compactDrawer) 48.dp else 56.dp
+            Row(Modifier.fillMaxSize()) {
             // Left vertical navigation rail
-            BoxWithConstraints(Modifier.width(56.dp).fillMaxHeight()) {
-                val cellSize = minOf(42.dp, (maxHeight - 45.dp) / 7).coerceAtLeast(35.dp)
+            BoxWithConstraints(Modifier.width(railWidth).fillMaxHeight()) {
+                val minCell = if (maxHeight < 340.dp) 30.dp else 35.dp
+                val cellSize = minOf(if (compactDrawer) 38.dp else 42.dp, (maxHeight - 45.dp) / 7).coerceAtLeast(minCell)
                 Column(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 5.dp, vertical = 8.dp),
+                        .padding(horizontal = if (compactDrawer) 4.dp else 5.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (maxHeight < 340.dp) 2.dp else 4.dp)
                 ) {
                     sections.forEach { section ->
                         RailButton(state.selected == section.id, { state.select(section.id) }, cellSize, tokens) {
@@ -480,6 +498,7 @@ private fun Sidebar(state: ModernSidebarController) {
                     }
                 }
                 }
+            }
             }
         }
     }

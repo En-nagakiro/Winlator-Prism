@@ -322,12 +322,25 @@ public final class DisplaySurfaceBinder {
         }
     }
 
+    /**
+     * Clamps a game resolution to Android's Picture-in-Picture legal aspect-ratio range
+     * (~0.4184 to 2.39) so ultra-wide (21.5:9/22:9+) or tall portrait sessions never crash PiP.
+     */
+    @NonNull
+    public static Rational clampPipAspectRatio(int width, int height) {
+        if (width <= 0 || height <= 0) return new Rational(16, 9);
+        double ratio = (double) width / (double) height;
+        if (ratio > 2.38) return new Rational(238, 100);
+        if (ratio < 0.42) return new Rational(100, 238);
+        return new Rational(width, height);
+    }
+
     public void enterPipMode() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || inputSink == null) return;
         int w = inputSink.getScreenInfo().width;
         int h = inputSink.getScreenInfo().height;
         PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
-                .setAspectRatio(new Rational(w, h));
+                .setAspectRatio(clampPipAspectRatio(w, h));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && xServerView != null) {
             int[] loc = new int[2];
             xServerView.getLocationOnScreen(loc);
@@ -335,7 +348,11 @@ public final class DisplaySurfaceBinder {
                     loc[0] + xServerView.getWidth(), loc[1] + xServerView.getHeight());
             builder.setSourceRectHint(hint);
         }
-        activity.enterPictureInPictureMode(builder.build());
+        try {
+            activity.enterPictureInPictureMode(builder.build());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            Log.w(TAG, "Unable to enter Picture-in-Picture mode for " + w + "x" + h, e);
+        }
     }
 
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode) {

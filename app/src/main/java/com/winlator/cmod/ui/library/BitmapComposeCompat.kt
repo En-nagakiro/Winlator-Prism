@@ -436,8 +436,7 @@ internal fun LibraryRoot(
                 storePrefs.edit().putString("selected_shortcut_path", chosen.shortcutPath).apply()
             }
             val gridColumns = remember(configuration.screenWidthDp, effectiveGrid) {
-                if (!effectiveGrid) 1
-                else maxOf(2, (configuration.screenWidthDp - 24) / 168)
+                com.winlator.cmod.ui.PrismEdgeLayout.libraryGridColumns(configuration.screenWidthDp, effectiveGrid)
             }
             val rows = remember(visible, gridColumns) {
                 if (gridColumns <= 1) emptyList() else visible.chunked(gridColumns)
@@ -527,13 +526,17 @@ internal fun computePortraitPosterStageHeightDp(
     posterAspectRatio: Float = 2f / 3f
 ): Float {
     if (!hasTallOrSquarePoster) {
-        return (screenHeightDp * 0.43f).coerceIn(315f, 385f)
+        val fallbackMin = minOf(315f, (screenHeightDp * 0.50f).coerceAtLeast(180f))
+        return (screenHeightDp * 0.43f).coerceIn(fallbackMin, 385f)
     }
     val targetHeightRatio = (1f / posterAspectRatio.coerceIn(0.62f, 1.10f)).coerceIn(1.05f, 1.52f)
     val widthDriven = screenWidthDp * targetHeightRatio
-    // Leave room for the top persistent header (~108dp) + bottom cover dock (~96dp) on first screen.
-    val heightCap = (screenHeightDp - 204f).coerceIn(440f, 700f)
-    return widthDriven.coerceIn(440f, heightCap)
+    // Leave room for the top persistent header (~108dp) + bottom cover dock (~96dp) on first screen,
+    // while avoiding oversized hero stages on compact/square viewports (e.g. 360x360dp, 320x568dp).
+    val minHeight = minOf(440f, (screenHeightDp * 0.62f).coerceAtLeast(210f))
+    val available = maxOf(screenHeightDp - 204f, screenHeightDp * 0.56f)
+    val heightCap = available.coerceIn(minHeight, 700f)
+    return widthDriven.coerceIn(minHeight, heightCap)
 }
 
 /**

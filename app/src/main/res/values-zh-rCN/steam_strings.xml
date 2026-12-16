@@ -137,4 +137,15 @@
     <string name="steam_store_downloads_help">进行中与已暂停的下载</string>
     <string name="steam_store_location">下载位置</string>
     <string name="steam_store_features">扩展功能</string>
+    <string name="steam_dlc_selected_count">已选择 %1$d / %2$d 个可下载 DLC</string>
+    <string name="steam_dlc_wait_licenses">请登录 Steam 并等待许可信息加载完成。</string>
+    <string name="steam_dlc_keep_installed">取消勾选后下次不会再下载该 DLC；已安装的文件会保留。</string>
+    <string name="steam_dlc_select_all">全选</string>
+    <string name="steam_dlc_select_none">全不选</string>
+    <string name="steam_dlc_installed_content">已安装</string>
+    <string name="steam_dlc_license_unknown">尚未校验拥有状态</string>
+    <string name="steam_dlc_not_owned">未拥有</string>
+    <string name="steam_dlc_no_separate_content">已拥有 · 无需单独下载</string>
+    <string name="steam_dlc_available">可安装</string>
+    <string name="steam_dlc_install_selected">安装所选 DLC</string>
 </resources>

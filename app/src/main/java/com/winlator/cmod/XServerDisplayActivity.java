@@ -85,6 +85,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
         handler = new Handler(Looper.getMainLooper());
         lifecycleHandler.initOnCreate(handler, new PreloaderDialog(this));
         inputCoordinator.initOnCreate(handler, preferences);
+        inputCoordinator.setSidebarOpenSupplier(hudSidebarCoordinator::isSidebarOpen);
 
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false)
                 || preferences.getBoolean("enable_box64_logs", false);
@@ -99,6 +100,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
                     }
                     @Override public void onBindSidebarMouseSwitches() { inputCoordinator.bindSidebarMouseSwitches(); }
                     @Override public TouchpadView getTouchpadView() { return inputCoordinator.getTouchpadView(); }
+                    @Override public void onReleasePointerForSidebar() { inputCoordinator.releasePointerForSidebar(); }
+                    @Override public void onRestorePointerAfterSidebar() { inputCoordinator.restorePointerAfterSidebar(); }
                     @Override public void onExitClicked() {
                         lifecycleHandler.recordBlackScreenExitIfNeeded(container, shortcut);
                         exit(ExitReason.USER_EXIT, null);
@@ -242,6 +245,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (hudSidebarCoordinator.isSidebarOpen()) {
+            return super.dispatchGenericMotionEvent(event);
+        }
         if (inputCoordinator.dispatchGenericMotionEvent(event, sessionController.getWinHandler())) {
             return true;
         }

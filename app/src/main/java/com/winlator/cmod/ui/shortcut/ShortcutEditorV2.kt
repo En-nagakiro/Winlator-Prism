@@ -215,7 +215,8 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
 
     var category by remember { mutableStateOf("General") }
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val cfg = LocalConfiguration.current
+    val landscape = com.winlator.cmod.ui.PrismEdgeLayout.useTwoPaneLayout(cfg.screenWidthDp, cfg.screenHeightDp)
     var showExpertSettings by remember { mutableStateOf(false) }
 
     androidx.activity.compose.BackHandler(enabled = showExpertSettings) {
