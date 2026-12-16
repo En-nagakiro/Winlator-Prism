@@ -17,7 +17,9 @@ import com.winlator.cmod.core.GpuFamily
 import com.winlator.cmod.core.HardwareProfile
 import com.winlator.cmod.core.KeyValueSet
 import com.winlator.cmod.core.PrismCrashRecovery
+import com.winlator.cmod.core.PrismGameCompatEngine
 import com.winlator.cmod.core.PrismHardwareTuning
+import com.winlator.cmod.core.PrismPeInspector
 import com.winlator.cmod.core.VramTier
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.inputcontrols.InputControlsManager
@@ -137,7 +139,8 @@ enum class MatchReason {
     EXE_NAME,
     TITLE_EXACT,
     FOLDER_NAME,
-    FUZZY_ALIAS
+    FUZZY_ALIAS,
+    ENGINE_CATEGORY
 }
 
 data class PrismGamePreset(
@@ -293,6 +296,8 @@ data class ResolvedPreset(
         val t = effectiveExpertTuning
         if (t.dxvkMaxFrameLatency == true) parts.add("帧队列延迟=1")
         if (execArgs.contains("-force-gfx-direct", ignoreCase = true)) parts.add("Unity -force-gfx-direct")
+        if (execArgs.contains("--rendering-driver", ignoreCase = true)) parts.add("Godot OpenGL3")
+        if (execArgs.contains("--in-process-gpu", ignoreCase = true)) parts.add("NW.js 无沙箱")
         if (execArgs.contains("-dx11", ignoreCase = true)) parts.add("强制 DX11")
         if (preset.hideVm) parts.add("隐藏虚拟化标识")
         if (t.largeAddressAware) parts.add("32位 4GB 大内存")
@@ -307,7 +312,8 @@ data class ResolvedPreset(
 data class PresetMatch(
     val preset: PrismGamePreset,
     val score: Int,
-    val reason: MatchReason
+    val reason: MatchReason,
+    val detectedEngineLabel: String? = null
 )
 
 data class RemoteRefreshResult(
@@ -522,6 +528,12 @@ object PrismGamePresets {
     @Volatile
     private var cachedBuiltinPresets: List<PrismGamePreset>? = null
 
+    @Volatile
+    private var cachedBuiltinEngineBaselines: List<PrismGamePreset>? = null
+
+    @Volatile
+    private var cachedRemoteEngineBaselines: List<PrismGamePreset> = emptyList()
+
     val BUILTIN_PRESETS: List<PrismGamePreset>
         get() = loadBuiltinPresets(null)
 
@@ -533,6 +545,23 @@ object PrismGamePresets {
         val parsed = parseRemoteCatalogJson(raw)
         if (parsed.isNotEmpty()) {
             cachedBuiltinPresets = parsed
+            val baselines = parseEngineBaselinesJson(raw)
+            if (baselines.isNotEmpty()) {
+                cachedBuiltinEngineBaselines = baselines
+            }
+            return parsed
+        }
+        return existing ?: emptyList()
+    }
+
+    private fun loadBuiltinEngineBaselines(context: Context?): List<PrismGamePreset> {
+        PrismHardwareTuning.rememberAppContext(context)
+        val existing = cachedBuiltinEngineBaselines
+        if (existing != null && existing.isNotEmpty()) return existing
+        val raw = PrismHardwareTuning.readCatalogAssetText(context, ASSET_CATALOG_PATH)
+        val parsed = parseEngineBaselinesJson(raw)
+        if (parsed.isNotEmpty()) {
+            cachedBuiltinEngineBaselines = parsed
             return parsed
         }
         return existing ?: emptyList()
@@ -540,8 +569,46 @@ object PrismGamePresets {
 
     internal fun resetCatalogCacheForTest() {
         cachedBuiltinPresets = null
+        cachedBuiltinEngineBaselines = null
         cachedRemotePresets = emptyList()
+        cachedRemoteEngineBaselines = emptyList()
         cacheLoaded = false
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun getEngineBaselines(context: Context? = null): List<PrismGamePreset> {
+        val builtins = loadBuiltinEngineBaselines(context)
+        if (context != null && !cacheLoaded) {
+            loadCachedRemotePresets(context)
+        }
+        val remote = cachedRemoteEngineBaselines
+        if (remote.isEmpty()) return builtins
+        val merged = LinkedHashMap<String, PrismGamePreset>(builtins.size + remote.size)
+        for (item in builtins) merged[item.id] = item
+        for (item in remote) merged[item.id] = item
+        return merged.values.toList()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun findEngineBaseline(
+        engine: PrismPeInspector.DetectedEngine,
+        context: Context? = null
+    ): PrismGamePreset? {
+        val targetId = when (engine) {
+            PrismPeInspector.DetectedEngine.UNITY -> "engine_unity_baseline"
+            PrismPeInspector.DetectedEngine.GODOT -> "engine_godot_baseline"
+            PrismPeInspector.DetectedEngine.UNREAL -> "engine_unreal_dx11_baseline"
+            PrismPeInspector.DetectedEngine.MODERN_DX12 -> "engine_dx12_modern_baseline"
+            PrismPeInspector.DetectedEngine.CHROMIUM_NWJS -> "engine_nwjs_rpgmaker_baseline"
+            PrismPeInspector.DetectedEngine.GALGAME_VN -> "engine_galgame_vn_baseline"
+            PrismPeInspector.DetectedEngine.CLASSIC_DDRAW -> "engine_classic_ddraw_baseline"
+            PrismPeInspector.DetectedEngine.LEGACY_OPENGL -> "engine_legacy_opengl_baseline"
+            PrismPeInspector.DetectedEngine.CLASSIC_DX9 -> "engine_classic_dx9_baseline"
+            PrismPeInspector.DetectedEngine.UNKNOWN -> return null
+        }
+        return getEngineBaselines(context).firstOrNull { it.id == targetId }
     }
 
     @JvmStatic
@@ -2087,6 +2154,46 @@ object PrismGamePresets {
     }
 
     /**
+     * Probes the shortcut's PE binary & game folder to select a hardware-adapted engine/category
+     * baseline when no exact named game preset matches.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun matchEngineBaselineForShortcut(
+        shortcut: Shortcut?,
+        context: Context? = null
+    ): PresetMatch? {
+        if (shortcut == null) return null
+        val container = shortcut.container
+        val exeFile = PrismGameCompatEngine.resolveShortcutExeFile(container, shortcut) ?: return null
+        val containerWinDir = container?.rootDir?.let { File(it, ".wine/drive_c/windows") }
+        val probe = PrismPeInspector.probeGame(exeFile, exeFile.parentFile, containerWinDir)
+        val baseline = findEngineBaseline(probe.engine, context) ?: return null
+        return PresetMatch(
+            preset = baseline,
+            score = 420,
+            reason = MatchReason.ENGINE_CATEGORY,
+            detectedEngineLabel = probe.engineDisplayLabel
+        )
+    }
+
+    /**
+     * Exact game preset match first; falls back to PE/engine-category baseline when the game is
+     * unlisted so users still get targeted anti-black-screen and hardware-adapted defaults.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun matchPresetsOrEngineBaselineForShortcut(
+        shortcut: Shortcut?,
+        context: Context? = null,
+        catalog: List<PrismGamePreset> = getCatalog(context)
+    ): List<PresetMatch> {
+        val exact = matchPresetsForShortcut(shortcut, catalog)
+        if (exact.isNotEmpty()) return exact
+        return listOfNotNull(matchEngineBaselineForShortcut(shortcut, context))
+    }
+
+    /**
      * Strict auto-matching for preset recommendations and offline Steam AppID resolution.
      *
      * Design guarantees:
@@ -2280,7 +2387,25 @@ object PrismGamePresets {
                 root.optJSONArray("presets")
             }
         }.getOrNull() ?: return emptyList()
+        return parsePresetArray(array)
+    }
 
+    @JvmStatic
+    fun parseEngineBaselinesJson(jsonText: String?): List<PrismGamePreset> {
+        if (jsonText.isNullOrBlank()) return emptyList()
+        val trimmed = jsonText.trim()
+        if (!trimmed.startsWith("{")) return emptyList()
+        val array = runCatching {
+            val root = JSONObject(trimmed)
+            if (root.has("schemaVersion") && root.optInt("schemaVersion", 0) < 1) {
+                return emptyList()
+            }
+            root.optJSONArray("engineBaselines")
+        }.getOrNull() ?: return emptyList()
+        return parsePresetArray(array)
+    }
+
+    private fun parsePresetArray(array: JSONArray): List<PrismGamePreset> {
         val result = ArrayList<PrismGamePreset>(array.length())
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
@@ -2619,6 +2744,10 @@ object PrismGamePresets {
                     )
                 }
                 cachedRemotePresets = parsed
+                val parsedBaselines = parseEngineBaselinesJson(body)
+                if (parsedBaselines.isNotEmpty()) {
+                    cachedRemoteEngineBaselines = parsedBaselines
+                }
                 cacheLoaded = true
                 runCatching {
                     File(context.filesDir, CACHE_FILENAME).writeText(body, StandardCharsets.UTF_8)
@@ -2645,9 +2774,14 @@ object PrismGamePresets {
         runCatching {
             val file = File(context.filesDir, CACHE_FILENAME)
             if (!file.isFile) return
-            val parsed = parseRemoteCatalogJson(file.readText(StandardCharsets.UTF_8))
+            val text = file.readText(StandardCharsets.UTF_8)
+            val parsed = parseRemoteCatalogJson(text)
             if (parsed.isNotEmpty()) {
                 cachedRemotePresets = parsed
+            }
+            val parsedBaselines = parseEngineBaselinesJson(text)
+            if (parsedBaselines.isNotEmpty()) {
+                cachedRemoteEngineBaselines = parsedBaselines
             }
         }
     }

@@ -24,8 +24,10 @@ object PrismPeInspector {
         GODOT,
         CHROMIUM_NWJS,
         UNREAL,
+        MODERN_DX12,
         GALGAME_VN,
         CLASSIC_DDRAW,
+        CLASSIC_DX9,
         LEGACY_OPENGL
     }
 
@@ -354,13 +356,23 @@ object PrismPeInspector {
             }
 
             isUnrealDir(dir, exeFile?.name?.lowercase(Locale.ROOT).orEmpty()) -> {
-                engine = DetectedEngine.UNREAL
-                label = "Unreal Engine"
+                if (pe.isValidPe && "d3d12.dll" in pe.importedDlls && "d3d11.dll" !in pe.importedDlls) {
+                    engine = DetectedEngine.MODERN_DX12
+                    label = "Unreal / DX12"
+                } else {
+                    engine = DetectedEngine.UNREAL
+                    label = "Unreal Engine"
+                }
             }
 
             compatDetect?.profile == PrismGameCompatEngine.SceneProfile.GALGAME -> {
                 engine = DetectedEngine.GALGAME_VN
                 label = compatDetect.engineLabel ?: "Visual Novel"
+            }
+
+            compatDetect?.profile == PrismGameCompatEngine.SceneProfile.STRATEGY_RETRO -> {
+                engine = DetectedEngine.CLASSIC_DDRAW
+                label = compatDetect.engineLabel ?: "DirectDraw (2D)"
             }
 
             pe.isValidPe &&
@@ -370,6 +382,23 @@ object PrismPeInspector {
                 "vulkan-1.dll" !in pe.importedDlls -> {
                 engine = DetectedEngine.CLASSIC_DDRAW
                 label = "DirectDraw (2D)"
+            }
+
+            pe.isValidPe &&
+                "d3d12.dll" in pe.importedDlls &&
+                "d3d11.dll" !in pe.importedDlls -> {
+                engine = DetectedEngine.MODERN_DX12
+                label = "DirectX 12"
+            }
+
+            pe.isValidPe &&
+                !pe.is64Bit &&
+                ("d3d9.dll" in pe.importedDlls || "d3d8.dll" in pe.importedDlls) &&
+                "d3d11.dll" !in pe.importedDlls &&
+                "d3d12.dll" !in pe.importedDlls &&
+                "vulkan-1.dll" !in pe.importedDlls -> {
+                engine = DetectedEngine.CLASSIC_DX9
+                label = "DirectX 8/9 (32-bit)"
             }
 
             pe.isValidPe &&
@@ -404,6 +433,18 @@ object PrismPeInspector {
         if (dir == null || !dir.isDirectory) return false
         if (File(dir, "Engine/Binaries").isDirectory) return true
         if (exeLower.endsWith("-win64-shipping.exe") || exeLower.endsWith("-win32-shipping.exe")) return true
+        val dirName = dir.name.lowercase(Locale.ROOT)
+        val parent = dir.parentFile
+        if ((dirName == "win64" || dirName == "win32") && parent?.name.equals("binaries", ignoreCase = true)) {
+            val gameRoot = parent?.parentFile
+            if (gameRoot != null && (
+                    File(gameRoot, "Engine/Binaries").isDirectory ||
+                    gameRoot.parentFile?.let { File(it, "Engine/Binaries").isDirectory } == true
+                )
+            ) {
+                return true
+            }
+        }
         return false
     }
 

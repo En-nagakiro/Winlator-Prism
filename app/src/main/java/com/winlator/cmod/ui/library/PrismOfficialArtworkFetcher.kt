@@ -837,7 +837,7 @@ object PrismOfficialArtworkFetcher {
             val reasonAllowed = when (topPreset.reason) {
                 MatchReason.STEAM_APP_ID, MatchReason.EXE_NAME, MatchReason.TITLE_EXACT -> true
                 MatchReason.FOLDER_NAME -> titleIsGeneric
-                MatchReason.FUZZY_ALIAS -> false
+                MatchReason.FUZZY_ALIAS, MatchReason.ENGINE_CATEGORY -> false
             }
             if (reasonAllowed) {
                 val appIds = topPreset.preset.steamAppIds.filter(::isValidSteamAppId)

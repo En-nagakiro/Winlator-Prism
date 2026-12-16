@@ -82,7 +82,7 @@ object SteamLaunch {
             link.parentFile?.mkdirs()
             if (!Files.exists(link.toPath())) Files.createSymbolicLink(link.toPath(), game.toPath())
             check(link.toPath().toRealPath() == game.toPath().toRealPath()) { "Game path differs from the configured installation" }
-            return writeShortcut(container, id, "C:\\LudashiGames\\$id\\${exe.replace('/', '\\')}", mode)
+            return writeShortcut(container, id, "C:\\LudashiGames\\$id\\${exe.replace('/', '\\')}", mode, File(game, exe))
         }
         val prefix = File(container.rootDir, ".wine")
         val steam = File(prefix, "drive_c/Program Files (x86)/Steam")
@@ -120,9 +120,9 @@ object SteamLaunch {
             registry.setStringValue("Software\\Valve\\Steam", "SteamPath", ROOT)
             registry.setStringValue("Software\\Valve\\Steam", "SteamExe", "$ROOT\\steam.exe")
         }
-        return writeShortcut(container, id, "$ROOT\\steam.exe", mode)
+        return writeShortcut(container, id, "$ROOT\\steam.exe", mode, File(game, exe))
     }
-    private fun writeShortcut(container: Container, id: Int, target: String, mode: String): File {
+    private fun writeShortcut(container: Container, id: Int, target: String, mode: String, gameExeFile: File? = null): File {
         container.desktopDir.mkdirs()
         val file = container.desktopDir.listFiles()?.firstOrNull {
             it.extension == "desktop" && Shortcut(container, it).getExtra("steamAppId") == id.toString()
@@ -132,8 +132,17 @@ object SteamLaunch {
         val exec = "Exec=wine ${SteamCatalog.desktopExecPath(target)}"
         if (file.isFile) file.writeText(file.readLines().joinToString("\n") { if (it.startsWith("Exec=")) exec else it } + "\n")
         else file.writeText("[Desktop Entry]\nName=Steam $id\n$exec\nType=Application\n\n[Extra Data]\n")
-        Shortcut(container, file).apply {
+        val created = Shortcut(container, file).apply {
             putExtra("steamAppId", id.toString()); putExtra("steamLaunchMode", mode); putExtra("execArgs", args); saveData()
+        }
+        if (previous == null) {
+            runCatching {
+                val exeFile = gameExeFile?.takeIf { it.isFile }
+                    ?: com.winlator.cmod.core.PrismGameCompatEngine.resolveShortcutExeFile(container, created)
+                if (exeFile != null && exeFile.isFile) {
+                    com.winlator.cmod.core.PrismGameCompatEngine.applyAutoDetectionToNewShortcut(created, exeFile)
+                }
+            }
         }
         return file
     }

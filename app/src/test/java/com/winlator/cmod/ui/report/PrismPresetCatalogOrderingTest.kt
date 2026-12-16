@@ -136,4 +136,55 @@ class PrismPresetCatalogOrderingTest {
         assertEquals(listOf("sekiro", "hollow_knight"), absent.map { it.id })
         assertTrue(absent.map { it.id }.toSet().size == absent.size)
     }
+
+    @Test
+    fun engineBaselineTabNeverLeaksNamedMatchAndPinsOnlyEngineFallback() {
+        val ddlc = stubPreset("ddlc_plus", PresetCategory.GALGAME_VN)
+        val hk = stubPreset("hollow_knight", PresetCategory.INDIE_LIGHT)
+        val engineUnity = stubPreset("engine_unity_baseline", PresetCategory.INDIE_LIGHT)
+        val engineGodot = stubPreset("engine_godot_baseline", PresetCategory.INDIE_LIGHT)
+        val engineBaselines = listOf(engineUnity, engineGodot)
+
+        // Viewing "Engine" tab while a named game matched: must NOT inject ddlc_plus into baselines
+        val namedMatchInEngineTab = orderCatalogForDisplay(
+            filtered = engineBaselines,
+            bestMatch = PresetMatch(ddlc, 1000, MatchReason.STEAM_APP_ID),
+            query = "",
+            selectedCategory = null,
+            showEngineBaselines = true
+        )
+        assertEquals(listOf("engine_unity_baseline", "engine_godot_baseline"), namedMatchInEngineTab.map { it.id })
+        assertFalse(namedMatchInEngineTab.any { it.id == "ddlc_plus" })
+
+        // Viewing "Engine" tab when engine fallback matched: pins matched baseline at index 0 without inflating size
+        val engineMatch = PresetMatch(engineGodot, 760, MatchReason.ENGINE_CATEGORY, "Godot")
+        val engineMatchInEngineTab = orderCatalogForDisplay(
+            filtered = engineBaselines,
+            bestMatch = engineMatch,
+            query = "",
+            selectedCategory = null,
+            showEngineBaselines = true
+        )
+        assertEquals(listOf("engine_godot_baseline", "engine_unity_baseline"), engineMatchInEngineTab.map { it.id })
+
+        // Viewing "All" tab when engine fallback matched: pins matched engine baseline at index 0 above named games
+        val engineMatchInAllTab = orderCatalogForDisplay(
+            filtered = listOf(hk, ddlc),
+            bestMatch = engineMatch,
+            query = "",
+            selectedCategory = null,
+            showEngineBaselines = false
+        )
+        assertEquals(listOf("engine_godot_baseline", "hollow_knight", "ddlc_plus"), engineMatchInAllTab.map { it.id })
+
+        // Viewing a specific named category tab: engine fallback must NOT pollute named category list
+        val engineMatchInNamedCatTab = orderCatalogForDisplay(
+            filtered = listOf(hk),
+            bestMatch = engineMatch,
+            query = "",
+            selectedCategory = PresetCategory.INDIE_LIGHT,
+            showEngineBaselines = false
+        )
+        assertEquals(listOf("hollow_knight"), engineMatchInNamedCatTab.map { it.id })
+    }
 }

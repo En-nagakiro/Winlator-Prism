@@ -141,20 +141,20 @@ class PrismHardwareTuningTest {
         assertTrue(a850Installed.isOptimalInstalled)
         assertEquals("", a850Installed.missingDownloadHint)
 
-        // Adreno 830 / 840 / 825 match flexible formatting ("Turnip v27.0.0-R3", "v27.0.0-R3").
+        // Adreno 830 / 840 / 825 match flexible formatting ("Turnip v27.0.0-R4", "v27.0.0-R4").
         val a830Flexible = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Turnip v27.0.0-R3")
+            null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Turnip v27.0.0-R4")
         )
-        assertEquals("Turnip v27.0.0-R3", a830Flexible.selectedVersion)
+        assertEquals("Turnip v27.0.0-R4", a830Flexible.selectedVersion)
         assertTrue(a830Flexible.isOptimalInstalled)
 
         val a840Short = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_84X, listOf("v27.0.0-R3")
+            null, GpuFamily.ADRENO_84X, listOf("v27.0.0-R4")
         )
-        assertEquals("v27.0.0-R3", a840Short.selectedVersion)
+        assertEquals("v27.0.0-R4", a840Short.selectedVersion)
         assertTrue(a840Short.isOptimalInstalled)
 
-        // Bundled generic "turnip27.0.0" MUST NOT falsely satisfy Turnip_v27.0.0-R3 optimal check.
+        // Bundled generic "turnip27.0.0" MUST NOT falsely satisfy Turnip_v27.0.0-R4 optimal check.
         val a830OnlyBundled = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0")
         )
@@ -166,12 +166,12 @@ class PrismHardwareTuningTest {
             null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Turnip_v26.3.0-R6")
         )
         assertFalse(samsungWrongVariant.isOptimalInstalled)
-        assertEquals("Turnip_v26.3.0-R6-Oneui.zip", samsungWrongVariant.missingDownloadHint)
+        assertEquals("Turnip_v27.0.0-R4-Oneui.zip", samsungWrongVariant.missingDownloadHint)
 
         val samsungOneUiInstalled = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Turnip_v26.3.0-R6", "Turnip v26.3.0-R6 OneUI")
+            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Turnip_v26.3.0-R6", "Turnip v27.0.0-R4 OneUI")
         )
-        assertEquals("Turnip v26.3.0-R6 OneUI", samsungOneUiInstalled.selectedVersion)
+        assertEquals("Turnip v27.0.0-R4 OneUI", samsungOneUiInstalled.selectedVersion)
         assertTrue(samsungOneUiInstalled.isOptimalInstalled)
 
         // Non-Samsung A740 / A750 MUST NOT match OneUI variant for non-OneUI spec.
@@ -510,11 +510,11 @@ class PrismHardwareTuningTest {
     @Test
     fun matchesRevisionDriverNamesUrlMappedDriversAndPrefixedWcpComponents() {
         // 1. Offline/manual Revision/Rev formatted driver names match R-suffixed Turnip specs.
-        val rev3A830 = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Mesa Turnip Driver v27.0.0 - Revision 3")
+        val rev4A830 = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Mesa Turnip Driver v27.0.0 - Revision 4")
         )
-        assertEquals("Mesa Turnip Driver v27.0.0 - Revision 3", rev3A830.selectedVersion)
-        assertTrue(rev3A830.isOptimalInstalled)
+        assertEquals("Mesa Turnip Driver v27.0.0 - Revision 4", rev4A830.selectedVersion)
+        assertTrue(rev4A830.isOptimalInstalled)
 
         val rev6OneUi = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI")
@@ -528,16 +528,16 @@ class PrismHardwareTuningTest {
         assertEquals("Mesa Turnip Driver v26.3.0 OneUI - Revision 6", rev6OneUiReordered.selectedVersion)
         assertTrue(rev6OneUiReordered.isOptimalInstalled)
 
-        // 2. Strict variant isolation: OneUI, Patched, Sync, and bounded Revision digits (R3 != R30).
+        // 2. Strict variant isolation: OneUI, Patched, Sync, and bounded Revision digits (R4 != R40).
         val syncMismatch = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 3 Sync")
+            null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 4 Sync")
         )
         assertFalse(syncMismatch.isOptimalInstalled)
 
-        val rev30Mismatch = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 30")
+        val rev40Mismatch = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 40")
         )
-        assertFalse(rev30Mismatch.isOptimalInstalled)
+        assertFalse(rev40Mismatch.isOptimalInstalled)
 
         val oneUiRejectedOnNonSamsung = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_7XX_FLAGSHIP, listOf("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI")
@@ -548,7 +548,7 @@ class PrismHardwareTuningTest {
         val app = RuntimeEnvironment.getApplication()
         val opaqueId = "custom_turnip_local_test_${System.nanoTime()}"
         val driverDir = File(app.filesDir, "contents/adrenotools/$opaqueId")
-        val remoteUrl = "https://github.com/StevenMXZ/freedreno_turnip-CI/releases/download/2026/Turnip_v27.0.0-R3.zip"
+        val remoteUrl = "https://github.com/StevenMXZ/freedreno_turnip-CI/releases/download/2026/Turnip_v27.0.0-R4.zip"
         val contentsManager = ContentsManager(app)
         try {
             assertTrue(driverDir.mkdirs())

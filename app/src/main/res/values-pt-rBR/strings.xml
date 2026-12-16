@@ -704,4 +704,7 @@
     <string name="ui_steam_language">Idioma da Steam</string>
     <string name="ui_store_default">Padrão da Loja</string>
     <string name="ui_update">Atualizar</string>
+    <string name="prism_preset_cat_engine">Motores</string>
+    <string name="prism_preset_engine_match_banner">Jogo não listado · Recomendado por motor (%1$s)</string>
+    <string name="prism_preset_engine_match_banner_generic">Jogo não listado · Recomendado por motor</string>
 </resources>

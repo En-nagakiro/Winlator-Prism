@@ -113,10 +113,11 @@ object PrismPresetCatalogHost {
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val catalog = PrismGamePresets.getCatalog(activity)
-        val matches = PrismGamePresets.matchPresetsForShortcut(shortcut, catalog)
+        val engineBaselines = PrismGamePresets.getEngineBaselines(activity)
+        val matches = PrismGamePresets.matchPresetsOrEngineBaselineForShortcut(shortcut, activity, catalog)
         val boundPresetId = shortcut.getExtra("prismPresetId").trim()
         val boundPresetLabel = if (boundPresetId.isNotEmpty()) {
-            catalog.firstOrNull { it.id == boundPresetId }?.titleCn ?: boundPresetId
+            (catalog + engineBaselines).firstOrNull { it.id == boundPresetId }?.titleCn ?: boundPresetId
         } else null
 
         val dialog = ComponentDialog(activity)
@@ -274,6 +275,7 @@ internal fun PrismPresetCatalogCard(
 
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<PresetCategory?>(null) }
+    var showEngineBaselines by remember { mutableStateOf(false) }
     var expandedPresetId by remember(matchedPresets) {
         mutableStateOf(matchedPresets.firstOrNull()?.preset?.id)
     }
@@ -282,15 +284,27 @@ internal fun PrismPresetCatalogCard(
     var activeInstallProgress by remember { mutableStateOf<InstallProgress?>(null) }
 
     val effectiveTier = if (selectedSocTier == SocTier.AUTO) detectedTier else selectedSocTier
-    val filtered = remember(catalog, query, selectedCategory) {
-        PrismGamePresets.searchCatalog(query, selectedCategory, catalog)
+    val engineBaselines = remember(catalog) { PrismGamePresets.getEngineBaselines(context) }
+    val filtered = remember(catalog, engineBaselines, query, selectedCategory, showEngineBaselines) {
+        if (showEngineBaselines) {
+            PrismGamePresets.searchCatalog(query, null, engineBaselines)
+        } else {
+            val baseMatches = PrismGamePresets.searchCatalog(query, selectedCategory, catalog)
+            if (query.isNotBlank() && selectedCategory == null && engineBaselines.isNotEmpty()) {
+                val engineHits = PrismGamePresets.searchCatalog(query, null, engineBaselines)
+                (baseMatches + engineHits).distinctBy { it.id }
+            } else {
+                baseMatches
+            }
+        }
     }
     val bestMatch = matchedPresets.firstOrNull()
-    val displayPresets = remember(filtered, bestMatch, query, selectedCategory) {
-        orderCatalogForDisplay(filtered, bestMatch, query, selectedCategory)
+    val displayPresets = remember(filtered, bestMatch, query, selectedCategory, showEngineBaselines) {
+        val pinCategory = if (showEngineBaselines) null else selectedCategory
+        orderCatalogForDisplay(filtered, bestMatch, query, pinCategory, showEngineBaselines)
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(query, selectedCategory, bestMatch?.preset?.id) {
+    LaunchedEffect(query, selectedCategory, showEngineBaselines, bestMatch?.preset?.id) {
         if (displayPresets.isNotEmpty() &&
             (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
         ) {
@@ -817,16 +831,33 @@ internal fun PrismPresetCatalogCard(
             ) {
                 PresetCategoryPill(
                     label = uiStr(R.string.prism_preset_cat_all),
-                    selected = selectedCategory == null,
+                    selected = selectedCategory == null && !showEngineBaselines,
                     tokens = tokens,
-                    onClick = { selectedCategory = null }
+                    onClick = {
+                        selectedCategory = null
+                        showEngineBaselines = false
+                    }
                 )
+                if (engineBaselines.isNotEmpty()) {
+                    PresetCategoryPill(
+                        label = uiStr(R.string.prism_preset_cat_engine),
+                        selected = showEngineBaselines,
+                        tokens = tokens,
+                        onClick = {
+                            showEngineBaselines = !showEngineBaselines
+                            if (showEngineBaselines) selectedCategory = null
+                        }
+                    )
+                }
                 PresetCategory.entries.forEach { cat ->
                     PresetCategoryPill(
                         label = categoryLabel(cat),
-                        selected = selectedCategory == cat,
+                        selected = !showEngineBaselines && selectedCategory == cat,
                         tokens = tokens,
-                        onClick = { selectedCategory = if (selectedCategory == cat) null else cat }
+                        onClick = {
+                            showEngineBaselines = false
+                            selectedCategory = if (selectedCategory == cat) null else cat
+                        }
                     )
                 }
             }
@@ -888,11 +919,24 @@ internal fun PrismPresetCatalogCard(
                             PrismGamePresets.resolveForSoc(preset, selectedSocTier, detectedTier, context = context)
                         }
                         val isInstallingThis = activeInstallPresetId == preset.id
+                        val isThisBestMatch = bestMatch?.preset?.id == preset.id
                         PresetItemCard(
                             preset = preset,
                             resolved = resolved,
                             expanded = expanded,
-                            isAutoMatched = bestMatch?.preset?.id == preset.id,
+                            isAutoMatched = isThisBestMatch,
+                            matchBannerText = if (isThisBestMatch) {
+                                if (bestMatch?.reason == MatchReason.ENGINE_CATEGORY) {
+                                    val label = bestMatch.detectedEngineLabel?.trim().orEmpty()
+                                    if (label.isNotEmpty()) {
+                                        uiStr(R.string.prism_preset_engine_match_banner, label)
+                                    } else {
+                                        uiStr(R.string.prism_preset_engine_match_banner_generic)
+                                    }
+                                } else {
+                                    uiStr(R.string.prism_preset_match_banner)
+                                }
+                            } else null,
                             isZh = isZh,
                             tokens = tokens,
                             installBusy = activeInstallPresetId != null,
@@ -962,6 +1006,7 @@ private fun PresetItemCard(
     resolved: ResolvedPreset,
     expanded: Boolean,
     isAutoMatched: Boolean,
+    matchBannerText: String? = null,
     isZh: Boolean,
     tokens: PrismVisualTokens,
     installBusy: Boolean,
@@ -1035,7 +1080,7 @@ private fun PresetItemCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = uiStr(R.string.prism_preset_match_banner),
+                        text = matchBannerText ?: uiStr(R.string.prism_preset_match_banner),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -1579,11 +1624,17 @@ internal fun orderCatalogForDisplay(
     filtered: List<PrismGamePreset>,
     bestMatch: PresetMatch?,
     query: String?,
-    selectedCategory: PresetCategory?
+    selectedCategory: PresetCategory?,
+    showEngineBaselines: Boolean = false
 ): List<PrismGamePreset> {
-    val shouldPin = bestMatch != null &&
-        query.isNullOrBlank() &&
-        (selectedCategory == null || bestMatch.preset.category == selectedCategory)
+    val matchFitsTab = when {
+        bestMatch == null -> false
+        showEngineBaselines -> bestMatch.reason == MatchReason.ENGINE_CATEGORY ||
+            filtered.any { it.id == bestMatch.preset.id }
+        selectedCategory != null && bestMatch.reason == MatchReason.ENGINE_CATEGORY -> false
+        else -> selectedCategory == null || bestMatch.preset.category == selectedCategory
+    }
+    val shouldPin = matchFitsTab && query.isNullOrBlank()
 
     if (!shouldPin) {
         return filtered.distinctBy { it.id }

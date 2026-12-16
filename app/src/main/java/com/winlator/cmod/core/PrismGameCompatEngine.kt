@@ -414,10 +414,27 @@ object PrismGameCompatEngine {
     @JvmStatic
     fun resolveShortcutExeFile(container: Container?, shortcut: Shortcut?): File? {
         if (shortcut == null) return null
-        val raw = shortcut.path?.trim()?.trim('"')?.trim('\'') ?: return null
+        val steamAppId = shortcut.getExtra("steamAppId").trim().toIntOrNull()
+        val rawPath = shortcut.path?.trim()?.trim('"')?.trim('\'') ?: return null
+        if (steamAppId != null && steamAppId > 0 &&
+            rawPath.lowercase(Locale.ROOT).endsWith("steam.exe") &&
+            container?.rootDir != null
+        ) {
+            val specFile = File(container.rootDir, ".wine/drive_c/Program Files (x86)/Steam/ludashi-game-$steamAppId.txt")
+            val realWinPath = runCatching {
+                specFile.takeIf { it.isFile }?.readLines()?.firstOrNull()?.trim()
+            }.getOrNull()
+            if (!realWinPath.isNullOrBlank()) {
+                resolvePathInContainer(container, realWinPath)?.let { return it }
+            }
+        }
+        return resolvePathInContainer(container, rawPath)
+    }
+
+    private fun resolvePathInContainer(container: Container?, raw: String): File? {
         if (raw.isEmpty()) return null
 
-        // Direct Unix path (from FileManager createShortcutDirectly / runFileDirectly)
+        // Direct filesystem path (from FileManager createShortcutDirectly / runFileDirectly)
         if (raw.startsWith("/")) {
             val f = File(raw)
             if (f.exists()) return f
@@ -438,6 +455,8 @@ object PrismGameCompatEngine {
                     }
                 }
             }
+            val direct = File(raw)
+            if (direct.exists()) return direct
         }
         return null
     }
@@ -479,7 +498,7 @@ object PrismGameCompatEngine {
                 shortcut.putExtra("frameGen", "0")
                 shortcut.putExtra("screenSize", "1280x720")
                 shortcut.putExtra("fullscreenStretched", "0")
-                shortcut.putExtra("builtinDecoder", "gstreamer")
+                shortcut.putExtra("builtinDecoder", "ffmpeg")
                 shortcut.putExtra("softwareDecoding", "1")
                 shortcut.putExtra("startupSelection", Container.STARTUP_SELECTION_NORMAL.toString())
             }
@@ -499,7 +518,7 @@ object PrismGameCompatEngine {
                 cfg.put("ddrawrapper", "cnc-ddraw")
                 shortcut.putExtra("dxwrapperConfig", cfg.toString())
                 shortcut.putExtra("wincomponents", "direct3d=1,directsound=0,directmusic=1,directshow=0,directplay=0,xaudio=0,vcrun2010=1")
-                shortcut.putExtra("builtinDecoder", "gstreamer")
+                shortcut.putExtra("builtinDecoder", "ffmpeg")
                 shortcut.putExtra("softwareDecoding", "1")
                 shortcut.putExtra("startupSelection", Container.STARTUP_SELECTION_NORMAL.toString())
             }
@@ -515,17 +534,94 @@ object PrismGameCompatEngine {
     }
 
     /**
-     * Auto-configures a newly created shortcut when a known Visual Novel or Classic Strategy
-     * engine is detected in the executable's directory.
+     * Auto-configures a newly created shortcut using folder & PE engine detection to prevent
+     * common first-launch black screens (Godot Vulkan/DX12, Unity multi-threaded D3D11, NW.js /
+     * RPG Maker sandbox, DX12 missing VKD3D, classic DirectDraw, Visual Novels, and pure OpenGL).
+     * Never overwrites an existing bound preset or explicit user launch arguments.
      */
     @JvmStatic
     fun applyAutoDetectionToNewShortcut(shortcut: Shortcut, exeFile: File): GameDetectionResult {
         val result = detectGameProfile(exeFile)
-        if (result.profile == SceneProfile.GALGAME || result.profile == SceneProfile.STRATEGY_RETRO) {
-            applyScenePresetToShortcut(shortcut, result.profile)
-            if (result.suggestJapaneseLocale && shortcut.getExtra("lc_all").isEmpty()) {
-                shortcut.putExtra("lc_all", "ja_JP.UTF-8")
+        if (shortcut.getExtra("prismPresetId").isNotBlank() ||
+            shortcut.getExtra("prismSceneProfile").isNotBlank()
+        ) {
+            return result
+        }
+
+        val probe = PrismPeInspector.probeGame(exeFile, exeFile.parentFile, null)
+        val existingArgs = shortcut.getExtra("execArgs").trim()
+        when (probe.engine) {
+            PrismPeInspector.DetectedEngine.GODOT -> {
+                shortcut.putExtra("prismSceneProfile", "engine_godot")
+                shortcut.putExtra("autoProxyDlls", "1")
+                if (existingArgs.isEmpty()) {
+                    shortcut.putExtra("execArgs", "--rendering-driver opengl3")
+                }
                 shortcut.saveData()
+            }
+            PrismPeInspector.DetectedEngine.CHROMIUM_NWJS -> {
+                shortcut.putExtra("prismSceneProfile", "engine_nwjs")
+                shortcut.putExtra("autoProxyDlls", "1")
+                shortcut.putExtra("simTouchScreen", "1")
+                shortcut.putExtra("enableRelativeMouse", "0")
+                shortcut.putExtra("dxwrapper", "wined3d")
+                shortcut.putExtra("builtinDecoder", "ffmpeg")
+                shortcut.putExtra("softwareDecoding", "1")
+                shortcut.putExtra("startupSelection", Container.STARTUP_SELECTION_NORMAL.toString())
+                if (existingArgs.isEmpty()) {
+                    shortcut.putExtra("execArgs", "--in-process-gpu --disable-gpu-sandbox --no-sandbox")
+                }
+                shortcut.saveData()
+            }
+            PrismPeInspector.DetectedEngine.UNITY -> {
+                shortcut.putExtra("prismSceneProfile", "engine_unity")
+                shortcut.putExtra("autoProxyDlls", "1")
+                if (existingArgs.isEmpty()) {
+                    shortcut.putExtra("execArgs", "-force-gfx-direct")
+                }
+                shortcut.saveData()
+            }
+            PrismPeInspector.DetectedEngine.MODERN_DX12 -> {
+                shortcut.putExtra("prismSceneProfile", "engine_dx12")
+                shortcut.putExtra("autoProxyDlls", "1")
+                shortcut.putExtra("dxwrapper", "dxvk+vkd3d")
+                val rawDxConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
+                val cfg = KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG)
+                if (!rawDxConfig.isNullOrBlank()) {
+                    for (entry in KeyValueSet(rawDxConfig)) {
+                        if (entry[0].isNotEmpty()) cfg.put(entry[0], entry[1])
+                    }
+                }
+                if (cfg.get("vkd3dVersion").isBlank() || cfg.get("vkd3dVersion").equals("None", ignoreCase = true)) {
+                    cfg.put("vkd3dVersion", "2.14.1")
+                }
+                shortcut.putExtra("dxwrapperConfig", cfg.toString())
+                shortcut.saveData()
+            }
+            PrismPeInspector.DetectedEngine.GALGAME_VN -> {
+                applyScenePresetToShortcut(shortcut, SceneProfile.GALGAME)
+                if (result.suggestJapaneseLocale && shortcut.getExtra("lc_all").isEmpty()) {
+                    shortcut.putExtra("lc_all", "ja_JP.UTF-8")
+                    shortcut.saveData()
+                }
+            }
+            PrismPeInspector.DetectedEngine.CLASSIC_DDRAW -> {
+                applyScenePresetToShortcut(shortcut, SceneProfile.STRATEGY_RETRO)
+            }
+            PrismPeInspector.DetectedEngine.LEGACY_OPENGL -> {
+                shortcut.putExtra("prismSceneProfile", "engine_opengl")
+                shortcut.putExtra("autoProxyDlls", "1")
+                shortcut.putExtra("dxwrapper", "wined3d")
+                shortcut.saveData()
+            }
+            else -> {
+                if (result.profile == SceneProfile.GALGAME || result.profile == SceneProfile.STRATEGY_RETRO) {
+                    applyScenePresetToShortcut(shortcut, result.profile)
+                    if (result.suggestJapaneseLocale && shortcut.getExtra("lc_all").isEmpty()) {
+                        shortcut.putExtra("lc_all", "ja_JP.UTF-8")
+                        shortcut.saveData()
+                    }
+                }
             }
         }
         return result

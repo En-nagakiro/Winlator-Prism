@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-17",
   "defaultContentsUrl": "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json",
   "defaultDriverRepos": [
     {
@@ -65,25 +65,39 @@
         "isProprietary": false
       },
       {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R4-Unified",
+        "displayName": "Turnip v27.0.0-R4 Unified",
+        "assetFileHint": "Turnip_v27.0.0-R4-Unified.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       }
     ],
     "ADRENO_84X": [
       {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       },
       {
-        "idOrToken": "Turnip_Gen8_V39_Patched",
-        "displayName": "Turnip Gen8 V39 Patched",
-        "assetFileHint": "Turnip_Gen8_V39_Patched.zip",
+        "idOrToken": "Turnip_Gen8_V41_patched",
+        "displayName": "Turnip Gen8 V41 Patched",
+        "assetFileHint": "Turnip_Gen8_V41_patched.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       },
@@ -97,16 +111,23 @@
     ],
     "ADRENO_83X": [
       {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       },
       {
-        "idOrToken": "Turnip_Gen8_V39_Patched",
-        "displayName": "Turnip Gen8 V39 Patched",
-        "assetFileHint": "Turnip_Gen8_V39_Patched.zip",
+        "idOrToken": "Turnip_Gen8_V41_patched",
+        "displayName": "Turnip Gen8 V41 Patched",
+        "assetFileHint": "Turnip_Gen8_V41_patched.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       },
@@ -120,16 +141,23 @@
     ],
     "ADRENO_825": [
       {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       },
       {
-        "idOrToken": "Turnip_Gen8_V39_Patched",
-        "displayName": "Turnip Gen8 V39 Patched",
-        "assetFileHint": "Turnip_Gen8_V39_Patched.zip",
+        "idOrToken": "Turnip_Gen8_V41_patched",
+        "displayName": "Turnip Gen8 V41 Patched",
+        "assetFileHint": "Turnip_Gen8_V41_patched.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R3",
+        "displayName": "Turnip v27.0.0-R3",
+        "assetFileHint": "Turnip_v27.0.0-R3.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       }
@@ -145,6 +173,13 @@
     ],
     "ADRENO_740_SAMSUNG_ONEUI": [
       {
+        "idOrToken": "Turnip_v27.0.0-R4-Oneui",
+        "displayName": "Turnip v27.0.0-R4 OneUI",
+        "assetFileHint": "Turnip_v27.0.0-R4-Oneui.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
         "idOrToken": "Turnip_v26.3.0-R6-Oneui",
         "displayName": "Turnip v26.3.0-R6 OneUI",
         "assetFileHint": "Turnip_v26.3.0-R6-Oneui.zip",
@@ -152,16 +187,9 @@
         "isProprietary": false
       },
       {
-        "idOrToken": "Turnip_v27.0.0-R2-Oneui",
-        "displayName": "Turnip v27.0.0-R2 OneUI",
-        "assetFileHint": "Turnip_v27.0.0-R2-Oneui.zip",
-        "repoHint": "StevenMXZ/freedreno_turnip-CI",
-        "isProprietary": false
-      },
-      {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       }
@@ -175,17 +203,17 @@
         "isProprietary": false
       },
       {
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
         "idOrToken": "stable-turnip-V2",
         "displayName": "Stable Turnip V2",
         "assetFileHint": "stable-turnip-V2.zip",
         "repoHint": "whitebelyash/AdrenoToolsDrivers",
-        "isProprietary": false
-      },
-      {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
-        "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       }
     ],
@@ -207,17 +235,17 @@
         "isProprietary": false
       },
       {
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
+      },
+      {
         "idOrToken": "stable-turnip-V2",
         "displayName": "Stable Turnip V2",
         "assetFileHint": "stable-turnip-V2.zip",
         "repoHint": "whitebelyash/AdrenoToolsDrivers",
-        "isProprietary": false
-      },
-      {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
-        "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       }
     ],
@@ -316,9 +344,9 @@
     ],
     "ADRENO_810_812": [
       {
-        "idOrToken": "Turnip_v27.0.0-R3",
-        "displayName": "Turnip v27.0.0-R3 (sysmem)",
-        "assetFileHint": "Turnip_v27.0.0-R3.zip",
+        "idOrToken": "Turnip_v27.0.0-R4",
+        "displayName": "Turnip v27.0.0-R4 (sysmem)",
+        "assetFileHint": "Turnip_v27.0.0-R4.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": false
       },
@@ -353,6 +381,13 @@
         "assetFileHint": "v886.6.zip",
         "repoHint": "StevenMXZ/freedreno_turnip-CI",
         "isProprietary": true
+      },
+      {
+        "idOrToken": "Turnip_v27.0.0-R4-patch",
+        "displayName": "Turnip v27.0.0-R4 Patch (A7xx RE/GOW)",
+        "assetFileHint": "Turnip_v27.0.0-R4-patch.zip",
+        "repoHint": "StevenMXZ/freedreno_turnip-CI",
+        "isProprietary": false
       },
       {
         "idOrToken": "Turnip-Rutabaga-v3",

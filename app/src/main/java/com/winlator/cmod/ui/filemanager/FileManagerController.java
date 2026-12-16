@@ -759,6 +759,11 @@ public class FileManagerController {
             if (!FileUtils.writeString(desktopFile, desktopContent)) {
                 throw new IOException("Failed to write shortcut file: " + desktopFile.getAbsolutePath());
             }
+            try {
+                com.winlator.cmod.container.Shortcut newShortcut =
+                        new com.winlator.cmod.container.Shortcut(container, desktopFile);
+                com.winlator.cmod.core.PrismGameCompatEngine.applyAutoDetectionToNewShortcut(newShortcut, file);
+            } catch (Throwable ignored) {}
             WinToast.show(activity, UiStrings.get(R.string.ui_game_added_to_library), Toast.LENGTH_SHORT);
 
             File iconDir64 = container.getIconsDir(64);

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-17",
   "presets": [
     {
       "id": "hollow_knight",
@@ -185,6 +185,12 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "死亡细胞",
+        "Dead Cells",
+        "重生细胞",
+        "DeadCells"
       ]
     },
     {
@@ -271,6 +277,12 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "哈迪斯 2",
+        "Hades II",
+        "黑帝斯2",
+        "Hades2"
       ]
     },
     {
@@ -386,6 +398,11 @@
         "2.7.1-arm64ec-gplasync-fix-leegao",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "茶杯头",
+        "Cuphead",
+        "茶杯头大冒险"
       ]
     },
     {
@@ -875,6 +892,13 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "武士零",
+        "Katana ZERO",
+        "武士 零",
+        "KatanaZero",
+        "武士刀零"
       ]
     },
     {
@@ -3058,7 +3082,6 @@
         345630
       ],
       "screenSize": "1280x720",
-      "displayServer": "native",
       "dxwrapper": "wined3d",
       "dxvkVersion": "",
       "ddrawWrapper": "cnc-ddraw",
@@ -3608,7 +3631,15 @@
       "tipCn": "32 位 GameMaker Studio 引擎，走 Box64 + WineD3D 兼顾调酒直触点击与汉化补丁稳定性。",
       "evidenceTier": "verified_community",
       "vramTier": "LIGHT",
-      "cpuAffinityProfile": "ALL_CORES"
+      "cpuAffinityProfile": "ALL_CORES",
+      "searchKeywords": [
+        "VA-11 Hall-A：赛博朋克酒保行动",
+        "VA-11 Hall-A: Cyberpunk Bartender Action",
+        "赛博朋克酒保行动",
+        "酒保行动",
+        "VA11",
+        "VA-11"
+      ]
     },
     {
       "id": "hungry_lamb",
@@ -4662,7 +4693,14 @@
         "1.10.3-async"
       ],
       "knownFrictionNoteCn": "请跳过 2K 启动器直启 CivilizationV_DX11.exe；若开场动画卡死请在安装目录删除或跳过开场视频。",
-      "knownFrictionNoteEn": "Bypass the 2K Launcher by targeting CivilizationV_DX11.exe directly; skip intro movies if startup stalls."
+      "knownFrictionNoteEn": "Bypass the 2K Launcher by targeting CivilizationV_DX11.exe directly; skip intro movies if startup stalls.",
+      "searchKeywords": [
+        "文明 5",
+        "Sid Meier's Civilization V",
+        "文明5",
+        "Civ5",
+        "野蛮5"
+      ]
     },
     {
       "id": "civ6",
@@ -4708,6 +4746,13 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "文明 6",
+        "Sid Meier's Civilization VI",
+        "文明6",
+        "Civ6",
+        "野蛮6"
       ]
     },
     {
@@ -5336,6 +5381,14 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "神界：原罪 2 终极版",
+        "Divinity: Original Sin 2 - Definitive Edition",
+        "神界原罪2",
+        "原罪2",
+        "DOS2",
+        "Divinity 2"
       ]
     },
     {
@@ -5380,6 +5433,12 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "冰汽时代",
+        "Frostpunk",
+        "寒霜朋克",
+        "大雪朋克"
       ]
     },
     {
@@ -5411,7 +5470,13 @@
       "tipCn": "OpenGL 2.0 轻量太空肉鸽，WineD3D 下兼容稳定，直触屏可直接点控舰员与武器充能。",
       "evidenceTier": "verified_community",
       "vramTier": "LIGHT",
-      "cpuAffinityProfile": "ALL_CORES"
+      "cpuAffinityProfile": "ALL_CORES",
+      "searchKeywords": [
+        "FTL：超越光速",
+        "FTL: Faster Than Light",
+        "超越光速",
+        "FTL"
+      ]
     },
     {
       "id": "into_the_breach",
@@ -5483,7 +5548,14 @@
       "tipCn": "Infinity Engine OpenGL 2.0 经典 CRPG，直触屏适配暂停布阵与法术点选。",
       "evidenceTier": "engine_baseline",
       "vramTier": "LIGHT",
-      "cpuAffinityProfile": "BIG_MID_CORES"
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "searchKeywords": [
+        "博德之门 2：增强版",
+        "Baldur's Gate II: Enhanced Edition",
+        "博德之门2",
+        "BG2EE",
+        "BG2"
+      ]
     },
     {
       "id": "trails_in_the_sky_fc",
@@ -6437,6 +6509,13 @@
         "2.6.2-arm64ec-gplasync",
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
+      ],
+      "searchKeywords": [
+        "辐射 4",
+        "Fallout 4",
+        "捡垃圾4",
+        "Fallout4",
+        "FO4"
       ]
     },
     {
@@ -6707,7 +6786,15 @@
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
       ],
-      "preferProprietaryDriverFallback": true
+      "preferProprietaryDriverFallback": true,
+      "searchKeywords": [
+        "生化危机 2 重制版",
+        "Resident Evil 2",
+        "生化2",
+        "RE2",
+        "生化危机2",
+        "RE2R"
+      ]
     },
     {
       "id": "devil_may_cry_5",
@@ -6972,7 +7059,14 @@
       ],
       "preferProprietaryDriverFallback": true,
       "knownFrictionNoteCn": "受 Rockstar 启动器与高内存占用限制（需 12~16GB 运存）；进设置后请将图形 API 切为原生 Vulkan。",
-      "knownFrictionNoteEn": "Requires bypassing Rockstar Launcher issues and 12-16GB RAM; switch in-game Graphics API to native Vulkan."
+      "knownFrictionNoteEn": "Requires bypassing Rockstar Launcher issues and 12-16GB RAM; switch in-game Graphics API to native Vulkan.",
+      "searchKeywords": [
+        "荒野大镖客：救赎 2",
+        "Red Dead Redemption 2",
+        "大表哥2",
+        "RDR2",
+        "荒野大镖客2"
+      ]
     },
     {
       "id": "black_myth_wukong",
@@ -7242,7 +7336,15 @@
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
       ],
-      "preferProprietaryDriverFallback": true
+      "preferProprietaryDriverFallback": true,
+      "searchKeywords": [
+        "生化危机 3 重制版",
+        "Resident Evil 3",
+        "生化3",
+        "RE3",
+        "RE3R",
+        "生化危机3"
+      ]
     },
     {
       "id": "resident_evil_7",
@@ -7290,7 +7392,14 @@
       ],
       "preferProprietaryDriverFallback": true,
       "knownFrictionNoteCn": "Steam 默认分支已升级为 DX12 光追版，走本 DX11 预设须在 Steam 测试版切至 dx11_non-rt 分支。",
-      "knownFrictionNoteEn": "Default Steam branch uses DX12 RT; opt into the dx11_non-rt beta branch on Steam for this DX11 preset."
+      "knownFrictionNoteEn": "Default Steam branch uses DX12 RT; opt into the dx11_non-rt beta branch on Steam for this DX11 preset.",
+      "searchKeywords": [
+        "生化危机 7",
+        "Resident Evil 7 Biohazard",
+        "生化7",
+        "RE7",
+        "生化危机7"
+      ]
     },
     {
       "id": "devil_may_cry_4_se",
@@ -7338,7 +7447,14 @@
         "2.3.1-gplasync"
       ],
       "knownFrictionNoteCn": "MT Framework DX10 过场 WMV 视频缺解码器会黑屏卡死；已开启 FFmpeg 软解，并请安装 VC++ 与影音运行库包。",
-      "knownFrictionNoteEn": "Missing WMV codecs or VC++ 2010 cause black-screen freezes on cutscenes; install VC++ and video runtime packs."
+      "knownFrictionNoteEn": "Missing WMV codecs or VC++ 2010 cause black-screen freezes on cutscenes; install VC++ and video runtime packs.",
+      "searchKeywords": [
+        "鬼泣 4 特别版",
+        "Devil May Cry 4 Special Edition",
+        "鬼泣4",
+        "DMC4",
+        "DMC4SE"
+      ]
     },
     {
       "id": "nier_replicant",
@@ -8906,6 +9022,427 @@
         "2.4.1-arm64ec-gplasync",
         "2.3.1-gplasync"
       ]
+    }
+  ],
+  "engineBaselines": [
+    {
+      "id": "engine_unity_baseline",
+      "engineKey": "UNITY",
+      "titleCn": "Unity 引擎通用稳态方案",
+      "titleEn": "Unity Engine Baseline",
+      "category": "indie",
+      "aliases": [
+        "Unity",
+        "UnityPlayer",
+        "Unity 通用"
+      ],
+      "searchKeywords": [
+        "unity",
+        "黑屏",
+        "通用",
+        "引擎",
+        "force-gfx-direct"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "dxvk",
+      "dxvkVersion": "2.3.1",
+      "fpsLimit": 60,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "execArgs": "-force-gfx-direct",
+      "isUnity": true,
+      "tuningArchetype": "unity_sim_strategy",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack"
+      ],
+      "preferredDxvkChain": [
+        "2.7.1-arm64ec-gplasync-fix-leegao",
+        "2.4.1-arm64ec-gplasync",
+        "2.3.1-gplasync"
+      ],
+      "vramTier": "STANDARD",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "自动附加 -force-gfx-direct 与 DXVK 稳态链（避开 Unity+Turnip 3.1 兼容异常），显著减少 Unity 游戏启动黑屏与多线程渲染卡死。",
+      "knownFrictionNoteCn": "若使用独立 Mod/BepInEx 且在外置存储加载缓慢，建议将游戏迁入容器 C 盘。",
+      "knownFrictionNoteEn": "If modded Unity titles load slowly from SD/external storage, moving them to container C: speeds up asset scanning."
+    },
+    {
+      "id": "engine_godot_baseline",
+      "engineKey": "GODOT",
+      "titleCn": "Godot 引擎通用防黑屏方案",
+      "titleEn": "Godot Engine Anti-Black-Screen Baseline",
+      "category": "indie",
+      "aliases": [
+        "Godot",
+        "Godot 4",
+        "Godot 通用"
+      ],
+      "searchKeywords": [
+        "godot",
+        "opengl3",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "dxvk",
+      "dxvkVersion": "2.3.1",
+      "fpsLimit": 60,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "execArgs": "--rendering-driver opengl3",
+      "tuningArchetype": "metroidvania_2d",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack"
+      ],
+      "preferredDxvkChain": [
+        "2.7.1-arm64ec-gplasync-fix-leegao",
+        "2.4.1-arm64ec-gplasync",
+        "2.3.1-gplasync"
+      ],
+      "vramTier": "LIGHT",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "自动附加 --rendering-driver opengl3 绕过 Godot 4 默认 Vulkan/DX12 渲染器在移动端驱动上的黑屏与闪退。",
+      "knownFrictionNoteCn": "若游戏本身为 Godot 3 或需原生 Vulkan，可在单游戏启动参数中移除 --rendering-driver opengl3。",
+      "knownFrictionNoteEn": "Remove --rendering-driver opengl3 in shortcut args if a Godot 3 title or specific shader requires Vulkan."
+    },
+    {
+      "id": "engine_unreal_dx11_baseline",
+      "engineKey": "UNREAL",
+      "titleCn": "虚幻引擎 (UE4/UE5) 通用 DX11 方案",
+      "titleEn": "Unreal Engine (UE4/UE5) DX11 Baseline",
+      "category": "3d",
+      "aliases": [
+        "Unreal",
+        "UE4",
+        "UE5",
+        "虚幻引擎"
+      ],
+      "searchKeywords": [
+        "unreal",
+        "ue4",
+        "ue5",
+        "虚幻",
+        "dx11",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "dxvk",
+      "dxvkVersion": "2.3.1",
+      "fpsLimit": 30,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "execArgs": "-dx11",
+      "tuningArchetype": "stylish_action_3d",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack",
+        "dx11_audio_pack"
+      ],
+      "preferredDxvkChain": [
+        "2.7.1-arm64ec-gplasync-fix-leegao",
+        "2.6.2-arm64ec-gplasync",
+        "2.4.1-arm64ec-gplasync",
+        "2.3.1-gplasync"
+      ],
+      "vramTier": "HEAVY_3D",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "优先附加 -dx11 走 DXVK 避开移动端 DX12 着色器编译卡死与黑屏，并按机型动态分配显存与 30 帧稳态档位。",
+      "knownFrictionNoteCn": "少数纯 DX12 的 UE5 游戏若提示不支持 DX11，请改用「现代 DX12 3D 游戏通用方案」。",
+      "knownFrictionNoteEn": "For DX12-only UE5 titles that reject -dx11, switch to the Modern DX12 3D Baseline."
+    },
+    {
+      "id": "engine_dx12_modern_baseline",
+      "engineKey": "MODERN_DX12",
+      "titleCn": "现代 DX12 3D 游戏通用方案",
+      "titleEn": "Modern DX12 3D Baseline",
+      "category": "3d",
+      "aliases": [
+        "DX12",
+        "VKD3D",
+        "DirectX 12"
+      ],
+      "searchKeywords": [
+        "dx12",
+        "vkd3d",
+        "directx12",
+        "3d",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "dxvk+vkd3d",
+      "dxvkVersion": "2.3.1",
+      "vkd3dVersion": "2.14.1",
+      "fpsLimit": 30,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "tuningArchetype": "stylish_action_3d",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack",
+        "dx11_audio_pack"
+      ],
+      "preferredDxvkChain": [
+        "2.7.1-arm64ec-gplasync-fix-leegao",
+        "2.6.2-arm64ec-gplasync",
+        "2.4.1-arm64ec-gplasync",
+        "2.3.1-gplasync"
+      ],
+      "preferredVkd3dChain": [
+        "3.0.1-gamesir",
+        "2.14.1-arm64ec",
+        "proton-3.0b-2763dd2"
+      ],
+      "vramTier": "ULTRA_3A",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "自动启用 DXVK+VKD3D 2.14.1（并优先匹配已装 VKD3D 3.0.1），解决纯 DX12 游戏缺失 d3d12.dll 或黑屏闪退。",
+      "knownFrictionNoteCn": "DX12 对显存与 Vulkan 扩展要求较高，建议 12GB+ 内存并在天玑/Mali 设备上降低画质。",
+      "knownFrictionNoteEn": "DX12 requires high VRAM and Vulkan 1.3 extensions; lower in-game textures on 8GB or Mali devices."
+    },
+    {
+      "id": "engine_nwjs_rpgmaker_baseline",
+      "engineKey": "CHROMIUM_NWJS",
+      "titleCn": "RPG Maker MV/MZ / NW.js 通用防黑屏方案",
+      "titleEn": "RPG Maker MV/MZ & NW.js Baseline",
+      "category": "indie",
+      "aliases": [
+        "RPG Maker MV",
+        "RPG Maker MZ",
+        "NW.js",
+        "Electron"
+      ],
+      "searchKeywords": [
+        "rpgmaker",
+        "rpg maker",
+        "mv",
+        "mz",
+        "nwjs",
+        "chromium",
+        "electron",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "wined3d",
+      "dxvkVersion": "",
+      "fpsLimit": 60,
+      "controlStyle": "touch",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "execArgs": "--in-process-gpu --disable-gpu-sandbox --no-sandbox",
+      "ffmpegSoftVideo": true,
+      "startupSelection": 2,
+      "tuningArchetype": "visual_novel_galgame",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack",
+        "bgm_video_pack"
+      ],
+      "vramTier": "LIGHT",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "自动附加 Chromium/NW.js 沙箱关闭参数并启用直触屏与 FFmpeg 视频软解，避免 RPG Maker MV/MZ 或 Electron 游戏打开白屏/黑屏。",
+      "knownFrictionNoteCn": "若仍出现 WebGL 黑屏，可在启动参数中追加 --disable-gpu 强制软件渲染。",
+      "knownFrictionNoteEn": "If WebGL still renders black, append --disable-gpu to launch arguments."
+    },
+    {
+      "id": "engine_galgame_vn_baseline",
+      "engineKey": "GALGAME_VN",
+      "titleCn": "视觉小说 / Galgame 通用方案",
+      "titleEn": "Visual Novel / Galgame Baseline",
+      "category": "galgame",
+      "aliases": [
+        "Galgame",
+        "Visual Novel",
+        "Kirikiri",
+        "Siglus",
+        "BGI",
+        "Artemis",
+        "RenPy"
+      ],
+      "searchKeywords": [
+        "galgame",
+        "视觉小说",
+        "吉里吉里",
+        "krkr",
+        "siglus",
+        "bgi",
+        "artemis",
+        "renpy",
+        "无声",
+        "黑屏",
+        "op",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "wined3d",
+      "dxvkVersion": "",
+      "fpsLimit": 60,
+      "controlStyle": "touch",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "audioDriver": "pulse-audio-gn",
+      "ffmpegSoftVideo": true,
+      "startupSelection": 2,
+      "tuningArchetype": "visual_novel_galgame",
+      "recommendedRuntimePackIds": [
+        "galgame_vn_pack",
+        "bgm_video_pack"
+      ],
+      "vramTier": "LIGHT",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "启用直触屏、WineD3D、PulseAudio 音频与 FFmpeg 软解，覆盖吉里吉里/BGI/Siglus/Artemis/Ren'Py 等引擎，减少 OP 播片黑屏与语音静音。",
+      "knownFrictionNoteCn": "日文原版若出现乱码请切至 ja_JP.UTF-8 区域，缺失语音或 OP 时请安装「Galgame 专项补丁包」。",
+      "knownFrictionNoteEn": "Switch locale to ja_JP.UTF-8 for unpatched Japanese VNs and install the Visual Novel pack if OP videos or voices fail."
+    },
+    {
+      "id": "engine_classic_ddraw_baseline",
+      "engineKey": "CLASSIC_DDRAW",
+      "titleCn": "经典 2D / DirectDraw 老游戏通用方案",
+      "titleEn": "Classic 2D / DirectDraw Baseline",
+      "category": "retro",
+      "aliases": [
+        "DirectDraw",
+        "DDraw",
+        "CNC-DDraw",
+        "复古 2D"
+      ],
+      "searchKeywords": [
+        "ddraw",
+        "directdraw",
+        "2d",
+        "复古",
+        "老游戏",
+        "策略",
+        "花屏",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1024x768",
+      "dxwrapper": "wined3d",
+      "dxvkVersion": "",
+      "ddrawWrapper": "cnc-ddraw",
+      "fpsLimit": 60,
+      "controlStyle": "touch",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "audioDriver": "pulse-audio-gn",
+      "ffmpegSoftVideo": true,
+      "startupSelection": 2,
+      "winComponents": "direct3d=1,directsound=0,directmusic=1,directshow=0,directplay=0,xaudio=0,vcrun2010=1",
+      "tuningArchetype": "retro_ddraw_opengl",
+      "recommendedRuntimePackIds": [
+        "retro_2d_pack",
+        "bgm_video_pack"
+      ],
+      "vramTier": "LIGHT",
+      "cpuAffinityProfile": "PERF_4_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "启用 CNC-DDraw 2D 渲染层、1024×768 经典 4:3 分辨率、直触屏与原生 DirectMusic，专治早期 2D/策略老游戏黑屏、花屏、窗口偏移与无 BGM。",
+      "knownFrictionNoteCn": "若老游戏需要 MP3/MIDI 配乐，请配合运行库修复中心安装「老游戏无 BGM 修复包」。",
+      "knownFrictionNoteEn": "Install the Classic BGM & Cutscene Fix Pack if MP3 or MIDI music stays silent."
+    },
+    {
+      "id": "engine_legacy_opengl_baseline",
+      "engineKey": "LEGACY_OPENGL",
+      "titleCn": "OpenGL 引擎通用方案",
+      "titleEn": "OpenGL Engine Baseline",
+      "category": "indie",
+      "aliases": [
+        "OpenGL",
+        "GL",
+        "Zink",
+        "Freedreno GL"
+      ],
+      "searchKeywords": [
+        "opengl",
+        "gl",
+        "zink",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "wined3d",
+      "dxvkVersion": "",
+      "fpsLimit": 60,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "tuningArchetype": "retro_ddraw_opengl",
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack"
+      ],
+      "vramTier": "STANDARD",
+      "cpuAffinityProfile": "BIG_MID_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "针对纯 OpenGL 渲染的游戏直接走 WineD3D / 原生 OpenGL 管线，避免套用 DXVK 或错误 D3D 参数导致的黑屏。",
+      "knownFrictionNoteCn": "若高版本 OpenGL 着色器编译异常，可在容器内切换 Freedreno 原生 GL 或 Zink 测试。",
+      "knownFrictionNoteEn": "Try switching between native Freedreno GL and Zink if modern OpenGL shaders fail to compile."
+    },
+    {
+      "id": "engine_classic_dx9_baseline",
+      "engineKey": "CLASSIC_DX9",
+      "titleCn": "经典 32 位 DX8/DX9 通用稳态方案",
+      "titleEn": "Classic 32-bit DX8/DX9 Baseline",
+      "category": "retro",
+      "aliases": [
+        "DX9",
+        "DX8",
+        "DirectX 9",
+        "32位老游戏"
+      ],
+      "searchKeywords": [
+        "dx9",
+        "dx8",
+        "directx9",
+        "32位",
+        "老游戏",
+        "黑屏",
+        "通用",
+        "引擎"
+      ],
+      "screenSize": "1280x720",
+      "dxwrapper": "dxvk",
+      "dxvkVersion": "2.3.1",
+      "fpsLimit": 60,
+      "controlStyle": "gamepad",
+      "emulator": "FEXCore",
+      "fexCorePreset": "INTERMEDIATE",
+      "ffmpegSoftVideo": true,
+      "tuningArchetype": "jrpg_classic_gamepad",
+      "expertTuning": {
+        "largeAddressAware": true
+      },
+      "recommendedRuntimePackIds": [
+        "vc_dx_pack",
+        "bgm_video_pack"
+      ],
+      "preferredDxvkChain": [
+        "2.4.1-arm64ec-gplasync",
+        "2.3.1-gplasync",
+        "1.12.0-sarek",
+        "1.10.3-async"
+      ],
+      "vramTier": "STANDARD",
+      "cpuAffinityProfile": "PERF_4_CORES",
+      "evidenceTier": "engine_baseline",
+      "tipCn": "针对 32 位 DX8/DX9 经典游戏启用稳态 DXVK 链（Adreno 6xx 自动选 Sarek）、大内存地址兼容与 FFmpeg 视频软解，避开 32 位崩溃与播片黑屏。",
+      "knownFrictionNoteCn": "若部分极端老游戏出现 DXVK 贴图异常，可在详情页兼容急救中一键切至 WineD3D。",
+      "knownFrictionNoteEn": "If an older DX8/DX9 title shows graphical artifacts under DXVK, switch to WineD3D via Compat Rescue."
     }
   ]
 }

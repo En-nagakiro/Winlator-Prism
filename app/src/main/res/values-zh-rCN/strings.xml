@@ -703,4 +703,7 @@
     <string name="ui_steam_language">Steam 游戏语言</string>
     <string name="ui_store_default">跟随商店默认</string>
     <string name="ui_update">更新</string>
+    <string name="prism_preset_cat_engine">通用引擎</string>
+    <string name="prism_preset_engine_match_banner">未命中具体游戏 · 已按引擎大类推荐（%1$s）</string>
+    <string name="prism_preset_engine_match_banner_generic">未命中具体游戏 · 已按引擎大类推荐</string>
 </resources>
