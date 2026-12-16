@@ -297,9 +297,13 @@ public class SidebarCleanupView extends View implements SharedPreferences.OnShar
         Object tag = view.getTag();
         if (tag instanceof String) {
             String value = (String) tag;
+            Context ctx = getContext();
             if ("winz-section-PERFORMANCE".equals(value)
                     || "winz-section-IMAGE QUALITY".equals(value)
-                    || "winz-section-PRESETS".equals(value)) {
+                    || "winz-section-PRESETS".equals(value)
+                    || ("winz-section-" + ctx.getString(R.string.prism_sb_performance)).equals(value)
+                    || ("winz-section-" + ctx.getString(R.string.prism_sb_image_quality)).equals(value)
+                    || ("winz-section-" + ctx.getString(R.string.prism_sb_presets)).equals(value)) {
                 view.setVisibility(GONE);
                 return;
             }

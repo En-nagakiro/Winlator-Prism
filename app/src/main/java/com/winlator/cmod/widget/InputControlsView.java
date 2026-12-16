@@ -994,6 +994,7 @@ public class InputControlsView extends View {
 
     public synchronized void setProfile(ControlsProfile profile) {
         releaseActiveTouches();
+        activeExternalBindings.clear();
         drawerExpanded = false;
         drawerTogglePointerId = -1;
         if (profile != null) {
@@ -1105,6 +1106,7 @@ public class InputControlsView extends View {
         removeCallbacks(animFrameRunnable);
         animScheduled = false;
         releaseActiveTouches();
+        activeExternalBindings.clear();
         if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
             mouseMoveTimer = null;
@@ -1149,6 +1151,50 @@ public class InputControlsView extends View {
 
 
 
+    private final java.util.HashSet<Long> activeExternalBindings = new java.util.HashSet<>();
+
+    private static long externalBindingKey(int deviceId, int keyCode) {
+        return (((long) deviceId) << 32) | (keyCode & 0xFFFFFFFFL);
+    }
+
+    private static boolean hasAnyAxisOrTriggerBinding(ExternalController controller) {
+        final int[] axes = {
+                MotionEvent.AXIS_X, MotionEvent.AXIS_Y,
+                MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ,
+                MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y
+        };
+        for (int axis : axes) {
+            if (controller.getControllerBinding(ExternalControllerBinding.getKeyCodeForAxis(axis, (byte) -1)) != null
+                    || controller.getControllerBinding(ExternalControllerBinding.getKeyCodeForAxis(axis, (byte) 1)) != null) {
+                return true;
+            }
+        }
+        return controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_L2) != null
+                || controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_R2) != null;
+    }
+
+    private boolean dispatchExternalAxisBinding(ExternalController controller, int keyCode,
+                                                boolean pressed, float value, boolean sendUpdate) {
+        ExternalControllerBinding controllerBinding = controller.getControllerBinding(keyCode);
+        if (controllerBinding == null) return false;
+        Binding binding = controllerBinding.getBinding();
+        if (binding == Binding.NONE) return false;
+
+        long stateKey = externalBindingKey(controller.getDeviceId(), keyCode);
+        boolean continuous = binding.isMouseMove() || binding.isGamepad();
+        if (pressed) {
+            boolean newlyActivated = activeExternalBindings.add(stateKey);
+            if (continuous || newlyActivated) {
+                handleInputEvent(controller, binding, true, value, sendUpdate);
+                return binding.isGamepad();
+            }
+        } else if (activeExternalBindings.remove(stateKey)) {
+            handleInputEvent(controller, binding, false, 0f, sendUpdate);
+            return binding.isGamepad();
+        }
+        return false;
+    }
+
     private void processJoystickInput(ExternalController controller) {
         final int[] axes = {
                 MotionEvent.AXIS_X, MotionEvent.AXIS_Y,
@@ -1161,49 +1207,41 @@ public class InputControlsView extends View {
                 controller.state.getDPadX(), controller.state.getDPadY()
         };
 
+        boolean gamepadStateUpdated = false;
         for (int i = 0; i < axes.length; i++) {
             float value = values[i];
             if (Math.abs(value) > ControlElement.STICK_DEAD_ZONE) {
                 byte sign = Mathf.sign(value);
+                // Release the opposite side first so fast flicks across center never stick a key.
+                int oppositeKeyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], (byte) -sign);
+                gamepadStateUpdated |= dispatchExternalAxisBinding(controller, oppositeKeyCode, false, 0f, false);
+
                 int keyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], sign);
-                ExternalControllerBinding controllerBinding = controller.getControllerBinding(keyCode);
-                if (controllerBinding != null) {
-                    handleInputEvent(controller, controllerBinding.getBinding(), true, value, false);
-                }
+                gamepadStateUpdated |= dispatchExternalAxisBinding(controller, keyCode, true, value, false);
             } else {
-                // Handle releasing the bindings when the axis returns to deadzone
+                // Release only bindings that were previously active on this axis.
                 for (byte sign = -1; sign <= 1; sign += 2) {
                     int keyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], sign);
-                    ExternalControllerBinding controllerBinding = controller.getControllerBinding(keyCode);
-                    if (controllerBinding != null) {
-                        handleInputEvent(controller, controllerBinding.getBinding(), false, value, false);
-                    }
+                    gamepadStateUpdated |= dispatchExternalAxisBinding(controller, keyCode, false, 0f, false);
                 }
             }
         }
 
         // Handle Analog Triggers (L2/R2)
-        // We use the binding for the digital button (e.g. KEYCODE_BUTTON_L2) to determing where to map the analog value
-        processTriggerInput(controller, controller.state.triggerL, KeyEvent.KEYCODE_BUTTON_L2, false);
-        processTriggerInput(controller, controller.state.triggerR, KeyEvent.KEYCODE_BUTTON_R2, false);
+        // We use the binding for the digital button (e.g. KEYCODE_BUTTON_L2) to determine where to map the analog value
+        gamepadStateUpdated |= processTriggerInput(controller, controller.state.triggerL, KeyEvent.KEYCODE_BUTTON_L2, false);
+        gamepadStateUpdated |= processTriggerInput(controller, controller.state.triggerR, KeyEvent.KEYCODE_BUTTON_R2, false);
 
-        // Send the updated state once after processing all axes
+        // Send the updated remapped gamepad state only when a gamepad binding was actually affected.
         WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
-        if (winHandler != null) {
+        if (winHandler != null && gamepadStateUpdated) {
             winHandler.sendGamepadState(controller);
         }
     }
 
-    private void processTriggerInput(ExternalController controller, float value, int keyCode, boolean sendUpdate) {
-        ExternalControllerBinding binding = controller.getControllerBinding(keyCode);
-        if (binding != null) {
-            boolean isPressed = value > ControlElement.STICK_DEAD_ZONE; // Use deadzone or simple > 0
-            if (isPressed) {
-                handleInputEvent(controller, binding.getBinding(), true, value, sendUpdate);
-            } else {
-                handleInputEvent(controller, binding.getBinding(), false, 0, sendUpdate);
-            }
-        }
+    private boolean processTriggerInput(ExternalController controller, float value, int keyCode, boolean sendUpdate) {
+        boolean isPressed = value > ControlElement.STICK_DEAD_ZONE;
+        return dispatchExternalAxisBinding(controller, keyCode, isPressed, isPressed ? value : 0f, sendUpdate);
     }
 
 
@@ -1218,40 +1256,12 @@ public class InputControlsView extends View {
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
-
-        Log.d("InputControlsView", "Motion event received. Source: " + event.getSource());
-        Log.d("InputControlsView", "Device ID: " + event.getDeviceId());
-        Log.d("InputControlsView", "Profile is " + (profile != null ? "set" : "null"));
-
-
-        if (!editMode && profile != null) {
-            // Retrieve the associated controller for this event
+        if (!editMode && profile != null && ExternalController.isJoystickDevice(event)) {
             ExternalController controller = profile.getController(event.getDeviceId());
-
-            if (controller != null && controller.updateStateFromMotionEvent(event)) {
-                // Process L2 and R2 button bindings
-                ExternalControllerBinding controllerBinding;
-
-                // L2 button
-                controllerBinding = controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_L2);
-                if (controllerBinding != null) {
-                    handleInputEvent(controller, controllerBinding.getBinding(), controller.state.isPressed(ExternalController.IDX_BUTTON_L2));
-                }
-
-                // R2 button
-                controllerBinding = controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_R2);
-                if (controllerBinding != null) {
-                    handleInputEvent(controller, controllerBinding.getBinding(), controller.state.isPressed(ExternalController.IDX_BUTTON_R2));
-                }
-
-                Log.d("InputEvent", "Event source: " + event.getSource());
-                Log.d("InputEvent", "Device ID: " + event.getDeviceId());
-                Log.d("InputEvent", "Action: " + event.getAction());
-
-                // Process joystick inputs for mouse movement and other bindings
+            if (controller != null
+                    && hasAnyAxisOrTriggerBinding(controller)
+                    && controller.updateStateFromMotionEvent(event)) {
                 processJoystickInput(controller);
-
-                // Return true to indicate the motion event was handled
                 return true;
             }
         }
@@ -1399,6 +1409,7 @@ public class InputControlsView extends View {
                         setDrawerExpanded(!drawerExpanded);
                         triggerClickHaptic();
                         handled = true;
+                        syncTouchpadScrollSuppression();
                         break;
                     }
 
@@ -1439,6 +1450,30 @@ public class InputControlsView extends View {
                         }
                     }
 
+                    // Stage 2: Dedicated expanded hotzone for fixed sticks and D-pads so
+                    // slight thumb misses around the rim engage the directional control instead
+                    // of leaking into the underlying touchpad/camera.
+                    if (!handled) {
+                        ControlElement bestHotzone = null;
+                        float bestHotzoneDistSq = Float.MAX_VALUE;
+                        for (ControlElement element : profile.getElements()) {
+                            if (element.isInDrawer() && !drawerExpanded) continue;
+                            if (element.isFixedDirectionalControl()
+                                    && !element.isFingerDown()
+                                    && element.containsExpandedHotzone(x, y)) {
+                                float d = element.distanceSquaredToCenter(x, y);
+                                if (d < bestHotzoneDistSq) {
+                                    bestHotzoneDistSq = d;
+                                    bestHotzone = element;
+                                }
+                            }
+                        }
+                        if (bestHotzone != null && bestHotzone.handleTouchDownFromHotzone(pointerId, x, y)) {
+                            handled = true;
+                            triggerTickHaptic();
+                        }
+                    }
+
                     if (!handled) {
                         for (ControlElement element : profile.getElements()) {
                             if (element.isInDrawer() && !drawerExpanded) continue;
@@ -1452,6 +1487,7 @@ public class InputControlsView extends View {
                             }
                         }
                     }
+                    syncTouchpadScrollSuppression();
                     if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 }
@@ -1505,6 +1541,7 @@ public class InputControlsView extends View {
                         }
                         if (!pointerHandled) forwardMoveToTouchpad = true;
                     }
+                    syncTouchpadScrollSuppression();
                     if (forwardMoveToTouchpad && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 }
@@ -1516,6 +1553,7 @@ public class InputControlsView extends View {
                         if (!drawerExpanded && utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
                             scheduleUtilityIdleFade();
                         }
+                        syncTouchpadScrollSuppression();
                         break;
                     }
                     slideActivePointers.remove(pointerId);
@@ -1531,6 +1569,7 @@ public class InputControlsView extends View {
                     if (releasedUtility && !drawerExpanded && !hasActiveUtilityTouch()) {
                         scheduleUtilityIdleFade();
                     }
+                    syncTouchpadScrollSuppression();
                     if (!handled && touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
                 case MotionEvent.ACTION_CANCEL:
@@ -1543,11 +1582,27 @@ public class InputControlsView extends View {
                     if (!drawerExpanded && utilityFadeTarget > PrismControlsConfig.UTILITY_IDLE_FADE_MIN_MULTIPLIER) {
                         scheduleUtilityIdleFade();
                     }
+                    syncTouchpadScrollSuppression();
                     if (touchpadView != null) touchpadView.onTouchEvent(event);
                     break;
             }
         }
         return true;
+    }
+
+    private boolean hasAnyActiveControlTouch() {
+        if (drawerTogglePointerId != -1 || slideActivePointers.size() > 0) return true;
+        if (profile == null) return false;
+        for (ControlElement element : profile.getElements()) {
+            if (element.isFingerDown()) return true;
+        }
+        return false;
+    }
+
+    private void syncTouchpadScrollSuppression() {
+        if (touchpadView != null) {
+            touchpadView.setSuppressTwoFingerScroll(hasAnyActiveControlTouch());
+        }
     }
 
 
@@ -1761,11 +1816,13 @@ public class InputControlsView extends View {
         }
         else {
             if (binding == Binding.MOUSE_MOVE_LEFT || binding == Binding.MOUSE_MOVE_RIGHT) {
-                mouseMoveOffset.x = isActionDown ? (offset != 0 ? offset : (binding == Binding.MOUSE_MOVE_LEFT ? -1 : 1)) : 0;
+                float magnitude = offset != 0 ? Math.abs(offset) : 1.0f;
+                mouseMoveOffset.x = isActionDown ? (binding == Binding.MOUSE_MOVE_LEFT ? -magnitude : magnitude) : 0;
                 updateMouseMoveTimer();
             }
             else if (binding == Binding.MOUSE_MOVE_DOWN || binding == Binding.MOUSE_MOVE_UP) {
-                mouseMoveOffset.y = isActionDown ? (offset != 0 ? offset : (binding == Binding.MOUSE_MOVE_UP ? -1 : 1)) : 0;
+                float magnitude = offset != 0 ? Math.abs(offset) : 1.0f;
+                mouseMoveOffset.y = isActionDown ? (binding == Binding.MOUSE_MOVE_UP ? -magnitude : magnitude) : 0;
                 updateMouseMoveTimer();
             }
             else {

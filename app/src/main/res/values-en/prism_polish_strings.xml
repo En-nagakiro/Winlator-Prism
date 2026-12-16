@@ -281,4 +281,6 @@
     <string name="prism_store_folder_path_label">Folder path</string>
     <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
     <string name="prism_store_folder_apply">Apply Path</string>
+    <string name="prism_cockpit_tile_fg_lsfg">LSFG</string>
+    <string name="prism_sidebar_wfg_frame_generation">WFG Frame Generation</string>
 </resources>

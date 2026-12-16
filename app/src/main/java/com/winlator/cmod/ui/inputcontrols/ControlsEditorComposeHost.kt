@@ -345,6 +345,24 @@ private fun ElementFields(
         RatioSlider(uiStr(R.string.ui_stick_radius), element.stickRadiusRatio, 0.05f, 0.3f,
             { element.stickRadiusRatio = it; canvas.invalidate() }, save)
     }
+    if (type == ControlElement.Type.STICK || type == ControlElement.Type.D_PAD) {
+        OptionalRatioSlider(
+            label = uiStr(R.string.ui_touch_area_width),
+            value = element.touchAreaWidthRatio,
+            minCustom = 0.08f,
+            max = 0.85f,
+            onChange = { element.touchAreaWidthRatio = it; canvas.invalidate() },
+            onFinished = save
+        )
+        OptionalRatioSlider(
+            label = uiStr(R.string.ui_touch_area_height),
+            value = element.touchAreaHeightRatio,
+            minCustom = 0.08f,
+            max = 0.85f,
+            onChange = { element.touchAreaHeightRatio = it; canvas.invalidate() },
+            onFinished = save
+        )
+    }
     Percent(uiStr(R.string.ui_opacity), element.opacity, 1, { element.opacity = it; canvas.invalidate() }, save)
     Text(uiStr(R.string.ui_theme_color), style = MaterialTheme.typography.labelMedium)
     ColorGrid(element.customColor) { element.customColor = it; save() }
@@ -388,6 +406,39 @@ private fun ElementFields(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(uiStr(R.string.ui_move_mouse_cursor_while_dragging), modifier = Modifier.weight(1f))
         AtelierSwitch(checked = element.isMouseMoveMode, onCheckedChange = { element.isMouseMoveMode = it; save() })
+    }
+}
+
+@Composable
+private fun OptionalRatioSlider(
+    label: String,
+    value: Float,
+    minCustom: Float,
+    max: Float,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit
+) {
+    var progress by remember(value) { mutableStateOf(value) }
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (progress <= 0f) uiStr(R.string.ui_default) else "${(progress * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        AtelierSlider(
+            value = progress,
+            onValueChange = {
+                val snapped = if (it < minCustom * 0.5f) 0f
+                else ((it * 100).roundToInt() / 100f).coerceIn(minCustom, max)
+                progress = snapped
+                onChange(snapped)
+            },
+            onValueChangeFinished = onFinished,
+            valueRange = 0f..max
+        )
     }
 }
 

@@ -207,7 +207,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     public ExternalController getController(int deviceId) {
         InputDevice device = InputDevice.getDevice(deviceId);
         if (!ExternalController.isGameController(device)) return null;
-        return getController(device.getDescriptor());
+        return getController(ExternalController.getDeviceDescriptor(device));
     }
 
     @NonNull
@@ -438,6 +438,11 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                         element.setAreaHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
                     if (elementJSONObject.has("stickRadiusRatio"))
                         element.setStickRadiusRatio((float)elementJSONObject.getDouble("stickRadiusRatio"));
+                } else if (element.isFixedDirectionalControl()) {
+                    if (elementJSONObject.has("touchAreaWidthRatio"))
+                        element.setTouchAreaWidthRatio((float)elementJSONObject.getDouble("touchAreaWidthRatio"));
+                    if (elementJSONObject.has("touchAreaHeightRatio"))
+                        element.setTouchAreaHeightRatio((float)elementJSONObject.getDouble("touchAreaHeightRatio"));
                 } else if (element.getType() == ControlElement.Type.TRACKPAD) {
                     if (elementJSONObject.has("widthRatio"))
                         element.setWidthRatio((float)elementJSONObject.getDouble("widthRatio"));
@@ -492,5 +497,99 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         for (ControlElement element : elements) {
             element.applyNormalizedPosition(this);
         }
+        if (!inputControlsView.isEditMode() && inputControlsView.getSafeWidth() > inputControlsView.getSafeHeight()) {
+            resolveShortLandscapeOverlaps(elements, inputControlsView);
+        }
+    }
+
+    private static boolean isCircularControl(ControlElement e) {
+        return e.getType() == ControlElement.Type.STICK
+                || e.getType() == ControlElement.Type.D_PAD
+                || (e.getType() == ControlElement.Type.BUTTON && e.getShape() == ControlElement.Shape.CIRCLE);
+    }
+
+    public static void resolveShortLandscapeOverlaps(List<ControlElement> allElements, InputControlsView view) {
+        ArrayList<ControlElement> visible = new ArrayList<>();
+        for (ControlElement e : allElements) {
+            if (!e.isBackgroundZone() && !e.isInDrawer()) {
+                visible.add(e);
+            }
+        }
+        int count = visible.size();
+        if (count < 2) return;
+
+        int safeLeft = view.getSafeLeft();
+        int safeTop = view.getSafeTop();
+        int safeRight = view.getSafeRight();
+        int safeBottom = view.getSafeBottom();
+        int margin = Math.max(4, Math.round(view.getLayoutUnit() * 0.35f));
+        int minGap = Math.max(4, Math.round(view.getLayoutUnit() * 0.2f));
+
+        for (int pass = 0; pass < 6; pass++) {
+            boolean moved = false;
+            for (int i = 0; i < count; i++) {
+                ControlElement a = visible.get(i);
+                for (int j = i + 1; j < count; j++) {
+                    ControlElement b = visible.get(j);
+                    android.graphics.Rect ra = a.getBoundingBox();
+                    android.graphics.Rect rb = b.getBoundingBox();
+
+                    float pushX = 0f;
+                    float pushY = 0f;
+                    if (isCircularControl(a) && isCircularControl(b)) {
+                        float dx = rb.centerX() - ra.centerX();
+                        float dy = rb.centerY() - ra.centerY();
+                        float dist = (float) Math.hypot(dx, dy);
+                        float touchingDist = (ra.width() + rb.width()) * 0.5f;
+                        if (dist >= touchingDist) continue;
+                        float overlap = (touchingDist + minGap) - dist;
+                        if (dist < 0.001f) {
+                            pushY = overlap * 0.5f;
+                        } else {
+                            pushX = (dx / dist) * overlap * 0.5f;
+                            pushY = (dy / dist) * overlap * 0.5f;
+                        }
+                    } else {
+                        int ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+                        int oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+                        if (ox <= 0 || oy <= 0) continue;
+                        if (oy <= ox) {
+                            float dir = rb.centerY() >= ra.centerY() ? 1f : -1f;
+                            pushY = dir * (oy + minGap) * 0.5f;
+                        } else {
+                            float dir = rb.centerX() >= ra.centerX() ? 1f : -1f;
+                            pushX = dir * (ox + minGap) * 0.5f;
+                        }
+                    }
+
+                    int halfWa = ra.width() / 2;
+                    int halfHa = ra.height() / 2;
+                    int halfWb = rb.width() / 2;
+                    int halfHb = rb.height() / 2;
+
+                    int nextAx = clampCoord(Math.round(a.getX() - pushX), safeLeft + halfWa + margin, safeRight - halfWa - margin);
+                    int nextAy = clampCoord(Math.round(a.getY() - pushY), safeTop + halfHa + margin, safeBottom - halfHa - margin);
+                    int nextBx = clampCoord(Math.round(b.getX() + pushX), safeLeft + halfWb + margin, safeRight - halfWb - margin);
+                    int nextBy = clampCoord(Math.round(b.getY() + pushY), safeTop + halfHb + margin, safeBottom - halfHb - margin);
+
+                    if (nextAx != a.getX() || nextAy != a.getY()) {
+                        a.setX(nextAx);
+                        a.setY(nextAy);
+                        moved = true;
+                    }
+                    if (nextBx != b.getX() || nextBy != b.getY()) {
+                        b.setX(nextBx);
+                        b.setY(nextBy);
+                        moved = true;
+                    }
+                }
+            }
+            if (!moved) break;
+        }
+    }
+
+    private static int clampCoord(int value, int min, int max) {
+        if (min > max) return (min + max) / 2;
+        return Math.max(min, Math.min(max, value));
     }
 }

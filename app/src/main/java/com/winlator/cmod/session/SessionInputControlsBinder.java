@@ -187,6 +187,19 @@ public final class SessionInputControlsBinder {
         return null;
     }
 
+    public static void persistShortcutControlsProfile(@Nullable Shortcut sc, @Nullable ControlsProfile profile) {
+        if (sc == null) return;
+        if (profile != null && profile.id > 0) {
+            sc.putExtra("controlsProfile", String.valueOf(profile.id));
+            String key = profile.getProfileKey();
+            sc.putExtra("prismControlsProfileKey", (key != null && !key.trim().isEmpty()) ? key.trim() : null);
+        } else {
+            sc.putExtra("controlsProfile", null);
+            sc.putExtra("prismControlsProfileKey", null);
+        }
+        sc.saveData();
+    }
+
     public static int resolveSpinnerPositionForProfileId(@Nullable List<ControlsProfile> profiles, int targetProfileId) {
         return ControlsProfile.resolveSpinnerPositionForProfileId(profiles, targetProfileId);
     }
@@ -245,6 +258,7 @@ public final class SessionInputControlsBinder {
 
         if (spInputControlsProfile == null) return;
 
+        final int[] lastProfileSpinnerPos = {0};
         IntConsumer loadProfileSpinnerForId = (targetProfileId) -> {
             ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
             ArrayList<String> profileItems = new ArrayList<>();
@@ -260,6 +274,7 @@ public final class SessionInputControlsBinder {
                     activity, profileItems.toArray(new String[0]), profileLabels);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             spInputControlsProfile.setAdapter(adapter);
+            lastProfileSpinnerPos[0] = selectedPosition;
             spInputControlsProfile.setSelection(selectedPosition, false);
         };
         loadProfileSpinnerForId.accept(inputControlsView.getProfile() != null ? inputControlsView.getProfile().id : 0);
@@ -360,7 +375,16 @@ public final class SessionInputControlsBinder {
         spInputControlsProfile.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                boolean changedByUser = position != lastProfileSpinnerPos[0];
+                lastProfileSpinnerPos[0] = position;
                 applySidebarInputControls.run();
+                Shortcut shortcut = activity.getShortcut();
+                if (changedByUser && shortcut != null) {
+                    ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+                    ControlsProfile chosen = (position > 0 && position - 1 < profiles.size())
+                            ? profiles.get(position - 1) : null;
+                    persistShortcutControlsProfile(shortcut, chosen);
+                }
             }
 
             @Override

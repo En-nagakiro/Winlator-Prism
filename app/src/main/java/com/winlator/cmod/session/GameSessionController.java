@@ -15,6 +15,7 @@ import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.AudioOutputSettings;
 import com.winlator.cmod.core.DefaultVersion;
@@ -234,6 +235,9 @@ public final class GameSessionController {
         Shortcut shortcut = null;
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
+            boolean hasInstalledFex2611 = ContentsManager.hasInstalledContentVersion(
+                    activity, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611");
+            Shortcut.migrateRetiredBundledFexCore(shortcut, hasInstalledFex2611);
             activity.setSessionTarget(container, shortcut);
             if (!SteamLaunch.canLaunch(activity, shortcut)) {
                 Toast.makeText(activity,
@@ -568,6 +572,10 @@ public final class GameSessionController {
         WineStartMenuCreator.create(activity, container);
         WineUtils.createDosdevicesSymlinks(container);
         WineUtils.ensureChineseFontSupport(activity, container);
+        com.winlator.cmod.core.WineAudioCompatPatcher.ensureMsacm32FormatSuggestCompatibility(
+                activity, container, imageFs.getWinePath());
+        com.winlator.cmod.core.WineAudioCompatPatcher.ensureQuartzDirectSoundFocusCompatibility(
+                activity, container, imageFs.getWinePath());
 
         int inputType = container.getInputType();
         if (shortcut != null) {

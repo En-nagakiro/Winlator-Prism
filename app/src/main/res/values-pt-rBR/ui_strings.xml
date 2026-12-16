@@ -149,7 +149,7 @@
   <string name="ui_graphics_driver_options">"Opções do driver gráfico"</string>
   <string name="ui_help">"Ajuda"</string>
   <string name="ui_hide_older_runs">"Ocultar execuções anteriores"</string>
-  <string name="ui_horizontal_mode">"Modo horizontal"</string>
+  <string name="ui_horizontal_mode">"Forçar paisagem"</string>
   <string name="ui_icon_1_s">"Ícone %1$s"</string>
   <string name="ui_import">"Importar"</string>
   <string name="ui_import_lossless_dll">"Importar Lossless.dll"</string>
@@ -162,7 +162,8 @@
   <string name="ui_latest_backup">"Backup mais recente"</string>
   <string name="ui_limits">"Limites"</string>
   <string name="ui_locale_lc_all">"Localidade (LC_ALL)"</string>
-  <string name="ui_lock_screen_orientation">"Bloquear orientação da tela"</string>
+  <string name="ui_lock_screen_orientation">"Bloquear orientação atual"</string>
+  <string name="ui_orientation_auto">"Rotação automática"</string>
   <string name="ui_lossless_dll_ready_1_s">"Lossless.dll pronto · %1$s"</string>
   <string name="ui_manage_installed_versions">"Gerenciar versões instaladas"</string>
   <string name="ui_max_frame_latency">"Latência máxima de quadros"</string>
@@ -255,7 +256,7 @@
   <string name="ui_undo">"Desfazer"</string>
   <string name="ui_use_the_components_bundled_with_winlator_and_configure_everything">"Use os componentes incluídos no Winlator e configure tudo depois."</string>
   <string name="ui_validate_and_benchmark_compatible_vulkan_drivers">"Validar e testar drivers Vulkan compatíveis"</string>
-  <string name="ui_vertical_mode">"Modo vertical"</string>
+  <string name="ui_vertical_mode">"Forçar retrato"</string>
   <string name="ui_video_memory">"Memória de vídeo"</string>
   <string name="ui_video_memory_mb">"Memória de vídeo (MB)"</string>
   <string name="ui_view_details">"Ver detalhes"</string>

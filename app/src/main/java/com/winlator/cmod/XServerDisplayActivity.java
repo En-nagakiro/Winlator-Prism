@@ -242,9 +242,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        boolean handledBySession = inputCoordinator.dispatchGenericMotionEvent(event, sessionController.getWinHandler());
-        boolean handledBySuper = super.dispatchGenericMotionEvent(event);
-        return handledBySession || handledBySuper;
+        if (inputCoordinator.dispatchGenericMotionEvent(event, sessionController.getWinHandler())) {
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override
@@ -345,6 +346,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
 
     public void setSidebarFullscreenStretched(boolean stretch) {
         displayBinder.setSidebarFullscreenStretched(stretch, inputCoordinator.getTouchpadView());
+    }
+
+    public static int resolvePersistedDisplayMode(Shortcut shortcut, Container container, boolean softStretchSupported) {
+        return DisplaySurfaceBinder.resolvePersistedDisplayMode(shortcut, container, softStretchSupported);
+    }
+
+    public static void persistSidebarDisplayMode(Shortcut shortcut, Container container, int mode) {
+        DisplaySurfaceBinder.persistSidebarDisplayMode(shortcut, container, mode);
+    }
+
+    public static void persistShortcutControlsProfile(com.winlator.cmod.container.Shortcut sc, com.winlator.cmod.inputcontrols.ControlsProfile profile) {
+        com.winlator.cmod.session.SessionInputControlsBinder.persistShortcutControlsProfile(sc, profile);
+    }
+
+    public String getSidebarFrameGenerationEngine() {
+        return displayBinder.getSidebarFrameGenerationEngine(container, shortcut);
     }
 
     public void setSidebarDisplayMode(int mode) {

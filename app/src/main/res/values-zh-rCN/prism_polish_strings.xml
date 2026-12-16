@@ -281,4 +281,6 @@
     <string name="prism_store_folder_path_label">目录路径</string>
     <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
     <string name="prism_store_folder_apply">应用路径</string>
+    <string name="prism_cockpit_tile_fg_lsfg">LSFG 补帧</string>
+    <string name="prism_sidebar_wfg_frame_generation">WFG 帧生成</string>
 </resources>

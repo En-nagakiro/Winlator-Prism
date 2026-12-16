@@ -213,33 +213,11 @@ public final class SessionLifecycleAndCrashHandler {
         }
     }
 
-    public void createNotificationChannel() {
-        String name = "Winlator";
-        String description = UiStrings.get(R.string.ui_winlator_xserver_messages);
-        int importance = NotificationManager.IMPORTANCE_HIGH;
-        NotificationChannel channel = new NotificationChannel(NOTIFICATION_CHANNEL_ID, name, importance);
-        channel.setDescription(description);
-        NotificationManager notificationManager = activity.getSystemService(NotificationManager.class);
-        if (notificationManager != null) {
-            notificationManager.createNotificationChannel(channel);
-        }
-    }
-
     public void showSessionNotification() {
-        createNotificationChannel();
-        Intent notificationIntent = new Intent(activity, XServerDisplayActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-                activity, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(activity, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_ab_gear_0011)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running, do not kill or swipe this notification")
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(false)
-                .setOngoing(true)
-                .addAction(R.drawable.icon_exit, "Exit", NotificationService.exitPendingIntent(activity));
-        NotificationManagerCompat.from(activity).notify(NOTIFICATION_ID, builder.build());
+        // Keep a single localized foreground notification managed by NotificationService
+        // (including direct shortcut launches that bypass MainActivity) and clear any legacy ID.
+        NotificationManagerCompat.from(activity).cancel(NOTIFICATION_ID);
+        NotificationService.ensureStarted(activity);
     }
 
     public static boolean shouldSuspendGuestOnPause(@Nullable Shortcut shortcut) {

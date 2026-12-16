@@ -323,7 +323,9 @@ public final class SessionHudAndSidebarCoordinator {
         View btItemToggleFullscreen = activity.findViewById(R.id.BTItemToggleFullscreen);
         if (btItemToggleFullscreen != null) {
             btItemToggleFullscreen.setOnClickListener(v -> {
-                displayBinder.toggleFullscreen(callbacks.getTouchpadView());
+                displayBinder.setSidebarDisplayMode(
+                        displayBinder.isSidebarFullscreenStretched() ? 0 : 1,
+                        callbacks.getTouchpadView());
                 closeDrawers();
             });
         }

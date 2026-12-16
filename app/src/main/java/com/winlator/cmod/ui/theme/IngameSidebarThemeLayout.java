@@ -154,8 +154,7 @@ public class IngameSidebarThemeLayout extends FrameLayout {
         flattenSection(frameGen);
 
         View savePreset = findViewById(R.id.BTSaveGraphicsPreset);
-        insertSectionLabelBefore(savePreset, ctx.getString(R.string.prism_sb_presets));
-        compactActionRow(savePreset);
+        if (savePreset != null) savePreset.setVisibility(View.GONE);
 
         View hudStyle = findViewById(R.id.LLHudStyleRow);
         if (hudStyle != null && hudStyle.getParent() instanceof LinearLayout) {

@@ -259,11 +259,13 @@ private fun Sidebar(state: ModernSidebarController) {
             state.liveTelemetry = state.activity.sidebarLiveTelemetrySnapshot
             val swFg = state.activity.findViewById<CompoundButton>(R.id.SWEnableFrameGen)
             val swHud = state.activity.findViewById<CompoundButton>(R.id.SWHudMaster)
+            val isLsfgEngine = state.activity.sidebarFrameGenerationEngine.equals("lsfg", ignoreCase = true)
             val sig = (if (swFg?.isChecked == true) 1 else 0) or
                 ((if (swFg?.isEnabled == true) 1 else 0) shl 1) or
                 ((if (swHud?.isChecked == true) 1 else 0) shl 2) or
                 ((if (swHud?.isEnabled == true) 1 else 0) shl 3) or
-                (state.activity.sidebarPointerMode shl 4)
+                (state.activity.sidebarPointerMode shl 4) or
+                ((if (isLsfgEngine) 1 else 0) shl 8)
             if (lastSyncSig != -1 && sig != lastSyncSig) {
                 state.revision++
             }
@@ -858,6 +860,7 @@ private fun CockpitQuickToggleRow(
     val swFg = state.activity.findViewById<CompoundButton>(R.id.SWEnableFrameGen)
     val fgEnabled = swFg != null && (llFg == null || llFg.visibility == View.VISIBLE) && swFg.isEnabled
     val fgActive = fgEnabled && swFg?.isChecked == true
+    val fgLabelRes = resolveFrameGenTileLabelRes(state.activity.sidebarFrameGenerationEngine)
 
     val directTouchActive = state.activity.sidebarPointerMode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH
 
@@ -877,7 +880,7 @@ private fun CockpitQuickToggleRow(
         ) {
             CockpitQuickTile(
                 icon = Icons.Outlined.AutoAwesome,
-                label = uiStr(R.string.prism_cockpit_tile_fg),
+                label = uiStr(fgLabelRes),
                 active = fgActive,
                 enabled = fgEnabled,
                 showStatusDot = true,
@@ -1200,12 +1203,13 @@ private fun LegacyFields(
         if (view is TextView && view.id == View.NO_ID &&
             listOf(heading, uiStr(R.string.ui_rendering), uiStr(R.string.ui_display_and_effects), uiStr(R.string.sidebar_controls), "HUD")
                 .any { view.text.toString().trim().equals(it, ignoreCase = true) }) continue
-        if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch || view.id == R.id.SWRelativeMouse) continue
-        val isMixedContainer = view is ViewGroup && view.tag != "winz-hud-options-v2" && view.tag !is FpsLimiterControl && view !is FpsLimiterControl && !view.hasOnClickListeners() && !isSidebarAdvancedView(panelId, view)
+        if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch || view.id == R.id.SWRelativeMouse || view.id == R.id.BTSaveGraphicsPreset) continue
+        val isMixedContainer = view is ViewGroup && view.tag != "winz-hud-options-v2" && view.id != R.id.LLSubReshade && view.tag !is FpsLimiterControl && view !is FpsLimiterControl && !view.hasOnClickListeners() && !isSidebarAdvancedView(panelId, view)
         if (filterMode == 1 && isSidebarAdvancedView(panelId, view)) continue
         if (filterMode == 2 && !isMixedContainer && !isSidebarAdvancedView(panelId, view)) continue
         when {
             view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh, tokens)
+            view.id == R.id.LLSubReshade && view is ViewGroup -> ReshadeSidebarCard(view, revision, refresh, tokens)
             view.tag is FpsLimiterControl -> NativeBlock(view.tag as View, active)
             view is FpsLimiterControl -> NativeBlock(view, active)
             view is CompoundButton -> {
@@ -1339,6 +1343,123 @@ private fun LegacyFields(
                 if (isSidebarAdvancedView(panelId, view)) 0 else filterMode,
                 tokens
             )
+        }
+    }
+}
+
+internal fun resolveFrameGenTileLabelRes(engine: String?): Int =
+    if (engine.equals("lsfg", ignoreCase = true)) R.string.prism_cockpit_tile_fg_lsfg
+    else R.string.prism_cockpit_tile_fg
+
+@Composable
+private fun ReshadeSidebarCard(
+    group: ViewGroup,
+    revision: Int,
+    refresh: () -> Unit,
+    tokens: PrismVisualTokens
+) {
+    @Suppress("UNUSED_VARIABLE") val snap = revision
+    val spinner = group.findViewById<Spinner>(R.id.SPReshadeEffect) ?: return
+    val strengthBar = group.findViewById<android.widget.SeekBar>(R.id.SBReshadeStrength)
+    val adapter = spinner.adapter
+    if (adapter == null || adapter.count <= 0) return
+
+    val options = (0 until adapter.count).map { adapter.getItem(it).toString() }
+    val selectedIdx = spinner.selectedItemPosition.coerceIn(0, options.lastIndex)
+    var expanded by remember(spinner) { mutableStateOf(false) }
+    var strength by remember(strengthBar, revision) {
+        mutableFloatStateOf((strengthBar?.progress ?: 65).toFloat())
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ReShade",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = uiStr(R.string.sidebar_effect),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = spinner.isEnabled,
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (tokens.isLight) 0.72f else 0.36f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) {
+                    Text(
+                        options.getOrElse(selectedIdx) { options.first() },
+                        Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                DropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
+                    options.forEachIndexed { index, text ->
+                        DropdownMenuItem(text = { Text(text) }, onClick = {
+                            expanded = false
+                            if (index != spinner.selectedItemPosition) {
+                                spinner.setSelection(index, false)
+                                spinner.onItemSelectedListener?.onItemSelected(spinner, null, index, adapter.getItemId(index))
+                                refresh()
+                            }
+                        })
+                    }
+                }
+            }
+            if (selectedIdx > 0 && strengthBar != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = uiStr(R.string.sidebar_strength),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${strength.toInt()}%",
+                        style = MaterialTheme.typography.labelMedium.technicalMonospace(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                AtelierSlider(
+                    value = strength.coerceIn(0f, strengthBar.max.toFloat().coerceAtLeast(1f)),
+                    onValueChange = {
+                        strength = it
+                        strengthBar.progress = it.toInt()
+                    },
+                    onValueChangeFinished = refresh,
+                    valueRange = 0f..strengthBar.max.toFloat().coerceAtLeast(1f),
+                    enabled = strengthBar.isEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

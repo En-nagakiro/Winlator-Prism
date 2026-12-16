@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.FileUtils
@@ -46,15 +47,23 @@ internal val containerComponentRowsV2 = listOf(
     "vcrun2010" to "Visual C++ 2010"
 )
 
+internal fun resolvePreferredContainerDriver(context: Context): String {
+    runCatching { AdrenotoolsManager(context).ensureDriverLibrary(DefaultVersion.WRAPPER_ADRENO) }
+    return if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)) {
+        DefaultVersion.WRAPPER_ADRENO
+    } else DefaultVersion.WRAPPER
+}
+
+internal fun shouldSkipOpenGlDefaultAutoSwitch(isEditingExisting: Boolean, extraFlag: String?): Boolean =
+    isEditingExisting || extraFlag == "1"
+
 internal class ContainerEditorStateV2(
     context: Context,
     manager: ContainerManager,
     contents: ContentsManager,
     val editing: Container?
 ) {
-    private val preferredDriver = if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)) {
-        DefaultVersion.WRAPPER_ADRENO
-    } else DefaultVersion.WRAPPER
+    private val preferredDriver = resolvePreferredContainerDriver(context)
 
     var runtime by mutableStateOf(editing?.wineVersion.orEmpty())
     var name by mutableStateOf(editing?.name ?: "Container-${manager.nextContainerId}")
@@ -198,7 +207,9 @@ internal class ContainerEditorStateV2(
     }
 
     var startup by mutableIntStateOf(editing?.startupSelection?.toInt() ?: Container.STARTUP_SELECTION_ESSENTIAL.toInt())
-    var openGlDefaultInitialized by mutableStateOf((editing?.getExtra("openGlDefaultInitialized", "0") ?: "0") == "1")
+    var openGlDefaultInitialized by mutableStateOf(
+        shouldSkipOpenGlDefaultAutoSwitch(editing != null, editing?.getExtra("openGlDefaultInitialized", "0"))
+    )
     private val initialEnvVars = cleanContainerEnvironment(editing?.envVars ?: envPut(Container.DEFAULT_ENV_VARS, "DXVK_HUD", null)).let {
         if (envValue(it, "FD_MESA_DEBUG").isNullOrBlank()) envPut(it, "FD_MESA_DEBUG", "hiprio,sysmem") else it
     }

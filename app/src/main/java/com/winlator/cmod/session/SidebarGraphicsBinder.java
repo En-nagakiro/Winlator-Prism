@@ -155,8 +155,9 @@ public final class SidebarGraphicsBinder {
         Switch swEnableFrameGen = activity.findViewById(R.id.SWEnableFrameGen);
         if (swEnableFrameGen != null && vkRenderer != null) {
             swEnableFrameGen.setTag(null);
-            swEnableFrameGen.setText("wfg".equals(vkRenderer.getFrameGenerationEngine())
-                    ? "WFG Frame Generation" : activity.getString(R.string.sidebar_lsfg_frame_generation));
+            swEnableFrameGen.setText("wfg".equalsIgnoreCase(vkRenderer.getFrameGenerationEngine())
+                    ? activity.getString(R.string.prism_sidebar_wfg_frame_generation)
+                    : activity.getString(R.string.sidebar_lsfg_frame_generation));
         }
 
         bindFpsLimiter(renderer, isVulkanRenderer);
@@ -178,7 +179,10 @@ public final class SidebarGraphicsBinder {
         setVisibilityIfPresent(R.id.LLFrameGenOptions, vis);
         setVisibilityIfPresent(R.id.SPColorMode, View.GONE);
         setVisibilityIfPresent(R.id.LLStandardOptions, vis);
-        setVisibilityIfPresent(R.id.BTSaveGraphicsPreset, vis);
+        setVisibilityIfPresent(R.id.BTSaveGraphicsPreset, View.GONE);
+        if (!isVulkanRenderer) {
+            setVisibilityIfPresent(R.id.LLUpscalerModeRow, View.GONE);
+        }
     }
 
     private void setVisibilityIfPresent(int viewId, int visibility) {
@@ -479,6 +483,7 @@ public final class SidebarGraphicsBinder {
 
     private boolean bindUpscalerAndSharpness(@NonNull VulkanRendererControls vkRenderer) {
         Switch swEnableFSR = activity.findViewById(R.id.SWEnableFSR);
+        View llUpscalerModeRow = activity.findViewById(R.id.LLUpscalerModeRow);
         Spinner spUpscalerMode = activity.findViewById(R.id.SPUpscalerMode);
         SeekBar sbSharpness = activity.findViewById(R.id.SBSharpness);
 
@@ -530,6 +535,9 @@ public final class SidebarGraphicsBinder {
 
         if (swEnableFSR != null) {
             swEnableFSR.setChecked(fsrOn);
+            if (llUpscalerModeRow != null) {
+                llUpscalerModeRow.setVisibility(fsrOn ? View.VISIBLE : View.GONE);
+            }
             if (spUpscalerMode != null) {
                 spUpscalerMode.setVisibility(fsrOn ? View.VISIBLE : View.GONE);
             }
@@ -537,6 +545,9 @@ public final class SidebarGraphicsBinder {
                     ? (spUpscalerMode != null ? spUpscalerMode.getSelectedItemPosition() + 2 : 2)
                     : baseFilterMode);
             swEnableFSR.setOnCheckedChangeListener((btn, checked) -> {
+                if (llUpscalerModeRow != null) {
+                    llUpscalerModeRow.setVisibility(checked ? View.VISIBLE : View.GONE);
+                }
                 if (spUpscalerMode != null) {
                     spUpscalerMode.setVisibility(checked ? View.VISIBLE : View.GONE);
                 }

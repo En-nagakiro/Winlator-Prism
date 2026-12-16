@@ -456,9 +456,21 @@ public final class SessionInputCoordinator {
     }
 
     public boolean dispatchGenericMotionEvent(@NonNull MotionEvent event, @Nullable WinHandler winHandler) {
-        boolean handledByWinHandler = winHandler != null && winHandler.onGenericMotionEvent(event);
-        boolean handledByTouchpadView = touchpadView != null && touchpadView.onExternalMouseEvent(event);
-        return handledByWinHandler || handledByTouchpadView;
+        boolean handledByInputControls = false;
+        boolean handledByWinHandler = false;
+        boolean handledByTouchpadView = false;
+
+        InputControlsView inputControlsView = controlsBinder.getInputControlsView();
+        if (inputControlsView != null && ExternalController.isJoystickDevice(event)) {
+            handledByInputControls = inputControlsView.onGenericMotionEvent(event);
+        }
+        if (!handledByInputControls && winHandler != null) {
+            handledByWinHandler = winHandler.onGenericMotionEvent(event);
+        }
+        if (!handledByInputControls && !handledByWinHandler && touchpadView != null) {
+            handledByTouchpadView = touchpadView.onExternalMouseEvent(event);
+        }
+        return handledByInputControls || handledByWinHandler || handledByTouchpadView;
     }
 
     public static boolean isSidebarKey(@NonNull KeyEvent event) {

@@ -65,8 +65,10 @@ public class ReshadeSidebarPanelView extends FrameLayout {
         final View root = getRootView();
         Spinner spinner = findViewById(R.id.SPReshadeEffect);
         if (spinner != null) {
+            String[] localizedEffects = EFFECTS.clone();
+            localizedEffects[0] = getContext().getString(R.string.ui_off);
             ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                    getContext(), android.R.layout.simple_spinner_item, EFFECTS);
+                    getContext(), android.R.layout.simple_spinner_item, localizedEffects);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             spinner.setAdapter(adapter);
             spinner.setSelection(0, false);

@@ -268,4 +268,6 @@
     <string name="prism_store_folder_path_label">Caminho da pasta</string>
     <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
     <string name="prism_store_folder_apply">Aplicar caminho</string>
+    <string name="prism_cockpit_tile_fg_lsfg">LSFG</string>
+    <string name="prism_sidebar_wfg_frame_generation">Geração de Quadros WFG</string>
 </resources>

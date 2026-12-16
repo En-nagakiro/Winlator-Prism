@@ -304,17 +304,17 @@ public final class DisplaySurfaceBinder {
             @Nullable Shortcut shortcut,
             @Nullable TouchpadView touchpadView) {
         if (xServerView == null) return;
-        String shortcutFullscreenStretched = shortcut != null ? shortcut.getExtra("fullscreenStretched") : null;
-        boolean shouldStretch = false;
-        if (shortcut != null && shortcutFullscreenStretched != null) {
-            shouldStretch = shortcutFullscreenStretched.equals("1");
-        } else if (container != null && container.isFullscreenStretched()) {
-            shouldStretch = true;
-        }
-        if (shouldStretch) {
+        int persistedDisplayMode = resolvePersistedDisplayMode(shortcut, container, isSidebarSoftStretchSupported());
+        if (persistedDisplayMode != 0) {
+            if (persistedDisplayMode == 2 && xServerView instanceof VulkanRendererControls) {
+                ((VulkanRendererControls) xServerView).setStretchMode(1);
+                softStretchEnabled = true;
+            }
             xServerView.toggleFullscreen();
             if (touchpadView != null) touchpadView.toggleFullscreen();
         }
+        View initSoftButton = activity.findViewById(R.id.BTItemSoftStretch);
+        if (initSoftButton != null) initSoftButton.setSelected(softStretchEnabled);
     }
 
     public void applyImmersiveDisplayBounds() {
@@ -405,6 +405,55 @@ public final class DisplaySurfaceBinder {
         setSidebarDisplayMode(stretch ? 1 : 0, touchpadView);
     }
 
+    public static int resolvePersistedDisplayMode(
+            @Nullable Shortcut shortcut,
+            @Nullable Container container,
+            boolean softStretchSupported) {
+        boolean stretch = false;
+        String shortcutStretch = shortcut != null ? shortcut.getExtra("fullscreenStretched", null) : null;
+        if (shortcutStretch != null && !shortcutStretch.isEmpty()) {
+            stretch = "1".equals(shortcutStretch);
+        } else if (container != null) {
+            stretch = container.isFullscreenStretched();
+        }
+        if (!stretch) return 0;
+
+        boolean soft = false;
+        String shortcutSoft = shortcut != null ? shortcut.getExtra("softStretch", null) : null;
+        if (shortcutSoft != null && !shortcutSoft.isEmpty()) {
+            soft = "1".equals(shortcutSoft);
+        } else if (container != null) {
+            soft = "1".equals(container.getExtra("softStretch", "0"));
+        }
+        return (soft && softStretchSupported) ? 2 : 1;
+    }
+
+    public static void persistSidebarDisplayMode(
+            @Nullable Shortcut shortcut,
+            @Nullable Container container,
+            int mode) {
+        boolean fullscreen = mode != 0;
+        boolean soft = mode == 2;
+        if (shortcut != null) {
+            shortcut.putExtra("fullscreenStretched", fullscreen ? "1" : "0");
+            shortcut.putExtra("softStretch", soft ? "1" : "0");
+            shortcut.saveData();
+        } else if (container != null) {
+            container.setFullscreenStretched(fullscreen);
+            container.putExtra("softStretch", soft ? "1" : "0");
+            container.saveData();
+        }
+    }
+
+    public String getSidebarFrameGenerationEngine(@Nullable Container container, @Nullable Shortcut shortcut) {
+        if (xServerView instanceof VulkanRendererControls) {
+            String active = ((VulkanRendererControls) xServerView).getFrameGenerationEngine();
+            if (active != null && !active.trim().isEmpty()) return active.trim();
+        }
+        String containerEngine = container != null ? container.getExtra("frameGenEngine", "wfg") : "wfg";
+        return shortcut != null ? shortcut.getExtra("frameGenEngine", containerEngine) : containerEngine;
+    }
+
     public void setSidebarDisplayMode(int mode, @Nullable TouchpadView touchpadView) {
         if (xServerView == null || mode < 0 || mode > 2
                 || (mode == 2 && !isSidebarSoftStretchSupported())) return;
@@ -420,6 +469,7 @@ public final class DisplaySurfaceBinder {
         }
         View softButton = activity.findViewById(R.id.BTItemSoftStretch);
         if (softButton != null) softButton.setSelected(newSoft);
+        persistSidebarDisplayMode(activity.getShortcut(), activity.getContainer(), mode);
     }
 
     public void toggleFullscreen(@Nullable TouchpadView touchpadView) {
