@@ -137,7 +137,12 @@ class SteamActivity : ImmersiveSteamActivity() {
                             if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(uiStr(R.string.steam_ui_sign_in))
                         }
                     }
-                    if (state.authError.isNotEmpty()) Text(steamStatusText(state.authError), color = MaterialTheme.colorScheme.error)
+                    if (state.authError.isNotEmpty()) {
+                        Text(steamStatusText(state.authError), color = MaterialTheme.colorScheme.error)
+                        SteamDiagnosticHintBanner(rawError = state.authError)
+                    } else if (!state.gameActive && !state.ready && !state.busy && state.status.isNotBlank()) {
+                        SteamDiagnosticHintBanner(rawError = state.status)
+                    }
                     Text(steamStatusText(state.status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!state.gameActive && !state.ready && !state.busy) TextButton(onClick = { SteamSession.reconnect() }) { Text(uiStr(R.string.steam_ui_reconnect)) }
                     if (!qr && (state.busy || state.guard.isNotEmpty())) TextButton(onClick = { SteamSession.cancelLogin() }) { Text(uiStr(R.string.steam_ui_cancel_login)) }

@@ -134,11 +134,7 @@ public final class RuntimeAssetExtractor {
             WineD3DConfigParser.setEnvVars(FileUtils.readString(context, "gpu_cards.json"), dxwrapperConfig, envVars);
         }
 
-        boolean useDRI3 = preferences.getBoolean("use_dri3", true);
-        if (!useDRI3) {
-            envVars.mergeTokens("MESA_VK_WSI_DEBUG", "sw", ",");
-        }
-
+        // DRI3 is mandatory on native X++; keep hardware WSI path always active.
         envVars.put("VK_ICD_FILENAMES", imageFs.getShareDir() + "/vulkan/icd.d/wrapper_icd.aarch64.json");
 
         // Refresh existing containers that may have received the CI-repacked

@@ -245,4 +245,95 @@ class PrismSupportNoticeAndStartPageTest {
         assertEquals(R.string.prism_cockpit_tile_fg, resolveFrameGenTileLabelRes(null))
         assertEquals(R.string.prism_cockpit_tile_fg, resolveFrameGenTileLabelRes(""))
     }
+
+    @Test
+    fun supportNotice_splitsHeadlinesAcrossChineseAndAsciiColons() {
+        assertEquals("单个游戏适配" to "自行排查。", splitNoticeLine("单个游戏适配：自行排查。"))
+        assertEquals("Per-game tuning" to "self-service.", splitNoticeLine("Per-game tuning: self-service."))
+        assertEquals("" to "No colon line", splitNoticeLine("No colon line"))
+    }
+
+    @Test
+    fun controllerDiagnostics_prioritizesXinputAccessibilityAndDevicePresence() {
+        val globalOff = com.winlator.cmod.ui.inputcontrols.PrismControllerDiagnostics.evaluate(
+            connectedNames = listOf("Xbox Wireless Controller"),
+            accessibilityLabels = listOf("AutoClicker"),
+            globalXinputDisabled = true,
+            targetXinputDisabled = true
+        )
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerHealthLevel.WARNING, globalOff.level)
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerIssueKind.GLOBAL_XINPUT_DISABLED, globalOff.issue)
+
+        val targetOff = com.winlator.cmod.ui.inputcontrols.PrismControllerDiagnostics.evaluate(
+            connectedNames = listOf("Xbox Wireless Controller"),
+            accessibilityLabels = listOf("AutoClicker"),
+            globalXinputDisabled = false,
+            targetXinputDisabled = true
+        )
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerIssueKind.TARGET_XINPUT_DISABLED, targetOff.issue)
+
+        val a11yConflict = com.winlator.cmod.ui.inputcontrols.PrismControllerDiagnostics.evaluate(
+            connectedNames = listOf("Xbox Wireless Controller"),
+            accessibilityLabels = listOf("GKD", "GKD"),
+            globalXinputDisabled = false,
+            targetXinputDisabled = false
+        )
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerHealthLevel.WARNING, a11yConflict.level)
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerIssueKind.ACCESSIBILITY_CONFLICT, a11yConflict.issue)
+        assertEquals(listOf("GKD"), a11yConflict.accessibilityLabels)
+
+        val noDevice = com.winlator.cmod.ui.inputcontrols.PrismControllerDiagnostics.evaluate(
+            connectedNames = emptyList(),
+            accessibilityLabels = emptyList(),
+            globalXinputDisabled = false,
+            targetXinputDisabled = false
+        )
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerHealthLevel.NO_CONTROLLER, noDevice.level)
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerIssueKind.NO_DEVICE, noDevice.issue)
+
+        val ready = com.winlator.cmod.ui.inputcontrols.PrismControllerDiagnostics.evaluate(
+            connectedNames = listOf("DualSense Wireless Controller"),
+            accessibilityLabels = emptyList(),
+            globalXinputDisabled = false,
+            targetXinputDisabled = false
+        )
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerHealthLevel.READY, ready.level)
+        assertEquals(com.winlator.cmod.ui.inputcontrols.ControllerIssueKind.NONE, ready.issue)
+    }
+
+    @Test
+    fun steamDiagnostics_classifiesNetworkAuthDiskCdnAndZeroSpeedStall() {
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.NONE,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify("", stalledZeroSpeed = false)
+        )
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.NETWORK_TIMEOUT,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify(null, stalledZeroSpeed = true)
+        )
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.NETWORK_TIMEOUT,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify("Connection timed out during TLS handshake")
+        )
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.AUTH_OR_GUARD,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify("Login failed: InvalidPassword or Steam Guard expired")
+        )
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.DISK_OR_PERMISSION,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify("Download failed: No space left on device (ENOSPC)")
+        )
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.REGION_OR_CDN,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify("Download failed: CDN manifest HTTP 503")
+        )
+        assertEquals(
+            com.winlator.cmod.steam.SteamDiagnosticCategory.GENERIC,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.classify("Unexpected internal error")
+        )
+        assertEquals(
+            R.string.prism_steam_diag_network,
+            com.winlator.cmod.steam.PrismSteamDiagnostics.hintRes(com.winlator.cmod.steam.SteamDiagnosticCategory.NETWORK_TIMEOUT)
+        )
+    }
 }

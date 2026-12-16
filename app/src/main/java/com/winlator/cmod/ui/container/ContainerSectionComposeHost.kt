@@ -418,6 +418,7 @@ private fun ContainerSectionScreen(
                 SettingsGroup {
                     when (section) {
                         1 -> {
+                            val expertMode = com.winlator.cmod.ui.settings.rememberExpertModeEnabled()
                             ChoiceSetting(
                                 Icons.Outlined.DesktopWindows,
                                 uiStr(R.string.ui_renderer),
@@ -428,42 +429,39 @@ private fun ContainerSectionScreen(
                                 surfaceFormat = if (it == "DisplayX") "rgba8" else "bgra8"
                                 if (it == "EGL" && filterMode > 1) filterMode = 0
                             }
-                            GroupDivider()
-                            ChoiceSetting(Icons.Outlined.Tune, uiStr(R.string.ui_surface_format),
-                                if (surfaceFormat == "bgra8") "BGRA" else "RGBA", arrayOf("RGBA", "BGRA")) {
-                                surfaceFormat = if (it == "BGRA") "bgra8" else "rgba8"
-                            }
-                            GroupDivider()
-                            ActionSetting(
-                                Icons.Outlined.Tune,
-                                uiStr(R.string.ui_renderer_options),
-                                uiStr(R.string.ui_present_mode_driver_filter_and_color_channels),
-                                expanded = rendererOptionsExpanded
-                            ) { rendererOptionsExpanded = !rendererOptionsExpanded }
-                            if (rendererOptionsExpanded && renderer == "DisplayX") {
-                                Column(Modifier.padding(start = 65.dp, end = 12.dp, bottom = 10.dp)) {
-                                    InlineChoice(uiStr(R.string.ui_displayx_backend), if (displayXBypass) "DisplayX+" else "X11", arrayOf("X11", "DisplayX+")) { displayXBypass = it == "DisplayX+" }
-                                    ToggleSetting(uiStr(R.string.ui_performance_mode), displayXPerformance) { displayXPerformance = it }
-                                    ToggleSetting(uiStr(R.string.ui_present_at_refresh_rate), displayXRefresh) { displayXRefresh = it }
-                                    InlineChoice(uiStr(R.string.ui_present_mode), displayXMode, arrayOf("auto", "mailbox", "fifo")) { displayXMode = it }
-                                    if (displayXBypass) {
-                                    InlineChoice(uiStr(R.string.ui_dynamic_range), displayXRange.uppercase(), arrayOf("SDR", "HDR")) { displayXRange = it.lowercase() }
+                            if (expertMode) {
+                                GroupDivider()
+                                ActionSetting(
+                                    Icons.Outlined.Tune,
+                                    uiStr(R.string.ui_renderer_options),
+                                    uiStr(R.string.ui_present_mode_driver_filter_and_color_channels),
+                                    expanded = rendererOptionsExpanded
+                                ) { rendererOptionsExpanded = !rendererOptionsExpanded }
+                                if (rendererOptionsExpanded && renderer == "DisplayX") {
+                                    Column(Modifier.padding(start = 65.dp, end = 12.dp, bottom = 10.dp)) {
+                                        InlineChoice(uiStr(R.string.ui_displayx_backend), if (displayXBypass) "DisplayX+" else "X11", arrayOf("X11", "DisplayX+")) { displayXBypass = it == "DisplayX+" }
+                                        ToggleSetting(uiStr(R.string.ui_performance_mode), displayXPerformance) { displayXPerformance = it }
+                                        ToggleSetting(uiStr(R.string.ui_present_at_refresh_rate), displayXRefresh) { displayXRefresh = it }
+                                        InlineChoice(uiStr(R.string.ui_present_mode), displayXMode, arrayOf("auto", "mailbox", "fifo")) { displayXMode = it }
+                                        if (displayXBypass) {
+                                            InlineChoice(uiStr(R.string.ui_dynamic_range), displayXRange.uppercase(), arrayOf("SDR", "HDR")) { displayXRange = it.lowercase() }
+                                        }
                                     }
+                                } else if (rendererOptionsExpanded) {
+                                    RendererOptionsPanel(
+                                        nativeRenderer = !renderer.equals("Vulkan", true),
+                                        presentMode = presentMode,
+                                        onPresentMode = { presentMode = it },
+                                        driverEntries = rendererDriverEntries,
+                                        driverIds = rendererDriverIds,
+                                        driverId = rendererDriverId,
+                                        onDriverId = { rendererDriverId = it },
+                                        filterMode = filterMode,
+                                        onFilterMode = { filterMode = it },
+                                        swapRB = swapRB,
+                                        onSwapRB = { swapRB = it }
+                                    )
                                 }
-                            } else if (rendererOptionsExpanded) {
-                                RendererOptionsPanel(
-                                    nativeRenderer = !renderer.equals("Vulkan", true),
-                                    presentMode = presentMode,
-                                    onPresentMode = { presentMode = it },
-                                    driverEntries = rendererDriverEntries,
-                                    driverIds = rendererDriverIds,
-                                    driverId = rendererDriverId,
-                                    onDriverId = { rendererDriverId = it },
-                                    filterMode = filterMode,
-                                    onFilterMode = { filterMode = it },
-                                    swapRB = swapRB,
-                                    onSwapRB = { swapRB = it }
-                                )
                             }
                             GroupDivider()
                             ChoiceSetting(Icons.Outlined.Memory, uiStr(R.string.screen_size), screen, screenEntries) { screen = it }

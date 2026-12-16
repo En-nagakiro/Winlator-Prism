@@ -264,6 +264,9 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                             trailing = if (connectedCount > 0) "${uiStr(R.string.prism_ctrl_connected_badge)} $connectedCount" else null
                         )
                     }
+                    item("controllers-health") {
+                        PrismControllerHealthCard()
+                    }
                     item("controllers-group") {
                         ExternalControllersGroupCard(
                             controllers = model.controllers,
@@ -292,6 +295,9 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                         title = uiStr(R.string.ui_external_controllers),
                         trailing = if (connectedCount > 0) "${uiStr(R.string.prism_ctrl_connected_badge)} $connectedCount" else null
                     )
+                }
+                item("controllers-health") {
+                    PrismControllerHealthCard()
                 }
                 item("controllers-group") {
                     ExternalControllersGroupCard(

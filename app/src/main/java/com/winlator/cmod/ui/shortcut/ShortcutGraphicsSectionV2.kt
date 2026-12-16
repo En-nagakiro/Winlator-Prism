@@ -24,6 +24,7 @@ import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
 import com.winlator.cmod.ui.settings.isTurnipDriver
 import com.winlator.cmod.ui.settings.normalizeResolution
+import com.winlator.cmod.ui.settings.rememberExpertModeEnabled
 import com.winlator.cmod.ui.uiStr
 
 @Suppress("LongParameterList")
@@ -37,6 +38,7 @@ internal fun ShortcutGraphicsSectionV2(
     installDriver: (DriverOption) -> Unit,
     context: Context
 ) {
+    val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
             var customScreenSelected by remember(s) {
@@ -72,16 +74,6 @@ internal fun ShortcutGraphicsSectionV2(
                 if (it == "EGL" && s.filterMode > 1) s.filterMode = 0
                 s.saveRenderer()
             }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.ui_surface_format),
-                if (s.surfaceFormat == "bgra8") "BGRA" else "RGBA",
-                listOf("RGBA", "BGRA"),
-                hint = uiStr(R.string.prism_adv_hint_surface_format)
-            ) {
-                s.surfaceFormat = if (it == "BGRA") "bgra8" else "rgba8"
-                s.saveRenderer()
-            }
             if (s.renderer == "DisplayX") {
                 SettingsDivider()
                 SettingChoice(
@@ -93,33 +85,35 @@ internal fun ShortcutGraphicsSectionV2(
                     s.trueDisplayX = it == "DisplayX+"
                     s.saveRenderer()
                 }
-                SettingsDivider()
-                SettingToggle(
-                    uiStr(R.string.ui_performance_mode),
-                    s.displayXPerformanceMode,
-                    hint = uiStr(R.string.prism_adv_hint_dx_perf)
-                ) {
-                    s.displayXPerformanceMode = it
-                    s.saveRenderer()
-                }
-                SettingsDivider()
-                SettingToggle(
-                    uiStr(R.string.ui_present_at_refresh_rate),
-                    s.displayXPresentAtRefreshRate,
-                    hint = uiStr(R.string.prism_adv_hint_dx_refresh)
-                ) {
-                    s.displayXPresentAtRefreshRate = it
-                    s.saveRenderer()
-                }
-                SettingsDivider()
-                SettingChoice(
-                    uiStr(R.string.ui_present_mode),
-                    s.displayXPresentMode,
-                    listOf("auto", "mailbox", "fifo"),
-                    hint = uiStr(R.string.prism_adv_hint_present_mode)
-                ) {
-                    s.displayXPresentMode = it
-                    s.saveRenderer()
+                if (expertMode) {
+                    SettingsDivider()
+                    SettingToggle(
+                        uiStr(R.string.ui_performance_mode),
+                        s.displayXPerformanceMode,
+                        hint = uiStr(R.string.prism_adv_hint_dx_perf)
+                    ) {
+                        s.displayXPerformanceMode = it
+                        s.saveRenderer()
+                    }
+                    SettingsDivider()
+                    SettingToggle(
+                        uiStr(R.string.ui_present_at_refresh_rate),
+                        s.displayXPresentAtRefreshRate,
+                        hint = uiStr(R.string.prism_adv_hint_dx_refresh)
+                    ) {
+                        s.displayXPresentAtRefreshRate = it
+                        s.saveRenderer()
+                    }
+                    SettingsDivider()
+                    SettingChoice(
+                        uiStr(R.string.ui_present_mode),
+                        s.displayXPresentMode,
+                        listOf("auto", "mailbox", "fifo"),
+                        hint = uiStr(R.string.prism_adv_hint_present_mode)
+                    ) {
+                        s.displayXPresentMode = it
+                        s.saveRenderer()
+                    }
                 }
                 if (s.trueDisplayX) {
                     SettingsDivider()
@@ -134,7 +128,7 @@ internal fun ShortcutGraphicsSectionV2(
                     }
                 }
             } else {
-                if (s.renderer != "EGL") {
+                if (s.renderer != "EGL" && expertMode) {
                     SettingsDivider()
                     SettingChoice(
                         uiStr(R.string.ui_present_mode),
@@ -233,90 +227,92 @@ internal fun ShortcutGraphicsSectionV2(
                     s.driverVersion = it; s.graphics("version", it)
                 }
             }
-            SettingsDivider()
-            ShortcutVulkanExtensionsV2(context, s.driverVersion, s.blacklistedExtensions) {
-                s.blacklistedExtensions = it; s.graphics("blacklistedExtensions", it)
-            }
-            if (isTurnipDriver(s.driverVersion)) {
+            if (expertMode) {
+                SettingsDivider()
+                ShortcutVulkanExtensionsV2(context, s.driverVersion, s.blacklistedExtensions) {
+                    s.blacklistedExtensions = it; s.graphics("blacklistedExtensions", it)
+                }
+                if (isTurnipDriver(s.driverVersion)) {
+                    SettingsDivider()
+                    SettingChoice(
+                        uiStr(R.string.ui_rendering_mode),
+                        s.renderingMode,
+                        listOf("None", "Sysmem", "Gmem", "Autotuner Profiled"),
+                        hint = uiStr(R.string.prism_adv_hint_turnip_mode)
+                    ) { s.applyRenderingMode(it) }
+                }
                 SettingsDivider()
                 SettingChoice(
-                    uiStr(R.string.ui_rendering_mode),
-                    s.renderingMode,
-                    listOf("None", "Sysmem", "Gmem", "Autotuner Profiled"),
-                    hint = uiStr(R.string.prism_adv_hint_turnip_mode)
-                ) { s.applyRenderingMode(it) }
+                    uiStr(R.string.graphics_driver_vulkan_version),
+                    s.vulkanVersion,
+                    listOf("1.1", "1.2", "1.3"),
+                    hint = uiStr(R.string.prism_adv_hint_vk_version)
+                ) { s.vulkanVersion = it; s.graphics("vulkanVersion", it) }
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.gpu_name),
+                    s.gpuName,
+                    gpuNames,
+                    hint = uiStr(R.string.prism_adv_hint_gpu_name)
+                ) { s.gpuName = it; s.graphics("gpuName", it) }
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.max_device_memory),
+                    s.maxMemory,
+                    listOf("0", "512", "1024", "2048", "3072", "4096", "6144", "8192", "12288", "16384"),
+                    hint = uiStr(R.string.prism_adv_hint_max_vram)
+                ) {
+                    s.maxMemory = it; s.graphics("maxDeviceMemory", it)
+                }
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.ui_driver_present_mode),
+                    s.graphicsPresentMode,
+                    listOf("mailbox", "fifo", "immediate", "relaxed"),
+                    hint = uiStr(R.string.prism_adv_hint_driver_present)
+                ) {
+                    s.graphicsPresentMode = it; s.graphics("presentMode", it)
+                }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_sync_frame),
+                    s.syncFrame,
+                    hint = uiStr(R.string.prism_adv_hint_sync_frame)
+                ) { s.syncFrame = it; s.graphics("syncFrame", if (it) "1" else "0") }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_disable_present_wait),
+                    s.disablePresentWait,
+                    hint = uiStr(R.string.prism_adv_hint_no_present_wait)
+                ) { s.disablePresentWait = it; s.graphics("disablePresentWait", if (it) "1" else "0") }
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.ui_resource_type),
+                    s.resourceType,
+                    listOf("auto", "dmabuf", "ahb", "opaque"),
+                    hint = uiStr(R.string.prism_adv_hint_resource_type)
+                ) { s.resourceType = it; s.graphics("resourceType", it) }
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.ui_bcn_emulation),
+                    s.bcn,
+                    listOf("none", "partial", "full", "auto"),
+                    hint = uiStr(R.string.prism_adv_hint_bcn)
+                ) { s.bcn = it; s.graphics("bcnEmulation", it) }
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.ui_bcn_emulation_type),
+                    s.bcnType,
+                    listOf("software", "compute"),
+                    hint = uiStr(R.string.prism_adv_hint_bcn_type)
+                ) { s.bcnType = it; s.graphics("bcnEmulationType", it) }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_bcn_emulation_cache),
+                    s.bcnCache,
+                    hint = uiStr(R.string.prism_adv_hint_bcn_cache)
+                ) { s.bcnCache = it; s.graphics("bcnEmulationCache", if (it) "1" else "0") }
             }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.graphics_driver_vulkan_version),
-                s.vulkanVersion,
-                listOf("1.1", "1.2", "1.3"),
-                hint = uiStr(R.string.prism_adv_hint_vk_version)
-            ) { s.vulkanVersion = it; s.graphics("vulkanVersion", it) }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.gpu_name),
-                s.gpuName,
-                gpuNames,
-                hint = uiStr(R.string.prism_adv_hint_gpu_name)
-            ) { s.gpuName = it; s.graphics("gpuName", it) }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.max_device_memory),
-                s.maxMemory,
-                listOf("0", "512", "1024", "2048", "3072", "4096", "6144", "8192", "12288", "16384"),
-                hint = uiStr(R.string.prism_adv_hint_max_vram)
-            ) {
-                s.maxMemory = it; s.graphics("maxDeviceMemory", it)
-            }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.ui_driver_present_mode),
-                s.graphicsPresentMode,
-                listOf("mailbox", "fifo", "immediate", "relaxed"),
-                hint = uiStr(R.string.prism_adv_hint_driver_present)
-            ) {
-                s.graphicsPresentMode = it; s.graphics("presentMode", it)
-            }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_sync_frame),
-                s.syncFrame,
-                hint = uiStr(R.string.prism_adv_hint_sync_frame)
-            ) { s.syncFrame = it; s.graphics("syncFrame", if (it) "1" else "0") }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_disable_present_wait),
-                s.disablePresentWait,
-                hint = uiStr(R.string.prism_adv_hint_no_present_wait)
-            ) { s.disablePresentWait = it; s.graphics("disablePresentWait", if (it) "1" else "0") }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.ui_resource_type),
-                s.resourceType,
-                listOf("auto", "dmabuf", "ahb", "opaque"),
-                hint = uiStr(R.string.prism_adv_hint_resource_type)
-            ) { s.resourceType = it; s.graphics("resourceType", it) }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.ui_bcn_emulation),
-                s.bcn,
-                listOf("none", "partial", "full", "auto"),
-                hint = uiStr(R.string.prism_adv_hint_bcn)
-            ) { s.bcn = it; s.graphics("bcnEmulation", it) }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.ui_bcn_emulation_type),
-                s.bcnType,
-                listOf("software", "compute"),
-                hint = uiStr(R.string.prism_adv_hint_bcn_type)
-            ) { s.bcnType = it; s.graphics("bcnEmulationType", it) }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_bcn_emulation_cache),
-                s.bcnCache,
-                hint = uiStr(R.string.prism_adv_hint_bcn_cache)
-            ) { s.bcnCache = it; s.graphics("bcnEmulationCache", if (it) "1" else "0") }
         }
     }
 }

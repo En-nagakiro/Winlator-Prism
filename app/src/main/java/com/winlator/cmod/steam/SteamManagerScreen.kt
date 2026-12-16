@@ -88,7 +88,12 @@ import java.io.File
                 Text(uiStr(R.string.steam_ui_loading_library, state.libraryProgress), style = MaterialTheme.typography.labelMedium)
                 LinearProgressIndicator(progress = { state.libraryProgress / 100f }, modifier = Modifier.fillMaxWidth())
             }
-        } else if (state.libraryError.isNotEmpty()) Text(state.libraryError, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+        } else if (state.libraryError.isNotEmpty()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(state.libraryError, color = MaterialTheme.colorScheme.error)
+                SteamDiagnosticHintBanner(rawError = state.libraryError)
+            }
+        }
         if (tab == 1) {
             SteamDownloadsScreen(state, openGame, Modifier.weight(1f))
         } else if (tab == 3) {
@@ -152,6 +157,15 @@ import java.io.File
 @Composable private fun SteamDownloadsScreen(state: SteamUiSnapshot, openGame: (Int) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     var confirmRemove by remember(state.id) { mutableStateOf(false) }
+    var stalledZeroSpeed by remember(state.id) { mutableStateOf(false) }
+    LaunchedEffect(state.downloading, state.verifying, state.rate == 0L, state.done) {
+        if (state.downloading && !state.verifying && state.rate == 0L) {
+            kotlinx.coroutines.delay(12_000L)
+            stalledZeroSpeed = true
+        } else {
+            stalledZeroSpeed = false
+        }
+    }
     val installed = state.id > 0 && File(context.filesDir, "steam-library/${state.id}.json").isFile
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(uiStr(R.string.steam_ui_downloads), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
@@ -184,8 +198,12 @@ import java.io.File
                             }
                         }
                     }
-                    if (state.status.startsWith("Download failed"))
+                    if (state.status.startsWith("Download failed")) {
                         Text(steamStatusText(state.status), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        SteamDiagnosticHintBanner(rawError = state.status)
+                    } else if (stalledZeroSpeed) {
+                        SteamDiagnosticHintBanner(rawError = null, stalledZeroSpeed = true)
+                    }
                 }
             }
         } else item {

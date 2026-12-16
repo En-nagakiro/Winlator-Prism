@@ -40,6 +40,7 @@ import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingToggle
 import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsDivider
+import com.winlator.cmod.ui.settings.rememberExpertModeEnabled
 import com.winlator.cmod.ui.theme.tabularNumbers
 import com.winlator.cmod.ui.uiStr
 import kotlin.math.roundToInt
@@ -63,7 +64,11 @@ internal fun ShortcutInputSectionV2(
     s: ShortcutEditorStateV2,
     profiles: Map<String, String>
 ) {
+    val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        com.winlator.cmod.ui.inputcontrols.PrismControllerHealthCard(
+            xinputDisabledInTarget = s.exclusive && !s.xinput
+        )
         SettingsCard {
             SettingMappedChoice(
                 uiStr(R.string.ui_controls_profile),
@@ -71,30 +76,32 @@ internal fun ShortcutInputSectionV2(
                 profiles,
                 hint = uiStr(R.string.prism_hint_game_controls)
             ) { s.selectControlsProfile(it) }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_exclusive_input),
-                s.exclusive,
-                hint = uiStr(R.string.prism_adv_hint_exclusive_input)
-            ) {
-                s.exclusive = it
-                if (!it) { s.xinput = true; s.dinput = true } else if (s.xinput && s.dinput) s.dinput = false
-                s.saveInput()
+            if (expertMode) {
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_exclusive_input),
+                    s.exclusive,
+                    hint = uiStr(R.string.prism_adv_hint_exclusive_input)
+                ) {
+                    s.exclusive = it
+                    if (!it) { s.xinput = true; s.dinput = true } else if (s.xinput && s.dinput) s.dinput = false
+                    s.saveInput()
+                }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_enable_xinput),
+                    s.xinput,
+                    s.exclusive,
+                    hint = uiStr(R.string.prism_adv_hint_xinput)
+                ) { s.xinput = it; if (s.exclusive && it && s.dinput) s.dinput = false; s.saveInput() }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_enable_dinput),
+                    s.dinput,
+                    s.exclusive,
+                    hint = uiStr(R.string.prism_adv_hint_dinput)
+                ) { s.dinput = it; if (s.exclusive && it && s.xinput) s.xinput = false; s.saveInput() }
             }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_enable_xinput),
-                s.xinput,
-                s.exclusive,
-                hint = uiStr(R.string.prism_adv_hint_xinput)
-            ) { s.xinput = it; if (s.exclusive && it && s.dinput) s.dinput = false; s.saveInput() }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_enable_dinput),
-                s.dinput,
-                s.exclusive,
-                hint = uiStr(R.string.prism_adv_hint_dinput)
-            ) { s.dinput = it; if (s.exclusive && it && s.xinput) s.xinput = false; s.saveInput() }
             SettingsDivider()
             SettingToggle(
                 uiStr(R.string.ui_relative_mouse),
@@ -136,46 +143,16 @@ internal fun ShortcutEnvironmentSectionV2(s: ShortcutEditorStateV2) {
 
 @Composable
 internal fun ShortcutAdvancedSectionV2(s: ShortcutEditorStateV2) {
+    val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard {
-            val startupEntries = listOf(
-                "Normal (Load all services)",
-                "Essential (Load only essential services)",
-                "Aggressive (Stop services on startup)"
-            )
-            SettingChoice(
-                uiStr(R.string.startup_selection),
-                startupEntries[s.startup],
-                startupEntries,
-                hint = uiStr(R.string.prism_adv_hint_startup)
-            ) {
-                s.startup = startupEntries.indexOf(it).coerceAtLeast(0); s.extra("startupSelection", s.startup.toString())
-            }
-        }
-        SettingsCard {
-            SettingToggle(
-                uiStr(R.string.ui_sync_cpu_topology),
-                s.syncCpu,
-                hint = uiStr(R.string.prism_adv_hint_sync_cpu)
-            ) { s.syncCpu = it; s.saveCpu() }
-            SettingsDivider()
-            CpuSelectorRow(
-                uiStr(R.string.processor_affinity),
-                s.cpu,
-                hint = uiStr(R.string.prism_hint_cpu_wow64_no_cpu0)
-            ) { index, checked -> s.cpu[index] = checked; s.saveCpu() }
-        }
-        com.winlator.cmod.ui.settings.CodecsSettings(
-            s.builtinDecoder,
-            s.softwareDecoding,
-            { s.builtinDecoder = it; s.extra("builtinDecoder", it) },
-            { s.softwareDecoding = it; s.extra("softwareDecoding", if (it) "1" else "0") }
-        )
         SettingsCard {
             com.winlator.cmod.components.WindowsComponentsEntry(
                 container = s.container,
                 hint = uiStr(R.string.prism_hint_runtimes_entry)
             )
+        }
+        ExecArgumentsEditorV2(s.execArgs) {
+            s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
         }
         SettingsCard {
             SettingChoice(
@@ -195,75 +172,108 @@ internal fun ShortcutAdvancedSectionV2(s: ShortcutEditorStateV2) {
                 s.sharpnessDenoise = it; s.extra("sharpnessDenoise", it)
             }
         }
-        ExecArgumentsEditorV2(s.execArgs) {
-            s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
-        }
-        SettingsCard {
-            var legacyDllsExpanded by remember { mutableStateOf(false) }
-            val nativeOverrideCount = shortcutComponentRowsV2.count { (key, _) -> (s.components[key] ?: 0) == 1 }
-            val summaryText = if (nativeOverrideCount > 0) {
-                uiStr(R.string.prism_legacy_dll_native_count, nativeOverrideCount)
-            } else {
-                uiStr(R.string.prism_legacy_dll_all_builtin)
-            }
-            Surface(
-                onClick = { legacyDllsExpanded = !legacyDllsExpanded },
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+        if (expertMode) {
+            SettingsCard {
+                val startupEntries = listOf(
+                    "Normal (Load all services)",
+                    "Essential (Load only essential services)",
+                    "Aggressive (Stop services on startup)"
+                )
+                SettingChoice(
+                    uiStr(R.string.startup_selection),
+                    startupEntries[s.startup],
+                    startupEntries,
+                    hint = uiStr(R.string.prism_adv_hint_startup)
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            uiStr(R.string.prism_legacy_dll_section_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            summaryText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        if (legacyDllsExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                    )
+                    s.startup = startupEntries.indexOf(it).coerceAtLeast(0); s.extra("startupSelection", s.startup.toString())
                 }
             }
-            if (legacyDllsExpanded) {
+            SettingsCard {
+                SettingToggle(
+                    uiStr(R.string.ui_sync_cpu_topology),
+                    s.syncCpu,
+                    hint = uiStr(R.string.prism_adv_hint_sync_cpu)
+                ) { s.syncCpu = it; s.saveCpu() }
                 SettingsDivider()
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                CpuSelectorRow(
+                    uiStr(R.string.processor_affinity),
+                    s.cpu,
+                    hint = uiStr(R.string.prism_hint_cpu_wow64_no_cpu0)
+                ) { index, checked -> s.cpu[index] = checked; s.saveCpu() }
+            }
+            com.winlator.cmod.ui.settings.CodecsSettings(
+                s.builtinDecoder,
+                s.softwareDecoding,
+                { s.builtinDecoder = it; s.extra("builtinDecoder", it) },
+                { s.softwareDecoding = it; s.extra("softwareDecoding", if (it) "1" else "0") }
+            )
+            SettingsCard {
+                var legacyDllsExpanded by remember { mutableStateOf(false) }
+                val nativeOverrideCount = shortcutComponentRowsV2.count { (key, _) -> (s.components[key] ?: 0) == 1 }
+                val summaryText = if (nativeOverrideCount > 0) {
+                    uiStr(R.string.prism_legacy_dll_native_count, nativeOverrideCount)
+                } else {
+                    uiStr(R.string.prism_legacy_dll_all_builtin)
+                }
+                Surface(
+                    onClick = { legacyDllsExpanded = !legacyDllsExpanded },
+                    color = Color.Transparent,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    SettingHintCaption(
-                        uiStr(R.string.prism_legacy_dll_hint),
-                        Modifier.weight(1f)
-                    )
-                    val ctx = LocalContext.current
-                    TextButton(
-                        onClick = { com.winlator.cmod.components.WindowsComponents.show(ctx, s.container) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            uiStr(R.string.prism_legacy_dll_open_center),
-                            style = MaterialTheme.typography.labelMedium
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                uiStr(R.string.prism_legacy_dll_section_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                summaryText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            if (legacyDllsExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                         )
                     }
                 }
-                shortcutComponentRowsV2.forEachIndexed { index, (key, label) ->
-                    val entries = listOf("Builtin (Wine)", "Native (Windows)")
-                    val selected = entries[(s.components[key] ?: 0).coerceIn(0, 1)]
-                    SettingChoice(label, selected, entries) {
-                        s.components[key] = entries.indexOf(it).coerceAtLeast(0); s.saveComponents()
+                if (legacyDllsExpanded) {
+                    SettingsDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingHintCaption(
+                            uiStr(R.string.prism_legacy_dll_hint),
+                            Modifier.weight(1f)
+                        )
+                        val ctx = LocalContext.current
+                        TextButton(
+                            onClick = { com.winlator.cmod.components.WindowsComponents.show(ctx, s.container) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                uiStr(R.string.prism_legacy_dll_open_center),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
-                    if (index != shortcutComponentRowsV2.lastIndex) SettingsDivider()
+                    shortcutComponentRowsV2.forEachIndexed { index, (key, label) ->
+                        val entries = listOf("Builtin (Wine)", "Native (Windows)")
+                        val selected = entries[(s.components[key] ?: 0).coerceIn(0, 1)]
+                        SettingChoice(label, selected, entries) {
+                            s.components[key] = entries.indexOf(it).coerceAtLeast(0); s.saveComponents()
+                        }
+                        if (index != shortcutComponentRowsV2.lastIndex) SettingsDivider()
+                    }
                 }
             }
         }

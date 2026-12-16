@@ -287,30 +287,33 @@
     <string name="prism_start_page_shortcuts">Biblioteca</string>
     <string name="prism_start_page_containers">Containers</string>
 
-    <string name="prism_support_notice_entry_title">Solução de Problemas e Aviso de Suporte</string>
-    <string name="prism_support_notice_title">Aviso de Uso e Solução de Problemas</string>
-    <string name="prism_support_notice_subtitle">Leia os limites de suporte antes de relatar qualquer problema</string>
-    <string name="prism_support_notice_policy_title">AVISO RIGOROSO · SOLICITAÇÕES FORA DO ESCOPO NÃO SÃO ATENDIDAS</string>
-    <string name="prism_support_notice_policy_1">Problemas de jogos específicos: tela preta, travamentos, falta de áudio, engasgos, ajustes de parâmetros ou arquivos / patches / versões crackeadas de qualquer jogo individual.</string>
-    <string name="prism_support_notice_policy_2">Peculiaridades de dispositivo e driver: falhas isoladas de compatibilidade causadas por modelos específicos de celular, modificações de ROM OEM ou drivers de GPU de terceiros.</string>
-    <string name="prism_support_notice_policy_3">Pedidos inviáveis de recursos: baixar espelhos comerciais fechados (ex.: GameHub), integrar Lossless Scaling ou pedidos sem base de código aberto e escopo viável de manutenção.</string>
-    <string name="prism_support_notice_policy_4">Reclamações inverificáveis: relatos vagos sem passos reproduzíveis ou prova de bug no aplicativo (ex.: \"tela preta / não abre / sem som\").</string>
-    <string name="prism_support_notice_policy_footer">Nenhum dos itens acima receberá resposta ou acompanhamento em comentários, mensagens diretas ou issues.</string>
-    <string name="prism_support_notice_ts_title">PROBLEMAS COMUNS EM JOGOS · AUTODIAGNÓSTICO</string>
-    <string name="prism_support_notice_ts_1">Tela preta / travamento / 0 FPS: troque a Versão do Driver Gráfico (Turnip / Sistema) ou o Wrapper DX (DXVK / WineD3D) nas configurações do atalho; jogos Godot ou OpenGL antigos podem exigir argumentos próprios de renderização.</string>
-    <string name="prism_support_notice_ts_2">Sem áudio / sem BGM: instale os runtimes do Windows e codecs de mídia dentro do container ou alterne as configurações de áudio / tradução.</string>
-    <string name="prism_support_notice_ts_3">Login ou download da Steam travado: geralmente restrições de rede ou região de CDN — prepare uma rota de rede funcional; ative o Modo Offline para jogos Steam single-player.</string>
-    <string name="prism_support_notice_ts_4">Controle físico ignorado no jogo: desative serviços de Acessibilidade conflitantes do Android, coloque o controle em modo XInput e verifique se Desativar XInput está desligado nas Configurações.</string>
-    <string name="prism_support_notice_ts_5">Primeira inicialização lenta: extrair o ambiente de execução pela primeira vez pode levar dezenas de segundos — aguarde a conclusão.</string>
-    <string name="prism_support_notice_report_title">BUG REAL DO APP? TODOS OS 3 ITENS SÃO OBRIGATÓRIOS (RELATOS INCOMPLETOS SERÃO IGNORADOS)</string>
-    <string name="prism_support_notice_report_1">Diagnóstico completo: toque em Copiar Diagnóstico abaixo e selecione o jogo ou container específico (inclui automaticamente dispositivo, componentes instalados, container e configurações do jogo; também disponível no menu de cada jogo/container).</string>
-    <string name="prism_support_notice_report_2">Passos mínimos de reprodução e capturas: passos exatos para reproduzir do zero de forma confiável, além de capturas das configurações do container / atalho.</string>
-    <string name="prism_support_notice_report_3">Logs de execução: ative Logs do Winlator (e Wine Debug se necessário) em Configurações → Avançado → Logs, reproduza o bug e anexe o arquivo de log de Winlator/logs/.</string>
-    <string name="prism_support_notice_report_footer">Se você realmente deseja fazer um jogo específico funcionar, reúna todas as informações acima antes de pedir ajuda ao autor.</string>
-    <string name="prism_support_notice_dont_show">Não mostrar automaticamente ao iniciar (reabra quando quiser em Configurações → Sobre)</string>
+    <string name="prism_support_notice_entry_title">Guia de Uso e Diagnóstico</string>
+    <string name="prism_support_notice_title">Guia do Winlator Prism</string>
+    <string name="prism_support_notice_subtitle">Limites de suporte, soluções rápidas e relatos</string>
+    <string name="prism_support_tab_scope">Escopo</string>
+    <string name="prism_support_tab_troubleshoot">Soluções</string>
+    <string name="prism_support_tab_report">Relatar</string>
+    <string name="prism_support_notice_policy_title">Limites de Suporte</string>
+    <string name="prism_support_notice_policy_1">Ajustes por jogo: tela preta, travamentos, áudio, desempenho ou arquivos / patches de títulos individuais ficam por conta do usuário.</string>
+    <string name="prism_support_notice_policy_2">Peculiaridades de dispositivo: falhas isoladas de modelos específicos, ROMs modificadas ou drivers de GPU de terceiros exigem o aparelho físico.</string>
+    <string name="prism_support_notice_policy_3">Recursos fora do escopo: espelhos comerciais fechados, Lossless Scaling ou pedidos sem base de código aberto não estão planejados.</string>
+    <string name="prism_support_notice_policy_4">Relatos incompletos: mensagens vagas sem passos de reprodução ou logs (ex.: \"tela preta / sem som\") não serão triadas.</string>
+    <string name="prism_support_notice_policy_footer">Os itens acima estão fora do escopo de manutenção voluntária e não receberão acompanhamento.</string>
+    <string name="prism_support_notice_ts_title">Soluções Rápidas</string>
+    <string name="prism_support_notice_ts_1">Tela preta / travamento / 0 FPS: troque a Versão do Driver Gráfico (Turnip / Sistema) ou o Wrapper DX (DXVK / WineD3D) no atalho; jogos Godot ou OpenGL antigos podem exigir argumentos próprios.</string>
+    <string name="prism_support_notice_ts_2">Sem áudio / sem BGM: instale os runtimes do Windows e codecs de mídia no container, ou troque o driver de áudio.</string>
+    <string name="prism_support_notice_ts_3">Login ou download da Steam travado: geralmente rota de rede ou CDN — ative o modo TUN/global da VPN; use Modo Offline para jogos single-player já instalados.</string>
+    <string name="prism_support_notice_ts_4">Controle físico ignorado no jogo: verifique o cartão Status do Controle em Controles, desative serviços de Acessibilidade conflitantes e coloque o controle em modo XInput.</string>
+    <string name="prism_support_notice_ts_5">Primeira inicialização lenta: extrair o ambiente pela primeira vez leva dezenas de segundos — aguarde concluir.</string>
+    <string name="prism_support_notice_report_title">Lista para Relato de Bug</string>
+    <string name="prism_support_notice_report_1">Diagnóstico completo: toque em Copiar Diagnóstico abaixo e selecione o jogo ou container afetado.</string>
+    <string name="prism_support_notice_report_2">Passos e capturas: passos exatos para reproduzir do zero e capturas das configurações do container ou atalho.</string>
+    <string name="prism_support_notice_report_3">Logs de execução: ative Logs do Winlator em Configurações → Avançado → Logs, reproduza o bug e anexe o arquivo de Winlator/logs/.</string>
+    <string name="prism_support_notice_report_footer">Inclua os 3 itens acima ao relatar um bug do aplicativo.</string>
+    <string name="prism_support_notice_dont_show">Não mostrar ao iniciar (reabra em Configurações → Sobre)</string>
     <string name="prism_support_notice_copy_info">Copiar Diagnóstico</string>
     <string name="prism_support_notice_copied">Diagnóstico completo copiado</string>
-    <string name="prism_support_notice_ack">Entendi</string>
+    <string name="prism_support_notice_ack">Começar</string>
     <string name="prism_diag_copy_menu">Copiar Diagnóstico</string>
     <string name="prism_diag_copied_target">Diagnóstico copiado para %1$s</string>
     <string name="prism_diag_picker_title">Selecionar Escopo do Diagnóstico</string>
@@ -318,4 +321,29 @@
     <string name="prism_diag_picker_games">Jogo Específico (Dispositivo + Container + Configurações do Jogo)</string>
     <string name="prism_diag_picker_containers">Container Específico (Dispositivo + Configurações do Container)</string>
     <string name="prism_diag_picker_back">Voltar</string>
+
+    <!-- Modo Especialista -->
+    <string name="prism_expert_mode_title">Modo Especialista</string>
+    <string name="prism_expert_mode_hint">Exibe opções avançadas de GPU, CPU e desenvolvedor; ajustes incorretos podem impedir a inicialização.</string>
+
+    <!-- Diagnóstico de Controle -->
+    <string name="prism_ctrl_diag_global_xinput_off_title">XInput global desativado</string>
+    <string name="prism_ctrl_diag_global_xinput_off_body">Uma configuração antiga está bloqueando controles XInput em todos os jogos. Toque em Restaurar.</string>
+    <string name="prism_ctrl_diag_target_xinput_off_title">XInput desativado neste perfil</string>
+    <string name="prism_ctrl_diag_target_xinput_off_body">Controles XInput não responderão até reativar o XInput neste container ou atalho.</string>
+    <string name="prism_ctrl_diag_a11y_title">Serviço de Acessibilidade pode interceptar controle</string>
+    <string name="prism_ctrl_diag_a11y_body">Serviço ativo: %1$s. Se botões ou analógicos falharem, desative-o em Acessibilidade do Android.</string>
+    <string name="prism_ctrl_diag_none_title">Nenhum controle físico detectado</string>
+    <string name="prism_ctrl_diag_none_body">Conecte via Bluetooth ou USB primeiro, coloque o controle em modo XInput e toque em atualizar.</string>
+    <string name="prism_ctrl_diag_ready_title">Controle pronto: %1$s</string>
+    <string name="prism_ctrl_diag_ready_body">Reconhecido pelo Android com XInput ativo e sem conflitos de Acessibilidade.</string>
+    <string name="prism_ctrl_diag_recheck">Verificar controle novamente</string>
+    <string name="prism_ctrl_diag_restore_xinput">Restaurar XInput</string>
+
+    <!-- Diagnóstico Steam -->
+    <string name="prism_steam_diag_network">Conexão com a Steam expirou ou travou. Verifique sua rede (ative VPN em modo TUN/global, não apenas proxy HTTP) e tente novamente.</string>
+    <string name="prism_steam_diag_auth">A Steam recusou o login ou sessão. Verifique senha / código Steam Guard ou aguarde alguns minutos se houver limite de tentativas.</string>
+    <string name="prism_steam_diag_disk">Falha ao gravar no armazenamento. Verifique o espaço livre e as permissões da pasta da Steam.</string>
+    <string name="prism_steam_diag_cdn">Erro no servidor de conteúdo (CDN) da Steam. Troque a região da VPN ou tente mais tarde.</string>
+    <string name="prism_steam_diag_generic">Falha na solicitação Steam. Verifique a conexão e tente novamente, ou use o Modo Offline para jogos já instalados.</string>
 </resources>

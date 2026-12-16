@@ -395,7 +395,21 @@ private fun Sidebar(state: ModernSidebarController) {
                             }
                         }
                         if (panel == R.id.LLSubScreen) FullscreenModeSelector(state, tokens)
-                        if (panel == R.id.LLSubInput) PrismPointerModeCard(state, tokens)
+                        if (panel == R.id.LLSubInput) {
+                            PrismPointerModeCard(state, tokens)
+                            val sessionXinputDisabled = remember(state.revision) {
+                                val shortcut = state.activity.shortcut
+                                val container = state.activity.container
+                                val raw = shortcut?.getExtra("disableXinput")
+                                    ?: container?.getExtra("disableXinput")
+                                "1" == raw
+                            }
+                            com.winlator.cmod.ui.inputcontrols.PrismControllerHealthCard(
+                                xinputDisabledInTarget = sessionXinputDisabled,
+                                compact = true,
+                                onReenableGlobalXinput = { state.refresh() }
+                            )
+                        }
                         if (source is ViewGroup) {
                             val hasAdvancedDrawer = panel == R.id.LLSubInput || panel == R.id.LLSubGraphics || panel == R.id.LLSubFPS
                             LegacyFields(

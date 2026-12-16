@@ -6,7 +6,10 @@ import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,13 +31,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DisplaySettings
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -48,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,10 +62,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -298,10 +309,12 @@ private fun SupportNoticeCard(
     onDismiss: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp.coerceAtLeast(360.dp)
+    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp.coerceAtLeast(360.dp)
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
     val buttonShape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(13.dp)
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var expandedTroubleshootIdx by remember { mutableIntStateOf(-1) }
 
     val policyItems = listOf(
         uiStr(R.string.prism_support_notice_policy_1),
@@ -309,17 +322,22 @@ private fun SupportNoticeCard(
         uiStr(R.string.prism_support_notice_policy_3),
         uiStr(R.string.prism_support_notice_policy_4)
     )
-    val troubleshootItems = listOf(
-        uiStr(R.string.prism_support_notice_ts_1),
-        uiStr(R.string.prism_support_notice_ts_2),
-        uiStr(R.string.prism_support_notice_ts_3),
-        uiStr(R.string.prism_support_notice_ts_4),
-        uiStr(R.string.prism_support_notice_ts_5)
+    val troubleshootEntries = listOf(
+        Icons.Outlined.DisplaySettings to uiStr(R.string.prism_support_notice_ts_1),
+        Icons.Outlined.VolumeOff to uiStr(R.string.prism_support_notice_ts_2),
+        Icons.Outlined.CloudOff to uiStr(R.string.prism_support_notice_ts_3),
+        Icons.Outlined.SportsEsports to uiStr(R.string.prism_support_notice_ts_4),
+        Icons.Outlined.HourglassTop to uiStr(R.string.prism_support_notice_ts_5)
     )
     val reportItems = listOf(
         uiStr(R.string.prism_support_notice_report_1),
         uiStr(R.string.prism_support_notice_report_2),
         uiStr(R.string.prism_support_notice_report_3)
+    )
+    val tabOptions = listOf(
+        0 to uiStr(R.string.prism_support_tab_scope),
+        1 to uiStr(R.string.prism_support_tab_troubleshoot),
+        2 to uiStr(R.string.prism_support_tab_report)
     )
 
     Box(
@@ -484,12 +502,22 @@ private fun SupportNoticeCard(
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Image(
+                            painter = painterResource(R.drawable.winlator_launcher_full),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(tokens.cardBorderWidth, tokens.cardBorderColor, RoundedCornerShape(10.dp))
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = uiStr(R.string.prism_support_notice_title),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -497,18 +525,26 @@ private fun SupportNoticeCard(
                             Text(
                                 text = uiStr(R.string.prism_support_notice_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                             Icon(
                                 Icons.Outlined.Close,
                                 contentDescription = uiStr(R.string.ui_close),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
+
+                    AtelierSilkSegmentedPills(
+                        options = tabOptions,
+                        selected = selectedTab,
+                        onSelect = { selectedTab = it }
+                    )
 
                     Column(
                         modifier = Modifier
@@ -517,29 +553,87 @@ private fun SupportNoticeCard(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        NoticeSectionCard(
-                            icon = Icons.Outlined.WarningAmber,
-                            title = uiStr(R.string.prism_support_notice_policy_title),
-                            items = policyItems,
-                            footer = uiStr(R.string.prism_support_notice_policy_footer),
-                            emphasizeWarning = true
-                        )
+                        when (selectedTab) {
+                            0 -> {
+                                NoticeGroupContainer {
+                                    policyItems.forEachIndexed { idx, line ->
+                                        if (idx > 0) AtelierHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
+                                        val (head, body) = splitNoticeLine(line)
+                                        NoticeCleanItemRow(
+                                            indexBadge = "${idx + 1}",
+                                            headline = head,
+                                            detail = body
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = uiStr(R.string.prism_support_notice_policy_footer),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
 
-                        NoticeSectionCard(
-                            icon = Icons.Outlined.Build,
-                            title = uiStr(R.string.prism_support_notice_ts_title),
-                            items = troubleshootItems,
-                            footer = null,
-                            emphasizeWarning = false
-                        )
+                            1 -> {
+                                NoticeGroupContainer {
+                                    troubleshootEntries.forEachIndexed { idx, (icon, line) ->
+                                        if (idx > 0) AtelierHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
+                                        val (head, body) = splitNoticeLine(line)
+                                        val expanded = expandedTroubleshootIdx == idx
+                                        NoticeAccordionRow(
+                                            icon = icon,
+                                            headline = head,
+                                            detail = body,
+                                            expanded = expanded,
+                                            onToggle = {
+                                                expandedTroubleshootIdx = if (expanded) -1 else idx
+                                            }
+                                        )
+                                    }
+                                }
+                            }
 
-                        NoticeSectionCard(
-                            icon = Icons.Outlined.BugReport,
-                            title = uiStr(R.string.prism_support_notice_report_title),
-                            items = reportItems,
-                            footer = uiStr(R.string.prism_support_notice_report_footer),
-                            emphasizeWarning = false
-                        )
+                            else -> {
+                                NoticeGroupContainer {
+                                    reportItems.forEachIndexed { idx, line ->
+                                        if (idx > 0) AtelierHairlineDivider(insetStart = 14.dp, insetEnd = 14.dp)
+                                        val (head, body) = splitNoticeLine(line)
+                                        NoticeCleanItemRow(
+                                            indexBadge = "${idx + 1}",
+                                            headline = head,
+                                            detail = body
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = uiStr(R.string.prism_support_notice_report_footer),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                OutlinedButton(
+                                    onClick = onRequestCopyDiagnostics,
+                                    enabled = !copying,
+                                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                                    shape = buttonShape,
+                                    border = BorderStroke(tokens.cardBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = uiStr(R.string.prism_support_notice_copy_info),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     AtelierHairlineDivider()
@@ -548,7 +642,7 @@ private fun SupportNoticeCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSuppressedChange(!suppressed) }
-                            .padding(vertical = 2.dp),
+                            .padding(vertical = 1.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
@@ -559,7 +653,7 @@ private fun SupportNoticeCard(
                                 uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(2.dp))
                         Text(
                             text = uiStr(R.string.prism_support_notice_dont_show),
                             style = MaterialTheme.typography.bodySmall,
@@ -568,50 +662,22 @@ private fun SupportNoticeCard(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = buttonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
-                        OutlinedButton(
-                            onClick = onRequestCopyDiagnostics,
-                            enabled = !copying,
-                            modifier = Modifier.weight(1f).height(44.dp),
-                            shape = buttonShape,
-                            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
-                            contentPadding = PaddingValues(horizontal = 10.dp)
-                        ) {
-                            Icon(
-                                Icons.Outlined.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = uiStr(R.string.prism_support_notice_copy_info),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Button(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f).height(44.dp),
-                            shape = buttonShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 10.dp)
-                        ) {
-                            Text(
-                                text = uiStr(R.string.prism_support_notice_ack),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = uiStr(R.string.prism_support_notice_ack),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -694,98 +760,131 @@ private fun ScopeListRow(
 }
 
 @Composable
-private fun NoticeSectionCard(
-    icon: ImageVector,
-    title: String,
-    items: List<String>,
-    footer: String?,
-    emphasizeWarning: Boolean
-) {
+private fun NoticeGroupContainer(content: @Composable () -> Unit) {
     val tokens = LocalPrismVisualTokens.current
-    val warningColor = MaterialTheme.colorScheme.error
-    val containerColor = if (emphasizeWarning) {
-        warningColor.copy(alpha = if (tokens.isLight) 0.08f else 0.14f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.52f else 0.40f)
-    }
-    val borderColor = if (emphasizeWarning) {
-        warningColor.copy(alpha = if (tokens.isLight) 0.36f else 0.48f)
-    } else {
-        tokens.cardBorderColor
-    }
-    val titleColor = if (emphasizeWarning) warningColor else MaterialTheme.colorScheme.onSurface
-
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        border = BorderStroke(if (emphasizeWarning) 1.dp else tokens.cardBorderWidth, borderColor)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tokens.isProTitanium) 0.46f else 0.36f),
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+        Column(Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun NoticeCleanItemRow(
+    indexBadge: String,
+    headline: String,
+    detail: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            modifier = Modifier.padding(top = 1.dp).size(20.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = titleColor,
-                    modifier = Modifier.size(16.dp)
-                )
+            Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.sp,
-                    color = titleColor
-                )
-            }
-            items.forEachIndexed { idx, line ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Text(
-                        text = romanIndexMarker(idx),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (emphasizeWarning) warningColor else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(22.dp)
-                    )
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodySmall,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            if (!footer.isNullOrBlank()) {
-                Text(
-                    text = footer,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = indexBadge,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (emphasizeWarning) warningColor else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp)
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (headline.isNotBlank()) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (detail.isNotBlank()) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
 }
 
-private fun romanIndexMarker(index: Int): String = when (index) {
-    0 -> "i."
-    1 -> "ii."
-    2 -> "iii."
-    3 -> "iv."
-    4 -> "v."
-    5 -> "vi."
-    else -> "${index + 1}."
+@Composable
+private fun NoticeAccordionRow(
+    icon: ImageVector,
+    headline: String,
+    detail: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Surface(
+            onClick = onToggle,
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = headline.ifBlank { detail },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        AnimatedVisibility(visible = expanded && detail.isNotBlank()) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 42.dp, end = 14.dp, bottom = 11.dp)
+            )
+        }
+    }
+}
+
+internal fun splitNoticeLine(line: String): Pair<String, String> {
+    val cnColon = line.indexOf('：')
+    val enColon = line.indexOf(':')
+    val idx = when {
+        cnColon > 0 && enColon > 0 -> minOf(cnColon, enColon)
+        cnColon > 0 -> cnColon
+        enColon > 0 -> enColon
+        else -> -1
+    }
+    if (idx <= 0 || idx >= line.lastIndex) return "" to line.trim()
+    return line.substring(0, idx).trim() to line.substring(idx + 1).trim()
 }

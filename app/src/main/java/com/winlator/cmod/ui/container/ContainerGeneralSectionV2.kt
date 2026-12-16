@@ -33,6 +33,7 @@ import com.winlator.cmod.ui.settings.envPut
 import com.winlator.cmod.ui.settings.envValue
 import com.winlator.cmod.ui.settings.localeDisplayValue
 import com.winlator.cmod.ui.settings.normalizeLocaleValue
+import com.winlator.cmod.ui.settings.rememberExpertModeEnabled
 import com.winlator.cmod.ui.uiStr
 
 @Suppress("LongParameterList")
@@ -47,6 +48,7 @@ internal fun ContainerGeneralSectionV2(
     installWine: (WineRuntimeOption) -> Unit
 ) {
     val context = LocalContext.current
+    val expertMode = rememberExpertModeEnabled()
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             runCatching {
@@ -163,13 +165,15 @@ internal fun ContainerGeneralSectionV2(
                     }
                 }
             }
-            SettingsDivider()
-            SettingChoice(
-                uiStr(R.string.mouse_warp_override),
-                s.mouseWarp,
-                listOf("disable", "enable", "force"),
-                hint = uiStr(R.string.prism_adv_hint_mouse_warp)
-            ) { s.mouseWarp = it }
+            if (expertMode) {
+                SettingsDivider()
+                SettingChoice(
+                    uiStr(R.string.mouse_warp_override),
+                    s.mouseWarp,
+                    listOf("disable", "enable", "force"),
+                    hint = uiStr(R.string.prism_adv_hint_mouse_warp)
+                ) { s.mouseWarp = it }
+            }
         }
     }
 }

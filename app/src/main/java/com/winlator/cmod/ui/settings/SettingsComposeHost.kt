@@ -185,6 +185,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         if (result.data?.getStringExtra("storage_action") == "containers") activity?.navigateToMainDestination(R.id.main_menu_containers)
     }
     var advancedExpanded by remember { mutableStateOf(false) }
+    val expertMode = rememberExpertModeEnabled()
 
     DisposableEffect(activity) {
         activity?.setBottomNavigationVisible(false)
@@ -216,6 +217,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 DeviceHardwareStatusPlate(
                     gpuStatus = gpuStatus,
                     subreaperActive = subreaperActive,
+                    showLabsShortcut = expertMode,
                     onOpenComponents = callbacks::onOpenComponents,
                     onOpenLabs = { context.startActivity(Intent(context, WinlatorLabsActivity::class.java)) }
                 )
@@ -340,43 +342,37 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         }
                         GroupDivider()
                         ToggleRow(
-                            stringResource(R.string.use_dri3_extension),
-                            model.useDri3,
-                            uiStr(R.string.prism_set_hint_dri3)
-                        ) { callbacks.onBooleanChanged("use_dri3", it) }
-                        GroupDivider()
-                        ToggleRow(
-                            uiStr(R.string.ui_disable_xinput),
-                            model.xInput,
-                            uiStr(R.string.prism_set_hint_xinput_disable)
-                        ) { callbacks.onBooleanChanged("xinput_toggle", it) }
+                            uiStr(R.string.prism_expert_mode_title),
+                            expertMode,
+                            uiStr(R.string.prism_expert_mode_hint)
+                        ) { PrismExpertMode.setEnabled(context, it) }
                     }
                 }
 
                 item("logs-title") { SectionTitle(stringResource(R.string.logs)) }
                 item("logs") {
                     GroupCard {
-                        ToggleRow(stringResource(R.string.enable_wine_debug), model.wineDebug) { callbacks.onBooleanChanged("enable_wine_debug", it) }
-                        if (model.wineDebug) {
-                            GroupDivider()
-                            WineDebugChannelsRow(
-                                selectedValue = model.wineDebugChannels,
-                                options = model.wineDebugOptions,
-                                onSave = callbacks::onWineDebugChannelsChanged
-                            )
-                        }
-                        GroupDivider()
                         ToggleRow(stringResource(R.string.enable_winlator_logs), model.winlatorLogs) { callbacks.onBooleanChanged("enable_winlator_logs", it) }
-                        GroupDivider()
-                        ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
+                        if (expertMode) {
+                            GroupDivider()
+                            ToggleRow(stringResource(R.string.enable_wine_debug), model.wineDebug) { callbacks.onBooleanChanged("enable_wine_debug", it) }
+                            if (model.wineDebug) {
+                                GroupDivider()
+                                WineDebugChannelsRow(
+                                    selectedValue = model.wineDebugChannels,
+                                    options = model.wineDebugOptions,
+                                    onSave = callbacks::onWineDebugChannelsChanged
+                                )
+                            }
+                            GroupDivider()
+                            ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
+                        }
                     }
                 }
 
                 item("experimental-title") { SectionTitle(stringResource(R.string.experimental)) }
                 item("experimental") {
                     GroupCard {
-                        ToggleRow(stringResource(R.string.enable_file_provider), model.fileProvider) { callbacks.onBooleanChanged("enable_file_provider", it) }
-                        GroupDivider()
                         ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
                         GroupDivider()
                         ToggleRow(
@@ -396,19 +392,21 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                             model.highRefreshRate,
                             null
                         ) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
-                        GroupDivider()
-                        ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
                     }
                 }
-                item("contents-url") { EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged) }
+                if (expertMode) {
+                    item("contents-url") { EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged) }
+                }
 
                 item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
                 item("imagefs-group") {
                     GroupCard {
                         GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, onClick = callbacks::onReinstallImageFs)
-                        InsetGroupDivider()
-                        GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
-                            context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
+                        if (expertMode) {
+                            InsetGroupDivider()
+                            GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
+                                context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
+                            }
                         }
                     }
                 }
@@ -437,6 +435,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
 private fun DeviceHardwareStatusPlate(
     gpuStatus: OnboardingGpuStatus?,
     subreaperActive: Boolean,
+    showLabsShortcut: Boolean,
     onOpenComponents: () -> Unit,
     onOpenLabs: () -> Unit
 ) {
@@ -494,34 +493,36 @@ private fun DeviceHardwareStatusPlate(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    onClick = onOpenLabs,
-                    shape = CircleShape,
-                    color = if (tokens.isProTitanium) tokens.segmentedTrackColor
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
-                    tonalElevation = 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                if (showLabsShortcut) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        onClick = onOpenLabs,
+                        shape = CircleShape,
+                        color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                        tonalElevation = 0.dp
                     ) {
-                        Icon(
-                            Icons.Outlined.Science,
-                            contentDescription = null,
-                            tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = uiStr(R.string.prism_settings_hw_labs),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Science,
+                                contentDescription = null,
+                                tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = uiStr(R.string.prism_settings_hw_labs),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

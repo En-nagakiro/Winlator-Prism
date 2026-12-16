@@ -21,6 +21,7 @@ import com.winlator.cmod.ui.settings.dxvkAsyncMode
 import com.winlator.cmod.ui.settings.filterDxvkForVkd3d
 import com.winlator.cmod.ui.settings.isDxvkCompatibleWithVkd3d
 import com.winlator.cmod.ui.settings.isVkd3dEnabled
+import com.winlator.cmod.ui.settings.rememberExpertModeEnabled
 import com.winlator.cmod.ui.uiOptionLabel
 import com.winlator.cmod.ui.uiStr
 
@@ -34,6 +35,7 @@ internal fun ShortcutRuntimeSectionV2(
     boxPresets: Map<String, String>,
     installRuntime: (String, String, (String) -> Unit) -> Unit
 ) {
+    val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
             val shown = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
@@ -81,13 +83,15 @@ internal fun ShortcutRuntimeSectionV2(
                         }
                     }
                 }
-                SettingsDivider()
-                SettingChoice(
-                    uiStr(R.string.vkd3d_feature_level),
-                    s.vkd3dLevel,
-                    listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1"),
-                    hint = uiStr(R.string.prism_adv_hint_vkd3d_level)
-                ) { s.vkd3dLevel = it; s.wrapperValue("vkd3dLevel", it) }
+                if (expertMode) {
+                    SettingsDivider()
+                    SettingChoice(
+                        uiStr(R.string.vkd3d_feature_level),
+                        s.vkd3dLevel,
+                        listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1"),
+                        hint = uiStr(R.string.prism_adv_hint_vkd3d_level)
+                    ) { s.vkd3dLevel = it; s.wrapperValue("vkd3dLevel", it) }
+                }
                 SettingsDivider()
                 PrismFrameRateSelector(
                     currentFrameRate = s.frameRate,
@@ -95,32 +99,34 @@ internal fun ShortcutRuntimeSectionV2(
                 ) { picked ->
                     s.updateFrameRate(picked)
                 }
-                SettingsDivider()
-                SettingToggle(
-                    uiStr(R.string.ui_max_frame_latency),
-                    s.maxFrameLatency,
-                    hint = uiStr(R.string.prism_adv_hint_max_latency)
-                ) { s.maxFrameLatency = it; s.wrapperValue("maxFrameLatency", if (it) "1" else "0") }
-                val asyncMode = dxvkAsyncMode(s.dxvkVersion)
-                if (asyncMode != DxvkAsyncMode.NONE) {
+                if (expertMode) {
                     SettingsDivider()
                     SettingToggle(
-                        uiStr(R.string.ui_async),
-                        s.async,
-                        hint = uiStr(R.string.prism_adv_hint_async)
-                    ) { s.async = it; s.wrapperValue("async", if (it) "1" else "0") }
-                }
-                if (asyncMode == DxvkAsyncMode.GPL_ASYNC) {
-                    SettingsDivider()
-                    SettingToggle(
-                        uiStr(R.string.ui_async_cache),
-                        s.asyncCache,
-                        hint = uiStr(R.string.prism_adv_hint_async_cache)
-                    ) { s.asyncCache = it; s.wrapperValue("asyncCache", if (it) "1" else "0") }
+                        uiStr(R.string.ui_max_frame_latency),
+                        s.maxFrameLatency,
+                        hint = uiStr(R.string.prism_adv_hint_max_latency)
+                    ) { s.maxFrameLatency = it; s.wrapperValue("maxFrameLatency", if (it) "1" else "0") }
+                    val asyncMode = dxvkAsyncMode(s.dxvkVersion)
+                    if (asyncMode != DxvkAsyncMode.NONE) {
+                        SettingsDivider()
+                        SettingToggle(
+                            uiStr(R.string.ui_async),
+                            s.async,
+                            hint = uiStr(R.string.prism_adv_hint_async)
+                        ) { s.async = it; s.wrapperValue("async", if (it) "1" else "0") }
+                    }
+                    if (asyncMode == DxvkAsyncMode.GPL_ASYNC) {
+                        SettingsDivider()
+                        SettingToggle(
+                            uiStr(R.string.ui_async_cache),
+                            s.asyncCache,
+                            hint = uiStr(R.string.prism_adv_hint_async_cache)
+                        ) { s.asyncCache = it; s.wrapperValue("asyncCache", if (it) "1" else "0") }
+                    }
                 }
                 SettingsDivider()
                 DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw)) { s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it) }
-            } else {
+            } else if (expertMode) {
                 SettingsDivider()
                 SettingToggle(
                     uiStr(R.string.ui_csmt),
@@ -186,19 +192,21 @@ internal fun ShortcutRuntimeSectionV2(
                     fexPresets,
                     hint = uiStr(R.string.prism_adv_hint_emu_preset)
                 ) { s.fexPreset = it; s.extra("fexcorePreset", it) }
-                SettingsDivider()
-                val ssbsDefault = uiStr(R.string.ui_container_default_1_s, uiOptionLabel(if (s.container.isForceSsbs) "On" else "Off"))
-                val ssbsOptions = listOf(ssbsDefault, "On", "Off")
-                SettingChoice(
-                    uiStr(R.string.ui_force_ssbs_cpu_speed_fix),
-                    when (s.forceSsbs) {
-                        "1" -> "On"; "0" -> "Off"; else -> ssbsDefault
-                    },
-                    ssbsOptions,
-                    hint = uiStr(R.string.prism_adv_hint_force_ssbs)
-                ) {
-                    s.forceSsbs = when (it) { "On" -> "1"; "Off" -> "0"; else -> "" }
-                    s.extra("forceSsbs", s.forceSsbs.ifEmpty { null })
+                if (expertMode) {
+                    SettingsDivider()
+                    val ssbsDefault = uiStr(R.string.ui_container_default_1_s, uiOptionLabel(if (s.container.isForceSsbs) "On" else "Off"))
+                    val ssbsOptions = listOf(ssbsDefault, "On", "Off")
+                    SettingChoice(
+                        uiStr(R.string.ui_force_ssbs_cpu_speed_fix),
+                        when (s.forceSsbs) {
+                            "1" -> "On"; "0" -> "Off"; else -> ssbsDefault
+                        },
+                        ssbsOptions,
+                        hint = uiStr(R.string.prism_adv_hint_force_ssbs)
+                    ) {
+                        s.forceSsbs = when (it) { "On" -> "1"; "Off" -> "0"; else -> "" }
+                        s.extra("forceSsbs", s.forceSsbs.ifEmpty { null })
+                    }
                 }
             }
             if (!s.arm64 || s.emulator == "WOWBox64") {
