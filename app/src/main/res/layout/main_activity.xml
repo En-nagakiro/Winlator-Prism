@@ -27,7 +27,7 @@
                 app:titleTextAppearance="@style/GlassToolbarTitle"
                 app:titleTextColor="@color/ui_text_primary" />
 
-            <FrameLayout
+            <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/FLFragmentContainer"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"

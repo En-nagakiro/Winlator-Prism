@@ -3,11 +3,11 @@
     android:shareInterpolator="true"
     android:interpolator="@interpolator/prism_apple_decelerate">
     <alpha
-        android:fromAlpha="0.72"
+        android:fromAlpha="0.86"
         android:toAlpha="1.0"
-        android:duration="210" />
+        android:duration="270" />
     <translate
-        android:fromXDelta="-4%p"
+        android:fromXDelta="-22%p"
         android:toXDelta="0%p"
-        android:duration="230" />
+        android:duration="270" />
 </set>

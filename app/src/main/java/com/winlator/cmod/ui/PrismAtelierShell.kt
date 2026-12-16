@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui
 
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -8,6 +9,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -268,7 +273,13 @@ object PrismPersistentHeaderHost {
         composeView.setContent {
             WinZOverlayTheme {
                 key(LocalConfiguration.current.locales.toLanguageTags()) {
-                    if (controller.visible.value) {
+                    AnimatedVisibility(
+                        visible = controller.visible.value,
+                        enter = fadeIn(WinZMotion.enter(220)) +
+                            slideInHorizontally(WinZMotion.enter(250)) { -it / 5 },
+                        exit = fadeOut(WinZMotion.exit(110)) +
+                            slideOutHorizontally(WinZMotion.exit(140)) { -it / 5 }
+                    ) {
                         val onArtwork = controller.onArtwork.value
                         val headerBg by animateColorAsState(
                             targetValue = if (onArtwork) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -280,7 +291,9 @@ object PrismPersistentHeaderHost {
                                 .fillMaxWidth()
                                 .background(headerBg)
                                 .onGloballyPositioned { coords ->
-                                    controller.setHeaderHeightPx(coords.size.height)
+                                    if (controller.visible.value && coords.size.height > 0) {
+                                        controller.setHeaderHeightPx(coords.size.height)
+                                    }
                                 }
                         ) {
                             PrismAtelierStudioHeader(
@@ -363,6 +376,19 @@ fun BindPrismShellHeader(
         }
     }
     return true
+}
+
+/**
+ * Reserves the exact pixel height of MainActivity's floating persistent header inside a main tab,
+ * keeping FLFragmentContainer permanently full-bleed so pushing/popping detail pages never shifts Y.
+ */
+@Composable
+fun PrismShellHeaderSpacer(activity: MainActivity?) {
+    val heightPx = activity?.prismShellController?.headerHeightPx?.intValue ?: 0
+    if (heightPx > 0) {
+        val heightDp = with(LocalDensity.current) { heightPx.toDp() }
+        Spacer(Modifier.height(heightDp))
+    }
 }
 
 /**

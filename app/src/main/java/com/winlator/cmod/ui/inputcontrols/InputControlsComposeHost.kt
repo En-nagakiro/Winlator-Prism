@@ -95,6 +95,7 @@ import com.winlator.cmod.ui.AtelierSlider
 import com.winlator.cmod.ui.AtelierSwitch
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.PrismShellHeaderSpacer
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.tabularNumbers
@@ -234,6 +235,8 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                 onBack = onBackAction,
                 actions = headerActions
             )
+        } else {
+            PrismShellHeaderSpacer(activity)
         }
 
         if (landscape) {

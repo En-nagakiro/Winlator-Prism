@@ -482,21 +482,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void syncPersistentHeaderLayout(boolean visible, boolean onArtwork, int heightPx) {
-        if (persistentHeaderView != null) {
-            int desiredVisibility = visible ? View.VISIBLE : View.GONE;
-            if (persistentHeaderView.getVisibility() != desiredVisibility) {
-                persistentHeaderView.setVisibility(desiredVisibility);
-            }
+        // Keep persistentHeaderView mounted and FLFragmentContainer full-bleed (paddingTop = 0)
+        // permanently: each main tab reserves its own header spacer via PrismShellHeaderSpacer,
+        // so pushing/popping full-bleed detail pages never triggers a root layout jump.
+        if (persistentHeaderView != null && persistentHeaderView.getVisibility() != View.VISIBLE) {
+            persistentHeaderView.setVisibility(View.VISIBLE);
         }
-        if (fragmentContainerView != null) {
-            int topPad = (visible && !onArtwork) ? Math.max(0, heightPx) : 0;
-            if (fragmentContainerView.getPaddingTop() != topPad) {
-                fragmentContainerView.setPadding(
-                        fragmentContainerView.getPaddingLeft(),
-                        topPad,
-                        fragmentContainerView.getPaddingRight(),
-                        fragmentContainerView.getPaddingBottom());
-            }
+        if (fragmentContainerView != null && fragmentContainerView.getPaddingTop() != 0) {
+            fragmentContainerView.setPadding(
+                    fragmentContainerView.getPaddingLeft(),
+                    0,
+                    fragmentContainerView.getPaddingRight(),
+                    fragmentContainerView.getPaddingBottom());
         }
     }
 

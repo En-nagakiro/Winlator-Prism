@@ -124,6 +124,7 @@ import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierOrientationMenuButton
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.PrismShellHeaderSpacer
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
 import com.winlator.cmod.ui.prismSpectralBorder
@@ -315,6 +316,8 @@ internal fun LibraryRoot(
                 subHeader = searchSubHeader,
                 actions = headerActions
             )
+        } else if (!onArtwork) {
+            PrismShellHeaderSpacer(activity)
         }
     }
 

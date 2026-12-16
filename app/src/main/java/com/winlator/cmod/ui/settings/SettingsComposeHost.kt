@@ -101,6 +101,7 @@ import com.winlator.cmod.ui.AtelierSlider
 import com.winlator.cmod.ui.AtelierSwitch
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.PrismShellHeaderSpacer
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.onboarding.OnboardingGpuStatus
 import com.winlator.cmod.ui.onboarding.detectOnboardingGpuStatus
@@ -213,6 +214,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (!hostedByShell) {
             PrismAtelierStudioHeader(activity, R.id.main_menu_settings)
+        } else {
+            PrismShellHeaderSpacer(activity)
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),

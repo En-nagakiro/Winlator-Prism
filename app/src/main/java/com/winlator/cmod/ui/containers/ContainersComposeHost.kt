@@ -86,6 +86,7 @@ import com.winlator.cmod.ui.AtelierIconBadge
 import com.winlator.cmod.ui.AtelierSectionEyebrow
 import com.winlator.cmod.ui.BindPrismShellHeader
 import com.winlator.cmod.ui.PrismAtelierStudioHeader
+import com.winlator.cmod.ui.PrismShellHeaderSpacer
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
@@ -343,6 +344,8 @@ private fun ContainersScreen(
                 selectedDestination = R.id.main_menu_containers,
                 actions = headerActions
             )
+        } else {
+            PrismShellHeaderSpacer(activity)
         }
 
         if (containers.isEmpty()) {

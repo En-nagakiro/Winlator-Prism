@@ -177,6 +177,8 @@ internal fun FileManagerScreen(model: FileManagerModel, callbacks: FileManagerCa
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (!hostedByShell) {
             com.winlator.cmod.ui.PrismAtelierStudioHeader(activity, 0)
+        } else {
+            com.winlator.cmod.ui.PrismShellHeaderSpacer(activity)
         }
 
         Row(
