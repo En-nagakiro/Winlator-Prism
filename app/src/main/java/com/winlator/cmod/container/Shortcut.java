@@ -155,6 +155,16 @@ public class Shortcut {
     }
 
     // Migrate existing games before changing their container's defaults.
+    public static boolean migrateRetiredBundledFexCore(Shortcut shortcut, boolean hasInstalledFex2611) {
+        if (hasInstalledFex2611 || shortcut == null) return false;
+        if ("2611".equals(shortcut.getExtra("fexcoreVersion", null))) {
+            shortcut.putExtra("fexcoreVersion", com.winlator.cmod.core.DefaultVersion.FEXCORE);
+            shortcut.saveData();
+            return true;
+        }
+        return false;
+    }
+
     public static void preserveContainerGameSettings(Container container) {
         File[] files = container.getDesktopDir().listFiles(f ->
                 f.isFile() && f.getName().endsWith(".desktop"));
@@ -210,6 +220,7 @@ public class Shortcut {
             {"exclusiveXInput", flag(container.isExclusiveXInput())},
             {"startupSelection", String.valueOf(container.getStartupSelection())},
             {"fullscreenStretched", flag(container.isFullscreenStretched())},
+            {"softStretch", container.getExtra("softStretch", "0")},
             {"simTouchScreen", container.getExtra("simTouchScreen", "0")},
             {"hudMode", container.getExtra("hudMode").isEmpty()
                     ? (container.isShowFPS() ? "2" : "0") : container.getExtra("hudMode")},

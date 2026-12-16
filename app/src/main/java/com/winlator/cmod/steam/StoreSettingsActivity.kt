@@ -115,13 +115,85 @@ class StoreSettingsActivity : ImmersiveSteamActivity() {
                 }
             }
             if (help.isNotBlank()) AlertDialog(onDismissRequest = { help = "" }, text = { Text(help) }, confirmButton = { TextButton(onClick = { help = "" }) { Text(uiStr(R.string.ui_close)) } })
-            if (showFolder) AlertDialog(onDismissRequest = { showFolder = false }, title = { Text(uiStr(R.string.steam_store_location)) }, text = {
-                Column { Text(folder, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(12.dp)); Text(uiStr(R.string.steam_folder_help), style = MaterialTheme.typography.bodySmall) }
-            }, confirmButton = { TextButton(enabled = !SteamSession.downloading && !SteamSession.gameActive, onClick = { showFolder = false; picker.launch(null) }) { Text(uiStr(R.string.steam_choose_folder)) } },
-                dismissButton = { TextButton(enabled = !SteamSession.downloading && !SteamSession.gameActive, onClick = {
-                    error = runCatching { SteamStorage.setRoot(this@StoreSettingsActivity, null); folder = SteamStorage.root(this@StoreSettingsActivity).path }.exceptionOrNull()?.message.orEmpty()
-                    showFolder = false
-                }) { Text(uiStr(R.string.steam_default_folder)) } })
+            if (showFolder) {
+                var manualPath by remember(folder) { mutableStateOf(folder) }
+                val canEditFolder = !SteamSession.downloading && !SteamSession.gameActive
+                AlertDialog(
+                    onDismissRequest = { showFolder = false },
+                    title = { Text(uiStr(R.string.steam_store_location)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(uiStr(R.string.steam_folder_help), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                uiStr(R.string.prism_store_folder_saf_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = manualPath,
+                                onValueChange = { manualPath = it },
+                                enabled = canEditFolder,
+                                singleLine = true,
+                                label = { Text(uiStr(R.string.prism_store_folder_path_label)) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    enabled = canEditFolder,
+                                    onClick = { showFolder = false; picker.launch(null) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text(uiStr(R.string.steam_choose_folder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    enabled = canEditFolder,
+                                    onClick = { manualPath = SteamStorage.suggestedExternalFolder("WinlatorGames").path },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text(uiStr(R.string.prism_store_folder_quick_download), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = canEditFolder && manualPath.isNotBlank(),
+                            onClick = {
+                                val target = manualPath
+                                showFolder = false
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val resolved = SteamStorage.normalizeManualFolderPath(target)
+                                            check(resolved != null) { uiStr(R.string.steam_folder_unavailable) }
+                                            SteamStorage.setRoot(this@StoreSettingsActivity, resolved)
+                                        }
+                                    }
+                                    error = result.exceptionOrNull()?.message.orEmpty()
+                                    folder = SteamStorage.root(this@StoreSettingsActivity).path
+                                }
+                            }
+                        ) { Text(uiStr(R.string.prism_store_folder_apply)) }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = canEditFolder,
+                            onClick = {
+                                error = runCatching {
+                                    SteamStorage.setRoot(this@StoreSettingsActivity, null)
+                                    folder = SteamStorage.root(this@StoreSettingsActivity).path
+                                }.exceptionOrNull()?.message.orEmpty()
+                                showFolder = false
+                            }
+                        ) { Text(uiStr(R.string.steam_default_folder)) }
+                    }
+                )
+            }
         } }
     }
 }

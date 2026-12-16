@@ -66,7 +66,15 @@ object RuntimeLaunchSpecBuilder {
         execEnv.put("XDG_DATA_DIRS", "$rootUnix/usr/share")
         execEnv.put("LD_LIBRARY_PATH", "$libDirUnix:/system/lib64")
         execEnv.put("XDG_CONFIG_DIRS", "$rootUnix/usr/etc/xdg")
-        execEnv.put("GST_PLUGIN_PATH", "$libDirUnix/gstreamer-1.0")
+        val gstPluginDir = "$libDirUnix/gstreamer-1.0"
+        execEnv.put("GST_PLUGIN_PATH", gstPluginDir)
+        execEnv.put("GST_PLUGIN_SYSTEM_PATH", gstPluginDir)
+        snap.gstPluginScannerPath?.takeIf { it.isNotBlank() }?.let {
+            execEnv.put("GST_PLUGIN_SCANNER", normalizePath(it))
+        }
+        snap.gstRegistryPath?.takeIf { it.isNotBlank() }?.let {
+            execEnv.put("GST_REGISTRY", normalizePath(it))
+        }
         execEnv.put("FONTCONFIG_PATH", "$rootUnix/usr/etc/fonts")
         execEnv.put(
             "VK_LAYER_PATH",
@@ -232,6 +240,9 @@ object RuntimeLaunchSpecBuilder {
 
         // 7. Video decoder settings (evaluated every launch).
         VideoDecoderSettings.apply(execEnv, config.video.builtinDecoder, config.video.softwareDecoding)
+        if (execEnv.has("WINE_USE_DMO") && !snap.winedmoCompatible) {
+            execEnv.remove("WINE_USE_DMO")
+        }
 
         // 8. ARM64EC SSBS + HODLL emulator selection (applied after custom env so saved compat setting wins).
         val emulatorName = config.emulator.emulator.ifBlank { EmulatorConfig.DEFAULT_EMULATOR }
@@ -471,7 +482,7 @@ object RuntimeLaunchSpecBuilder {
                     destination = system32,
                 ),
             )
-            val fexDest = if (fexVer == "2611") snap.imageFsRoot else system32
+            val fexDest = if (fexVer == DefaultVersion.FEXCORE) snap.imageFsRoot else system32
             ops.add(
                 RuntimeAssetOp(
                     kind = RuntimeAssetOp.Kind.FEXCORE,

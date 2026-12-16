@@ -314,8 +314,8 @@ class RuntimeLaunchSpecBuilderTest {
         assertTrue(wowboxOp.destination.path.replace('\\', '/').endsWith("/drive_c/windows/system32"))
 
         val fexOp = arm64Spec.runtimeArchives.first { it.kind == RuntimeAssetOp.Kind.FEXCORE }
-        assertEquals("2611", fexOp.version)
-        assertEquals("fexcore/fexcore-2611.tzst", fexOp.bundledAsset)
+        assertEquals(DefaultVersion.FEXCORE, fexOp.version)
+        assertEquals("fexcore/fexcore-${DefaultVersion.FEXCORE}.tzst", fexOp.bundledAsset)
         assertEquals(baseSnapshot().imageFsRoot, fexOp.destination)
 
         // Non-ARM64EC: omitted box64Version must resolve to DefaultVersion.BOX64 (0.4.5).

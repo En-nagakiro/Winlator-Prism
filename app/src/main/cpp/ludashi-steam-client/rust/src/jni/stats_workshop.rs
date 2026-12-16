@@ -472,7 +472,8 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         depot_key,
         manifest_request_code,
     };
-    let result = crate::depot_downloader::download_resolved_depots(
+    let result = crate::depot_downloader::download_resolved_depots_for_app(
+        Some(app_id),
         &install_dir,
         &[spec],
         &servers,
@@ -480,6 +481,10 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         true,
         max_workers.max(1) as u32,
         decompress_workers.max(1) as u32,
+        None,
+        None,
+        None,
+        None,
     );
     if result.success {
         result.bytes_written as jlong

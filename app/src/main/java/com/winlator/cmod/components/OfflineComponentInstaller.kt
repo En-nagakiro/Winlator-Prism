@@ -83,7 +83,7 @@ object OfflineComponentInstaller {
         "download_archive", "archive_extract" -> step.str("url").let { url ->
             !url.startsWith("http") || url.startsWith("https://") &&
                 url.substringBefore('?').lowercase().let { n ->
-                    listOf(".tar.xz", ".txz", ".tar.zst", ".zip", ".exe", ".cab").any { n.endsWith(it) }
+                    listOf(".tar.xz", ".txz", ".tar.zst", ".tzst", ".zip", ".exe", ".cab").any { n.endsWith(it) }
                 }
         }
         "copy_dll", "copy_file" -> ".." !in step.str("dest")
@@ -400,7 +400,7 @@ object OfflineComponentInstaller {
         when {
             name.endsWith(".zip") -> unzip(file, dest)
             name.endsWith(".tar.xz") || name.endsWith(".txz") -> TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, file, dest)
-            name.endsWith(".tar.zst") -> TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, file, dest)
+            name.endsWith(".tar.zst") || name.endsWith(".tzst") -> TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, file, dest)
             else -> {
                 engine.unpackForSteps(file, dest) { _, _ -> }
                 true

@@ -638,6 +638,24 @@ EXPORT DIR *opendir(const char *name) {
         return NULL;
     }
 
+    /* Never bypass downstream LD_PRELOAD hooks (e.g. libfakeinput.so) for /dev/input. */
+    if (strcmp(name, "/dev/input") == 0 || strncmp(name, "/dev/input/", 11) == 0) {
+        if (real_opendir) return real_opendir(name);
+        if (real_openat && real_fdopendir) {
+            int dev_fd = real_openat(AT_FDCWD, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            if (dev_fd < 0) return NULL;
+            DIR *d = real_fdopendir(dev_fd);
+            if (!d) {
+                int saved = errno;
+                raw_close(dev_fd);
+                errno = saved;
+            }
+            return d;
+        }
+        errno = ENOSYS;
+        return NULL;
+    }
+
     int fd = (int)syscall(SYS_openat, AT_FDCWD, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) {
         return NULL;

@@ -292,7 +292,7 @@ impl CdnClient {
         if http_status != 200 {
             return CdnManifestResult {
                 http_status,
-                error: "non-200 HTTP status".to_string(),
+                error: format!("non-200 HTTP status ({http_status})"),
                 ..Default::default()
             };
         }
@@ -327,7 +327,7 @@ impl CdnClient {
         if http_status != 200 {
             return CdnChunkResult {
                 http_status,
-                error: "non-200 HTTP status".to_string(),
+                error: format!("non-200 HTTP status ({http_status})"),
                 ..Default::default()
             };
         }
@@ -748,7 +748,11 @@ mod tests {
         assert!(chunk.ok());
         assert_eq!(
             CdnClient::validate_chunk_response(404, vec![], None).error,
-            "non-200 HTTP status"
+            "non-200 HTTP status (404)"
+        );
+        assert_eq!(
+            CdnClient::validate_manifest_response(403, vec![], None).error,
+            "non-200 HTTP status (403)"
         );
     }
 

@@ -44,7 +44,7 @@ class SteamActivity : ImmersiveSteamActivity() {
         supportActionBar?.hide()
         com.winlator.cmod.ui.applyAppFullscreen(this)
         if (!SteamSettings.enabled(this)) { startActivity(Intent(this, StoreSettingsActivity::class.java)); finish(); return }
-        startForegroundService(Intent(this, SteamService::class.java))
+        SteamService.ensureStarted(this)
         if (savedInstanceState != null && supportFragmentManager.findFragmentById(android.R.id.content) is SteamGameDetailFragment) return
         val selectedId = intent.getIntExtra("steam_app_id", 0)
         if (selectedId > 0 && isInstalled(selectedId)) showDetail(selectedId)

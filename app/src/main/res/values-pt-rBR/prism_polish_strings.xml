@@ -263,4 +263,9 @@
     <string name="prism_report_theme_titanium_dark">Titânio Escuro</string>
     <string name="prism_report_subreaper_clean">0 Vazamentos em Segundo Plano</string>
     <string name="prism_report_subreaper_active">Isolamento de Processos Ativo</string>
+
+    <string name="prism_store_folder_saf_hint">O Android 11+ bloqueia a seleção direta da raiz do armazenamento ou de Download. Entre em uma subpasta primeiro ou digite um caminho abaixo.</string>
+    <string name="prism_store_folder_path_label">Caminho da pasta</string>
+    <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
+    <string name="prism_store_folder_apply">Aplicar caminho</string>
 </resources>

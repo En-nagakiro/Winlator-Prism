@@ -38,8 +38,10 @@
 #define SYS_wait4      260L
 #define SYS_prlimit64  261L
 
+#define PR_SET_PDEATHSIG       1L
 #define PR_SET_CHILD_SUBREAPER 36L
 #define RLIMIT_NOFILE          7L
+#define SIGTERM                15L
 #define SIGCHLD                17L
 #define EINTR                  4L
 #define ECHILD                 10L
@@ -131,12 +133,19 @@ void subreaper_main(uint64_t *sp) {
         (void)sys_call4(SYS_prlimit64, 0L, RLIMIT_NOFILE, (long)&rl, 0L);
     }
 
-    /* Become a child subreaper so detached grandchildren never reparent to PID 1. */
+    /* Become a child subreaper so detached grandchildren never reparent to PID 1.
+     * Note: do NOT set PR_SET_PDEATHSIG on this parent process because ProcessHelper
+     * launches us from a short-lived Java worker thread, and Linux delivers PDEATHSIG
+     * when the spawning thread exits rather than when the Android app process exits. */
     (void)sys_call5(SYS_prctl, PR_SET_CHILD_SUBREAPER, 1L, 0L, 0L, 0L);
 
     /* Fork via clone(SIGCHLD, ...) without touching userspace TLS/libc. */
     long pid = sys_call5(SYS_clone, SIGCHLD, 0L, 0L, 0L, 0L);
     if (pid == 0) {
+        /* Safe here: subreaper_main is single-threaded and stays alive for the whole
+         * container lifetime. If subreaper is ever killed externally, notify the primary
+         * guest child cleanly via SIGTERM instead of leaving it detached. */
+        (void)sys_call5(SYS_prctl, PR_SET_PDEATHSIG, SIGTERM, 0L, 0L, 0L);
         (void)sys_call3(SYS_execve, (long)argv[1], (long)&argv[1], (long)envp);
         sys_exit_group(127);
     }

@@ -276,4 +276,9 @@
     <string name="prism_report_theme_titanium_dark">钛黑</string>
     <string name="prism_report_subreaper_clean">0 后台残留</string>
     <string name="prism_report_subreaper_active">进程隔离已启用</string>
+
+    <string name="prism_store_folder_saf_hint">Android 11+ 禁止直接选择根目录或 Download 根目录，请先进入子文件夹，或在下方直接填写路径。</string>
+    <string name="prism_store_folder_path_label">目录路径</string>
+    <string name="prism_store_folder_quick_download">Download/WinlatorGames</string>
+    <string name="prism_store_folder_apply">应用路径</string>
 </resources>

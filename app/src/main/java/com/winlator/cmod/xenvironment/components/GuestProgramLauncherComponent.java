@@ -329,6 +329,22 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
         }
 
         List<String> commandArgs = resolveGuestCommandArgs();
+        EnvVars gstEnv = new EnvVars();
+        com.winlator.cmod.core.WineAudioCompatPatcher.configureGstreamerEnv(gstEnv, rootDir);
+        String gstPluginScannerPath = gstEnv.has("GST_PLUGIN_SCANNER") ? gstEnv.get("GST_PLUGIN_SCANNER") : null;
+        String gstRegistryPath = gstEnv.has("GST_REGISTRY") ? gstEnv.get("GST_REGISTRY") : null;
+        boolean winedmoCompatible = com.winlator.cmod.core.WineAudioCompatPatcher.isWinedmoCompatible(
+                imageFs.getWinePath(), imageFs.getLibDir());
+        if (!winedmoCompatible) {
+            EnvVars probeVideo = new EnvVars();
+            com.winlator.cmod.core.VideoDecoderSettings.apply(
+                    probeVideo,
+                    effective.getVideo().getBuiltinDecoder(),
+                    effective.getVideo().getSoftwareDecoding());
+            if (probeVideo.has("WINE_USE_DMO")) {
+                Log.w("GuestLauncher", "Disabling WINE_USE_DMO: winedmo.so FFmpeg SONAME is incompatible with imagefs libs; falling back to GStreamer");
+            }
+        }
         LaunchEnvironmentSnapshot snapshot = new LaunchEnvironmentSnapshot(
                 rootDir,
                 winePathDir,
@@ -350,7 +366,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
                 commandArgs,
                 android.os.Build.MANUFACTURER != null ? android.os.Build.MANUFACTURER : "",
                 activeDriverVersion,
-                PrismHardwareTuning.needsTurnipSysmemForRenderer(gpuRenderer)
+                PrismHardwareTuning.needsTurnipSysmemForRenderer(gpuRenderer),
+                gstPluginScannerPath,
+                gstRegistryPath,
+                winedmoCompatible
         );
         return RuntimeLaunchSpecBuilder.build(effective, snapshot);
     }
@@ -416,6 +435,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
                 container.saveData();
             }
         }
+    }
+
+    public static String resolveEffectiveFexCoreVersion(String configuredVersion, boolean hasInstalledProfile) {
+        if (configuredVersion == null || configuredVersion.isEmpty())
+            return DefaultVersion.FEXCORE;
+        if (!hasInstalledProfile && "2611".equals(configuredVersion))
+            return DefaultVersion.FEXCORE;
+        return configuredVersion;
     }
 
     private void applyRuntimeArchives(RuntimeLaunchSpec spec) {
@@ -485,15 +512,26 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
                 }
                 case FEXCORE: {
                     String version = op.getVersion();
+                    String bundledAsset = op.getBundledAsset();
                     Log.d(TAG, "fexcoreVersion in use: " + version);
                     ContentProfile fexcoreProfile = resolveInstalledRuntimeProfile(
                             ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, version);
+                    String resolvedFexcoreVersion = resolveEffectiveFexCoreVersion(version, fexcoreProfile != null);
+                    boolean retiredBundledFexCore = !Objects.equals(resolvedFexcoreVersion, version);
+                    if (retiredBundledFexCore) {
+                        version = resolvedFexcoreVersion;
+                        bundledAsset = "fexcore/fexcore-" + version + ".tzst";
+                        fexcoreProfile = resolveInstalledRuntimeProfile(
+                                ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, version);
+                    }
                     boolean fexcoreFilesMissing = fexcoreProfile != null
                             && !contentsManager.isContentApplied(fexcoreProfile);
-                    boolean bundledUnixlibs = fexcoreProfile == null && "2611".equals(version);
+                    boolean bundledUnixlibs = fexcoreProfile == null
+                            && DefaultVersion.FEXCORE.equals(version);
+                    String bundledFexRevision = DefaultVersion.FEXCORE + "-unixlibs";
                     File unixlibDir = new File(rootDir, "usr/lib/wine/aarch64-unix");
                     boolean bundledUnixlibsMissing = bundledUnixlibs
-                            && (!"2611-unixlibs".equals(container.getExtra("fexcoreBundledRevision"))
+                            && (!bundledFexRevision.equals(container.getExtra("fexcoreBundledRevision"))
                             || !new File(unixlibDir, "libarm64ecfex.so").isFile()
                             || !new File(unixlibDir, "libwow64fex.so").isFile());
                     if (!Objects.equals(version, container.getExtra("fexcoreVersion"))
@@ -505,15 +543,23 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
                                 ContentProfile.ContentType.CONTENT_TYPE_FEXCORE,
                                 version,
                                 context,
-                                op.getBundledAsset(),
+                                bundledAsset,
                                 op.getDestination());
                         if (applied) {
                             container.putExtra("fexcoreVersion", version);
-                            if (bundledUnixlibs) container.putExtra("fexcoreBundledRevision", "2611-unixlibs");
+                            if (bundledUnixlibs) container.putExtra("fexcoreBundledRevision", bundledFexRevision);
                             containerDataChanged = true;
                         } else {
                             Log.e(TAG, "Unable to apply FEXCore version " + version);
                         }
+                    }
+                    if (retiredBundledFexCore && Objects.equals(version, container.getExtra("fexcoreVersion"))) {
+                        if ("2611".equals(container.getFEXCoreVersion())) container.setFEXCoreVersion(version);
+                        if (shortcut != null && "2611".equals(shortcut.getExtra("fexcoreVersion", null))) {
+                            shortcut.putExtra("fexcoreVersion", version);
+                            shortcut.saveData();
+                        }
+                        containerDataChanged = true;
                     }
                     break;
                 }
@@ -554,7 +600,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
             File destination) {
         ContentProfile profile = resolveInstalledRuntimeProfile(type, version);
         if (profile != null) return contentsManager.applyContent(profile);
-        if (type == ContentProfile.ContentType.CONTENT_TYPE_FEXCORE && "2611".equals(version)) {
+        if (type == ContentProfile.ContentType.CONTENT_TYPE_FEXCORE
+                && DefaultVersion.FEXCORE.equals(version)) {
             destination = environment.getImageFs().getRootDir();
         }
         return TarCompressorUtils.extract(

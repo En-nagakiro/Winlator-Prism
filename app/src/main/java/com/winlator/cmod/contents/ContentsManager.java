@@ -289,7 +289,9 @@ public class ContentsManager {
                     JSONObject object = content.getJSONObject(i);
                     String remoteUrl = object.getString("remoteUrl");
                     if ("https://github.com/StevenMXZ/Winlator-Contents/releases/download/1.0/Proton.9.0-x86_64.wcp".equals(remoteUrl)
-                            || "https://github.com/StevenMXZ/Winlator-Contents/releases/download/1.0/proton-10-arm64ec.wcp.xz".equals(remoteUrl))
+                            || "https://github.com/StevenMXZ/Winlator-Contents/releases/download/1.0/proton-10-arm64ec.wcp.xz".equals(remoteUrl)
+                            || "https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2611.wcp".equals(remoteUrl)
+                            || "https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2612.wcp".equals(remoteUrl))
                         continue;
                     ContentProfile remoteProfile = new ContentProfile();
                     remoteProfile.remoteUrl = remoteUrl;
@@ -574,6 +576,35 @@ public class ContentsManager {
 
     public static File getContentTypeDir(Context context, ContentProfile.ContentType type) {
         return new File(getContentDir(context), type.toString());
+    }
+
+    public static boolean hasInstalledContentVersion(
+            Context context,
+            ContentProfile.ContentType type,
+            String version) {
+        if (context == null || type == null || version == null || version.trim().isEmpty()) {
+            return false;
+        }
+        String target = version.trim();
+        File typeDir = getContentTypeDir(context, type);
+        File[] dirs = typeDir.listFiles();
+        if (dirs == null) return false;
+        for (File dir : dirs) {
+            File proFile = new File(dir, PROFILE_NAME);
+            if (!proFile.isFile()) continue;
+            try {
+                JSONObject obj = new JSONObject(FileUtils.readString(proFile));
+                String typeName = obj.optString(ContentProfile.MARK_TYPE, "");
+                if (!type.toString().equals(typeName)) continue;
+                String verName = obj.optString(ContentProfile.MARK_VERSION_NAME, "").trim();
+                int verCode = obj.optInt(ContentProfile.MARK_VERSION_CODE, 0);
+                String versionId = verName + "-" + verCode;
+                if (target.equals(verName) || target.equals(versionId)) {
+                    return true;
+                }
+            } catch (Exception ignored) {}
+        }
+        return false;
     }
 
     public static File getTmpDir(Context context) {

@@ -238,7 +238,7 @@ data class EmulatorConfig(
         const val DEFAULT_EMULATOR = "FEXCore"
         const val DEFAULT_BOX64_VERSION = "0.4.5"
         const val DEFAULT_WOWBOX64_VERSION = "0.4.2"
-        const val DEFAULT_FEXCORE_VERSION = "2611"
+        const val DEFAULT_FEXCORE_VERSION = "2612"
     }
 }
 

@@ -121,7 +121,13 @@ pub(super) fn request_manifest_request_code(
         if let Some(response) =
             crate::pb::ccontentserverdirectory::CContentServerDirectoryGetManifestRequestCodeResponse::deserialize(&body)
         {
-            return ManifestCodeOutcome::Code(response.manifest_request_code);
+            if response.manifest_request_code != 0 {
+                return ManifestCodeOutcome::Code(response.manifest_request_code);
+            }
+            android_log(
+                "LUDASHI_STEAM_DOWNLOAD",
+                &format!("manifest code zero depot={depot_id}; retrying"),
+            );
         }
         return ManifestCodeOutcome::Transient;
     }
@@ -621,7 +627,8 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         let download_log = |msg: &str| android_log("LUDASHI_STEAM_DL", msg);
         let download_log_cb: crate::depot_writer::DepotLogCallback = &download_log;
         let result =
-            crate::depot_downloader::download_resolved_depots_with_cancel_progress(
+            crate::depot_downloader::download_resolved_depots_for_app(
+                Some(app_id),
                 &install_dir,
                 &resolved,
                 &servers,
@@ -775,7 +782,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
     let Some(servers) = request_cdn_servers(&runtime, cdn_cell_id, &cdn_prefer_dc, timeout) else {
         return ptr::null_mut();
     };
-    let servers = crate::depot_downloader::filter_usable_cdn_servers(servers);
+    let servers = crate::depot_downloader::filter_usable_cdn_servers_for_app(servers, Some(app_id));
     let cancel = AtomicBool::new(false);
     let request_code = match resolve_manifest_code_with_retry(
         &runtime, app_id, depot_id, manifest_id, &branch, timeout, &cancel,

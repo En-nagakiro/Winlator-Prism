@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 pub const MAX_MANIFEST_FETCH_ATTEMPTS: usize = 5;
+pub const MAX_MANIFEST_FETCH_SERVERS: usize = 12;
 
 pub const CONFIG_DIR_NAME: &str = ".ludashi_depot";
 
@@ -144,13 +145,40 @@ pub fn validate_resolved_download_inputs(
     Ok(())
 }
 
+fn is_usable_cdn_server(server: &CContentServerDirectoryServerInfo, app_id: Option<u32>) -> bool {
+    if server.steam_china_only || server.use_as_proxy {
+        return false;
+    }
+    if server.host.is_empty() && server.vhost.is_empty() {
+        return false;
+    }
+    if !server.server_type.is_empty()
+        && !server.server_type.eq_ignore_ascii_case("SteamCache")
+        && !server.server_type.eq_ignore_ascii_case("CDN")
+    {
+        return false;
+    }
+    if !server.allowed_app_ids.is_empty() {
+        return app_id.is_some_and(|id| server.allowed_app_ids.contains(&id));
+    }
+    true
+}
+
+pub fn filter_usable_cdn_servers_for_app(
+    servers: impl IntoIterator<Item = CContentServerDirectoryServerInfo>,
+    app_id: Option<u32>,
+) -> Vec<CContentServerDirectoryServerInfo> {
+    let (https, http): (Vec<_>, Vec<_>) = servers
+        .into_iter()
+        .filter(|server| is_usable_cdn_server(server, app_id))
+        .partition(|server| server.use_https());
+    https.into_iter().chain(http).collect()
+}
+
 pub fn filter_usable_cdn_servers(
     servers: impl IntoIterator<Item = CContentServerDirectoryServerInfo>,
 ) -> Vec<CContentServerDirectoryServerInfo> {
-    servers
-        .into_iter()
-        .filter(|server| !server.steam_china_only && !server.host.is_empty())
-        .collect()
+    filter_usable_cdn_servers_for_app(servers, None)
 }
 
 pub fn prefer_cdn_servers_for_dc(
@@ -190,6 +218,14 @@ pub fn retry_backoff_millis(attempt: u32) -> u64 {
     }
 }
 
+pub fn manifest_fetch_attempts_for_pool(server_count: usize) -> usize {
+    if server_count == 0 {
+        0
+    } else {
+        server_count.clamp(MAX_MANIFEST_FETCH_ATTEMPTS, MAX_MANIFEST_FETCH_SERVERS)
+    }
+}
+
 pub fn fetch_manifest_with_retry(
     cdn: &CdnClient,
     servers: &[CContentServerDirectoryServerInfo],
@@ -205,14 +241,25 @@ pub fn fetch_manifest_with_retry(
             ..Default::default()
         };
     }
+    let attempts = manifest_fetch_attempts_for_pool(servers.len());
     let mut last = CdnManifestResult::default();
-    for (attempt, server_idx) in
-        manifest_retry_server_indices(servers.len(), MAX_MANIFEST_FETCH_ATTEMPTS)
-            .into_iter()
-            .enumerate()
+    for (attempt, server_idx) in manifest_retry_server_indices(servers.len(), attempts)
+        .into_iter()
+        .enumerate()
     {
         if attempt > 0 {
-            thread::sleep(Duration::from_millis(retry_backoff_millis(attempt as u32)));
+            let delay_ms = if attempt < servers.len() {
+                if matches!(last.http_status, 401 | 403 | 404) {
+                    0
+                } else {
+                    150
+                }
+            } else {
+                retry_backoff_millis((attempt - servers.len() + 1) as u32)
+            };
+            if delay_ms > 0 {
+                thread::sleep(Duration::from_millis(delay_ms));
+            }
         }
         last = cdn.fetch_manifest(
             &servers[server_idx],
@@ -341,10 +388,41 @@ pub fn download_resolved_depots_with_cancel_progress(
     code_refresher: Option<ManifestCodeRefresher<'_>>,
     log: Option<crate::depot_writer::DepotLogCallback<'_>>,
 ) -> DepotDownloadResult {
+    download_resolved_depots_for_app(
+        None,
+        install_dir,
+        depots,
+        servers,
+        ca_bundle_path,
+        fresh,
+        max_workers,
+        max_process_workers,
+        cancel,
+        on_progress,
+        code_refresher,
+        log,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn download_resolved_depots_for_app(
+    app_id: Option<u32>,
+    install_dir: &str,
+    depots: &[ResolvedDepotSpec],
+    servers: &[CContentServerDirectoryServerInfo],
+    ca_bundle_path: &str,
+    fresh: bool,
+    max_workers: u32,
+    max_process_workers: u32,
+    cancel: Option<&AtomicBool>,
+    on_progress: Option<DepotProgressCallback<'_>>,
+    code_refresher: Option<ManifestCodeRefresher<'_>>,
+    log: Option<crate::depot_writer::DepotLogCallback<'_>>,
+) -> DepotDownloadResult {
     if let Err(error) = validate_resolved_download_inputs(install_dir, depots, servers) {
         return error;
     }
-    let usable_servers = filter_usable_cdn_servers(servers.iter().cloned());
+    let usable_servers = filter_usable_cdn_servers_for_app(servers.iter().cloned(), app_id);
     if usable_servers.is_empty() {
         return DepotDownloadResult::fail("download: no usable CDN server");
     }
@@ -563,23 +641,81 @@ mod tests {
 
     #[test]
     fn filters_non_china_servers_with_hosts() {
-        let servers = filter_usable_cdn_servers([
+        let servers = filter_usable_cdn_servers_for_app(
+            [
+                CContentServerDirectoryServerInfo {
+                    host: "http-only.example".into(),
+                    server_type: "SteamCache".into(),
+                    https_support: "unavailable".into(),
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: "https-opt.example".into(),
+                    server_type: "CDN".into(),
+                    https_support: "optional".into(),
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: "app-match.example".into(),
+                    server_type: "SteamCache".into(),
+                    https_support: "mandatory".into(),
+                    allowed_app_ids: vec![48700],
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: "app-other.example".into(),
+                    server_type: "SteamCache".into(),
+                    https_support: "mandatory".into(),
+                    allowed_app_ids: vec![730],
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: "proxy.example".into(),
+                    server_type: "SteamCache".into(),
+                    use_as_proxy: true,
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: "opencache.example".into(),
+                    server_type: "OpenCache".into(),
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: "china".into(),
+                    steam_china_only: true,
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
+                    host: String::new(),
+                    ..Default::default()
+                },
+            ],
+            Some(48700),
+        );
+        let hosts: Vec<&str> = servers.iter().map(|s| s.host.as_str()).collect();
+        assert_eq!(
+            hosts,
+            ["https-opt.example", "app-match.example", "http-only.example"]
+        );
+
+        let generic = filter_usable_cdn_servers([
             CContentServerDirectoryServerInfo {
                 host: "ok".into(),
                 ..Default::default()
             },
             CContentServerDirectoryServerInfo {
-                host: "china".into(),
-                steam_china_only: true,
-                ..Default::default()
-            },
-            CContentServerDirectoryServerInfo {
-                host: String::new(),
+                host: "restricted".into(),
+                allowed_app_ids: vec![48700],
                 ..Default::default()
             },
         ]);
-        assert_eq!(servers.len(), 1);
-        assert_eq!(servers[0].host, "ok");
+        assert_eq!(generic.len(), 1);
+        assert_eq!(generic[0].host, "ok");
+
+        assert_eq!(manifest_fetch_attempts_for_pool(0), 0);
+        assert_eq!(manifest_fetch_attempts_for_pool(3), 5);
+        assert_eq!(manifest_fetch_attempts_for_pool(9), 9);
+        assert_eq!(manifest_fetch_attempts_for_pool(20), 12);
     }
 
     #[test]

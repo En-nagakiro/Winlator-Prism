@@ -83,6 +83,9 @@ data class LaunchEnvironmentSnapshot(
     val deviceManufacturer: String = "",
     val activeGraphicsDriverVersion: String = "",
     val needsTurnipSysmemOverride: Boolean? = null,
+    val gstPluginScannerPath: String? = null,
+    val gstRegistryPath: String? = null,
+    val winedmoCompatible: Boolean = true,
 )
 
 /**

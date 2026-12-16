@@ -12,8 +12,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
+import com.winlator.cmod.steam.SteamStorage
 import com.winlator.cmod.steam.StoreSection
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
@@ -87,10 +89,81 @@ import java.util.Locale
             else if (store == "gog") com.winlator.cmod.gog.GogLibrary.signOut(context) else LudashiStore.find(store)?.let { StoreSessions.signOut(context, it) }
         })
     }
-    if (folderDialog) AlertDialog(onDismissRequest = { folderDialog = false }, title = { Text(uiStr(R.string.steam_store_location)) }, text = { Text(uiStr(R.string.store_download_folder_help)) },
-        confirmButton = { TextButton(enabled = !StoreDownloadPreferences.busy(store) && !StoreSessions.paused, onClick = { folderDialog = false; picker.launch(null) }) { Text(uiStr(R.string.steam_choose_folder)) } },
-        dismissButton = { TextButton(enabled = !StoreDownloadPreferences.busy(store) && !StoreSessions.paused, onClick = {
-            error = runCatching { StoreDownloadPreferences.setFolder(context, store, null) }.exceptionOrNull()?.message.orEmpty()
-            folder = StoreDownloadPreferences.folder(context, store).path; folderDialog = false
-        }) { Text(uiStr(R.string.steam_default_folder)) } })
+    if (folderDialog) {
+        var manualPath by remember(folder) { mutableStateOf(folder) }
+        val canEditFolder = !StoreDownloadPreferences.busy(store) && !StoreSessions.paused
+        AlertDialog(
+            onDismissRequest = { folderDialog = false },
+            title = { Text(uiStr(R.string.steam_store_location)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(uiStr(R.string.store_download_folder_help), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        uiStr(R.string.prism_store_folder_saf_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = manualPath,
+                        onValueChange = { manualPath = it },
+                        enabled = canEditFolder,
+                        singleLine = true,
+                        label = { Text(uiStr(R.string.prism_store_folder_path_label)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            enabled = canEditFolder,
+                            onClick = { folderDialog = false; picker.launch(null) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(uiStr(R.string.steam_choose_folder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            enabled = canEditFolder,
+                            onClick = { manualPath = SteamStorage.suggestedExternalFolder("WinlatorGames").path },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(uiStr(R.string.prism_store_folder_quick_download), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = canEditFolder && manualPath.isNotBlank(),
+                    onClick = {
+                        val target = manualPath
+                        folderDialog = false
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val resolved = SteamStorage.normalizeManualFolderPath(target)
+                                    check(resolved != null) { uiStr(R.string.steam_folder_unavailable) }
+                                    StoreDownloadPreferences.setFolder(context, store, resolved)
+                                }
+                            }
+                            error = result.exceptionOrNull()?.message.orEmpty()
+                            folder = StoreDownloadPreferences.folder(context, store).path
+                        }
+                    }
+                ) { Text(uiStr(R.string.prism_store_folder_apply)) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = canEditFolder,
+                    onClick = {
+                        error = runCatching { StoreDownloadPreferences.setFolder(context, store, null) }.exceptionOrNull()?.message.orEmpty()
+                        folder = StoreDownloadPreferences.folder(context, store).path
+                        folderDialog = false
+                    }
+                ) { Text(uiStr(R.string.steam_default_folder)) }
+            }
+        )
+    }
 }

@@ -8,25 +8,88 @@ import java.io.File
 object SteamStorage {
     fun root(context: Context): File = context.getSharedPreferences("steam-settings", 0).getString("download-root", null)
         ?.let(::File) ?: File(context.filesDir, "steam-library/common")
+    fun normalizeManualFolderPath(rawPath: String, defaultBaseDir: File? = null): File? {
+        val trimmed = rawPath.trim()
+        if (trimmed.isEmpty()) return null
+        val candidate = File(trimmed)
+        val resolved = when {
+            candidate.isAbsolute -> candidate
+            defaultBaseDir != null -> File(defaultBaseDir, trimmed)
+            else -> return null
+        }
+        return runCatching { resolved.canonicalFile }.getOrElse { resolved.absoluteFile }
+    }
+
+    fun suggestedExternalFolder(subfolderName: String = "WinlatorGames"): File {
+        val downloads = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS
+        )
+        return File(downloads, subfolderName)
+    }
+
     fun setRoot(context: Context, directory: File?) {
         check(!SteamSession.downloading && !SteamSession.gameActive) { "Pause downloads and close games first" }
         if (directory == null) { context.getSharedPreferences("steam-settings", 0).edit().remove("download-root").apply(); return }
         require(directory.isAbsolute) { "Choose an absolute filesystem path" }
-        val root = File(directory.canonicalFile, "LudashiSteam").apply { check(mkdirs() || isDirectory) { "Cannot create Steam library" } }
+        val baseDir = directory.canonicalFile
+        val root = (if (baseDir.name == "LudashiSteam") baseDir else File(baseDir, "LudashiSteam")).apply {
+            check(mkdirs() || isDirectory) { "Cannot create Steam library" }
+        }
         val probe = File.createTempFile(".ludashi-write-", ".tmp", root)
         try { probe.writeText("Steam library") } finally { probe.delete() }
         context.getSharedPreferences("steam-settings", 0).edit().putString("download-root", root.path).apply()
     }
+    private fun isWritableDirectory(dir: File): Boolean = runCatching {
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val probe = File.createTempFile(".ludashi-write-", ".tmp", dir)
+        try {
+            probe.writeText("ok")
+            true
+        } finally {
+            probe.delete()
+        }
+    }.getOrDefault(false)
+
+    private fun hasExistingContent(dir: File): Boolean =
+        dir.isDirectory && dir.list()?.isNotEmpty() == true
+
     fun download(context: Context, id: Int, name: String): File {
         val prefs = context.getSharedPreferences("steam-settings", 0)
         val installed = File(context.filesDir, "steam-library/$id.json")
         if (installed.isFile) return directory(context, JSONObject(installed.readText()))
+        val currentRoot = root(context).canonicalFile
         val legacy = File(context.filesDir, "steam-library/common/$name")
-        val root = prefs.getString("pending-root-$id", null)?.let(::File) ?: (if (legacy.isDirectory) legacy.parentFile else root(context)).canonicalFile.also {
-            prefs.edit().putString("pending-root-$id", it.path).commit()
+
+        val savedPendingRoot = prefs.getString("pending-root-$id", null)
+            ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
+        val reusablePendingRoot = savedPendingRoot?.takeIf { pendingRoot ->
+            val pendingTarget = runCatching { File(pendingRoot, name).canonicalFile }.getOrNull()
+            if (pendingTarget == null || pendingTarget.parentFile != pendingRoot) {
+                false
+            } else if (pendingRoot == currentRoot) {
+                isWritableDirectory(pendingTarget)
+            } else {
+                // Keep a paused download at its previous root only if it still has partial data and is writable;
+                // otherwise discard the stale failed/empty path so switching download folders actually recovers.
+                hasExistingContent(pendingTarget) && isWritableDirectory(pendingTarget)
+            }
         }
-        prefs.edit().putString("pending-name-$id", name).apply()
-        return File(root, name).canonicalFile.also { require(it.parentFile == root.canonicalFile); check(it.mkdirs() || it.isDirectory) }
+        if (savedPendingRoot != null && reusablePendingRoot == null) {
+            prefs.edit().remove("pending-root-$id").remove("pending-name-$id").apply()
+        }
+
+        val chosenRoot = reusablePendingRoot
+            ?: (if (legacy.isDirectory) legacy.parentFile else currentRoot).canonicalFile
+        val target = File(chosenRoot, name).canonicalFile
+        require(target.parentFile == chosenRoot) { "Unsafe Steam download directory" }
+        check(isWritableDirectory(target)) {
+            "Cannot write to Steam download folder (${chosenRoot.path}). Check storage permission or switch to Default folder."
+        }
+        prefs.edit()
+            .putString("pending-root-$id", chosenRoot.path)
+            .putString("pending-name-$id", name)
+            .commit()
+        return target
     }
     fun record(info: JSONObject, dir: File, branch: String = "public", language: String = "english"): JSONObject =
         JSONObject(info.toString()).put("ludashiInstallPath", dir.canonicalPath)

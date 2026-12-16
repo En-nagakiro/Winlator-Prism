@@ -36,6 +36,22 @@ public class NotificationService extends Service {
         return isRunning;
     }
 
+    public static boolean ensureStarted(android.content.Context context) {
+        if (context == null || isRunning) return false;
+        if (Build.VERSION.SDK_INT >= 33
+                && ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        try {
+            ContextCompat.startForegroundService(context, new Intent(context, NotificationService.class));
+            return true;
+        } catch (SecurityException | IllegalStateException e) {
+            Log.w(TAG, "Unable to start foreground NotificationService", e);
+            return false;
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         // Handle Exit before checking the notification permission. The action must still

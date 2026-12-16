@@ -23,9 +23,14 @@ class SteamService : Service() {
             .setContentIntent(open)
             .build()
         try {
-            startForeground(NOTIFICATION_ID, notification)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         } catch (e: RuntimeException) {
             android.util.Log.e("SteamService", "Failed to start Steam foreground service", e)
+            if (enabled) SteamSession.open(applicationContext)
             stopSelf()
             return
         }
@@ -59,6 +64,15 @@ class SteamService : Service() {
     }
     companion object {
         const val NOTIFICATION_ID = 310
+        @JvmStatic fun ensureStarted(context: Context) {
+            if (!SteamSettings.enabled(context)) return
+            try {
+                context.startForegroundService(Intent(context, SteamService::class.java))
+            } catch (e: RuntimeException) {
+                android.util.Log.w("SteamService", "Foreground service launch blocked; opening session directly", e)
+                SteamSession.open(context.applicationContext)
+            }
+        }
         @JvmStatic fun shutdown(context: Context) {
             // Remove the visible notification before app exit can kill the process.
             context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -70,6 +84,7 @@ class SteamService : Service() {
 
 object SteamSession {
     private val worker = Executors.newSingleThreadExecutor()
+    private val downloadWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile var session: LudashiSteamSession? = null
         private set
@@ -182,7 +197,7 @@ object SteamSession {
                             status = "Steam session could not be restored. Reconnect to try again."
                         }
                     }
-                    if (s != null && signedIn) {
+                    if (s != null && signedIn && !downloading && installRequestId == 0) {
                         SteamAchievements.syncPending(app ?: return@work)
                         val active = s
                         val context = app ?: return@work
@@ -487,17 +502,43 @@ object SteamSession {
         private set
     @Volatile var installError = ""
         private set
+    @Volatile var installErrorAppId = 0
+        private set
+
+    internal fun recordDownloadFailure(id: Int, message: String) {
+        installErrorAppId = id
+        installError = message
+        status = message
+    }
+
+    internal fun clearDownloadFailure() {
+        installErrorAppId = 0
+        installError = ""
+    }
+
+    internal fun visibleErrorForApp(id: Int, stateStatus: String = status, stateAppId: Int = downloadId, isDownloading: Boolean = downloading): String {
+        if (installError.isNotBlank() && (installErrorAppId == 0 || installErrorAppId == id)) {
+            return installError
+        }
+        if (!isDownloading && stateAppId == id && stateStatus.startsWith("Download failed")) {
+            return stateStatus
+        }
+        return ""
+    }
 
     @Synchronized fun install(id: Int) {
         if (installRequestId != 0) return
         installRequestId = id
-        installError = ""
-        work {
+        clearDownloadFailure()
+        downloadWorker.execute {
             try { installNow(id) }
             catch (error: Exception) {
-                installError = error.message ?: "Steam download could not start"
-                status = installError
+                val message = error.message?.takeIf { it.isNotBlank() } ?: "Steam download could not start"
+                recordDownloadFailure(id, message)
                 android.util.Log.e("SteamDownload", "Cannot start download for app $id", error)
+            } catch (error: LinkageError) {
+                recordDownloadFailure(id, "Steam native library unavailable")
+                android.util.Log.e("SteamDownload", "Native Steam library unavailable for app $id", error)
             } finally { installRequestId = 0 }
         }
     }
@@ -510,7 +551,16 @@ object SteamSession {
         val info = info(id)
         val name = SteamCatalog.installName(info)
         val branch = SteamInstallOptions.branch(context, id)
-        val language = SteamInstallOptions.language(context, id)
+        val preferredLanguage = SteamInstallOptions.language(context, id)
+        val explicitLanguage = SteamInstallOptions.hasExplicitLanguage(context, id)
+        val language = SteamCatalog.resolveEffectiveLanguage(
+            info = info,
+            branch = branch,
+            preferredLanguage = preferredLanguage,
+            explicitChoice = explicitLanguage,
+            locale = java.util.Locale.getDefault(),
+            sourceInfo = ::info
+        )
         val depots = SteamCatalog.depots(info, branch, language, ::info)
         val freeToDownload = info.optJSONObject("common")?.let {
             it.optString("freetodownload", it.optString("FreeToDownload")) in listOf("1", "true")
@@ -557,12 +607,22 @@ object SteamSession {
                                     SteamInstallRecord.write(context.filesDir, id, record)
                                     finalized = true
                                     SteamGoldberg.invalidate(dir)
+                                    clearDownloadFailure()
                                     main.post { SteamGames.changed() }
                                 }
-                                status = if (success) "$name installed" else if (gameActive) "Download paused while the container runs" else "Download failed: $error"
+                                if (success) {
+                                    status = "$name installed"
+                                } else if (gameActive) {
+                                    status = "Download paused while the container runs"
+                                } else if (error.equals("cancelled", ignoreCase = true)) {
+                                    clearDownloadFailure()
+                                    status = "Download paused"
+                                } else {
+                                    recordDownloadFailure(id, "Download failed: $error")
+                                }
                             } catch (failure: Exception) {
                                 android.util.Log.e("SteamDownload", "Cannot finalize installation for app $id", failure)
-                                status = "Download failed: ${failure.message ?: "Cannot finalize installation"}"
+                                recordDownloadFailure(id, "Download failed: ${failure.message ?: "Cannot finalize installation"}")
                             } finally {
                                 downloading = false
                                 downloadMeter = null

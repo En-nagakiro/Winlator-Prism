@@ -45,6 +45,57 @@ object SteamCatalog {
         return (listOf("english") + names.filter { it != "english" }.sorted()).distinct()
     }
 
+    internal fun preferredSteamLanguages(locale: java.util.Locale): List<String> {
+        val lang = locale.language.lowercase(java.util.Locale.ROOT)
+        val country = locale.country.uppercase(java.util.Locale.ROOT)
+        return when (lang) {
+            "zh" -> if (country in setOf("TW", "HK", "MO") || locale.script.equals("Hant", true)) {
+                listOf("tchinese", "schinese", "english")
+            } else {
+                listOf("schinese", "tchinese", "english")
+            }
+            "ja" -> listOf("japanese", "english")
+            "ko" -> listOf("korean", "english")
+            "pt" -> if (country == "BR") listOf("brazilian", "portuguese", "english") else listOf("portuguese", "brazilian", "english")
+            "ru" -> listOf("russian", "english")
+            "de" -> listOf("german", "english")
+            "fr" -> listOf("french", "english")
+            "es" -> listOf("spanish", "latam", "english")
+            "it" -> listOf("italian", "english")
+            else -> listOf("english")
+        }
+    }
+
+    /**
+     * Keeps [preferredLanguage] whenever it yields at least one Windows depot; otherwise falls back
+     * to a locale-matched or first available language that actually has Windows depots (e.g. CN/JP-only titles).
+     */
+    fun resolveEffectiveLanguage(
+        info: JSONObject,
+        branch: String = "public",
+        preferredLanguage: String = "english",
+        explicitChoice: Boolean = false,
+        locale: java.util.Locale = java.util.Locale.getDefault(),
+        sourceInfo: ((Int) -> JSONObject)? = null,
+    ): String {
+        fun yieldsDepots(lang: String): Boolean =
+            runCatching { depots(info, branch, lang, sourceInfo).isNotEmpty() }.getOrDefault(false)
+
+        if (yieldsDepots(preferredLanguage)) return preferredLanguage
+        val available = languages(info)
+        val candidates = buildList {
+            if (!explicitChoice) {
+                for (pref in preferredSteamLanguages(locale)) {
+                    if (pref in available && pref != preferredLanguage) add(pref)
+                }
+            }
+            for (lang in available) {
+                if (lang != preferredLanguage && lang !in this) add(lang)
+            }
+        }
+        return candidates.firstOrNull(::yieldsDepots) ?: preferredLanguage
+    }
+
     fun depots(
         info: JSONObject,
         branch: String = "public",
@@ -166,6 +217,7 @@ object SteamInstallOptions {
     private fun prefs(context: Context) = context.getSharedPreferences("steam-settings", 0)
     fun branch(context: Context, id: Int): String = prefs(context).getString("install-branch-$id", "public") ?: "public"
     fun language(context: Context, id: Int): String = prefs(context).getString("install-language-$id", "english") ?: "english"
+    fun hasExplicitLanguage(context: Context, id: Int): Boolean = prefs(context).contains("install-language-$id")
     fun setBranch(context: Context, id: Int, value: String) {
         check(!SteamSession.downloading && !SteamSession.gameActive)
         prefs(context).edit().putString("install-branch-$id", value).apply()
