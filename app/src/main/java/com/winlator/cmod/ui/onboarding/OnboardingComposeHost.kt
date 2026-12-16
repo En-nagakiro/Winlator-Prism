@@ -4,6 +4,14 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +68,7 @@ import com.winlator.cmod.ui.settings.cleanContainerEnvironment
 import com.winlator.cmod.ui.settings.defaultNewContainerDxWrapperConfig
 import com.winlator.cmod.ui.settings.writeConfig
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
 import com.winlator.cmod.ui.uiStr
@@ -317,7 +326,7 @@ object OnboardingComposeHost {
     }
 }
 
-private enum class OnboardingPage { Welcome, Theme, Components, Runtime, Access }
+private enum class OnboardingPage { Init, Welcome, Theme, Components, Runtime, Access }
 
 private fun prepareInitialContainer(
     activity: ComponentActivity,
@@ -575,7 +584,7 @@ private fun OnboardingFlow(
     cb: OnboardingCallbacks
 ) {
     var page by rememberSaveable(managerMode) {
-        mutableStateOf(if (managerMode) OnboardingPage.Components else OnboardingPage.Theme)
+        mutableStateOf(if (managerMode) OnboardingPage.Components else OnboardingPage.Init)
     }
 
     var resolvedGpuOverride by remember { mutableStateOf<OnboardingGpuStatus?>(null) }
@@ -602,7 +611,29 @@ private fun OnboardingFlow(
         }
     }
 
-    when (page) {
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            if (initialState == OnboardingPage.Init) {
+                (fadeIn(WinZMotion.enter(300)) + scaleIn(WinZMotion.springSmooth(), initialScale = 0.96f))
+                    .togetherWith(fadeOut(WinZMotion.exit(200)) + scaleOut(WinZMotion.exit(220), targetScale = 1.03f))
+            } else {
+                val forward = targetState.ordinal >= initialState.ordinal
+                val inX: (Int) -> Int = { if (forward) it / 8 else -it / 10 }
+                val outX: (Int) -> Int = { if (forward) -it / 12 else it / 8 }
+                (fadeIn(WinZMotion.enter(240)) + slideInHorizontally(WinZMotion.springOffset(), inX))
+                    .togetherWith(fadeOut(WinZMotion.exit(170)) + slideOutHorizontally(WinZMotion.exit(200), outX))
+            }
+        },
+        label = "onboardingStepTransition"
+    ) { activePage ->
+    when (activePage) {
+        OnboardingPage.Init -> PrismFirstLaunchInitScreen(
+            ready = ready,
+            progress = progress,
+            onContinue = { page = OnboardingPage.Theme }
+        )
+
         OnboardingPage.Welcome -> ClassicWinlatorWelcome(
             ready = ready,
             progress = progress,
@@ -689,5 +720,6 @@ private fun OnboardingFlow(
             back = { page = OnboardingPage.Runtime },
             next = { cb.onRequestPermissions() }
         )
+    }
     }
 }

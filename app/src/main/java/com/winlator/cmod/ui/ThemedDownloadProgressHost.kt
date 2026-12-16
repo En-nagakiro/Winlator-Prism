@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
+import com.winlator.cmod.ui.onboarding.PrismOrbitalProgressRing
 import com.winlator.cmod.ui.theme.WinZMotion
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -73,16 +73,18 @@ object ThemedDownloadProgressHost {
                     ) {
                         ThemedDialogSurface {
                             val progress = state.value
-                            val animatedProgress by animateFloatAsState(progress.percent / 100f, WinZMotion.standard(150), label = "downloadProgress")
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = progress.percent / 100f,
+                                animationSpec = WinZMotion.springProgress(),
+                                label = "downloadProgress"
+                            )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(
-                                        progress = { animatedProgress },
-                                        modifier = Modifier.size(60.dp),
-                                        color = controlAccentColor(),
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        strokeWidth = 5.dp
-                                    )
+                                PrismOrbitalProgressRing(
+                                    progressFraction = animatedProgress,
+                                    ready = progress.percent >= 100,
+                                    ringSize = 64.dp,
+                                    strokeWidth = 3.5.dp
+                                ) {
                                     Text(
                                         "${progress.percent}%",
                                         style = MaterialTheme.typography.labelLarge.tabularNumbers(),

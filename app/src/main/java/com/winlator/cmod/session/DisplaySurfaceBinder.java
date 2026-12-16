@@ -118,27 +118,11 @@ public final class DisplaySurfaceBinder {
 
     public void configureWindowRefreshRate(@NonNull SharedPreferences preferences) {
         if (preferences.getBoolean("high_refresh_rate_mode", false)) {
-            WindowManager.LayoutParams params = activity.getWindow().getAttributes();
-            params.preferredRefreshRate = pickHighestRefreshRate();
-            refreshRate = params.preferredRefreshRate;
-            activity.getWindow().setAttributes(params);
+            refreshRate = com.winlator.cmod.ui.PrismDisplayRefreshHelper.applyHighestRefreshRate(activity);
         } else {
             Display display = activity.getWindowManager().getDefaultDisplay();
-            refreshRate = display.getRefreshRate();
+            refreshRate = display != null ? display.getRefreshRate() : 60.0f;
         }
-    }
-
-    private float pickHighestRefreshRate() {
-        Display display = activity.getWindowManager().getDefaultDisplay();
-        Display.Mode[] modes = display.getSupportedModes();
-        float maxRefresh = 0f;
-        for (Display.Mode mode : modes) {
-            if (mode.getRefreshRate() > maxRefresh) {
-                maxRefresh = mode.getRefreshRate();
-            }
-        }
-        Log.d("XServerDisplayActivity", "Picking refresh rate " + maxRefresh);
-        return maxRefresh;
     }
 
     public void initDisplayConfig(

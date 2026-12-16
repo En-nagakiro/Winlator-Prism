@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.onboarding
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,7 @@ import com.winlator.cmod.ui.atelierTopSpecular
 import com.winlator.cmod.ui.prismSpectralBorder
 import com.winlator.cmod.ui.prismSpectralBrush
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
@@ -612,19 +615,26 @@ private fun ExtraThemesDisclosure(
                             )
                         }
                     }
+                    val arrowAngle by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = WinZMotion.springSnappy(),
+                        label = "extraThemesArrow"
+                    )
                     Icon(
-                        imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = arrowAngle }
                     )
                 }
             }
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
+                enter = WinZMotion.expandSpring(),
+                exit = WinZMotion.shrinkSpring()
             ) {
                 Column(
                     modifier = Modifier

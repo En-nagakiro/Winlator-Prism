@@ -64,15 +64,39 @@ val DialogScrimColor = Color.Black.copy(alpha = 0.48f)
     Dialog(onDismissRequest) { ThemedDialogSurface(modifier, content) }
 }
 @Composable fun ThemedDialogSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    val alpha by animateFloatAsState(if (entered) 1f else 0f, WinZMotion.enter(160), label = "dialogAlpha")
-    val scale by animateFloatAsState(if (entered) 1f else .96f, WinZMotion.enter(160), label = "dialogScale")
+    val reducedMotion = rememberReducedMotion()
+    var entered by remember { mutableStateOf(reducedMotion) }
+    LaunchedEffect(reducedMotion) { entered = true }
+    val alpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = WinZMotion.enter(WinZMotion.DurationM),
+        label = "dialogAlpha"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.95f,
+        animationSpec = WinZMotion.springSmooth(),
+        label = "dialogScale"
+    )
+    val offsetY by animateFloatAsState(
+        targetValue = if (entered) 0f else 18f,
+        animationSpec = WinZMotion.springSmooth(),
+        label = "dialogOffsetY"
+    )
     val tokens = LocalPrismVisualTokens.current
-    Surface(modifier.widthIn(max = if (isCompactDialogHeight()) 560.dp else 420.dp).graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale },
-        shape = WinZShapes.Large, color = MaterialTheme.colorScheme.surface,
+    Surface(
+        modifier
+            .widthIn(max = if (isCompactDialogHeight()) 560.dp else 420.dp)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+                translationY = offsetY
+            },
+        shape = WinZShapes.Large,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
-        shadowElevation = tokens.cardShadowElevation) {
+        shadowElevation = tokens.cardShadowElevation
+    ) {
         Column(Modifier.padding(20.dp), content = content)
     }
 }

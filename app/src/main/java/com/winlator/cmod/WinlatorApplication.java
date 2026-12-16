@@ -26,6 +26,7 @@ public final class WinlatorApplication extends Application {
         });
         GitHubMirrorManager.init(this);
         UiStrings.install(this);
+        com.winlator.cmod.ui.PrismDisplayRefreshHelper.installForUiActivities(this);
         com.winlator.cmod.inputcontrols.ExternalController.initializeBlockedDevices(this);
         locales = getResources().getConfiguration().getLocales();
     }

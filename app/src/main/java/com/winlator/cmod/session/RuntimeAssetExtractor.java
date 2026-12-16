@@ -144,10 +144,9 @@ public final class RuntimeAssetExtractor {
         if (firstTimeBoot || !graphicsRuntimeMarker.isFile()) {
             Log.d("XServerDisplayActivity", "Installing paired Pipetto wrapper and common graphics runtime");
             TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "graphics_driver/wrapper.tzst", rootDir);
-            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "layers.tzst", rootDir);
             TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "graphics_driver/extra_libs.tzst", rootDir);
             FileUtils.writeString(graphicsRuntimeMarker,
-                    "wrapper=1d15b822;extra_libs=25b50a11;layers=9d57736d;opengl=split-v1;bti=lazy-v1;displayx=09585d59a463d2cea86837a95551fd02ee3c6e3ed3c64d9f7cae1d7bee57c75a");
+                    "wrapper=1d15b822;extra_libs=25b50a11;opengl=split-v1;bti=lazy-v1;displayx=09585d59a463d2cea86837a95551fd02ee3c6e3ed3c64d9f7cae1d7bee57c75a");
         }
 
         extractOpenGLDriver(imageFs, container, shortcut, graphicsDriver, envVars);

@@ -95,6 +95,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -112,7 +113,10 @@ import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.PrismVisualTokens
+import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
+import com.winlator.cmod.ui.theme.performPrismTick
+import com.winlator.cmod.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -362,25 +366,30 @@ fun BindPrismShellHeader(
 }
 
 /**
- * Subtle tactile spring press scale for interactive Atelier cards & buttons.
+ * Subtle tactile Apple-style spring press scale + micro highlight dim for interactive Atelier cards & buttons.
  */
 @Composable
 fun Modifier.atelierPressScale(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.975f
 ): Modifier {
+    val reducedMotion = rememberReducedMotion()
     val pressed by interactionSource.collectIsPressedAsState()
+    if (reducedMotion) return this
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = WinZMotion.springSnappy(),
         label = "atelierPressScale"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = tween(90, easing = WinZMotion.AppleDecelerateEasing),
+        label = "atelierPressAlpha"
     )
     return this.graphicsLayer {
         scaleX = scale
         scaleY = scale
+        alpha = pressAlpha
     }
 }
 
@@ -689,6 +698,8 @@ fun PrismFloatingSilkTabs(
     val narrowPortrait = !compact && screenWidthDp < 420
     val compactTight = compact && screenWidthDp < 780
     val density = LocalDensity.current
+    val view = LocalView.current
+    val reducedMotion = rememberReducedMotion()
 
     val tabBounds = remember(compact, screenWidthDp) { mutableStateMapOf<Int, Pair<Float, Float>>() }
     var rowHeightPx by remember(compact, screenWidthDp) { mutableIntStateOf(0) }
@@ -706,15 +717,12 @@ fun PrismFloatingSilkTabs(
     LaunchedEffect(selectedDestination, selectedBounds, compact, screenWidthDp) {
         val target = selectedBounds ?: return@LaunchedEffect
         val (targetLeft, targetWidth) = target
-        if (!hasSnapped || pillWidthPx.value <= 0f) {
+        if (!hasSnapped || pillWidthPx.value <= 0f || reducedMotion) {
             pillLeftPx.snapTo(targetLeft)
             pillWidthPx.snapTo(targetWidth)
             hasSnapped = true
         } else {
-            val spec = spring<Float>(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
-            )
+            val spec = WinZMotion.springSpatial<Float>()
             launch { pillLeftPx.animateTo(targetLeft, spec) }
             launch { pillWidthPx.animateTo(targetWidth, spec) }
         }
@@ -804,7 +812,12 @@ fun PrismFloatingSilkTabs(
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
-                                onClick = { if (!selected) onSelect(dest.menuId) }
+                                onClick = {
+                                    if (!selected) {
+                                        view.performPrismTick()
+                                        onSelect(dest.menuId)
+                                    }
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1067,9 +1080,13 @@ fun AtelierOrientationMenuButton(
     val elevation = if (tokens.isProTitanium && tokens.isLight && !onArtwork) tokens.cardShadowElevation else 0.dp
 
     Box {
+        val menuInteraction = remember { MutableInteractionSource() }
         Surface(
             onClick = { expanded = true },
-            modifier = Modifier.size(36.dp),
+            interactionSource = menuInteraction,
+            modifier = Modifier
+                .size(36.dp)
+                .atelierPressScale(menuInteraction, pressedScale = 0.94f),
             shape = CircleShape,
             color = bg,
             border = border,
@@ -1296,26 +1313,31 @@ fun AtelierSwitch(
     enabled: Boolean = true
 ) {
     val tokens = LocalPrismVisualTokens.current
+    val view = LocalView.current
     if (tokens.isProTitanium) {
         val trackColor by animateColorAsState(
             targetValue = if (checked) tokens.switchCheckedTrack else tokens.switchUncheckedTrack,
-            animationSpec = tween(180),
+            animationSpec = tween(190, easing = WinZMotion.AppleDecelerateEasing),
             label = "proSwitchTrack"
         )
         val thumbColor by animateColorAsState(
             targetValue = if (checked) tokens.switchCheckedThumb else tokens.switchUncheckedThumb,
-            animationSpec = tween(180),
+            animationSpec = tween(190, easing = WinZMotion.AppleDecelerateEasing),
             label = "proSwitchThumb"
         )
         val thumbOffset by animateDpAsState(
             targetValue = if (checked) 19.dp else 0.dp,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
-            ),
+            animationSpec = WinZMotion.springSnappy(),
             label = "proSwitchOffset"
         )
         val interactionSource = remember { MutableInteractionSource() }
+        val pressed by interactionSource.collectIsPressedAsState()
+        val thumbStretch by animateDpAsState(
+            targetValue = if (pressed) 24.dp else 21.dp,
+            animationSpec = WinZMotion.springSnappy(),
+            label = "proSwitchThumbStretch"
+        )
+        val adjustedOffset = if (checked && pressed) (thumbOffset - 3.dp).coerceAtLeast(0.dp) else thumbOffset
         Box(
             modifier = modifier
                 .size(width = 46.dp, height = 27.dp)
@@ -1332,15 +1354,18 @@ fun AtelierSwitch(
                     role = Role.Switch,
                     interactionSource = interactionSource,
                     indication = null,
-                    onValueChange = onCheckedChange
+                    onValueChange = { next ->
+                        view.performPrismTick()
+                        onCheckedChange(next)
+                    }
                 )
                 .padding(3.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Surface(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .size(21.dp),
+                    .offset(x = adjustedOffset)
+                    .size(width = thumbStretch, height = 21.dp),
                 shape = CircleShape,
                 color = thumbColor,
                 shadowElevation = if (tokens.isLight) 2.dp else 0.dp,
@@ -1456,6 +1481,7 @@ fun <T> AtelierSilkSegmentedPills(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalPrismVisualTokens.current
+    val view = LocalView.current
     val hasLongLabel = options.any { it.second.length >= 13 }
     val compact = options.size >= 4 || hasLongLabel
 
@@ -1480,10 +1506,7 @@ fun <T> AtelierSilkSegmentedPills(
                 if (selectedIndex >= 0) {
                     val thumbOffset by animateDpAsState(
                         targetValue = segmentWidth * selectedIndex,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
+                        animationSpec = WinZMotion.springSpatial(),
                         label = "proSegThumbOffset"
                     )
                     Surface(
@@ -1503,7 +1526,7 @@ fun <T> AtelierSilkSegmentedPills(
                         val isSelected = id == selected
                         val textColor by animateColorAsState(
                             targetValue = if (isSelected) tokens.segmentedActiveText else tokens.segmentedIdleText,
-                            animationSpec = tween(180),
+                            animationSpec = tween(180, easing = WinZMotion.AppleDecelerateEasing),
                             label = "proSegText"
                         )
                         val interactionSource = remember(id) { MutableInteractionSource() }
@@ -1511,11 +1534,17 @@ fun <T> AtelierSilkSegmentedPills(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .atelierPressScale(interactionSource, pressedScale = 0.96f)
                                 .clip(thumbShape)
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = null,
-                                    onClick = { onSelect(id) }
+                                    onClick = {
+                                        if (!isSelected) {
+                                            view.performPrismTick()
+                                            onSelect(id)
+                                        }
+                                    }
                                 )
                                 .padding(
                                     horizontal = when {

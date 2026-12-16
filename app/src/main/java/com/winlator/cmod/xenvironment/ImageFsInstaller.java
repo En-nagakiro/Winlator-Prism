@@ -129,14 +129,14 @@ public abstract class ImageFsInstaller {
         
         Executors.newSingleThreadExecutor().execute(() -> {
             clearRootDir(rootDir);
-            final byte compressionRatio = 22;
+            final byte compressionRatio = 27;
             final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.tar.zst") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
 
             boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, activity, "imagefs.tar.zst", rootDir, (file, size) -> {
                 if (size > 0) {
                     long totalSize = totalSizeRef.addAndGet(size);
-                    final int progress = (int)(((float)totalSize / contentLength) * 100);
+                    final int progress = Math.min(100, (int)(((float)totalSize / contentLength) * 100));
                     activity.runOnUiThread(() -> dialog.setProgress(progress));
                 }
                 return file;
@@ -167,7 +167,7 @@ public abstract class ImageFsInstaller {
         Executors.newSingleThreadExecutor().execute(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             clearRootDir(rootDir);
-            final byte compressionRatio = 22;
+            final byte compressionRatio = 27;
             final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.tar.zst") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
             AtomicLong lastProgressDispatch = new AtomicLong(0L);

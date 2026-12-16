@@ -366,4 +366,10 @@
     <string name="prism_rescue_audio_sub">Alterna o backend de áudio se houver cortes ou ausência de som</string>
     <string name="prism_rescue_more_fixes">Mais Correções</string>
     <string name="prism_rescue_launch_test">Iniciar e Testar</string>
+
+    <!-- Inicialização da Primeira Execução -->
+    <string name="prism_init_phase_system">Inicializando ambiente do sistema…</string>
+    <string name="prism_init_phase_runtime">Configurando runtime Proton e drivers…</string>
+    <string name="prism_init_phase_ready">Ambiente principal pronto</string>
+    <string name="prism_init_continue">Começar Configuração</string>
 </resources>

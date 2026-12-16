@@ -634,7 +634,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (animate) {
             tx.setCustomAnimations(
                     reverse ? R.anim.prism_tab_enter_left : R.anim.prism_tab_enter_right,
-                    R.anim.prism_tab_exit
+                    reverse ? R.anim.prism_tab_exit_right : R.anim.prism_tab_exit_left
             );
         }
         tx.replace(R.id.FLFragmentContainer, fragment).commit();

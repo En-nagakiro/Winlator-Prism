@@ -6,7 +6,15 @@ import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -64,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
@@ -84,6 +93,7 @@ import com.winlator.cmod.ui.containers.ContainerSpecFormatters
 import com.winlator.cmod.ui.onboarding.OnboardingGpuStatus
 import com.winlator.cmod.ui.onboarding.detectOnboardingGpuStatus
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -550,10 +560,26 @@ private fun SupportNoticeCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
+                            .animateContentSize(animationSpec = WinZMotion.springSize())
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        when (selectedTab) {
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = {
+                                val forward = targetState >= initialState
+                                val inOffset: (Int) -> Int = { if (forward) it / 16 else -it / 16 }
+                                val outOffset: (Int) -> Int = { if (forward) -it / 24 else it / 24 }
+                                (fadeIn(WinZMotion.enter(200)) + slideInHorizontally(WinZMotion.springOffset(), inOffset))
+                                    .togetherWith(fadeOut(WinZMotion.exit(130)) + slideOutHorizontally(WinZMotion.exit(150), outOffset))
+                            },
+                            label = "noticeTabContent"
+                        ) { activeTab ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                        when (activeTab) {
                             0 -> {
                                 NoticeGroupContainer {
                                     policyItems.forEachIndexed { idx, line ->
@@ -633,6 +659,8 @@ private fun SupportNoticeCard(
                                     )
                                 }
                             }
+                        }
+                        }
                         }
                     }
 
@@ -856,15 +884,26 @@ private fun NoticeAccordionRow(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (expanded) 180f else 0f,
+                    animationSpec = WinZMotion.springSnappy(),
+                    label = "noticeAccordionChevron"
+                )
                 Icon(
-                    imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
                 )
             }
         }
-        AnimatedVisibility(visible = expanded && detail.isNotBlank()) {
+        AnimatedVisibility(
+            visible = expanded && detail.isNotBlank(),
+            enter = WinZMotion.expandSpring(),
+            exit = WinZMotion.shrinkSpring()
+        ) {
             Text(
                 text = detail,
                 style = MaterialTheme.typography.bodySmall,

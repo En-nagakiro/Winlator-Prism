@@ -22,24 +22,129 @@ plugins {
 
 tasks.register("downloadImageFS") {
     def assetDir = new File(project.rootDir, ["app","src","main","assets"].join(File.separator))
-    File imageFS = new File(assetDir, "imagefs.tar.zst")
+    def upstreamDir = new File(project.rootDir, [".gradle","prism-upstream"].join(File.separator))
+    File upstreamImageFS = new File(upstreamDir, "imagefs.tar.zst")
+    File assetImageFS = new File(assetDir, "imagefs.tar.zst")
     int parts = 2
 
     doLast {
-        if (!imageFS.exists()) {
-            println("ImageFS was not present, downloading...\n")
-            FileOutputStream outputStream = new FileOutputStream(imageFS)
-            for (int i = 0; i < parts; i++) {
-                File partFile = new File(assetDir, String.format("imagefs.tar.zst.%02d", i))
-                String partURL = String.format("https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/main/imagefs.tar.zst.%02d", i)
-                new URL(partURL).withInputStream { p ->
-                    partFile.withOutputStream { it << p }
-                    outputStream << partFile.bytes
+        upstreamDir.mkdirs()
+        if (!upstreamImageFS.isFile()) {
+            if (assetImageFS.isFile()) {
+                println("Caching existing local imagefs.tar.zst as upstream seed...\n")
+                java.nio.file.Files.copy(
+                        assetImageFS.toPath(),
+                        upstreamImageFS.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } else {
+                println("ImageFS was not present, downloading...\n")
+                FileOutputStream outputStream = new FileOutputStream(upstreamImageFS)
+                for (int i = 0; i < parts; i++) {
+                    File partFile = new File(upstreamDir, String.format("imagefs.tar.zst.%02d", i))
+                    String partURL = String.format("https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/main/imagefs.tar.zst.%02d", i)
+                    new URL(partURL).withInputStream { p ->
+                        partFile.withOutputStream { it << p }
+                        outputStream << partFile.bytes
+                    }
+                    partFile.delete()
                 }
-                partFile.delete()
+                outputStream.close()
             }
-            outputStream.close()
         }
+    }
+}
+
+tasks.register("optimizeImageFS") {
+    dependsOn("downloadImageFS")
+    def assetDir = new File(project.rootDir, ["app","src","main","assets"].join(File.separator))
+    def upstreamDir = new File(project.rootDir, [".gradle","prism-upstream"].join(File.separator))
+    File upstreamImageFS = new File(upstreamDir, "imagefs.tar.zst")
+    File assetImageFS = new File(assetDir, "imagefs.tar.zst")
+    File stampFile = new File(upstreamDir, "imagefs.slim.v1.stamp")
+    File scriptFile = new File(project.rootDir, ["app","src","main","scripts","optimize_imagefs.py"].join(File.separator))
+
+    doLast {
+        if (!upstreamImageFS.isFile()) {
+            throw new GradleException("Upstream imagefs.tar.zst missing at " + upstreamImageFS)
+        }
+        String expectedPrefix = "v1:${upstreamImageFS.length()}:"
+        if (assetImageFS.isFile() && stampFile.isFile()) {
+            String stamp = stampFile.getText("UTF-8").trim()
+            if (stamp == (expectedPrefix + assetImageFS.length())) {
+                return
+            }
+        }
+
+        // Locate llvm-strip from Android NDK if installed.
+        File stripBin = null
+        try {
+            File ndkDir = android.ndkDirectory
+            if (ndkDir != null && ndkDir.isDirectory()) {
+                File prebuiltDir = new File(ndkDir, "toolchains/llvm/prebuilt")
+                File[] hosts = prebuiltDir.listFiles()
+                if (hosts != null) {
+                    for (File host : hosts) {
+                        for (String name : ["llvm-strip.exe", "llvm-strip"]) {
+                            File candidate = new File(host, "bin/" + name)
+                            if (candidate.isFile()) {
+                                stripBin = candidate
+                                break
+                            }
+                        }
+                        if (stripBin != null) break
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        def findExe = { List<String> names ->
+            String pathEnv = System.getenv("PATH") ?: ""
+            for (String dir : pathEnv.split(File.pathSeparator)) {
+                if (!dir) continue
+                for (String n : names) {
+                    File f = new File(dir, n)
+                    if (f.isFile()) return f.absolutePath
+                }
+            }
+            return null
+        }
+
+        boolean isWin = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")
+        String pythonExe = findExe(isWin ? ["python.exe", "python3.exe"] : ["python3", "python"])
+        String zstdExe = findExe(isWin ? ["zstd.exe"] : ["zstd"])
+
+        if (pythonExe != null && zstdExe != null && scriptFile.isFile()) {
+            List<String> cmd = [
+                pythonExe, scriptFile.absolutePath,
+                "--input", upstreamImageFS.absolutePath,
+                "--output", assetImageFS.absolutePath,
+                "--zstd", zstdExe,
+                "--prune-docs",
+                "--prune-locales",
+                "--long", "27"
+            ]
+            if (stripBin != null) {
+                cmd.addAll(["--strip", stripBin.absolutePath])
+            }
+            println("Optimizing imagefs.tar.zst (strip debug symbols + prune docs/locales)...")
+            Process proc = new ProcessBuilder(cmd).redirectErrorStream(true).start()
+            proc.inputStream.eachLine("UTF-8") { println(it) }
+            int code = proc.waitFor()
+            if (code == 0 && assetImageFS.isFile() && assetImageFS.length() > 0) {
+                stampFile.setText(expectedPrefix + assetImageFS.length(), "UTF-8")
+                return
+            }
+            println("WARN: optimize_imagefs.py failed (exit ${code}); falling back to upstream imagefs.tar.zst")
+        } else {
+            println("WARN: python/zstd not found in PATH; using unoptimized upstream imagefs.tar.zst")
+        }
+
+        java.nio.file.Files.copy(
+                upstreamImageFS.toPath(),
+                assetImageFS.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
     }
 }
 
@@ -145,7 +250,7 @@ tasks.register("downloadComponentTools") {
         }
     }
 }
-downloadProton.dependsOn(downloadImageFS)
+downloadProton.dependsOn(optimizeImageFS)
 preBuild.dependsOn(downloadProton)
 preBuild.dependsOn(downloadComponentTools)
 
@@ -229,7 +334,8 @@ android {
             minifyEnabled false
         }
         release {
-            minifyEnabled false
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             def ksPath = System.getenv("PRISM_KEYSTORE_PATH") ?: System.getenv("LUDASHI_KEYSTORE_PATH") ?: ""
             def ksPass = System.getenv("PRISM_STORE_PASSWORD") ?: System.getenv("LUDASHI_STORE_PASSWORD") ?: ""
             if (!ksPath.isEmpty() && file(ksPath).exists() && !ksPass.isEmpty()) {
@@ -251,6 +357,9 @@ android {
 
     // If you want to be sure modern JNI packaging is used:
     packagingOptions {
+        dex {
+            useLegacyPackaging = true
+        }
         jniLibs {
             useLegacyPackaging = true
             pickFirsts += ['**/libc++_shared.so']

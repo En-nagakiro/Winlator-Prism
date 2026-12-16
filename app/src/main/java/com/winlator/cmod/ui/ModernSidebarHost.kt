@@ -6,10 +6,16 @@ import android.view.ViewGroup
 import android.widget.CompoundButton
 import android.widget.Spinner
 import android.widget.TextView
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,6 +83,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -96,6 +103,7 @@ import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.PrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
+import com.winlator.cmod.ui.theme.performPrismTick
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.widget.SeekBar as LegacySlider
 import kotlinx.coroutines.delay
@@ -330,7 +338,14 @@ private fun Sidebar(state: ModernSidebarController) {
 
             // Right content cockpit pane
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                val panel = state.selected
+                AnimatedContent(
+                    targetState = state.selected,
+                    transitionSpec = {
+                        (fadeIn(WinZMotion.enter(190)) + slideInVertically(WinZMotion.springOffset()) { it / 28 })
+                            .togetherWith(fadeOut(WinZMotion.exit(120)))
+                    },
+                    label = "sidebarPanelSwitch"
+                ) { panel ->
                 val section = sections.firstOrNull { it.id == panel } ?: sections[3]
                 val source = state.panelRoots[panel]
                 Column(
@@ -470,6 +485,7 @@ private fun Sidebar(state: ModernSidebarController) {
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -1083,9 +1099,17 @@ private fun RailButton(
     } else {
         null
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val view = LocalView.current
     Surface(
-        onClick = click,
-        modifier = Modifier.size(cellSize),
+        onClick = {
+            if (!selected) view.performPrismTick()
+            click()
+        },
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .size(cellSize)
+            .atelierPressScale(interactionSource, pressedScale = 0.91f),
         shape = if (tokens.isProTitanium) CircleShape else RoundedCornerShape(13.dp),
         color = fill,
         border = ring,

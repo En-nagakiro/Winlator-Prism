@@ -380,4 +380,10 @@
     <string name="prism_rescue_audio_sub">游戏破音、慢放或无声时可尝试切换音频后端</string>
     <string name="prism_rescue_more_fixes">更多兼容项</string>
     <string name="prism_rescue_launch_test">启动测试</string>
+
+    <!-- 首次启动初始化 -->
+    <string name="prism_init_phase_system">正在初始化系统运行环境…</string>
+    <string name="prism_init_phase_runtime">正在配置 Proton 运行时与驱动…</string>
+    <string name="prism_init_phase_ready">核心运行环境已就绪</string>
+    <string name="prism_init_continue">开始配置</string>
 </resources>

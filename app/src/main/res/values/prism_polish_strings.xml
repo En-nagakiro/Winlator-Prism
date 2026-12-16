@@ -380,4 +380,10 @@
     <string name="prism_rescue_audio_sub">Try toggling audio backend if sound stutters or stays silent</string>
     <string name="prism_rescue_more_fixes">More Compatibility Fixes</string>
     <string name="prism_rescue_launch_test">Launch &amp; Test</string>
+
+    <!-- First-Launch Initialization -->
+    <string name="prism_init_phase_system">Initializing system environment…</string>
+    <string name="prism_init_phase_runtime">Configuring Proton runtime &amp; drivers…</string>
+    <string name="prism_init_phase_ready">Core environment ready</string>
+    <string name="prism_init_continue">Begin Setup</string>
 </resources>

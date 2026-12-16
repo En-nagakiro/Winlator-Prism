@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentDialog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -52,6 +54,7 @@ import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.AtelierHairlineDivider
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
+import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.xenvironment.ImageFs
@@ -1243,16 +1246,27 @@ private fun CrashRecoveryDialogContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
+                        val moreAngle by animateFloatAsState(
+                            targetValue = if (showMoreFixes) 180f else 0f,
+                            animationSpec = WinZMotion.springSnappy(),
+                            label = "rescueMoreChevron"
+                        )
                         Icon(
-                            imageVector = if (showMoreFixes) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = moreAngle }
                         )
                     }
                 }
 
-                AnimatedVisibility(visible = showMoreFixes) {
+                AnimatedVisibility(
+                    visible = showMoreFixes,
+                    enter = WinZMotion.expandSpring(),
+                    exit = WinZMotion.shrinkSpring()
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!promoteDxvk231) {
                             val dx231Title = uiStr(R.string.prism_crash_fix_dxvk231)

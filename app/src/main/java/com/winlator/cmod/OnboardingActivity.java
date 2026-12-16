@@ -1277,7 +1277,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 .putString(PREF_INITIAL_WINE, selectedInitialWine == null ? "" : selectedInitialWine)
                 .apply();
         startActivity(new Intent(this, MainActivity.class));
-        overridePendingTransition(0, 0);
+        overridePendingTransition(R.anim.winz_screen_enter, R.anim.winz_screen_exit);
         finish();
     }
 

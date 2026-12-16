@@ -924,7 +924,12 @@ public class ShortcutsFragment extends Fragment {
         requestCover(shortcut, cover, autoIcon, userIcon);
         requestBanner(shortcut, banner, userIcon);
         getParentFragmentManager().beginTransaction()
-                .setCustomAnimations(R.anim.winz_screen_enter, R.anim.winz_screen_exit, R.anim.winz_screen_enter, R.anim.winz_screen_exit)
+                .setReorderingAllowed(true)
+                .setCustomAnimations(
+                        R.anim.prism_detail_enter,
+                        R.anim.prism_detail_exit_behind,
+                        R.anim.prism_detail_pop_enter,
+                        R.anim.prism_detail_pop_exit)
                 .addToBackStack(null)
                 .replace(R.id.FLFragmentContainer, new GameDetailFragment(shortcut.file.getPath()))
                 .commit();
