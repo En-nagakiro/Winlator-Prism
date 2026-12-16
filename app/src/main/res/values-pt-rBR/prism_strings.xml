@@ -83,7 +83,7 @@
     <string name="prism_sb_appearance">APARÊNCIA</string>
     <string name="prism_sb_actions">AÇÕES</string>
 
-    <string name="prism_about_header">Winlator Prism 5.0 (GPL-3.0) · Subreaper: %1$s</string>
+    <string name="prism_about_header">Winlator Prism 6.0 · Caustic (GPL-3.0) · Subreaper: %1$s</string>
     <string name="prism_subreaper_active">Ativo</string>
     <string name="prism_subreaper_inactive">Indisponível</string>
 

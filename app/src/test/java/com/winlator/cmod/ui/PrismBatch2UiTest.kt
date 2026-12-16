@@ -187,8 +187,9 @@ class PrismBatch2UiTest {
     @Test
     fun performanceReportDualThemePalettesAndV2MetadataRenderCleanly() {
         val context = RuntimeEnvironment.getApplication()
-        assertEquals("v2.0", PrismReportPosterRenderer.editionBadgeText())
+        assertEquals("v6.0", PrismReportPosterRenderer.editionBadgeText())
         assertTrue(PrismReportPosterRenderer.editionTitleText().contains("Winlator Prism"))
+        assertTrue(PrismReportPosterRenderer.editionTitleText().contains("Caustic"))
 
         val whitePal = PrismReportPosterRenderer.paletteFor(PrismReportTheme.PURE_WHITE)
         val darkPal = PrismReportPosterRenderer.paletteFor(PrismReportTheme.CHARCOAL_GOLD)

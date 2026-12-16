@@ -773,10 +773,10 @@ object PrismReportPosterRenderer {
     }
 
     @JvmStatic
-    fun editionBadgeText(): String = if (BuildConfig.IS_LITE) "LITE" else "v2.0"
+    fun editionBadgeText(): String = if (BuildConfig.IS_LITE) "LITE" else "v6.0"
 
     @JvmStatic
-    fun editionTitleText(): String = if (BuildConfig.IS_LITE) "Winlator Prism 5.0 Lite" else "Winlator Prism 5.0"
+    fun editionTitleText(): String = if (BuildConfig.IS_LITE) "Winlator Prism · Caustic Lite" else "Winlator Prism · Caustic"
 
     @JvmOverloads
     fun renderStyleB(
@@ -1498,7 +1498,7 @@ object PrismReportExporter {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, "$gameTitle · Winlator Prism 5.0")
+                putExtra(Intent.EXTRA_TEXT, "$gameTitle · Winlator Prism · Caustic")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(intent, uiStr(R.string.prism_report_share)))

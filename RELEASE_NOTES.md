@@ -1,8 +1,19 @@
-# Winlator Prism 5.0 发布说明
+# Winlator Prism 发布说明
 
 **简体中文** | [English](RELEASE_NOTES_EN.md)
 
-基于上游 [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0` 分支开发，遵循 **GPL-3.0** 开源协议。
+开源 Android Windows 兼容层（遵循 **GPL-3.0** 开源协议，包名 `com.winlator.prism`）。
+
+---
+
+## v6.0.0-caustic (`Caustic`)
+
+独立架构代号 **Caustic** 首个正式版本（`Winlator_Prism_6.0.0_Caustic.apk`，包名 `com.winlator.prism`），支持从旧版 `5.0-prism-*` 直接原地覆盖升级，完整保留现有容器与存档。
+
+### 主要变化
+- **单轨原生 X++ 显示后端与架构精简**：全面收敛至原生 X++ 显示后端，移除老旧 Java X11、OpenXR/PRoot/VirGL 冗余模块与重复动态库，缩小核心原生库体积并减少切换异常；补齐原生 X++ 下的键盘跟随平移、画中画保护、顶栏光标映射与悬停卡顿优化。
+- **独立模块化运行底座**：重构容器配置编解码、启动环境构造与子进程托管链路，提升多版本 Proton / FEXCore 切换、退出回收与配置迁移稳定性。
+- **同步 5.0 全部最新特性**：包含内置官方 PPA ARMv8.0-A **FEXCore 2612**（自动迁移旧 `2611` 容器）、187 款硬件自适应游戏预设与一键组件安装、v4 双拇指触控与独立热区编辑、Steam CDN 下载加固、启动排障须知与一键完整诊断导出、默认启动页及侧边栏图形/ReShade/LSFG 动态优化。
 
 ---
 

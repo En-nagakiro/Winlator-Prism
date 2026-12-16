@@ -1,8 +1,19 @@
-# Winlator Prism 5.0 Release Notes
+# Winlator Prism Release Notes
 
 [简体中文](RELEASE_NOTES.md) | **English**
 
-Built on upstream [StevenMXZ/Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) `5.0`, licensed under **GPL-3.0**.
+Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winlator.prism`).
+
+---
+
+## v6.0.0-caustic (`Caustic`)
+
+First release under the standalone **Caustic** architecture (`Winlator_Prism_6.0.0_Caustic.apk`, package `com.winlator.prism`). Supports direct in-place upgrade over previous `5.0-prism-*` releases while preserving existing containers and saves.
+
+### Highlights
+- **Single-Track Native X++ & Leaner Footprint**: Standardized on the native X++ display backend, retiring legacy Java X11, unused OpenXR/PRoot/VirGL modules, and duplicate native libraries; added native X++ soft-keyboard pan, PiP guard, top-bar cursor mapping, and hover-lag fixes.
+- **Modular Runtime Foundation**: Rebuilt container config codecs, launch environment construction, and process lifecycle management for cleaner Proton/FEXCore handling, config migration, and zero-leak exits.
+- **All Latest 5.0 Features Included**: Bundled official PPA ARMv8.0-A **FEXCore 2612** (with automatic `2611` migration), 187 hardware-adaptive game presets with one-tap component install, v4 dual-thumb controls with editable touch zones, hardened Steam CDN downloads, startup troubleshooting notice with full diagnostics export, default start page, and sidebar Graphics/ReShade/LSFG polish.
 
 ---
 

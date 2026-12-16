@@ -201,7 +201,7 @@
     <string name="prism_about_bilibili_title">哔哩哔哩</string>
     <string name="prism_about_upstream_section">上游项目与致谢</string>
     <string name="prism_about_components_section">核心开源组件</string>
-    <string name="prism_about_tagline">基于 Winlator Ludashi 5.0 构建的 Android Windows 兼容层。</string>
+    <string name="prism_about_tagline">独立模块化开源 Android Windows 兼容层（Caustic）。</string>
     <string name="prism_container_status_running">运行中</string>
     <string name="prism_container_status_ready">就绪</string>
     <string name="prism_container_spec_runtime">兼容层</string>

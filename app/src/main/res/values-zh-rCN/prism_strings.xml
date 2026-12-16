@@ -90,7 +90,7 @@
     <string name="prism_sb_actions">操作</string>
 
     <!-- About -->
-    <string name="prism_about_header">Winlator Prism 5.0（GPL-3.0 开源）· Android 15/16 Subreaper：%1$s</string>
+    <string name="prism_about_header">Winlator Prism 6.0 · Caustic（GPL-3.0 开源）· Android 15/16 Subreaper：%1$s</string>
     <string name="prism_subreaper_active">已就绪</string>
     <string name="prism_subreaper_inactive">未检测到</string>
 

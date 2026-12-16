@@ -177,7 +177,7 @@
     <string name="prism_onboarding_pro_subtitle">Execute jogos e apps do Windows sem configuração manual</string>
     <string name="prism_onboarding_theme_more">Mais paletas</string>
     <string name="prism_onboarding_theme_more_sub">Azul · Vermelho · Roxo</string>
-    <string name="prism_about_title">Winlator Prism 5.0 (v2.0)</string>
+    <string name="prism_about_title">Winlator Prism</string>
     <string name="prism_about_license">GPL-3.0 Código Aberto</string>
     <string name="prism_about_subreaper_chip">Subreaper · %1$s</string>
     <string name="prism_about_project_section">Projeto e Mantenedor</string>
@@ -185,7 +185,7 @@
     <string name="prism_about_bilibili_title">Bilibili</string>
     <string name="prism_about_upstream_section">Upstream e Créditos</string>
     <string name="prism_about_components_section">Componentes de Código Aberto</string>
-    <string name="prism_about_tagline">Baseado no Winlator Ludashi 5.0 — camada de compatibilidade Windows para Android.</string>
+    <string name="prism_about_tagline">Camada modular de compatibilidade Windows de código aberto para Android (Caustic).</string>
     <string name="prism_container_status_running">Em execução</string>
     <string name="prism_container_status_ready">Pronto</string>
     <string name="prism_container_spec_runtime">RUNTIME</string>

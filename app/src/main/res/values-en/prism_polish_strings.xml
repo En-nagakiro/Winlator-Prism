@@ -201,7 +201,7 @@
     <string name="prism_about_bilibili_title">Bilibili</string>
     <string name="prism_about_upstream_section">Upstream &amp; Credits</string>
     <string name="prism_about_components_section">Open-Source Components</string>
-    <string name="prism_about_tagline">Based on Winlator Ludashi 5.0 — Windows compatibility layer for Android.</string>
+    <string name="prism_about_tagline">Modular open-source Windows compatibility layer for Android (Caustic).</string>
     <string name="prism_container_status_running">Running</string>
     <string name="prism_container_status_ready">Ready</string>
     <string name="prism_container_spec_runtime">RUNTIME</string>
