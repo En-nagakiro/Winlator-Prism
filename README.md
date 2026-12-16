@@ -2,7 +2,11 @@
   <img src="logo.png" width="108" alt="Winlator Prism" />
 </p>
 
-<h1 align="center">Winlator Prism 5.0 (v2.0)</h1>
+<h1 align="center">Winlator Prism 5.0</h1>
+
+<p align="center">
+  <b>简体中文</b> | <a href="README_EN.md">English</a>
+</p>
 
 <p align="center">
   基于 <a href="https://github.com/StevenMXZ/Winlator-Ludashi">Winlator-Ludashi 5.0</a> 构建的独立开源 Android Windows 兼容层中文发行版（GPL-3.0）
@@ -14,7 +18,17 @@
 
 Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行环境，使用独立包名 `com.winlator.prism`，可与原版 Winlator、Winlator-Ludashi 或 Winlator CMOD 同机共存。
 
-自 **v2.0** 起合并为单一完整版本发布，不再单独维护 Lite 分支。常用操作与排障开关前置在首屏，进阶参数收纳于可折叠的「进阶高级设置（专家区）」。版本更新记录见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+自 **v2.0** 起合并为单一完整版本发布，不再单独维护 Lite 分支。常用操作与排障开关前置在首屏，进阶参数收纳于可折叠的「进阶高级设置（专家区）」。版本更新记录见 [RELEASE_NOTES.md](RELEASE_NOTES.md)（[English](RELEASE_NOTES_EN.md)）。
+
+---
+
+## 界面与实机预览
+
+![游戏库、187 款预设与详情页](docs/screenshots/01-library-presets.jpg)
+
+![动作游戏双拇指渐隐键位实机](docs/screenshots/02-touch-gameplay.jpg)
+
+![自适应侧边栏、原生中文输入法与性能报告](docs/screenshots/03-sidebar-ime-report.jpg)
 
 ---
 
@@ -38,7 +52,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 
 ## 安装与使用
 
-1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 下载 `Winlator_Prism_5.0_v2.0.apk` 并安装（包名 `com.winlator.prism`）。
+1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 或 [CNB 国内镜像（免登录直链）](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases) 下载 `Winlator_Prism_5.0_v2.0.3.apk` 并安装（包名 `com.winlator.prism`）。
 2. 首次启动按引导完成 GPU 驱动自动探测、存储访问权限与前台保活/忽略电池优化授权，避免系统后台清理运行中的容器。
 3. 在「游戏库」点击右上角 `+` 添加本地 `.exe`，或登录 Steam / GOG / itch.io 安装游戏。本地游戏建议放在纯英文目录中，减少路径编码错误。
 4. 遇到闪退、黑屏、无背景音乐或中文乱码时，可在游戏详情页使用「游戏预设」「运行库 / BGM」或局内侧边栏的「黑屏 / 兼容修复」。
