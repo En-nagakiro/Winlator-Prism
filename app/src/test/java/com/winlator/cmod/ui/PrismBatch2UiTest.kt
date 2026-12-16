@@ -286,6 +286,10 @@ class PrismBatch2UiTest {
         assertEquals(R.string.prism_launch_stage_env, PrismLaunchStages.labelRes(0))
         assertEquals(R.string.prism_launch_stage_driver, PrismLaunchStages.labelRes(1))
         assertEquals(R.string.prism_launch_stage_window, PrismLaunchStages.labelRes(2))
+        assertEquals(R.string.prism_launch_stage_window, PrismLaunchStages.labelRes(2, isGameLaunch = true))
+        assertEquals(R.string.prism_launch_stage_desktop, PrismLaunchStages.labelRes(2, isGameLaunch = false))
+        assertEquals(R.string.prism_launch_slow_title, PrismLaunchStages.slowTitleRes(isGameLaunch = true))
+        assertEquals(R.string.prism_launch_slow_title_container, PrismLaunchStages.slowTitleRes(isGameLaunch = false))
 
         assertTrue(PrismLaunchStages.progressFraction(0) < PrismLaunchStages.progressFraction(1))
         assertTrue(PrismLaunchStages.progressFraction(1) < PrismLaunchStages.progressFraction(2))
@@ -378,10 +382,42 @@ class PrismBatch2UiTest {
             val ctrlField = PreloaderDialog::class.java.getDeclaredField("launchCurtainController").apply { isAccessible = true }
             val curtainCtrl = ctrlField.get(preloader) as PrismLaunchCurtainController
             assertEquals(PreloaderDialog.STAGE_LOAD_DRIVER, curtainCtrl.stage.intValue)
+            assertFalse("Container-only launch without shortcut intent extras must mark isGameLaunch=false", curtainCtrl.isGameLaunch)
 
             preloader.setStage(PreloaderDialog.STAGE_START_WINDOW)
             repeat(4) { org.robolectric.shadows.ShadowLooper.shadowMainLooper().runOneTask() }
             assertEquals(PreloaderDialog.STAGE_START_WINDOW, curtainCtrl.stage.intValue)
+        } finally {
+            preloader.close()
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun wordmarkEditionLabelFormatsCausticVersionAndLite() {
+        assertEquals("6.0 Caustic", formatWordmarkEditionLabel("6.0.0-caustic", isLite = false))
+        assertEquals("6.0.1 Caustic", formatWordmarkEditionLabel("6.0.1-caustic", isLite = false))
+        assertEquals("6.1.0", formatWordmarkEditionLabel("6.1.0", isLite = false))
+        assertEquals("Lite", formatWordmarkEditionLabel("6.0.0-caustic", isLite = true))
+        assertEquals("Caustic", formatWordmarkEditionLabel("", isLite = false))
+    }
+
+    @Test(timeout = 15_000L)
+    fun preloaderDialogShortcutIntentMarksGameLaunchTrue() {
+        val intent = android.content.Intent().apply {
+            putExtra("container_id", 1)
+            putExtra("shortcut_path", "/data/user/0/com.winlator.prism/files/Container-1/Desktop/Game.desktop")
+            putExtra("shortcut_name", "Game")
+        }
+        val controller = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java, intent).setup()
+        val activity = controller.get()
+        val preloader = PreloaderDialog(activity)
+        try {
+            preloader.show(R.string.starting_up)
+            repeat(6) { org.robolectric.shadows.ShadowLooper.shadowMainLooper().runOneTask() }
+            val ctrlField = PreloaderDialog::class.java.getDeclaredField("launchCurtainController").apply { isAccessible = true }
+            val curtainCtrl = ctrlField.get(preloader) as PrismLaunchCurtainController
+            assertTrue("Shortcut intent must mark isGameLaunch=true", curtainCtrl.isGameLaunch)
         } finally {
             preloader.close()
             controller.destroy()
@@ -457,5 +493,53 @@ class PrismBatch2UiTest {
         } finally {
             bmp.recycle()
         }
+    }
+
+    @Test
+    fun touchAssistPillPlacesRightClickModeDirectlyBelowRightClickAndTogglesCleanly() {
+        val context = RuntimeEnvironment.getApplication()
+        val callbacks = ArrayList<Boolean>()
+        val pill = PrismTouchAssistPill(context, null, {}, { callbacks.add(it) })
+
+        val containerField = PrismTouchAssistPill::class.java.getDeclaredField("buttonsContainer").apply { isAccessible = true }
+        val rClickField = PrismTouchAssistPill::class.java.getDeclaredField("rightClickBtn").apply { isAccessible = true }
+        val rModeField = PrismTouchAssistPill::class.java.getDeclaredField("rightClickModeBtn").apply { isAccessible = true }
+        val buttonsContainer = containerField.get(pill) as android.widget.LinearLayout
+        val rClickBtn = rClickField.get(pill) as android.view.View
+        val rModeBtn = rModeField.get(pill) as android.view.View
+
+        val rClickIndex = buttonsContainer.indexOfChild(rClickBtn)
+        val rModeIndex = buttonsContainer.indexOfChild(rModeBtn)
+        assertTrue("rightClickBtn must be inside buttonsContainer", rClickIndex >= 0)
+        // Divider occupies index rClickIndex + 1, so rightClickModeBtn is immediately below at rClickIndex + 2
+        assertEquals("rightClickModeBtn must sit directly below rightClickBtn", rClickIndex + 2, rModeIndex)
+
+        assertFalse(pill.isRightClickMode)
+        rModeBtn.performClick()
+        assertTrue(pill.isRightClickMode)
+        assertEquals(listOf(true), callbacks)
+
+        // Draw active state to verify toggle glyph renders without error
+        val spec = android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.AT_MOST)
+        pill.measure(spec, spec)
+        pill.layout(0, 0, pill.measuredWidth, pill.measuredHeight)
+        val bmp = Bitmap.createBitmap(pill.measuredWidth.coerceAtLeast(1), pill.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        try {
+            pill.draw(android.graphics.Canvas(bmp))
+        } finally {
+            bmp.recycle()
+        }
+
+        // syncRightClickModeVisual updates UI without triggering callback loop
+        pill.syncRightClickModeVisual(false)
+        assertFalse(pill.isRightClickMode)
+        assertEquals(listOf(true), callbacks)
+
+        // releaseHeldKeys resets latched right-click mode and notifies listener
+        pill.setRightClickMode(true)
+        assertEquals(listOf(true, true), callbacks)
+        pill.releaseHeldKeys()
+        assertFalse(pill.isRightClickMode)
+        assertEquals(listOf(true, true, false), callbacks)
     }
 }

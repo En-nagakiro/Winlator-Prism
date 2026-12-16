@@ -194,7 +194,7 @@ public final class RemoteDriverCatalog {
         // GitHubMirrorManager intentionally skips api.github.com; keep direct fetch bounded by short timeouts.
         Request request = new Request.Builder()
                 .url(apiUrl)
-                .header("User-Agent", "Winlator-Prism/5.0")
+                .header("User-Agent", "Winlator-Prism/6.0")
                 .build();
         try (Response response = API_CLIENT.newCall(request).execute()) {
             if (!response.isSuccessful() || response.body() == null) return null;

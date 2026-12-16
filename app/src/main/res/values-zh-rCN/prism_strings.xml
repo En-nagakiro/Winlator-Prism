@@ -225,11 +225,13 @@
     <string name="prism_touch_mode_relative">相对鼠标</string>
     <string name="prism_touch_direct_toggle">直触屏模式</string>
     <string name="prism_touch_assist_pill">触屏辅助浮丸</string>
+    <string name="prism_touch_right_click_mode">触控右键模式</string>
     <string name="prism_touch_long_press_rclick">单指长按触发右键</string>
     <string name="prism_touch_visual_ripple">点击波纹</string>
     <string name="prism_touch_gesture_hint">单指直点拖拽 · 双指轻点右键 · 双指上下滑滚轮</string>
     <string name="prism_touch_pill_skip">快进</string>
     <string name="prism_touch_pill_rclick">右键</string>
+    <string name="prism_touch_pill_rclick_mode">切右键</string>
     <string name="prism_touch_pill_backlog">回看</string>
     <string name="prism_touch_pill_kbd">键盘</string>
     <string name="prism_touch_pill_expand">展开触屏浮丸</string>

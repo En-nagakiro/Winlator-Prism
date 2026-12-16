@@ -30,6 +30,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
+
 import com.winlator.cmod.R;
 import com.winlator.cmod.display.DisplayInputSink;
 import com.winlator.cmod.display.PointerButton;
@@ -37,6 +39,8 @@ import com.winlator.cmod.inputcontrols.PrismControlsConfig;
 import com.winlator.cmod.inputcontrols.PrismTouchConfig;
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import com.winlator.cmod.xserver.XKeycode;
+
+import java.util.function.Consumer;
 
 /**
  * Floating magnetic translucent capsule tailored for direct-touch Visual Novels (Galgame),
@@ -61,6 +65,7 @@ public final class PrismTouchAssistPill extends LinearLayout {
     private static final int GLYPH_SCROLL_UP = 4;
     private static final int GLYPH_ESC = 5;
     private static final int GLYPH_KEYBOARD = 6;
+    private static final int GLYPH_RCLICK_MODE = 7;
 
     private final int colorSurface;
     private final int colorBorder;
@@ -72,6 +77,7 @@ public final class PrismTouchAssistPill extends LinearLayout {
 
     private final DisplayInputSink inputSink;
     private final Runnable onToggleKeyboard;
+    @Nullable private final Consumer<Boolean> onRightClickModeChanged;
     private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float density;
@@ -82,12 +88,14 @@ public final class PrismTouchAssistPill extends LinearLayout {
     private final FrameLayout collapseHandle;
     private final AssistGlyphButton fastForwardBtn;
     private final AssistGlyphButton rightClickBtn;
+    private final AssistGlyphButton rightClickModeBtn;
     private final AssistGlyphButton backlogBtn;
     private final AssistGlyphButton escBtn;
     private final AssistGlyphButton keyboardBtn;
 
     private boolean collapsed;
     private boolean ctrlLocked = false;
+    private boolean rightClickMode = false;
     private boolean positionInitialized = false;
 
     private float dragStartRawX;
@@ -98,15 +106,25 @@ public final class PrismTouchAssistPill extends LinearLayout {
     private AnimatorSet snapAnimator;
 
     private final Runnable fadeToIdle = () -> {
-        if (!ctrlLocked && getVisibility() == VISIBLE) {
+        if (!ctrlLocked && !rightClickMode && getVisibility() == VISIBLE) {
             animate().alpha(IDLE_ALPHA).setDuration(360L).start();
         }
     };
 
     public PrismTouchAssistPill(Context context, DisplayInputSink inputSink, Runnable onToggleKeyboard) {
+        this(context, inputSink, onToggleKeyboard, null);
+    }
+
+    public PrismTouchAssistPill(
+            Context context,
+            DisplayInputSink inputSink,
+            Runnable onToggleKeyboard,
+            @Nullable Consumer<Boolean> onRightClickModeChanged
+    ) {
         super(context);
         this.inputSink = inputSink;
         this.onToggleKeyboard = onToggleKeyboard;
+        this.onRightClickModeChanged = onRightClickModeChanged;
         this.prefs = PrismTouchConfig.prefs(context);
         this.density = context.getResources().getDisplayMetrics().density;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
@@ -182,6 +200,9 @@ public final class PrismTouchAssistPill extends LinearLayout {
                 context.getString(R.string.prism_touch_pill_skip), colorInkPrimary, colorAccent);
         rightClickBtn = new AssistGlyphButton(context, GLYPH_RCLICK,
                 context.getString(R.string.prism_touch_pill_rclick), colorInkMuted, colorAccent);
+        rightClickModeBtn = new AssistGlyphButton(context, GLYPH_RCLICK_MODE,
+                context.getString(R.string.prism_touch_pill_rclick_mode), colorInkMuted, colorAccent);
+        rightClickModeBtn.setContentDescription(context.getString(R.string.prism_touch_right_click_mode));
         backlogBtn = new AssistGlyphButton(context, GLYPH_SCROLL_UP,
                 context.getString(R.string.prism_touch_pill_backlog), colorInkMuted, colorAccent);
         escBtn = new AssistGlyphButton(context, GLYPH_ESC, "ESC", colorInkMuted, colorAccent);
@@ -191,6 +212,8 @@ public final class PrismTouchAssistPill extends LinearLayout {
         buttonsContainer.addView(fastForwardBtn);
         buttonsContainer.addView(createHairlineDivider());
         buttonsContainer.addView(rightClickBtn);
+        buttonsContainer.addView(createHairlineDivider());
+        buttonsContainer.addView(rightClickModeBtn);
         buttonsContainer.addView(createHairlineDivider());
         buttonsContainer.addView(backlogBtn);
         buttonsContainer.addView(createHairlineDivider());
@@ -208,6 +231,12 @@ public final class PrismTouchAssistPill extends LinearLayout {
             wakeUp();
             haptic();
             fireRightClick();
+        });
+
+        rightClickModeBtn.setOnClickListener(v -> {
+            wakeUp();
+            haptic();
+            setRightClickMode(!rightClickMode);
         });
 
         backlogBtn.setOnClickListener(v -> {
@@ -410,9 +439,35 @@ public final class PrismTouchAssistPill extends LinearLayout {
         return ctrlLocked;
     }
 
+    public void setRightClickMode(boolean enabled) {
+        setRightClickModeInternal(enabled, true);
+    }
+
+    public void syncRightClickModeVisual(boolean enabled) {
+        setRightClickModeInternal(enabled, false);
+    }
+
+    private void setRightClickModeInternal(boolean enabled, boolean notifyListener) {
+        if (this.rightClickMode == enabled) return;
+        this.rightClickMode = enabled;
+        updateRightClickModeVisuals();
+        if (notifyListener && onRightClickModeChanged != null) {
+            onRightClickModeChanged.accept(enabled);
+        }
+        if (!enabled) scheduleIdleFade();
+        else wakeUp();
+    }
+
+    public boolean isRightClickMode() {
+        return rightClickMode;
+    }
+
     public void releaseHeldKeys() {
         if (ctrlLocked) {
             setCtrlLocked(false);
+        }
+        if (rightClickMode) {
+            setRightClickMode(false);
         }
     }
 
@@ -428,6 +483,22 @@ public final class PrismTouchAssistPill extends LinearLayout {
         } else {
             fastForwardBtn.setBackground(null);
             fastForwardBtn.setTint(colorInkPrimary);
+        }
+    }
+
+    private void updateRightClickModeVisuals() {
+        rightClickModeBtn.setActive(rightClickMode);
+        if (rightClickMode) {
+            GradientDrawable activeBg = new GradientDrawable();
+            activeBg.setShape(GradientDrawable.RECTANGLE);
+            activeBg.setCornerRadius(dp(11));
+            activeBg.setColor(colorAccentBg);
+            activeBg.setStroke(Math.max(1, dp(1)), colorAccent);
+            rightClickModeBtn.setBackground(activeBg);
+            rightClickModeBtn.setTint(colorAccent);
+        } else {
+            rightClickModeBtn.setBackground(null);
+            rightClickModeBtn.setTint(colorInkMuted);
         }
     }
 
@@ -464,7 +535,7 @@ public final class PrismTouchAssistPill extends LinearLayout {
 
     private void scheduleIdleFade() {
         handler.removeCallbacks(fadeToIdle);
-        if (!ctrlLocked) {
+        if (!ctrlLocked && !rightClickMode) {
             handler.postDelayed(fadeToIdle, IDLE_FADE_DELAY_MS);
         }
     }
@@ -536,8 +607,8 @@ public final class PrismTouchAssistPill extends LinearLayout {
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
             setMinimumWidth(dp(42));
-            setMinimumHeight(dp(38));
-            setPadding(dp(5), dp(5), dp(5), dp(4));
+            setMinimumHeight(dp(35));
+            setPadding(dp(5), dp(4), dp(5), dp(3));
             setClickable(true);
             setContentDescription(label);
 
@@ -560,6 +631,10 @@ public final class PrismTouchAssistPill extends LinearLayout {
             glyph.setInkColor(color);
             caption.setTextColor(color);
         }
+
+        void setActive(boolean active) {
+            glyph.setActive(active);
+        }
     }
 
     /**
@@ -568,6 +643,7 @@ public final class PrismTouchAssistPill extends LinearLayout {
     private final class MicroGlyphView extends View {
         private int glyphType;
         private int inkColor;
+        private boolean active = false;
         private final int accentColor;
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -608,6 +684,13 @@ public final class PrismTouchAssistPill extends LinearLayout {
                 this.inkColor = color;
                 strokePaint.setColor(color);
                 textPaint.setColor(color);
+                invalidate();
+            }
+        }
+
+        void setActive(boolean active) {
+            if (this.active != active) {
+                this.active = active;
                 invalidate();
             }
         }
@@ -670,6 +753,20 @@ public final class PrismTouchAssistPill extends LinearLayout {
                     canvas.restore();
                     canvas.drawLine(w * 0.50f, h * 0.12f, w * 0.50f, h * 0.46f, strokePaint);
                     canvas.drawLine(w * 0.24f, h * 0.46f, w * 0.76f, h * 0.46f, strokePaint);
+                    break;
+                }
+                case GLYPH_RCLICK_MODE: {
+                    // Toggle switch pill: knob left when OFF, knob right filled in accent when ON
+                    rect.set(w * 0.10f, h * 0.26f, w * 0.90f, h * 0.74f);
+                    float r = h * 0.24f;
+                    canvas.drawRoundRect(rect, r, r, strokePaint);
+                    float cy = h * 0.50f;
+                    if (active) {
+                        fillPaint.setColor(accentColor);
+                        canvas.drawCircle(w * 0.66f, cy, h * 0.16f, fillPaint);
+                    } else {
+                        canvas.drawCircle(w * 0.34f, cy, h * 0.13f, strokePaint);
+                    }
                     break;
                 }
                 case GLYPH_SCROLL_UP: {

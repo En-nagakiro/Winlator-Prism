@@ -225,11 +225,13 @@
     <string name="prism_touch_mode_relative">Relative</string>
     <string name="prism_touch_direct_toggle">Direct Touchscreen Mode</string>
     <string name="prism_touch_assist_pill">Floating Touch Capsule</string>
+    <string name="prism_touch_right_click_mode">Right-Click Mode</string>
     <string name="prism_touch_long_press_rclick">Hold finger for Right-Click</string>
     <string name="prism_touch_visual_ripple">Tap Ripple</string>
     <string name="prism_touch_gesture_hint">Tap/drag · 2-finger tap = Right-Click · 2-finger swipe = Scroll</string>
     <string name="prism_touch_pill_skip">Skip</string>
     <string name="prism_touch_pill_rclick">R-Clk</string>
+    <string name="prism_touch_pill_rclick_mode">R-Mode</string>
     <string name="prism_touch_pill_backlog">Log ↑</string>
     <string name="prism_touch_pill_kbd">Kbd</string>
     <string name="prism_touch_pill_expand">Expand touch capsule</string>

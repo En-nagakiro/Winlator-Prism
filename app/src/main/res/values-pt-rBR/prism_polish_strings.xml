@@ -242,6 +242,7 @@
     <string name="prism_launch_stage_env">Preparando Ambiente</string>
     <string name="prism_launch_stage_driver">Driver e Renderização</string>
     <string name="prism_launch_stage_window">Iniciando Janela</string>
+    <string name="prism_launch_stage_desktop">Iniciar Desktop</string>
     <string name="prism_launch_cancel">Cancelar</string>
     <string name="prism_launch_eyebrow">INICIANDO SESSÃO</string>
 
@@ -276,6 +277,7 @@
     <string name="prism_about_cnb_title">Lançamentos CNB (Espelho China)</string>
     <string name="prism_release_open_failed">Não foi possível abrir o navegador. Acesse a página GitHub Releases manualmente.</string>
     <string name="prism_launch_slow_title">Ainda aguardando a janela do jogo…</string>
+    <string name="prism_launch_slow_title_container">Ainda aguardando o desktop do container…</string>
     <string name="prism_launch_slow_wine_exited">O processo do Wine encerrou antes de abrir uma janela.</string>
     <string name="prism_launch_slow_tip_renderer">O Driver de Renderização não está em Sistema — volte para Sistema nas configurações.</string>
     <string name="prism_launch_slow_tip_general">Tente o servidor X11, mantenha o Driver de Renderização em Sistema ou ative os logs nas Configurações (Winlator/logs).</string>

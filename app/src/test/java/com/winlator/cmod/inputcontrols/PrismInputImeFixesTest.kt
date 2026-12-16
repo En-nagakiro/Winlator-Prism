@@ -667,6 +667,89 @@ class PrismInputImeFixesTest {
     }
 
     @Test
+    fun touchpadViewDirectRightClickModeDispatchesRightTapAndDragAndResetsOnModeExit() {
+        val activityController = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        val activity = activityController.get()
+        try {
+            val delegate = NativeDisplayInputSink(ScreenInfo(1280, 720))
+            val events = ArrayList<Pair<String, com.winlator.cmod.display.PointerButton>>()
+            val sink = object : com.winlator.cmod.display.AndroidDisplayInputSink by delegate {
+                override fun injectPointerButtonPress(button: com.winlator.cmod.display.PointerButton) {
+                    events.add("press" to button)
+                    delegate.injectPointerButtonPress(button)
+                }
+
+                override fun injectPointerButtonRelease(button: com.winlator.cmod.display.PointerButton) {
+                    events.add("release" to button)
+                    delegate.injectPointerButtonRelease(button)
+                }
+            }
+            val touchpad = com.winlator.cmod.widget.TouchpadView(activity, sink, null, null)
+            activity.setContentView(touchpad)
+            touchpad.layout(0, 0, 1280, 720)
+            touchpad.setSimTouchScreen(true)
+
+            // Default left-click tap
+            var down = MotionEvent.obtain(10L, 10L, MotionEvent.ACTION_DOWN, 200f, 200f, 0)
+            var up = MotionEvent.obtain(10L, 40L, MotionEvent.ACTION_UP, 200f, 200f, 0)
+            touchpad.onTouchEvent(down)
+            touchpad.onTouchEvent(up)
+            down.recycle()
+            up.recycle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            assertEquals(
+                listOf(
+                    "press" to com.winlator.cmod.display.PointerButton.BUTTON_LEFT,
+                    "release" to com.winlator.cmod.display.PointerButton.BUTTON_LEFT
+                ),
+                events
+            )
+            events.clear()
+
+            // Enable right-click mode: single tap sends BUTTON_RIGHT
+            touchpad.setDirectRightClickMode(true)
+            assertTrue(touchpad.isDirectRightClickMode)
+            down = MotionEvent.obtain(200L, 200L, MotionEvent.ACTION_DOWN, 300f, 300f, 0)
+            up = MotionEvent.obtain(200L, 230L, MotionEvent.ACTION_UP, 300f, 300f, 0)
+            touchpad.onTouchEvent(down)
+            touchpad.onTouchEvent(up)
+            down.recycle()
+            up.recycle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            assertEquals(
+                listOf(
+                    "press" to com.winlator.cmod.display.PointerButton.BUTTON_RIGHT,
+                    "release" to com.winlator.cmod.display.PointerButton.BUTTON_RIGHT
+                ),
+                events
+            )
+            events.clear()
+
+            // Drag in right-click mode holds BUTTON_RIGHT and releases it cleanly when exiting direct touch
+            down = MotionEvent.obtain(400L, 400L, MotionEvent.ACTION_DOWN, 400f, 400f, 0)
+            val move = MotionEvent.obtain(400L, 420L, MotionEvent.ACTION_MOVE, 520f, 400f, 0)
+            touchpad.onTouchEvent(down)
+            touchpad.onTouchEvent(move)
+            down.recycle()
+            move.recycle()
+            assertEquals(listOf("press" to com.winlator.cmod.display.PointerButton.BUTTON_RIGHT), events)
+
+            // Switching off direct touch must release held BUTTON_RIGHT and reset right-click mode
+            touchpad.setSimTouchScreen(false)
+            assertFalse(touchpad.isDirectRightClickMode)
+            assertEquals(
+                listOf(
+                    "press" to com.winlator.cmod.display.PointerButton.BUTTON_RIGHT,
+                    "release" to com.winlator.cmod.display.PointerButton.BUTTON_RIGHT
+                ),
+                events
+            )
+        } finally {
+            activityController.destroy()
+        }
+    }
+
+    @Test
     fun androidKeyMapperHandlesUnicodeLendingLruEvictionActionMultipleAndDeadKeys() {
         val sink = NativeDisplayInputSink(ScreenInfo(640, 480))
         val events = ArrayList<Triple<String, Int, Int>>()

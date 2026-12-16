@@ -98,11 +98,18 @@ object PrismLaunchStages {
     }
 
     @JvmStatic
-    fun labelRes(stage: Int): Int = when (clamp(stage)) {
+    fun labelRes(stage: Int): Int = labelRes(stage, isGameLaunch = true)
+
+    @JvmStatic
+    fun labelRes(stage: Int, isGameLaunch: Boolean): Int = when (clamp(stage)) {
         STAGE_PREPARE_ENV -> R.string.prism_launch_stage_env
         STAGE_LOAD_DRIVER -> R.string.prism_launch_stage_driver
-        else -> R.string.prism_launch_stage_window
+        else -> if (isGameLaunch) R.string.prism_launch_stage_window else R.string.prism_launch_stage_desktop
     }
+
+    @JvmStatic
+    fun slowTitleRes(isGameLaunch: Boolean): Int =
+        if (isGameLaunch) R.string.prism_launch_slow_title else R.string.prism_launch_slow_title_container
 
     @JvmStatic
     fun isSlowWindowLaunch(stage: Int, elapsedInStageMs: Long): Boolean =
@@ -128,13 +135,14 @@ object PrismLaunchStages {
 }
 
 @Stable
-class PrismLaunchCurtainController(
+class PrismLaunchCurtainController @JvmOverloads constructor(
     initialTitle: String,
     initialStage: Int = PrismLaunchStages.STAGE_PREPARE_ENV,
     initialArtwork: Bitmap? = null,
     val canCancel: Boolean = true,
     initialDiagnosticSummary: String = "",
-    initialNonSystemRendererDriver: Boolean = false
+    initialNonSystemRendererDriver: Boolean = false,
+    val isGameLaunch: Boolean = true
 ) {
     internal val title = mutableStateOf(initialTitle)
     internal val stage = mutableIntStateOf(PrismLaunchStages.clamp(initialStage))
@@ -502,7 +510,7 @@ private fun PrismLaunchCurtainScreen(
                                         }
                                     }
                                     Text(
-                                        text = uiStr(PrismLaunchStages.labelRes(st)),
+                                        text = uiStr(PrismLaunchStages.labelRes(st, controller.isGameLaunch)),
                                         color = textColor,
                                         fontSize = if (narrowWidth) 10.sp else 10.5.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
@@ -563,7 +571,7 @@ private fun PrismLaunchCurtainScreen(
                             text = if (wineProcessActive == false) {
                                 uiStr(R.string.prism_launch_slow_wine_exited)
                             } else {
-                                uiStr(R.string.prism_launch_slow_title)
+                                uiStr(PrismLaunchStages.slowTitleRes(controller.isGameLaunch))
                             },
                             color = if (wineProcessActive == false || nonSystemRendererDriver) Color(0xFFFFD60A) else primaryInk,
                             style = MaterialTheme.typography.labelMedium,

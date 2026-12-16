@@ -259,9 +259,11 @@
     <string name="prism_launch_stage_env">准备环境</string>
     <string name="prism_launch_stage_driver">加载驱动与渲染</string>
     <string name="prism_launch_stage_window">启动游戏窗口</string>
+    <string name="prism_launch_stage_desktop">启动容器桌面</string>
     <string name="prism_launch_cancel">取消启动</string>
     <string name="prism_launch_eyebrow">正在启动容器</string>
     <string name="prism_launch_slow_title">等待游戏窗口超时，仍在启动或已卡住…</string>
+    <string name="prism_launch_slow_title_container">等待容器桌面超时，仍在启动或已卡住…</string>
     <string name="prism_launch_slow_wine_exited">Wine 进程已退出，容器未能打开窗口。</string>
     <string name="prism_launch_slow_tip_renderer">当前渲染驱动（Renderer Driver）不是 System，请先改回 System。</string>
     <string name="prism_launch_slow_tip_general">可尝试切换为 X11、保持渲染驱动为 System，或在设置中开启日志（Winlator/logs）。</string>

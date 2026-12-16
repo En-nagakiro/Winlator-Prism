@@ -94,7 +94,8 @@ public class TouchpadView extends View {
     private float directTwoFingerLastMidY;
     private float directTwoFingerScrollAccumPx;
     private boolean directTwoFingerScrolled;
-    private boolean directLeftHeld;
+    @Nullable private PointerButton directHeldButton = null;
+    private boolean directRightClickMode = false;
     private boolean longPressRightClickEnabled = true;
     private boolean touchRippleEnabled = true;
     private boolean hapticsEnabled = true;
@@ -124,7 +125,15 @@ public class TouchpadView extends View {
         public void run() {
             if (!simTouchScreen || directState != DIRECT_PENDING) return;
             showLongPressRing = false;
-            if (longPressRightClickEnabled) {
+            if (directRightClickMode) {
+                // Stationary hold in right-click mode becomes continuous right-press
+                directState = DIRECT_DRAGGING;
+                inputSink.injectPointerWarp(directDownX, directDownY);
+                if (pointerButtonRightEnabled) {
+                    inputSink.injectPointerButtonPress(PointerButton.BUTTON_RIGHT);
+                    directHeldButton = PointerButton.BUTTON_RIGHT;
+                }
+            } else if (longPressRightClickEnabled) {
                 directState = DIRECT_LONG_PRESS_FIRED;
                 performDirectHaptic();
                 spawnRipple(directDownRawX, directDownRawY, true);
@@ -133,8 +142,10 @@ public class TouchpadView extends View {
                 // Stationary hold becomes continuous left-press when long-press right-click is off
                 directState = DIRECT_DRAGGING;
                 inputSink.injectPointerWarp(directDownX, directDownY);
-                inputSink.injectPointerButtonPress(PointerButton.BUTTON_LEFT);
-                directLeftHeld = true;
+                if (pointerButtonLeftEnabled) {
+                    inputSink.injectPointerButtonPress(PointerButton.BUTTON_LEFT);
+                    directHeldButton = PointerButton.BUTTON_LEFT;
+                }
             }
             invalidate();
         }
@@ -143,7 +154,7 @@ public class TouchpadView extends View {
     private final Runnable startLongPressRingRunnable = new Runnable() {
         @Override
         public void run() {
-            if (simTouchScreen && directState == DIRECT_PENDING && longPressRightClickEnabled) {
+            if (simTouchScreen && directState == DIRECT_PENDING && longPressRightClickEnabled && !directRightClickMode) {
                 showLongPressRing = true;
                 postInvalidateOnAnimation();
             }
@@ -394,7 +405,7 @@ public class TouchpadView extends View {
         switch (actionMasked) {
             case MotionEvent.ACTION_DOWN: {
                 cancelDirectTimers();
-                releaseDirectLeftIfHeld();
+                releaseDirectHeldButton();
                 directPrimaryPointerId = event.getPointerId(0);
                 directSecondaryPointerId = MotionEvent.INVALID_POINTER_ID;
                 directDownRawX = event.getX(0);
@@ -407,7 +418,7 @@ public class TouchpadView extends View {
 
                 // Instant cursor hover/warp at 0ms latency
                 inputSink.injectPointerWarp(directDownX, directDownY);
-                if (longPressRightClickEnabled) {
+                if (longPressRightClickEnabled && !directRightClickMode) {
                     postDelayed(startLongPressRingRunnable, LONG_PRESS_RING_DELAY_MS);
                 }
                 postDelayed(longPressRunnable, LONG_PRESS_RIGHT_CLICK_MS);
@@ -416,7 +427,7 @@ public class TouchpadView extends View {
             case MotionEvent.ACTION_POINTER_DOWN: {
                 cancelDirectTimers();
                 if (pointerCount >= 4) {
-                    releaseDirectLeftIfHeld();
+                    releaseDirectHeldButton();
                     directState = DIRECT_FOUR_FINGER;
                     break;
                 }
@@ -455,8 +466,16 @@ public class TouchpadView extends View {
                             cancelDirectTimers();
                             directState = DIRECT_DRAGGING;
                             inputSink.injectPointerWarp(directDownX, directDownY);
-                            inputSink.injectPointerButtonPress(PointerButton.BUTTON_LEFT);
-                            directLeftHeld = true;
+                            PointerButton dragButton = directRightClickMode
+                                    ? PointerButton.BUTTON_RIGHT
+                                    : PointerButton.BUTTON_LEFT;
+                            boolean dragEnabled = directRightClickMode
+                                    ? pointerButtonRightEnabled
+                                    : pointerButtonLeftEnabled;
+                            if (dragEnabled) {
+                                inputSink.injectPointerButtonPress(dragButton);
+                                directHeldButton = dragButton;
+                            }
                             transformAndClamp(rx, ry, clampedTmp);
                             inputSink.injectPointerMove(clampedTmp[0], clampedTmp[1]);
                         }
@@ -510,12 +529,11 @@ public class TouchpadView extends View {
                     float upRawX = event.getX(actionIndex);
                     float upRawY = event.getY(actionIndex);
                     transformAndClamp(upRawX, upRawY, clampedTmp);
-                    spawnRipple(upRawX, upRawY, false);
-                    fireDirectLeftTap(clampedTmp[0], clampedTmp[1]);
+                    fireDirectPrimaryTap(upRawX, upRawY, clampedTmp[0], clampedTmp[1]);
                     directPrimaryPointerId = MotionEvent.INVALID_POINTER_ID;
                     directState = DIRECT_IDLE;
                 } else if (directState == DIRECT_DRAGGING && liftedId == directPrimaryPointerId) {
-                    releaseDirectLeftIfHeld();
+                    releaseDirectHeldButton();
                     directState = DIRECT_IDLE;
                 }
                 break;
@@ -527,17 +545,16 @@ public class TouchpadView extends View {
                     float upRawX = idx >= 0 ? event.getX(idx) : event.getX();
                     float upRawY = idx >= 0 ? event.getY(idx) : event.getY();
                     transformAndClamp(upRawX, upRawY, clampedTmp);
-                    spawnRipple(upRawX, upRawY, false);
-                    fireDirectLeftTap(clampedTmp[0], clampedTmp[1]);
+                    fireDirectPrimaryTap(upRawX, upRawY, clampedTmp[0], clampedTmp[1]);
                 } else if (directState == DIRECT_DRAGGING) {
-                    releaseDirectLeftIfHeld();
+                    releaseDirectHeldButton();
                 }
                 resetDirectState();
                 break;
             }
             case MotionEvent.ACTION_CANCEL: {
                 cancelDirectTimers();
-                releaseDirectLeftIfHeld();
+                releaseDirectHeldButton();
                 resetDirectState();
                 break;
             }
@@ -554,10 +571,21 @@ public class TouchpadView extends View {
         }
     }
 
-    private void releaseDirectLeftIfHeld() {
-        if (directLeftHeld) {
-            directLeftHeld = false;
-            inputSink.injectPointerButtonRelease(PointerButton.BUTTON_LEFT);
+    private void releaseDirectHeldButton() {
+        if (directHeldButton != null) {
+            PointerButton button = directHeldButton;
+            directHeldButton = null;
+            inputSink.injectPointerButtonRelease(button);
+        }
+    }
+
+    private void fireDirectPrimaryTap(float rawX, float rawY, int x, int y) {
+        if (directRightClickMode) {
+            spawnRipple(rawX, rawY, true);
+            fireDirectRightClick(x, y);
+        } else {
+            spawnRipple(rawX, rawY, false);
+            fireDirectLeftTap(x, y);
         }
     }
 
@@ -631,7 +659,7 @@ public class TouchpadView extends View {
             }
         }
 
-        if (showLongPressRing && simTouchScreen && directState == DIRECT_PENDING && longPressRightClickEnabled) {
+        if (showLongPressRing && simTouchScreen && directState == DIRECT_PENDING && longPressRightClickEnabled && !directRightClickMode) {
             long held = now - directDownTimeMs;
             float progress = Math.max(0f, Math.min(1f,
                     (held - LONG_PRESS_RING_DELAY_MS) / (float) (LONG_PRESS_RIGHT_CLICK_MS - LONG_PRESS_RING_DELAY_MS)));
@@ -1066,8 +1094,11 @@ public class TouchpadView extends View {
     public void setSimTouchScreen(boolean simTouchScreen) {
         if (this.simTouchScreen != simTouchScreen) {
             cancelDirectTimers();
-            releaseDirectLeftIfHeld();
+            releaseDirectHeldButton();
             resetDirectState();
+            if (!simTouchScreen) {
+                directRightClickMode = false;
+            }
         }
         this.simTouchScreen = simTouchScreen;
         inputSink.setSimulateTouchScreen(this.simTouchScreen);
@@ -1076,6 +1107,19 @@ public class TouchpadView extends View {
 
     public boolean isSimTouchScreen() {
         return simTouchScreen;
+    }
+
+    public void setDirectRightClickMode(boolean enabled) {
+        if (this.directRightClickMode != enabled) {
+            cancelDirectTimers();
+            releaseDirectHeldButton();
+            resetDirectState();
+            this.directRightClickMode = enabled;
+        }
+    }
+
+    public boolean isDirectRightClickMode() {
+        return directRightClickMode;
     }
 
     public void toggleFullscreen() {

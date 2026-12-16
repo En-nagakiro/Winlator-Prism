@@ -211,11 +211,13 @@
     <string name="prism_touch_mode_relative">Relativo</string>
     <string name="prism_touch_direct_toggle">Modo Tela Sensível Direta</string>
     <string name="prism_touch_assist_pill">Cápsula de Toque Flutuante</string>
+    <string name="prism_touch_right_click_mode">Modo Botão Direito</string>
     <string name="prism_touch_long_press_rclick">Segurar dedo para Clique Direito</string>
     <string name="prism_touch_visual_ripple">Ondulação ao Tocar</string>
     <string name="prism_touch_gesture_hint">Tocar/arrastar · 2 dedos = Clique Direito · Deslizar 2 dedos = Rolar</string>
     <string name="prism_touch_pill_skip">Pular</string>
     <string name="prism_touch_pill_rclick">Dir.</string>
+    <string name="prism_touch_pill_rclick_mode">Modo D</string>
     <string name="prism_touch_pill_backlog">Log ↑</string>
     <string name="prism_touch_pill_kbd">Tecl.</string>
     <string name="prism_touch_pill_expand">Expandir cápsula de toque</string>

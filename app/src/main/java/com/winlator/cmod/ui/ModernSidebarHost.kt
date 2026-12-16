@@ -1648,6 +1648,10 @@ private fun PrismPointerModeCard(state: ModernSidebarController, tokens: PrismVi
                     label = uiStr(R.string.prism_touch_assist_pill),
                     checked = state.activity.isTouchAssistPillEnabled
                 ) { state.activity.setTouchAssistPillEnabled(it); state.refresh() }
+                PrismSidebarInlineToggle(
+                    label = uiStr(R.string.prism_touch_right_click_mode),
+                    checked = state.activity.isDirectRightClickMode
+                ) { state.activity.setDirectRightClickMode(it); state.refresh() }
                 Text(
                     uiStr(R.string.prism_touch_gesture_hint),
                     style = MaterialTheme.typography.labelSmall,

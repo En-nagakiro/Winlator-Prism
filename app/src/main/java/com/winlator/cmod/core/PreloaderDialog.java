@@ -205,7 +205,8 @@ public class PreloaderDialog {
                         artworkBitmap,
                         launchCancel != null,
                         launchDiagnosticSummary,
-                        launchNonSystemRendererDriver
+                        launchNonSystemRendererDriver,
+                        isGameShortcutLaunch()
                 );
         View curtain = com.winlator.cmod.ui.PrismLaunchCurtainHost.createView(
                 activity,
@@ -313,6 +314,13 @@ public class PreloaderDialog {
         loadingPanel.setVisibility(View.VISIBLE);
         root.setBackgroundColor(0xB3000000);
         textView.setText(textResId);
+    }
+
+    private boolean isGameShortcutLaunch() {
+        Intent intent = activity.getIntent();
+        if (intent == null) return false;
+        return !TextUtils.isEmpty(intent.getStringExtra("shortcut_path"))
+                || !TextUtils.isEmpty(intent.getStringExtra("shortcut_name"));
     }
 
     private String resolveLaunchTitle() {

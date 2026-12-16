@@ -75,7 +75,7 @@ object PrismOfficialArtworkFetcher {
     private const val HOST_COOLDOWN_MS = 60_000L
     private const val NEGATIVE_APPID_TTL_MS = 7L * 24L * 60L * 60L * 1000L
     private const val SPACEWAR_TEST_APP_ID = 480
-    private const val USER_AGENT = "WinlatorPrism/5.0"
+    private const val USER_AGENT = "WinlatorPrism/6.0"
     private const val MIN_ACCEPTABLE_TITLE_SCORE = 600
 
     enum class ArtworkKind(val key: String) {

@@ -259,9 +259,11 @@
     <string name="prism_launch_stage_env">Prepare Env</string>
     <string name="prism_launch_stage_driver">Driver &amp; Render</string>
     <string name="prism_launch_stage_window">Start Window</string>
+    <string name="prism_launch_stage_desktop">Start Desktop</string>
     <string name="prism_launch_cancel">Cancel Launch</string>
     <string name="prism_launch_eyebrow">LAUNCHING SESSION</string>
     <string name="prism_launch_slow_title">Still waiting for game window…</string>
+    <string name="prism_launch_slow_title_container">Still waiting for container desktop…</string>
     <string name="prism_launch_slow_wine_exited">Wine process exited before opening a window.</string>
     <string name="prism_launch_slow_tip_renderer">Renderer Driver is not System — switch it back to System in settings.</string>
     <string name="prism_launch_slow_tip_general">Try X11 display, keep Renderer Driver on System, or enable logs in Settings (Winlator/logs).</string>

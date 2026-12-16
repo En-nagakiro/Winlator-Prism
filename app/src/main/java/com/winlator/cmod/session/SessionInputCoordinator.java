@@ -164,7 +164,8 @@ public final class SessionInputCoordinator {
 
         controlsBinder.createAndAttachControlsView(rootView, prefs, touchpadView, inputSink);
 
-        touchAssistPill = new PrismTouchAssistPill(activity, inputSink, this::toggleSoftKeyboard);
+        touchAssistPill = new PrismTouchAssistPill(
+                activity, inputSink, this::toggleSoftKeyboard, this::onTouchAssistRightClickModeChanged);
         rootView.addView(touchAssistPill);
         updateTouchAssistPillVisibility();
         if (simulateTouchScreen && prefs.getBoolean("remove_loading_bar_when_booting_games", false)) {
@@ -566,6 +567,27 @@ public final class SessionInputCoordinator {
     public void setTouchVisualRippleEnabled(boolean enabled) {
         PrismTouchConfig.setTouchRippleEnabled(getPreferences(), enabled);
         if (touchpadView != null) touchpadView.refreshPrismTouchPreferences();
+    }
+
+    public boolean isDirectRightClickMode() {
+        return simulateTouchScreen && touchpadView != null && touchpadView.isDirectRightClickMode();
+    }
+
+    public void setDirectRightClickMode(boolean enabled) {
+        boolean effective = simulateTouchScreen && enabled;
+        if (touchpadView != null) {
+            touchpadView.setDirectRightClickMode(effective);
+        }
+        if (touchAssistPill != null) {
+            touchAssistPill.syncRightClickModeVisual(effective);
+        }
+    }
+
+    private void onTouchAssistRightClickModeChanged(boolean enabled) {
+        boolean effective = simulateTouchScreen && enabled;
+        if (touchpadView != null) {
+            touchpadView.setDirectRightClickMode(effective);
+        }
     }
 
     public void maybeShowDirectTouchGestureHint() {

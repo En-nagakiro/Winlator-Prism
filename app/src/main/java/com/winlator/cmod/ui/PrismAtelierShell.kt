@@ -509,7 +509,7 @@ fun PrismAtelierWordmark(
         tokens.isProTitanium -> tokens.cardBorderColor
         else -> badgeRing
     }
-    val editionLabel = if (BuildConfig.IS_LITE) "Lite" else "2.0.2"
+    val editionLabel = formatWordmarkEditionLabel(BuildConfig.VERSION_NAME, BuildConfig.IS_LITE)
 
     Row(
         modifier = modifier,
@@ -549,11 +549,28 @@ fun PrismAtelierWordmark(
                     lineHeight = 12.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
                 )
             }
         }
     }
+}
+
+internal fun formatWordmarkEditionLabel(versionName: String, isLite: Boolean): String {
+    if (isLite) return "Lite"
+    val clean = versionName.trim().removePrefix("v").removePrefix("V")
+    if (clean.isEmpty()) return "Caustic"
+    val dashIdx = clean.indexOf('-')
+    if (dashIdx > 0 && dashIdx < clean.lastIndex) {
+        val rawVer = clean.substring(0, dashIdx)
+        val parts = rawVer.split('.')
+        val shortVer = if (parts.size >= 3 && parts[2] == "0") "${parts[0]}.${parts[1]}" else rawVer
+        val codename = clean.substring(dashIdx + 1).replaceFirstChar { it.uppercaseChar() }
+        return "$shortVer $codename"
+    }
+    return clean
 }
 
 /**

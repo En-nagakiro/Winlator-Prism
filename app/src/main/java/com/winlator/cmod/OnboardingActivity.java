@@ -330,7 +330,7 @@ public class OnboardingActivity extends AppCompatActivity {
             }
             try (Response response = metadataHttp.newCall(new Request.Builder()
                     .url(ContentsManager.FREEDRENO_RELEASES)
-                    .header("User-Agent", "Winlator-Prism/5.0")
+                    .header("User-Agent", "Winlator-Prism/6.0")
                     .build()).execute()) {
                 if (response.isSuccessful() && response.body() != null) {
                     contentsManager.setFreedrenoReleases(response.body().string());

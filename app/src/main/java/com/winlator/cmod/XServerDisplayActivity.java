@@ -392,6 +392,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
 
     public void setTouchAssistPillEnabled(boolean enabled) { inputCoordinator.setTouchAssistPillEnabled(enabled); }
 
+    public boolean isDirectRightClickMode() { return inputCoordinator.isDirectRightClickMode(); }
+
+    public void setDirectRightClickMode(boolean enabled) { inputCoordinator.setDirectRightClickMode(enabled); }
+
     public boolean isTouchLongPressRightClickEnabled() { return inputCoordinator.isTouchLongPressRightClickEnabled(); }
 
     public void setTouchLongPressRightClickEnabled(boolean enabled) {
