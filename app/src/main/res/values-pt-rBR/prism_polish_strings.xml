@@ -113,6 +113,7 @@
     <string name="prism_comp_tag_opengl">OpenGL</string>
     <string name="prism_comp_tag_x86">x86_64</string>
     <string name="prism_comp_tag_arm64ec">ARM64EC</string>
+    <string name="prism_comp_status_ready">Pronto</string>
     <string name="prism_comp_desc_proton_arm64ec">Camada principal ARM64EC para velocidade e estabilidade</string>
     <string name="prism_comp_desc_proton_x86">Camada x86_64 clássica combinada com Box64</string>
     <string name="prism_comp_desc_dxvk_async">Inclui compilação assíncrona de shaders para reduzir engasgos</string>

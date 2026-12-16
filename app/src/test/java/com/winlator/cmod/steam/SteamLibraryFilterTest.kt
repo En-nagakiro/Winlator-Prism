@@ -37,26 +37,20 @@ class SteamLibraryFilterTest {
         assertEquals(listOf(installed, pending), filterLibraryItems(listOf(installed, pending), LibraryFilter.All))
         assertEquals(listOf(installed, pending), filterLibraryItems(listOf(installed, pending), LibraryFilter.Steam))
     }
-    @Test fun storeSelectionIncludesLocalSteamAndGogIndependently() {
+    @Test fun storeSelectionIncludesLocalAndSteamIndependently() {
         val local = item("/game.desktop")
         val steam = item("steam://42")
-        val gog = item("gog://12345678901")
-        val items = listOf(local, steam, gog)
-        assertEquals(items, filterLibraryStores(items, 7))
+        val items = listOf(local, steam)
+        assertEquals(items, filterLibraryStores(items, 3))
+        assertEquals(listOf(local), filterLibraryStores(items, 1))
         assertEquals(listOf(steam), filterLibraryStores(items, 2))
-        assertEquals(listOf(gog), filterLibraryStores(items, 4))
-        assertEquals(listOf(steam, gog), filterLibraryStores(items, 6))
         assertTrue(filterLibraryStores(items, 0).isEmpty())
-        assertEquals(listOf(gog, local), filterLibraryItems(listOf(local, gog.copy(lastRunAt = 100)), LibraryFilter.Recent).map { it.copy(lastRunAt = 0) })
     }
-    @Test fun installedGamesFromEveryStoreAppearAboveUninstalledGamesInAll() {
-        val steam = item("steam://1")
-        val gog = item("gog://1234").copy(containerName = "GOG · Installed")
+    @Test fun installedGamesAppearAboveUninstalledSteamGamesInAll() {
+        val uninstalledSteam = item("steam://1")
+        val installedSteam = item("steam://2").copy(containerName = "Steam · Installed")
         val local = item("/local.desktop")
-        val itch = item("itch://example")
-        val installedItch = item("itch://installed").copy(containerName = "itch.io · Installed")
-        assertEquals(listOf(gog, local, installedItch, steam, itch), filterLibraryItems(listOf(steam, gog, local, itch, installedItch), LibraryFilter.All))
-        assertEquals(listOf(itch, installedItch), filterLibraryStores(listOf(steam, gog, local, itch, installedItch), 8))
+        assertEquals(listOf(installedSteam, local, uninstalledSteam), filterLibraryItems(listOf(uninstalledSteam, installedSteam, local), LibraryFilter.All))
     }
 
 }

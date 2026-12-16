@@ -48,8 +48,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.preference.PreferenceManager
-import com.google.android.material.bottomnavigation.BottomNavigationView
-import com.google.android.material.navigation.NavigationView
 import com.winlator.cmod.R
 
 enum class WinlatorThemeType(
@@ -615,12 +613,10 @@ private fun ApplyLegacyChrome(theme: WinlatorThemeType, colors: ColorScheme, isL
             appliedLegacyChromeKeys[activity] = key
             val host = activity
             val background = colors.background.toArgb()
-            val surface = colors.surface.toArgb()
             val onSurface = colors.onSurface.toArgb()
-            val outline = colors.outlineVariant.toArgb()
-            val density = host.resources.displayMetrics.density
 
             host.window.decorView.setBackgroundColor(background)
+            host.findViewById<View>(R.id.MainRootContainer)?.setBackgroundColor(background)
             host.findViewById<DrawerLayout>(R.id.DrawerLayout)?.let { drawerLayout ->
                 drawerLayout.setBackgroundColor(background)
                 if (drawerLayout.childCount > 0) {
@@ -639,34 +635,6 @@ private fun ApplyLegacyChrome(theme: WinlatorThemeType, colors: ColorScheme, isL
                 for (i in 0 until menu.size()) {
                     menu.getItem(i).icon?.mutate()?.setTint(onSurface)
                 }
-            }
-
-            val selectedStates = arrayOf(
-                intArrayOf(AndroidR.attr.state_checked),
-                intArrayOf()
-            )
-            val navColors = intArrayOf(colors.primary.toArgb(), colors.onSurfaceVariant.toArgb())
-            val tint = ColorStateList(selectedStates, navColors)
-
-            // Refined floating editorial pill bottom navigation
-            host.findViewById<BottomNavigationView>(R.id.BottomNavigation)?.let { bottom ->
-                val pillBg = GradientDrawable().apply {
-                    setColor(surface)
-                    cornerRadius = 28f * density
-                    setStroke(maxOf(1, (0.75f * density).toInt()), outline)
-                }
-                ViewCompat.setBackgroundTintList(bottom, null)
-                bottom.background = pillBg
-                bottom.elevation = if (isLight) 6f * density else 0f
-                bottom.itemIconTintList = tint
-                bottom.itemTextColor = tint
-                bottom.itemRippleColor = ColorStateList.valueOf(colors.primary.copy(alpha = 0.12f).toArgb())
-            }
-
-            host.findViewById<NavigationView>(R.id.NavigationView)?.let { drawer ->
-                drawer.setBackgroundColor(surface)
-                drawer.itemIconTintList = tint
-                drawer.itemTextColor = ColorStateList.valueOf(onSurface)
             }
         }
         onDispose { }

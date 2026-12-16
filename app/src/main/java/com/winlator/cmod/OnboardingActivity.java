@@ -79,6 +79,12 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final String PREF_ASKED_LEGACY_STORAGE = "prism_onboarding_asked_legacy_storage";
     private static final String BUNDLED_RUNTIME_ID = "bundled:" + ProtonPackageManager.DEFAULT_IDENTIFIER;
     public static final String BUNDLED_FEXCORE_ID = "bundled:FEXCore:" + DefaultVersion.FEXCORE;
+    public static final String BUNDLED_BOX64_ID = "bundled:Box64:" + DefaultVersion.BOX64;
+    public static final String BUNDLED_WOWBOX64_ID = "bundled:WOWBox64:" + DefaultVersion.WOWBOX64;
+    public static final String BUNDLED_DXVK_231_ID = "bundled:DXVK:2.3.1";
+    public static final String BUNDLED_DXVK_1103_ID = "bundled:DXVK:1.10.3";
+    public static final String BUNDLED_VKD3D_ID = "bundled:VKD3D:2.14.1";
+    public static final String BUNDLED_FREEDRENO_ID = "bundled:Freedreno:26.3.0";
     private static final String BUNDLED_RUNTIME_NAME =
             ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER) != null
                     ? ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER).title
@@ -449,12 +455,21 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     public static OnboardingComponent createBundledFexCoreComponent() {
+        return createBundledComponent(BUNDLED_FEXCORE_ID, "FEXCore", DefaultVersion.FEXCORE, true);
+    }
+
+    private static OnboardingComponent createBundledComponent(
+            String id,
+            String type,
+            String name,
+            boolean recommended
+    ) {
         return new OnboardingComponent(
-                BUNDLED_FEXCORE_ID,
-                "FEXCore",
-                DefaultVersion.FEXCORE,
+                id,
+                type,
+                name,
                 true,
-                true,
+                recommended,
                 false,
                 null,
                 false,
@@ -462,24 +477,77 @@ public class OnboardingActivity extends AppCompatActivity {
         );
     }
 
-    public static void appendBundledFexCoreIfAbsent(List<OnboardingComponent> components) {
-        if (components == null) return;
-        for (OnboardingComponent existing : components) {
-            if ("FEXCore".equals(existing.getType())
-                    && existing.getInstalled()
-                    && DefaultVersion.FEXCORE.equalsIgnoreCase(existing.getName().trim())) {
+    private static String normalizeBundledMatchName(String type, String rawName) {
+        String s = rawName == null ? "" : rawName.trim().toLowerCase(Locale.ROOT);
+        if ("Freedreno".equalsIgnoreCase(type) && s.startsWith("freedreno")) {
+            s = s.substring("freedreno".length()).trim();
+        }
+        if (s.startsWith("v") && s.length() > 1 && Character.isDigit(s.charAt(1))) {
+            s = s.substring(1);
+        }
+        return s;
+    }
+
+    private static void upsertBundledComponent(List<OnboardingComponent> components, OnboardingComponent bundled) {
+        if (components == null || bundled == null) return;
+        String targetNorm = normalizeBundledMatchName(bundled.getType(), bundled.getName());
+        int remoteMatchIndex = -1;
+        for (int i = 0; i < components.size(); i++) {
+            OnboardingComponent existing = components.get(i);
+            if (!bundled.getType().equals(existing.getType())) continue;
+            if (!targetNorm.equals(normalizeBundledMatchName(existing.getType(), existing.getName()))) continue;
+            if (existing.getInstalled()) {
                 return;
             }
+            if (remoteMatchIndex < 0) {
+                remoteMatchIndex = i;
+            }
         }
-        components.add(createBundledFexCoreComponent());
+        if (remoteMatchIndex >= 0) {
+            components.set(remoteMatchIndex, bundled);
+        } else {
+            components.add(bundled);
+        }
+    }
+
+    public static void appendBundledFexCoreIfAbsent(List<OnboardingComponent> components) {
+        upsertBundledComponent(components, createBundledFexCoreComponent());
+    }
+
+    public static void appendBundledComponentsIfAbsent(List<OnboardingComponent> components) {
+        if (components == null) return;
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_231_ID, "DXVK", "2.3.1", false));
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_1103_ID, "DXVK", "1.10.3", false));
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_VKD3D_ID, "VKD3D", "2.14.1", false));
+        upsertBundledComponent(components, createBundledFexCoreComponent());
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_BOX64_ID, "Box64", DefaultVersion.BOX64, false));
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_WOWBOX64_ID, "WOWBox64", DefaultVersion.WOWBOX64, false));
+        upsertBundledComponent(
+                components,
+                createBundledComponent(
+                        BUNDLED_FREEDRENO_ID,
+                        "Freedreno",
+                        com.winlator.cmod.contents.OpenGLDriverManager.BUNDLED_VERSION,
+                        false
+                )
+        );
+    }
+
+    private static String formatBundledAdrenoDriverLabel(String id, String driverName, String driverVersion) {
+        String combined = ((driverName == null ? "" : driverName) + " " + (driverVersion == null ? "" : driverVersion)).trim();
+        if (!combined.isEmpty()) return combined;
+        if (id != null && id.toLowerCase(Locale.ROOT).startsWith("turnip") && id.length() > 6) {
+            return "Turnip " + id.substring(6).trim();
+        }
+        return id == null ? "" : id;
     }
 
     private void syncComposeCatalog() {
         if (composeController == null) return;
         ArrayList<OnboardingComponent> ui = new ArrayList<>();
-        boolean includeBundledFexCore;
+        boolean includeBundledComponents;
         synchronized (catalog) {
-            includeBundledFexCore = catalogBuilt;
+            includeBundledComponents = catalogBuilt;
             for (ComponentItem item : catalog) {
                 String runtime = (item.type.equals("Wine") || item.type.equals("Proton")) && item.installed
                         ? item.entryName : null;
@@ -497,30 +565,40 @@ public class OnboardingActivity extends AppCompatActivity {
                 ));
             }
         }
-        if (includeBundledFexCore) {
-            appendBundledFexCoreIfAbsent(ui);
+        if (includeBundledComponents) {
+            appendBundledComponentsIfAbsent(ui);
         }
 
-        Set<String> installedDriverIds = new HashSet<>();
+        Set<String> userInstalledDriverIds = new HashSet<>(adrenotoolsManager.enumarateInstalledDrivers());
         Set<String> existingDriverKeys = new HashSet<>();
-        for (String id : adrenotoolsManager.enumarateInstalledDrivers()) {
-            installedDriverIds.add(id);
+        for (String id : adrenotoolsManager.enumerateRendererDrivers()) {
+            boolean isBundled = adrenotoolsManager.isFromResources(id);
             String driverName = adrenotoolsManager.getDriverName(id);
             String driverVersion = adrenotoolsManager.getDriverVersion(id);
-            String label = (driverName + " " + driverVersion).trim();
+            String label = isBundled
+                    ? formatBundledAdrenoDriverLabel(id, driverName, driverVersion)
+                    : (driverName + " " + driverVersion).trim();
+            if (label.isEmpty()) label = id;
             ui.add(new OnboardingComponent(
-                    "adrenotools:" + id, "AdrenoTools", label.isEmpty() ? id : label, true, false, true,
-                    null, false, false
+                    (isBundled ? "bundled:AdrenoTools:" : "adrenotools:") + id,
+                    "AdrenoTools",
+                    label,
+                    true,
+                    isBundled,
+                    !isBundled,
+                    null,
+                    false,
+                    isBundled
             ));
             existingDriverKeys.add(ContentsManager.normalizeDriverMatchKey(id));
             existingDriverKeys.add(ContentsManager.normalizeDriverMatchKey(driverName));
             existingDriverKeys.add(ContentsManager.normalizeDriverMatchKey(label));
         }
-        contentsManager.pruneStaleRecordedDrivers(installedDriverIds);
+        contentsManager.pruneStaleRecordedDrivers(userInstalledDriverIds);
         synchronized (remoteDrivers) {
             for (RemoteDriverCatalog.Entry driver : remoteDrivers) {
                 String recordedId = contentsManager.getRecordedDriverForRemoteUrl(driver.url);
-                if (recordedId != null && installedDriverIds.contains(recordedId)) continue;
+                if (recordedId != null && userInstalledDriverIds.contains(recordedId)) continue;
                 String remoteKey = ContentsManager.normalizeDriverMatchKey(driver.name);
                 if (!remoteKey.isEmpty() && existingDriverKeys.contains(remoteKey)) continue;
                 ui.add(new OnboardingComponent(

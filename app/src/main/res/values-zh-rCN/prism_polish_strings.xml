@@ -124,6 +124,7 @@
     <string name="prism_comp_tag_opengl">OpenGL</string>
     <string name="prism_comp_tag_x86">x86_64</string>
     <string name="prism_comp_tag_arm64ec">ARM64EC</string>
+    <string name="prism_comp_status_ready">已就绪</string>
     <string name="prism_comp_desc_proton_arm64ec">ARM64EC 主力兼容层，帧率与老游兼容均衡</string>
     <string name="prism_comp_desc_proton_x86">x86_64 兼容层，配合 Box64 使用</string>
     <string name="prism_comp_desc_dxvk_async">含异步着色器编译，减少 3D 场景切换卡顿</string>

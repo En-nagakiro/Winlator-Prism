@@ -15,10 +15,10 @@ class SteamService : Service() {
     override fun onCreate() {
         super.onCreate()
         val enabled = SteamSettings.enabled(this)
-        com.winlator.cmod.stores.DownloadNotifications.channel(this, "steam")
+        SteamDownloadNotifications.channel(this, "steam")
         val open = PendingIntent.getActivity(this, 0, Intent(this, SteamActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "steam").setSmallIcon(R.drawable.ic_steam)
-            .setContentTitle("Ludashi · Steam")
+            .setContentTitle("Prism · Steam")
             .setContentText(com.winlator.cmod.ui.uiStr(R.string.ludashi_steam_session))
             .setContentIntent(open)
             .build()
@@ -305,7 +305,7 @@ object SteamSession {
         val s = LudashiSteamSession()
         session = s
         if (saved != null) recovery.began(SystemClock.elapsedRealtime())
-        s.setAutoPersonaOnline(SteamSocial.enabled(context))
+        s.setAutoPersonaOnline(false)
         s.setCaBundlePath(ca)
         val connectionGate = SteamConnectionGate()
         s.setStateObserver(object : LudashiSteamStateObserver {
@@ -314,7 +314,6 @@ object SteamSession {
                 if (session !== s || closing || recoveryBlocked || gameActive) return
                 connected = state >= 2; signedIn = state == 3
                 if (signedIn) {
-                    SteamSocial.appEvent(context)
                     signingIn = false; restoring = false; offlineUnreachable = false; authError = ""; restoreDeadline = 0L; qrUrl = ""
                     confirmLogin(context, s)
                     context.getSharedPreferences("steam-settings", 0).edit().putString("last-cm-url", activeCmUrl).apply()
@@ -326,7 +325,6 @@ object SteamSession {
             }
             override fun onClientMessage(emsg: Int, eresult: Int, body: ByteArray) {
                 if (session !== s || closing) return
-                if (emsg in listOf(766, 767, 146, 147, 152)) SteamSocial.appEvent(context)
                 if (emsg == 766) work { if (session === s && !gameActive) SteamUserData.capturePersona(context, s.getSelfPersona()) }
                 if (emsg == 780) {
                     val refresh = licensesReceived
@@ -573,7 +571,7 @@ object SteamSession {
         downloading = true
         downloadId = id; downloadName = name; downloadDone = 0; downloadTotal = 0
         status = "Downloading $name…"
-        com.winlator.cmod.stores.DownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", "Steam", name, 0, 0, com.winlator.cmod.ui.uiStr(R.string.gog_downloading), true)
+        SteamDownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", name, 0, 0, com.winlator.cmod.ui.uiStr(R.string.gog_downloading), true)
         try {
             s.downloadApp(id, depots.map { it.id }.toIntArray(), depots.map { it.manifest }.toLongArray(),
                 depots.map { if (freeToDownload || it.manifestAppId == 0) id else it.manifestAppId }.toIntArray(),
@@ -588,7 +586,7 @@ object SteamSession {
                         downloadMeter?.update(depotId, depotDone, depotTotal, depotsDone, verifying, SystemClock.elapsedRealtime())
                         val reading = downloadReading()
                         downloadDone = reading?.done ?: depotDone; downloadTotal = reading?.total ?: depotTotal
-                        if (!closing && downloading && !gameActive && downloadId == id) com.winlator.cmod.stores.DownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", "Steam", name, downloadDone, downloadTotal,
+                        if (!closing && downloading && !gameActive && downloadId == id) SteamDownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", name, downloadDone, downloadTotal,
                             com.winlator.cmod.ui.uiStr(if (verifying) R.string.steam_download_verifying else R.string.gog_downloading))
                         status = "$name: depot ${depotsDone + 1}/$depotsTotal — ${if (depotTotal > 0) depotDone * 100 / depotTotal else 0}%" + if (verifying) " (verifying)" else ""
                     }
@@ -626,7 +624,7 @@ object SteamSession {
                             } finally {
                                 downloading = false
                                 downloadMeter = null
-                                if (!closing) com.winlator.cmod.stores.DownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", "Steam", name, 0, 0, status, true, false)
+                                if (!closing) SteamDownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", name, 0, 0, status, true, false)
                             }
                             if (finalized) {
                                 runCatching {
@@ -641,7 +639,7 @@ object SteamSession {
                 }, SteamDownloadSettings.processing(SteamDownloadSettings.tier(context)))
         } catch (e: Exception) {
             downloading = false; downloadMeter = null
-            if (!closing) com.winlator.cmod.stores.DownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", "Steam", name, 0, 0, e.message.orEmpty(), true, false)
+            if (!closing) SteamDownloadNotifications.update(context, SteamService.NOTIFICATION_ID, "steam", name, 0, 0, e.message.orEmpty(), true, false)
             throw e
         }
     }
@@ -667,7 +665,6 @@ object SteamSession {
             downloading = false
             work { session?.cancelDownload() }
         }
-        SteamSocial.status.value = com.winlator.cmod.ui.uiStr(com.winlator.cmod.R.string.steam_friends_empty)
         try { beginGame(context) } catch (error: Exception) {
             // Steam is optional for a custom executable: never fail its launch on a CM timeout.
             gameActive = true

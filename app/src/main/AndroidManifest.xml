@@ -40,17 +40,6 @@
         tools:ignore="DataExtractionRules,GoogleAppIndexingWarning">
 
         <activity android:name=".storage.StorageActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <activity android:name=".stores.StoreActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <activity android:name=".stores.StoreSettingsScreen" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <activity android:name=".stores.StoreLoginActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <activity android:name=".stores.StoreDetailActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <service android:name=".stores.StoreDownloadService" android:foregroundServiceType="dataSync" android:exported="false" />
-        <activity android:name=".steam.StoresActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <activity android:name=".gog.GogSettingsActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" />
-        <activity android:name=".gog.GogActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".gog.GogLoginActivity" android:exported="false" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" />
-        <service android:name=".gog.GogDownloadService" android:foregroundServiceType="dataSync" android:exported="false" />
-        <activity android:name=".steam.SteamFriendsActivity" android:screenOrientation="user" android:exported="false" android:theme="@style/AppThemeFullscreen" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".steam.StoreSettingsActivity" android:screenOrientation="user" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <activity android:name=".steam.SteamActivity" android:screenOrientation="user" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <service android:name=".steam.SteamService" android:foregroundServiceType="dataSync" android:exported="false" />
@@ -94,14 +83,6 @@
 
         <activity
             android:name="com.winlator.cmod.ui.settings.WinlatorLabsActivity"
-            android:theme="@style/AppThemeFullscreen.Dark"
-            android:screenOrientation="user"
-            android:windowSoftInputMode="adjustResize"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation"
-            android:exported="false" />
-
-        <activity
-            android:name="com.winlator.cmod.ui.settings.ContainersSettingsActivity"
             android:theme="@style/AppThemeFullscreen.Dark"
             android:screenOrientation="user"
             android:windowSoftInputMode="adjustResize"

@@ -69,14 +69,12 @@ fun applyAppFullscreen(activity: Activity?) {
 fun KeepLandscapeChromeHidden(activity: MainActivity?, restoreChromeOnPortrait: Boolean = true) {
     DisposableEffect(activity, restoreChromeOnPortrait) {
         val toolbar = activity?.findViewById<View>(R.id.Toolbar)
-        val bottomNavigation = activity?.findViewById<View>(R.id.BottomNavigation)
         val drawer = activity?.findViewById<DrawerLayout>(R.id.DrawerLayout)
         val decor = activity?.window?.decorView
 
         fun forceLandscapeChrome() {
             if (activity?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 toolbar?.visibility = View.GONE
-                bottomNavigation?.visibility = View.GONE
                 drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
             }
         }

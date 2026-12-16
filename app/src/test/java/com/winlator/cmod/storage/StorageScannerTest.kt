@@ -2,7 +2,7 @@ package com.winlator.cmod.storage
 
 import com.winlator.cmod.core.ContainerSessionGate
 import com.winlator.cmod.core.ShortcutNames
-import com.winlator.cmod.stores.DownloadNotifications
+import com.winlator.cmod.steam.SteamDownloadNotifications
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files
@@ -93,8 +93,8 @@ class StorageScannerTest {
         assertEquals("Custom filename", ShortcutNames.resolve("Custom filename", "Old title", false, ""))
     }
     @Test fun notificationProgressHandlesLargeDownloadsWithoutOverflow() {
-        assertEquals(500, DownloadNotifications.progress(8_000_000_000, 16_000_000_000))
-        assertEquals(1000, DownloadNotifications.progress(20, 10))
-        assertEquals(0, DownloadNotifications.progress(10, 0))
+        assertEquals(500, SteamDownloadNotifications.progress(8_000_000_000, 16_000_000_000))
+        assertEquals(1000, SteamDownloadNotifications.progress(20, 10))
+        assertEquals(0, SteamDownloadNotifications.progress(10, 0))
     }
 }

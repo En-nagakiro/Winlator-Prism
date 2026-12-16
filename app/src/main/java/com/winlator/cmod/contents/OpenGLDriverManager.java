@@ -14,6 +14,7 @@ import java.util.zip.*;
 /** Versioned OpenGL packages. Selecting a driver never overwrites imagefs/usr/lib. */
 public final class OpenGLDriverManager {
     public static final String BUNDLED = "Bundled";
+    public static final String BUNDLED_VERSION = "26.3.0";
     private final Context context;
     public OpenGLDriverManager(Context context) { this.context = context.getApplicationContext(); }
     private File root() { return ContentsManager.getContentTypeDir(context, ContentProfile.ContentType.CONTENT_TYPE_FREEDRENO); }
@@ -48,7 +49,7 @@ public final class OpenGLDriverManager {
 
     /** Stable IDs remain stored in settings; only presentation uses the Mesa version. */
     public String versionLabel(String id) {
-        if (id == null || id.isEmpty() || BUNDLED.equals(id)) return "26.3.0";
+        if (id == null || id.isEmpty() || BUNDLED.equals(id)) return BUNDLED_VERSION;
         if (!id.equals(new File(id).getName()) || id.equals(".") || id.equals("..")) return id;
         try {
             JSONObject meta = new JSONObject(FileUtils.readString(new File(new File(root(), id), "meta.json")));

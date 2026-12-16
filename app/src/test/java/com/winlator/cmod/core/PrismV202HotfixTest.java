@@ -81,8 +81,9 @@ public class PrismV202HotfixTest {
             // Official PPA ARMv8.0-A build (~6.3MB), not the 4.3MB LSE-hardcoded StevenMXZ build
             assertEquals(6332416L, arm64ecDll.length());
             assertEquals(5685248L, wow64Dll.length());
-            assertEquals(114320L, arm64ecSo.length());
-            assertEquals(114320L, wow64So.length());
+            // Stripped ELF unix stubs (debug symbols stripped during APK slimming)
+            assertEquals(46872L, arm64ecSo.length());
+            assertEquals(46872L, wow64So.length());
         } finally {
             FileUtils.delete(tempRoot);
         }

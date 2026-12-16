@@ -35,7 +35,6 @@ import com.winlator.cmod.steam.SteamAchievements;
 import com.winlator.cmod.steam.SteamCloud;
 import com.winlator.cmod.steam.SteamSession;
 import com.winlator.cmod.steam.SteamSocial;
-import com.winlator.cmod.stores.StoreSessions;
 import com.winlator.cmod.ui.UiStrings;
 import com.winlator.cmod.xenvironment.XEnvironment;
 
@@ -205,7 +204,6 @@ public final class SessionLifecycleAndCrashHandler {
             prefixLeaseToken = leaseToken;
             prefixLeaseContainerId = container.id;
         }
-        StoreSessions.pauseForGame();
         return true;
     }
 

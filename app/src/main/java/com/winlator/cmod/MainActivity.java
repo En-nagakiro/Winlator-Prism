@@ -14,37 +14,23 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
-import android.os.StatFs;
 import android.provider.Settings;
-import android.text.Html;
-import android.text.format.Formatter;
-import android.text.SpannableString;
-import android.text.method.LinkMovementMethod;
-import android.text.style.ForegroundColorSpan;
-import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.TextView;
-import android.widget.ProgressBar;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.view.GravityCompat;
-import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceManager;
 
-import com.google.android.material.navigation.NavigationView;
-import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.winlator.cmod.FileManagerFragment;
 import com.winlator.cmod.R;
 import com.winlator.cmod.contentdialog.ContentDialog;
@@ -61,7 +47,7 @@ import com.winlator.cmod.services.NotificationService;
 import java.io.File;
 import java.util.List;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity {
     public static final @IntRange(from = 1, to = 19) byte CONTAINER_PATTERN_COMPRESSION_LEVEL = 9;
     public static final int PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE = 500;
     public static final int PERMISSION_POST_NOTIFICATIONS_REQUEST_CODE = 501;
@@ -74,9 +60,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private static final String ORIENTATION_MODE_AUTO = "auto";
     private static final String ORIENTATION_MODE_VERTICAL = "vertical";
     private static final String ORIENTATION_MODE_HORIZONTAL = "horizontal";
-    private DrawerLayout drawerLayout;
-    private NavigationView navigationView;
-    private BottomNavigationView bottomNavigation;
     private View mainToolbar;
     private View fragmentContainerView;
     private androidx.compose.ui.platform.ComposeView persistentHeaderView;
@@ -89,7 +72,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private SharedPreferences sharedPreferences;
     private ContainerManager containerManager;
     private boolean isDarkMode;
-    private boolean syncingBottomNavigation;
     private boolean detailMode;
     private boolean orientationLocked;
     private boolean legacyStoragePermissionPrompted;
@@ -110,7 +92,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onResume() {
         super.onResume();
-        com.winlator.cmod.stores.StoreSessions.resumeForLibrary();
         com.winlator.cmod.core.PrismCrashRecovery.showIfPending(this);
     }
 
@@ -172,31 +153,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         setContentView(R.layout.main_activity);
 
-        drawerLayout = findViewById(R.id.DrawerLayout);
-        navigationView = findViewById(R.id.NavigationView);
-        navigationView.setNavigationItemSelectedListener(this);
-        navigationView.setBackgroundColor(Color.parseColor("#0B0D12"));
-        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
-
-        bottomNavigation = findViewById(R.id.BottomNavigation);
-        bottomNavigation.setOnItemSelectedListener(item -> {
-            if (syncingBottomNavigation) return true;
-            int target;
-            if (item.getItemId() == R.id.bottom_nav_library) target = R.id.main_menu_shortcuts;
-            else if (item.getItemId() == R.id.bottom_nav_containers) target = R.id.main_menu_containers;
-            else if (item.getItemId() == R.id.bottom_nav_controls) target = R.id.main_menu_input_controls;
-            else if (item.getItemId() == R.id.bottom_nav_settings) target = R.id.main_menu_settings;
-            else return false;
-            MenuItem destination = navigationView.getMenu().findItem(target);
-            navigationView.setCheckedItem(target);
-            return onNavigationItemSelected(destination);
-        });
-        updateStorageFooter();
         int initialBg = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.background(this);
         boolean initialLight = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.isLight(this);
         getWindow().getDecorView().setBackgroundColor(initialBg);
-        drawerLayout.setBackgroundColor(initialBg);
-        if (drawerLayout.getChildCount() > 0) drawerLayout.getChildAt(0).setBackgroundColor(initialBg);
+        View rootContainer = findViewById(R.id.MainRootContainer);
+        if (rootContainer != null) rootContainer.setBackgroundColor(initialBg);
         View fragmentContainer = findViewById(R.id.FLFragmentContainer);
         fragmentContainerView = fragmentContainer;
         if (fragmentContainer != null) fragmentContainer.setBackgroundColor(initialBg);
@@ -218,15 +179,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         insetsCtrl.setAppearanceLightNavigationBars(initialLight);
 
         mainToolbar = findViewById(R.id.Toolbar);
-        if (bottomNavigation != null) bottomNavigation.setVisibility(View.GONE);
         if (mainToolbar != null) mainToolbar.setVisibility(View.GONE);
         setSupportActionBar((androidx.appcompat.widget.Toolbar) mainToolbar);
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(false);
         }
-
-        setNavigationViewItemTextColor(navigationView, Color.WHITE);
 
         File winlatorDir = new File(com.winlator.cmod.core.PrismPaths.defaultWinlatorPath());
         if (!winlatorDir.exists())
@@ -242,8 +200,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 actionBar.setDisplayHomeAsUpEnabled(true);
                 actionBar.setHomeAsUpIndicator(R.drawable.ui_ic_back);
             }
-            onNavigationItemSelected(navigationView.getMenu().findItem(R.id.main_menu_input_controls));
-            navigationView.setCheckedItem(R.id.main_menu_input_controls);
+            navigateToMainDestination(R.id.main_menu_input_controls);
         } else {
             int selectedMenuItemId = intent.getIntExtra("selected_menu_item_id", 0);
             int menuItemId;
@@ -260,9 +217,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
 
             if (actionBar != null) actionBar.setDisplayHomeAsUpEnabled(false);
-            onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
-            navigationView.setCheckedItem(menuItemId);
-            selectBottomDestination(menuItemId);
+            navigateToMainDestination(menuItemId);
 
             boolean installingImageFs = ImageFsInstaller.installIfNeeded(this, () -> requestAppPermissions());
             if (!installingImageFs) {
@@ -287,22 +242,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                         installingImageFs));
             }
         }
-    }
-
-    private void updateStorageFooter() {
-        TextView storageView = findViewById(R.id.TVStorageUsage);
-        ProgressBar storageProgress = findViewById(R.id.PBStorageUsage);
-        if (storageView == null || storageProgress == null) return;
-
-        File storageRoot = Environment.getExternalStorageDirectory();
-        StatFs statFs = new StatFs(storageRoot.getPath());
-        long totalBytes = statFs.getTotalBytes();
-        long freeBytes = statFs.getAvailableBytes();
-        long usedBytes = Math.max(0, totalBytes - freeBytes);
-        int usedPercent = totalBytes > 0 ? Math.min(100, Math.round((usedBytes * 100f) / totalBytes)) : 0;
-
-        storageView.setText(Formatter.formatShortFileSize(this, usedBytes) + " / " + Formatter.formatShortFileSize(this, totalBytes));
-        storageProgress.setProgress(usedPercent);
     }
 
     private void showAllFilesAccessDialog() {
@@ -506,20 +445,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return -1;
     }
 
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-        int itemId = item.getItemId();
+    public void navigateToMainDestination(int itemId) {
         if (itemId == R.id.main_menu_about) {
             showAboutDialog();
-            return true;
+            return;
         }
         if (itemId == R.id.main_menu_steam) {
             com.winlator.cmod.steam.SteamLibrary.showMenu(this);
-            return true;
+            return;
         }
 
         setDetailMode(false);
-        selectBottomDestination(itemId);
         prismShellController.setSelectedDestination(itemId);
         FragmentManager fragmentManager = getSupportFragmentManager();
         if (fragmentManager.getBackStackEntryCount() > 0) {
@@ -548,22 +484,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 show(new SettingsFragment(), reverse, animateTransition);
                 break;
         }
-        return true;
-    }
-
-
-    private void selectBottomDestination(int menuItemId) {
-        if (bottomNavigation == null) return;
-        int bottomId = 0;
-        if (menuItemId == R.id.main_menu_shortcuts) bottomId = R.id.bottom_nav_library;
-        else if (menuItemId == R.id.main_menu_containers) bottomId = R.id.bottom_nav_containers;
-        else if (menuItemId == R.id.main_menu_input_controls) bottomId = R.id.bottom_nav_controls;
-        else if (menuItemId == R.id.main_menu_settings) bottomId = R.id.bottom_nav_settings;
-        if (bottomId != 0 && bottomNavigation.getSelectedItemId() != bottomId) {
-            syncingBottomNavigation = true;
-            bottomNavigation.setSelectedItemId(bottomId);
-            syncingBottomNavigation = false;
-        }
     }
 
     private boolean isLandscapeOrientation() {
@@ -575,22 +495,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void setBottomNavigationVisible(boolean visible) {
-        if (bottomNavigation == null) return;
-        // Scheme B (Zero-Bottom-Bar Pure Gallery): bottom navigation stays hidden permanently.
-        bottomNavigation.setVisibility(View.GONE);
+        // Zero-Bottom-Bar shell: bottom navigation has been removed.
     }
 
     public void setMainToolbarVisible(boolean visible) {
         if (mainToolbar == null) return;
         mainToolbar.setVisibility((visible && detailMode && !isLandscapeOrientation()) ? View.VISIBLE : View.GONE);
-    }
-
-    public void navigateToMainDestination(int menuItemId) {
-        if (navigationView == null) return;
-        MenuItem destination = navigationView.getMenu().findItem(menuItemId);
-        if (destination == null) return;
-        navigationView.setCheckedItem(menuItemId);
-        onNavigationItemSelected(destination);
     }
 
     private void applyImmersiveMode() {
@@ -639,32 +549,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             );
         }
         tx.replace(R.id.FLFragmentContainer, fragment).commit();
-
-        drawerLayout.closeDrawer(GravityCompat.START);
     }
 
     public void showAboutDialog() {
         com.winlator.cmod.ui.PrismAboutDialog.show(this);
-    }
-
-    private void setNavigationViewItemTextColor(NavigationView navigationView, int color) {
-        for (int i = 0; i < navigationView.getMenu().size(); i++) {
-            MenuItem menuItem = navigationView.getMenu().getItem(i);
-            setMenuItemTextColor(menuItem, color);
-
-            if (menuItem.hasSubMenu()) {
-                for (int j = 0; j < menuItem.getSubMenu().size(); j++) {
-                    MenuItem subMenuItem = menuItem.getSubMenu().getItem(j);
-                    setMenuItemTextColor(subMenuItem, color);
-                }
-            }
-        }
-    }
-
-    private void setMenuItemTextColor(MenuItem menuItem, int color) {
-        SpannableString spanString = new SpannableString(menuItem.getTitle());
-        spanString.setSpan(new ForegroundColorSpan(color), 0, spanString.length(), 0);
-        menuItem.setTitle(spanString);
     }
 
     @Override

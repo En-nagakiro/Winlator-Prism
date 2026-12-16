@@ -156,15 +156,14 @@ internal fun LibraryRoot(
     val filter = if (selectedFilter == LibraryFilter.Steam) LibraryFilter.All else selectedFilter
     val context = LocalContext.current
     val storePrefs = remember(context) { context.getSharedPreferences("library_compose_state", 0) }
-    var storeMask by rememberSaveable { mutableStateOf(storePrefs.getInt("store-mask", 15)) }
+    var storeMask by rememberSaveable { mutableStateOf(storePrefs.getInt("store-mask", 3)) }
     val changeStores: (Int) -> Unit = { mask -> storeMask = mask; storePrefs.edit().putInt("store-mask", mask).apply() }
     LaunchedEffect(Unit) {
-        if ((storeMask and 16) != 0) changeStores((storeMask and 15).takeIf { it != 0 } ?: 15)
-        if (storePrefs.getInt("store-mask-version", 0) < 2 && storeMask == 7) changeStores(15)
-        storePrefs.edit().putInt("store-mask-version", 3).apply()
+        if ((storeMask and 3) != storeMask) changeStores((storeMask and 3).takeIf { it != 0 } ?: 3)
+        storePrefs.edit().putInt("store-mask-version", 4).apply()
         if (filterName == LibraryFilter.Steam.name) {
             filterName = LibraryFilter.All.name
-            changeStores(if (steamFilterAvailable) 2 else 15)
+            changeStores(if (steamFilterAvailable) 2 else 3)
         }
     }
     val visible = remember(items, filter, query, storeMask) {
@@ -206,12 +205,19 @@ internal fun LibraryRoot(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
                 LibraryAddGamesChoice(
-                    label = uiStr(R.string.steam_ui_stores),
-                    subtitle = uiStr(R.string.prism_lib_stores_sub),
+                    label = "Steam",
+                    subtitle = uiStr(R.string.steam_ui_account_downloads),
                     icon = Icons.Outlined.Storefront
                 ) {
                     showAddGames.value = false
-                    activity?.startActivity(Intent(activity, com.winlator.cmod.steam.StoresActivity::class.java))
+                    activity?.let { host ->
+                        val target = if (com.winlator.cmod.steam.SteamSettings.enabled(host)) {
+                            com.winlator.cmod.steam.SteamActivity::class.java
+                        } else {
+                            com.winlator.cmod.steam.StoreSettingsActivity::class.java
+                        }
+                        host.startActivity(Intent(host, target))
+                    }
                 }
                 LibraryAddGamesChoice(
                     label = uiStr(R.string.ui_file_manager),
@@ -406,7 +412,14 @@ internal fun LibraryRoot(
                     PrismEmptyLibraryQuickStart(
                         onScanLocal = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
                         onOpenStores = {
-                            activity?.startActivity(Intent(activity, com.winlator.cmod.steam.StoresActivity::class.java))
+                            activity?.let { host ->
+                                val target = if (com.winlator.cmod.steam.SteamSettings.enabled(host)) {
+                                    com.winlator.cmod.steam.SteamActivity::class.java
+                                } else {
+                                    com.winlator.cmod.steam.StoreSettingsActivity::class.java
+                                }
+                                host.startActivity(Intent(host, target))
+                            }
                         }
                     )
                 }
@@ -565,9 +578,7 @@ private fun PortraitHeroCinemaStage(
         bitmap = posterBmp ?: iconBmp
     )
     val glowAlpha = ambientGlowAlpha(isLightTheme = isLight)
-    val isLocal = !item.shortcutPath.startsWith("steam://") &&
-        !item.shortcutPath.startsWith("gog://") &&
-        com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
+    val isLocal = !item.shortcutPath.startsWith("steam://")
 
     Box(
         modifier = Modifier
@@ -1186,11 +1197,9 @@ private fun LibraryAddGamesChoice(
 @Composable
 private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
     val tokens = LocalPrismVisualTokens.current
-    val gog = item.shortcutPath.startsWith("gog://")
     val steam = item.shortcutPath.startsWith("steam://")
-    val extra = com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath)
     val color = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
-    if (!gog && !steam && extra == null) {
+    if (!steam) {
         val text = buildString {
             append(item.containerName)
             val res = formatCompactScreenSize(item.screenSize)
@@ -1222,13 +1231,13 @@ private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    painterResource(if (gog) R.drawable.ic_gog else extra?.icon ?: R.drawable.ic_steam),
+                    painterResource(R.drawable.ic_steam),
                     null,
                     Modifier.size(14.dp),
-                    tint = if (gog || extra != null) Color.Unspecified else if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    if (gog) "GOG" else extra?.title ?: "Steam",
+                    "Steam",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1327,10 +1336,10 @@ private fun LibraryFilters(
             ) {
                 DropdownMenuItem(
                     text = { Text(uiStr(R.string.gog_all_stores)) },
-                    leadingIcon = { Checkbox(mask == 15, null) },
-                    onClick = { stores(if (mask == 15) 0 else 15) }
+                    leadingIcon = { Checkbox(mask == 3, null) },
+                    onClick = { stores(if (mask == 3) 0 else 3) }
                 )
-                listOf(1 to uiStr(R.string.gog_local_games), 2 to "Steam", 4 to "GOG", 8 to "itch.io").forEach { (bit, name) ->
+                listOf(1 to uiStr(R.string.gog_local_games), 2 to "Steam").forEach { (bit, name) ->
                     DropdownMenuItem(
                         text = { Text(name) },
                         leadingIcon = { Checkbox(mask and bit != 0, null) },
@@ -1347,10 +1356,15 @@ private fun LibraryFilters(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text(uiStr(R.string.gog_manage_stores)) },
+                    text = { Text("Steam") },
                     onClick = {
                         expanded = false
-                        context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
+                        val target = if (com.winlator.cmod.steam.SteamSettings.enabled(context)) {
+                            com.winlator.cmod.steam.SteamActivity::class.java
+                        } else {
+                            com.winlator.cmod.steam.StoreSettingsActivity::class.java
+                        }
+                        context.startActivity(Intent(context, target))
                     }
                 )
             }
@@ -1826,9 +1840,7 @@ internal fun LibraryItemMenuCompat(
                     cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT)
                 }
             }
-            val isLocalShortcut = !item.shortcutPath.startsWith("steam://") &&
-                !item.shortcutPath.startsWith("gog://") &&
-                com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath) == null
+            val isLocalShortcut = !item.shortcutPath.startsWith("steam://")
             if (isLocalShortcut) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

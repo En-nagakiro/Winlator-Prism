@@ -327,10 +327,6 @@ public final class RuntimeAssetExtractor {
                 }
             }
 
-            Log.d(DX_TAG, "Extracting nglide wrapper");
-            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
-                    "ddrawrapper/nglide.tzst", windowsDir, onExtractFileListener);
-
             if ("none".equalsIgnoreCase(ddrawrapper) || "wined3d".equalsIgnoreCase(ddrawrapper)) {
                 Log.d(DX_TAG, "No DDRaw wrapper has been selected, restoring original ddraw files");
                 restoreOriginalDllFiles(imageFs, wineInfo, "ddraw.dll", "d3dimm.dll");

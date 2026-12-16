@@ -226,7 +226,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 DeviceHardwareStatusPlate(
                     gpuStatus = gpuStatus,
                     subreaperActive = subreaperActive,
-                    showLabsShortcut = expertMode,
+                    showLabsShortcut = true,
                     onOpenComponents = callbacks::onOpenComponents,
                     onOpenLabs = { context.startActivity(Intent(context, WinlatorLabsActivity::class.java)) }
                 )
@@ -241,8 +241,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     InsetGroupDivider()
                     DefaultStartPagePreference()
                     InsetGroupDivider()
-                    GroupedNavRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
-                        context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
+                    GroupedNavRow(Icons.Outlined.Storefront, "Steam", null) {
+                        context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))
                     }
                     InsetGroupDivider()
                     GitHubMirrorPreference()
@@ -412,12 +412,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         SectionTitle(stringResource(R.string.imagefs))
                         GroupCard {
                             GroupedNavRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, onClick = callbacks::onReinstallImageFs)
-                            if (expertMode) {
-                                InsetGroupDivider()
-                                GroupedNavRow(Icons.Outlined.Memory, uiStr(R.string.ui_labs), null) {
-                                    context.startActivity(Intent(context, WinlatorLabsActivity::class.java))
-                                }
-                            }
                         }
                     }
                 }

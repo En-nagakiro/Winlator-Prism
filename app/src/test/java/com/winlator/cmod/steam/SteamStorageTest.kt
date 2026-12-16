@@ -66,15 +66,4 @@ class SteamStorageTest {
         assertEquals(20, local.getJSONObject("BOTH").getInt("earned_time"))
         assertEquals(30, local.getJSONObject("REMOTE").getInt("earned_time"))
     }
-    @Test fun friendIdsStay64BitAndMissingNamesDoNotExposeAccountIds() {
-        val f = SteamSocial.friend(JSONObject("""{"sid":"76561198000000001","name":"Nick","state":1,"app":440}"""))!!
-        assertEquals(76561198000000001L, f.id)
-        assertEquals("Nick", f.name)
-        assertNull(SteamSocial.friend(JSONObject("""{"sid":"0"}""")))
-    }
-    @Test fun cachedSelfAndOtherRequestedPersonasAreNotDisplayedAsFriends() {
-        val people = org.json.JSONArray("""[{"sid":"76561198000000001","name":"Self"},{"sid":"76561198000000002","name":"Friend"},{"sid":"76561198000000003","name":"Other"}]""")
-        assertEquals(listOf("Friend"), SteamSocial.roster(people, setOf(76561198000000002L)).map { it.name })
-    }
-
 }

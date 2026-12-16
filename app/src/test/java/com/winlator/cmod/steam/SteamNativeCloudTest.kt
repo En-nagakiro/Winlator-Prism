@@ -35,14 +35,6 @@ class SteamNativeCloudTest {
         Files.createSymbolicLink(File(base, "link").toPath(), outside.toPath())
         assertThrows(IllegalArgumentException::class.java) { SteamNativeCloud.resolve("link/save.dat", r, 1) }
     }
-    @Test fun socialIsOffByDefaultAndExplicitChoiceIsPreserved() {
-        val context = RuntimeEnvironment.getApplication()
-        SteamSettings.setEnabled(context, true)
-        context.getSharedPreferences("steam-settings", 0).edit().remove("social").commit()
-        assertFalse(SteamSocial.enabled(context))
-        context.getSharedPreferences("steam-settings", 0).edit().putBoolean("social", true).commit()
-        assertTrue(SteamSocial.enabled(context))
-    }
 
     @Test fun ufsWildcardStarDotStarMatchesExtensionlessFilesAndPairedSiblingsOnly() {
         val dir = File(RuntimeEnvironment.getApplication().cacheDir, "ufs-discovery-test").apply {

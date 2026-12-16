@@ -317,11 +317,6 @@ private fun Sidebar(state: ModernSidebarController) {
                             Icon(painterResource(section.icon), stringResource(section.label), Modifier.size(21.dp))
                         }
                     }
-                    if (com.winlator.cmod.steam.SteamSocial.enabled(state.activity)) {
-                        RailButton(state.selected == -310, { state.selected = -310 }, cellSize, tokens) {
-                            Icon(Icons.Outlined.People, stringResource(R.string.steam_friends))
-                        }
-                    }
                     HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 0.5.dp, color = tokens.dividerColor)
                     RailButton(false, state::pause, cellSize, tokens) {
                         Icon(
@@ -352,16 +347,14 @@ private fun Sidebar(state: ModernSidebarController) {
                     Modifier
                         .fillMaxSize()
                         .then(
-                            if (panel == R.id.LLSubTaskManager || panel == -310) Modifier
+                            if (panel == R.id.LLSubTaskManager) Modifier
                             else Modifier.verticalScroll(rememberScrollState())
                         )
                         .padding(if (panel == R.id.LLSubFPS) 10.dp else 12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     val revision = state.revision
-                    if (panel == -310) {
-                        if (state.opened) com.winlator.cmod.steam.SteamFriendsScreen()
-                    } else if (panel == R.id.LLSubTaskManager && source != null) {
+                    if (panel == R.id.LLSubTaskManager && source != null) {
                         TaskManagerPanel(source, true)
                     } else {
                         // Adaptive header: full telemetry + 2x2 quick tiles on the first default Input tab,

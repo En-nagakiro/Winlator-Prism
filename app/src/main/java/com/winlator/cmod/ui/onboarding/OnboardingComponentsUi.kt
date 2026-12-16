@@ -181,11 +181,13 @@ internal fun componentDisplayTitle(type: String, name: String): String {
 internal fun componentTagResIds(
     type: String,
     name: String,
-    isRecommended: Boolean
+    isRecommended: Boolean,
+    isBundled: Boolean = false
 ): List<Int> = buildList {
     val lower = name.lowercase()
     val driverTitle = name.substringBefore("•").lowercase()
     if (isRecommended) add(R.string.prism_comp_tag_recommended)
+    if (isBundled) add(R.string.ui_built_in)
     when (type) {
         "Proton", "Wine" -> {
             if (lower.contains("arm64ec")) add(R.string.prism_comp_tag_arm64ec)
@@ -221,6 +223,10 @@ internal fun matchesBundledRuntimeQuery(query: String, bundledName: String): Boo
         lower == "arm64ec" ||
         lower == "runtime" ||
         lower == "recommended" ||
+        lower == "built-in" ||
+        lower == "builtin" ||
+        lower == "bundled" ||
+        lower.contains("内置") ||
         lower.contains("推荐") ||
         lower.contains("兼容")
 }
@@ -239,6 +245,7 @@ internal fun filterOnboardingComponents(
             val lowerName = item.name.lowercase()
             val matches = item.name.contains(q, ignoreCase = true) ||
                 item.type.contains(q, ignoreCase = true) ||
+                (item.bundled && (q.equals("built-in", true) || q.equals("builtin", true) || q.equals("bundled", true) || q.contains("内置"))) ||
                 (item.id in recommendedIds && (q.equals("recommended", true) || q.contains("推荐"))) ||
                 ((item.type == "Proton" || item.type == "Wine") && (q.equals("runtime", true) || q.contains("兼容"))) ||
                 (item.type == "DXVK" && (q.contains("dx9", true) || q.contains("dx10", true) || q.contains("dx11", true) || ((lowerName.contains("async") || lowerName.contains("gplasync")) && q.contains("异步")))) ||
@@ -992,6 +999,7 @@ private fun WindowsComponentsBridgeCard(onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CoreComponentCard(
     ready: State<Boolean>,
@@ -1004,63 +1012,144 @@ private fun CoreComponentCard(
     onRemove: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
+    val working = busy || (!ready.value && !installed)
+    val tags = remember {
+        componentTagResIds("Proton", bundledRuntimeName, isRecommended = true, isBundled = true)
+    }
+    val subtitle = when {
+        busy -> uiStr(R.string.ui_working)
+        !ready.value && !installed -> uiStr(R.string.ui_bundled_installing, progress.value)
+        else -> uiStr(R.string.prism_comp_desc_proton_arm64ec)
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 18.dp),
-        shape = RoundedCornerShape(18.dp),
+            .atelierTopSpecular(isLight = tokens.isLight, cornerInsetDp = 16.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = when {
-            tokens.isProTitanium -> BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
-            installed -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
-            else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f))
-        },
+        border = BorderStroke(
+            if (working) 1.dp else tokens.cardBorderWidth,
+            if (working) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+            else tokens.cardBorderColor
+        ),
         shadowElevation = tokens.cardShadowElevation,
         tonalElevation = 0.dp
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            AtelierIconBadge(icon = Icons.Outlined.Memory, active = true, size = 36.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                ScrollableName(bundledRuntimeName)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    CapabilityTagPill(uiStr(R.string.prism_comp_tag_recommended), accent = true)
-                    CapabilityTagPill(uiStr(R.string.prism_comp_tag_arm64ec), accent = false)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AtelierIconBadge(
+                    icon = Icons.Outlined.Memory,
+                    active = if (tokens.isProTitanium) installed else true,
+                    size = 34.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ScrollableName(bundledRuntimeName)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        tags.forEach { tagRes ->
+                            CapabilityTagPill(
+                                label = uiStr(tagRes),
+                                accent = tagRes == R.string.prism_comp_tag_recommended
+                            )
+                        }
+                    }
+                    Text(
+                        subtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                val status = when {
-                    busy -> uiStr(R.string.ui_working)
-                    installed && inUse -> uiStr(R.string.ui_bundled_installed_in_use)
-                    installed -> uiStr(R.string.ui_bundled_installed)
-                    !ready.value -> uiStr(R.string.ui_bundled_installing, progress.value)
-                    else -> uiStr(R.string.ui_bundled_not_installed)
-                }
-                Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(8.dp))
+                ComponentActionSlot(
+                    installed = installed,
+                    removable = true,
+                    inUse = inUse,
+                    busy = working,
+                    locked = locked,
+                    onInstall = onInstall,
+                    onRemove = onRemove
+                )
             }
-            Spacer(Modifier.width(8.dp))
-            when {
-                busy || (!ready.value && !installed) -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                installed -> Button(
-                    onClick = onRemove,
-                    enabled = !locked && !inUse,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = destructiveColor(), contentColor = MaterialTheme.colorScheme.onError)
-                ) {
-                    Text(if (inUse) uiStr(R.string.ui_in_use) else uiStr(R.string.ui_delete), style = MaterialTheme.typography.labelMedium)
-                }
-                else -> Button(
-                    onClick = onInstall,
-                    enabled = !locked,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
-                ) {
-                    Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(uiStr(R.string.install), style = MaterialTheme.typography.labelMedium)
+            if (working) {
+                Spacer(Modifier.height(9.dp))
+                if (!ready.value && !installed && progress.value in 0..100) {
+                    LinearProgressIndicator(
+                        progress = { progress.value / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ComponentStatusPill(label: String) {
+    val tokens = LocalPrismVisualTokens.current
+    Surface(
+        shape = CircleShape,
+        color = if (tokens.isProTitanium) tokens.segmentedTrackColor
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        border = if (tokens.isProTitanium) BorderStroke(0.5.dp, tokens.cardBorderColor) else null
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun ComponentActionSlot(
+    installed: Boolean,
+    removable: Boolean,
+    inUse: Boolean,
+    busy: Boolean,
+    locked: Boolean,
+    onInstall: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val tokens = LocalPrismVisualTokens.current
+    when {
+        busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+        !installed -> FilledTonalIconButton(
+            onClick = onInstall,
+            enabled = !locked,
+            modifier = Modifier.size(38.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (tokens.isProTitanium) tokens.iconBadgeIdleBg
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                contentColor = if (tokens.isProTitanium) tokens.iconBadgeIdleFg
+                else MaterialTheme.colorScheme.primary
+            )
+        ) {
+            Icon(Icons.Outlined.Download, uiStr(R.string.ui_download_2), Modifier.size(19.dp))
+        }
+        inUse -> ComponentStatusPill(uiStr(R.string.ui_in_use))
+        removable -> IconButton(
+            onClick = onRemove,
+            enabled = !locked
+        ) {
+            Icon(
+                Icons.Outlined.DeleteOutline,
+                contentDescription = uiStr(R.string.ui_delete),
+                tint = destructiveColor(),
+                modifier = Modifier.size(21.dp)
+            )
+        }
+        else -> ComponentStatusPill(uiStr(R.string.prism_comp_status_ready))
     }
 }
 
@@ -1151,8 +1240,8 @@ private fun ComponentCard(
     cb: OnboardingCallbacks
 ) {
     val tokens = LocalPrismVisualTokens.current
-    val tags = remember(item.type, item.name, isRecommended) {
-        componentTagResIds(item.type, item.name, isRecommended)
+    val tags = remember(item.type, item.name, isRecommended, item.bundled) {
+        componentTagResIds(item.type, item.name, isRecommended, item.bundled)
     }
     val descRes = remember(item.type, item.name) {
         componentDescriptionRes(item.type, item.name)
@@ -1199,7 +1288,6 @@ private fun ComponentCard(
                         busy && installingProgress >= 0 ->
                             "${installingLabel ?: uiStr(R.string.ui_downloading)} • $installingProgress%"
                         busy -> installingLabel ?: uiStr(R.string.ui_working)
-                        item.inUse -> uiStr(R.string.ui_in_use_2, item.type)
                         else -> uiStr(descRes)
                     }
                     Text(
@@ -1211,69 +1299,15 @@ private fun ComponentCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                when {
-                    busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                    item.installed && item.removable -> {
-                        if (item.inUse) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (tokens.isProTitanium) tokens.segmentedTrackColor
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                border = if (tokens.isProTitanium) BorderStroke(0.5.dp, tokens.cardBorderColor) else null
-                            ) {
-                                Text(
-                                    uiStr(R.string.ui_in_use),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        } else {
-                            IconButton(
-                                onClick = { cb.onRemove(item.id) },
-                                enabled = !locked
-                            ) {
-                                Icon(
-                                    Icons.Outlined.DeleteOutline,
-                                    contentDescription = uiStr(R.string.ui_delete),
-                                    tint = destructiveColor(),
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
-                    }
-                    !item.installed -> {
-                        FilledTonalIconButton(
-                            onClick = { cb.onInstall(item.id) },
-                            enabled = !locked,
-                            modifier = Modifier.size(38.dp),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (tokens.isProTitanium) tokens.iconBadgeIdleBg
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                                contentColor = if (tokens.isProTitanium) tokens.iconBadgeIdleFg
-                                else MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(Icons.Outlined.Download, uiStr(R.string.ui_download_2), Modifier.size(19.dp))
-                        }
-                    }
-                    else -> {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (tokens.isProTitanium) tokens.segmentedTrackColor
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            border = if (tokens.isProTitanium) BorderStroke(0.5.dp, tokens.cardBorderColor) else null
-                        ) {
-                            Text(
-                                uiStr(R.string.ui_built_in),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
+                ComponentActionSlot(
+                    installed = item.installed,
+                    removable = item.removable,
+                    inUse = item.inUse,
+                    busy = busy,
+                    locked = locked,
+                    onInstall = { cb.onInstall(item.id) },
+                    onRemove = { cb.onRemove(item.id) }
+                )
             }
             if (busy) {
                 Spacer(Modifier.height(9.dp))

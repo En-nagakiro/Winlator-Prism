@@ -301,7 +301,6 @@ object SteamLaunch {
         SteamGoldberg.restore(game)
         if (launchMode == "Goldberg") SteamGoldberg.prepare(context, game, id)
         if (launchMode != "RealSteam") {
-            SteamSocial.status.value = PrismSteamOffline.safeString(context, com.winlator.cmod.R.string.steam_friends_empty, "")
             return
         }
 
@@ -317,7 +316,7 @@ object SteamLaunch {
             env.put("LUDASHI_STEAM_USERNAME", onlineCreds.getString("account"))
             env.put("LUDASHI_STEAM_STEAMID", onlineCreds.getLong("id"))
             env.put("LUDASHI_STEAM_APPID", id)
-            if (SteamSocial.enabled(context) || SteamAchievements.enabled(context)) SteamSocial.beginGuest(context, env, id)
+            if (SteamAchievements.enabled(context)) SteamSocial.beginGuest(context, env, id)
             val cloudEnabled = SteamCloud.supportsCloud(info) != false
             SteamCloud.begin(context, shortcut, cloudEnabled)
             env.put("LUDASHI_STEAM_AGENT_CLOUD", if (cloudEnabled) "1" else "0")
@@ -367,7 +366,6 @@ object SteamLaunch {
                 )
             }
             SteamCloud.begin(context, shortcut, false)
-            SteamSocial.status.value = PrismSteamOffline.safeString(context, com.winlator.cmod.R.string.steam_friends_empty, "")
         }
 
         val branch = info.optString("ludashiInstallBranch", "public")

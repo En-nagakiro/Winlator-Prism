@@ -32,8 +32,8 @@ internal object StorageBackup {
         "shortcuts", "presets", "inputcontrols", "input controls", "profiles", "themes", "settings" -> BackupPart.SETTINGS
         else -> BackupPart.GAMES
     }
-    private val privateRoots = setOf("contents", "opengl-bundled-v1", "gog-installed", "ludashi-stores/itch/installed", "ludashi-stores/itch/libraries")
-    private val preferenceNames = listOf("steam-settings", "store-download-options", "contents_manager_prefs")
+    private val privateRoots = setOf("contents", "opengl-bundled-v1")
+    private val preferenceNames = listOf("steam-settings", "contents_manager_prefs")
     private val containerRegistryFiles = setOf("user.reg", "system.reg", "userdef.reg")
     private val singleFileKinds = setOf("steam-record", "shortcut", "container-config", "container-reg")
     private const val MAX_REGISTRY_FILE_BYTES = 32L * 1024L * 1024L

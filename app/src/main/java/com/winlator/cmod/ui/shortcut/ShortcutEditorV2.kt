@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import com.winlator.cmod.R
+import com.winlator.cmod.MainActivity
 import com.winlator.cmod.ShortcutsFragment
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.box64.Box64PresetManager
@@ -52,7 +53,6 @@ import com.winlator.cmod.container.ShortcutPresetManager
 import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.inputcontrols.InputControlsManager
-import com.winlator.cmod.ui.settings.ContainersSettingsActivity
 import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.buildLocalSettingsCatalog
 import com.winlator.cmod.ui.settings.buildLocalWineRuntimeOptions
@@ -184,7 +184,16 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
 
     fun createContainer() {
-        context.startActivity(Intent(context, ContainersSettingsActivity::class.java))
+        val host = fragment.activity as? MainActivity
+        if (host != null) {
+            close()
+            host.navigateToMainDestination(R.id.main_menu_containers)
+        } else {
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .putExtra("selected_menu_item_id", R.id.main_menu_containers)
+            )
+        }
     }
 
     fun changeContainer(targetId: Int) {

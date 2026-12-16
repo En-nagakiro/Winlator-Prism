@@ -161,7 +161,7 @@ class StorageActivity : ImmersiveSteamActivity() {
                                         factory = { android.widget.ImageView(it).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP } },
                                         update = { image ->
                                             image.contentDescription = entry.target.title
-                                            val fallback = when (entry.target.source) { "gog" -> R.drawable.ic_gog; "itch" -> R.drawable.ic_itch; else -> R.drawable.ic_steam }
+                                            val fallback = R.drawable.ic_steam
                                             com.bumptech.glide.Glide.with(image).load(entry.target.artwork.ifBlank { null })
                                             .placeholder(fallback).error(fallback).into(image) },
                                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)),

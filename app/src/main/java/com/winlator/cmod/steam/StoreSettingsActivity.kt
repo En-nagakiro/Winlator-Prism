@@ -90,14 +90,13 @@ class StoreSettingsActivity : ImmersiveSteamActivity() {
                         }
                         Text(uiStr(R.string.steam_store_features), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         StoreSection {
-                            listOf("achievement-notifications" to R.string.steam_achievement_notifications, "achievement-sync" to R.string.steam_achievement_sync, "social" to R.string.steam_friends).forEachIndexed { index, (key, label) ->
+                            listOf("achievement-notifications" to R.string.steam_achievement_notifications, "achievement-sync" to R.string.steam_achievement_sync).forEachIndexed { index, (key, label) ->
                                 var checked by remember(key) { mutableStateOf(getSharedPreferences("steam-settings", 0).getBoolean(key, key == "achievement-notifications")) }
                                 if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                                 ListItem(headlineContent = { Text(uiStr(label), style = MaterialTheme.typography.bodyMedium) },
-                                    leadingContent = { Icon(when (key) { "social" -> Icons.Outlined.PeopleOutline; "achievement-sync" -> Icons.Outlined.Sync; else -> Icons.Outlined.EmojiEvents }, null) },
+                                    leadingContent = { Icon(if (key == "achievement-sync") Icons.Outlined.Sync else Icons.Outlined.EmojiEvents, null) },
                                     trailingContent = { Switch(checked, { value ->
                                         checked = value; getSharedPreferences("steam-settings", 0).edit().putBoolean(key, value).apply()
-                                        if (key == "social") SteamSession.work { SteamSession.session?.setAutoPersonaOnline(value); SteamSession.session?.setPersonaState(if (value) 1 else 0); if (value) SteamSocial.appEvent(this@StoreSettingsActivity) }
                                         if (key == "achievement-sync" && value) SteamAchievements.syncPending(this@StoreSettingsActivity)
                                     }, enabled = !SteamSession.gameActive) }, modifier = Modifier.clickable { help = uiStr(R.string.steam_achievement_sync_help) })
                             }

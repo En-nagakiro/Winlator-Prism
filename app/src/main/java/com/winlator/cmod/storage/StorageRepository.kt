@@ -4,9 +4,7 @@ import android.content.Context
 import android.os.Environment
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.core.ContainerSessionGate
-import com.winlator.cmod.gog.*
 import com.winlator.cmod.steam.*
-import com.winlator.cmod.stores.*
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -15,7 +13,7 @@ internal object StorageRepository {
     @Volatile var cached: StorageSnapshot? = null
     private fun json(file: File) = runCatching { JSONObject(file.readText()) }.getOrNull()
     private fun records(root: File) = root.listFiles().orEmpty().filter { it.isFile && it.extension == "json" }
-    fun busy() = ContainerSessionGate.anyBusy() || SteamSession.downloading || com.winlator.cmod.components.ComponentDownloads.busy || com.winlator.cmod.contents.Downloader.isBusy() || SteamNativeCloud.busy || GogLibrary.state.value.busy || StoreSessions.state(LudashiStore.ITCH).value.busy
+    fun busy() = ContainerSessionGate.anyBusy() || SteamSession.downloading || com.winlator.cmod.components.ComponentDownloads.busy || com.winlator.cmod.contents.Downloader.isBusy() || SteamNativeCloud.busy
     fun caches(context: Context) = (listOf(context.cacheDir, context.codeCacheDir) + context.externalCacheDirs.filterNotNull()).distinctBy { it.canonicalPath }
     private fun targets(context: Context): List<StorageTarget> {
         val files = context.filesDir
@@ -63,36 +61,7 @@ internal object StorageRepository {
                 if (target.canonicalFile.parentFile == root) node(target, StorageCategory.DOWNLOADS, name, "steam-partial", id.toString(), true)
             }
         }
-        for (record in records(File(files, "gog-installed"))) {
-            val data = json(record) ?: continue
-            val id = record.nameWithoutExtension
-            val container = containers.find { it.id == data.optInt("container") } ?: continue
-            val expected = File(container.rootDir, ".wine/drive_c/GOG Games/Ludashi-$id")
-            if (id.toLongOrNull()?.let { it > 0 } == true && File(data.optString("path")).canonicalFile == expected.canonicalFile)
-                node(expected, StorageCategory.GAMES, data.optString("title").ifBlank { "GOG-$id" }, "gog", id, true, File(context.cacheDir, "gog-art/$id.jpg").takeIf { it.isFile }?.path ?: runCatching { GogGame.imageUrl(data.optString("image")) }.getOrDefault(""))
-        }
-        val store = LudashiStore.ITCH
-        for (record in records(File(files, "ludashi-stores/itch/installed"))) {
-            val data = json(record) ?: continue
-            runCatching {
-                val game = StoreGame.parse(data.getJSONObject("game"))
-                val container = containers.find { it.id == data.optInt("container") } ?: return@runCatching
-                val expected = File(container.rootDir, ".wine/drive_c/Ludashi Games/itch-${game.key}")
-                if (game.store == store && File(data.optString("path")).canonicalFile == expected.canonicalFile)
-                    node(expected, StorageCategory.GAMES, game.title, "itch", game.key, true, game.image.ifBlank { File(context.cacheDir, "itch-art/${game.key}.jpg").path })
-            }
-        }
-        node(File(files, "store-transfers"), StorageCategory.DOWNLOADS, "itch.io")
         node(File(files, "tmp"), StorageCategory.DOWNLOADS, "Component installers")
-        val partialRoots = listOf(File(files, "store-transfers"), StoreDownloadPreferences.folder(context, "itch"), StoreDownloadPreferences.folder(context, "gog"))
-        val gogNames = records(File(files, "gog-transfers")).associate { it.nameWithoutExtension to json(it)?.optString("title").orEmpty() }
-        partialRoots.forEach { root ->
-            root.listFiles().orEmpty().filter { it.isDirectory && !Files.isSymbolicLink(it.toPath()) }.forEach { folder ->
-                val itch = folder.name.matches(Regex("itch-[0-9a-f]{32}-[0-9a-f-]{36}"))
-                val gog = folder.name in gogNames && folder.name.toLongOrNull()?.let { it > 0 } == true
-                if (itch || gog) node(folder, StorageCategory.DOWNLOADS, if (gog) gogNames.getValue(folder.name).ifBlank { "GOG" } else "itch.io", "partial", folder.canonicalPath, true)
-            }
-        }
         node(File(files, "logs"), StorageCategory.LOGS, "Ludashi logs", "logs", removable = true)
         val logPreference = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString("winlator_path_uri", null)
         val publicRoot = logPreference?.let { com.winlator.cmod.core.FileUtils.getFilePathFromUri(context, android.net.Uri.parse(it)) }
@@ -119,8 +88,6 @@ internal object StorageRepository {
             ?: error("This storage entry is no longer available")
         when (target.source) {
             "steam" -> SteamGames.uninstall(context, target.id.toInt())
-            "gog" -> GogLibrary.uninstall(context, target.id, JSONObject(File(context.filesDir, "gog-installed/${target.id}.json").readText()))
-            "itch" -> StoreInstalls.uninstall(context, JSONObject(File(context.filesDir, "ludashi-stores/itch/installed/${target.id}.json").readText()))
             else -> {
                 check(ContainerSessionGate.maintain()) { "A container is busy" }
                 try {
