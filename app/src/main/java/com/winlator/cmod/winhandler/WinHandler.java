@@ -500,7 +500,6 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
                 initReceived = true;
 
                 preferences = PreferenceManager.getDefaultSharedPreferences(activity.getBaseContext());
-        xinputDisabled = preferences.getBoolean("xinput_toggle", false);
 
                 if (!xinputDisabledInitialized) {
                     xinputDisabled = preferences.getBoolean("xinput_toggle", false);
