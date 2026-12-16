@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -494,6 +495,12 @@ private fun buildBentoStatTiles(
     )
 }
 
+private tailrec fun Context.findHostActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
+
 @Composable
 private fun buildBentoActions(
     callbacks: GameDetailCallbacks,
@@ -501,6 +508,15 @@ private fun buildBentoActions(
 ): List<BentoActionTileModel> {
     val local = callbacks as? LocalGameDetailCallbacks
     val context = LocalContext.current
+    fun openCompatRescue() {
+        val target = shortcut ?: return
+        val act = context.findHostActivity() ?: return
+        com.winlator.cmod.core.PrismCrashRecovery.showForShortcut(
+            act,
+            target,
+            GameDetailComposeHost::notifyShortcutMetadataChanged
+        )
+    }
     return buildList {
         add(BentoActionTileModel(Icons.Outlined.Settings, uiStr(R.string.ui_configure), onClick = callbacks::onConfigure))
         if (local != null) {
@@ -510,6 +526,9 @@ private fun buildBentoActions(
             add(BentoActionTileModel(Icons.Outlined.Dns, uiStr(R.string.ui_enter_container), onClick = callbacks::onArguments))
             add(BentoActionTileModel(Icons.Outlined.Home, uiStr(R.string.prism_detail_action_export_home), onClick = callbacks::onHome))
             add(BentoActionTileModel(Icons.Outlined.FileUpload, uiStr(R.string.prism_detail_action_export_file), onClick = local::onExport))
+            if (shortcut != null) {
+                add(BentoActionTileModel(Icons.Outlined.Healing, uiStr(R.string.prism_detail_action_compat_rescue), onClick = ::openCompatRescue))
+            }
         } else {
             add(BentoActionTileModel(Icons.Outlined.Dns, uiStr(R.string.ui_enter_container), onClick = callbacks::onArguments))
             add(BentoActionTileModel(Icons.Outlined.Backup, savesLabel(), onClick = callbacks::onSaves))
@@ -522,6 +541,7 @@ private fun buildBentoActions(
                         onClick = { com.winlator.cmod.components.WindowsComponents.show(context, shortcut.container) }
                     )
                 )
+                add(BentoActionTileModel(Icons.Outlined.Healing, uiStr(R.string.prism_detail_action_compat_rescue), onClick = ::openCompatRescue))
             }
         }
     }

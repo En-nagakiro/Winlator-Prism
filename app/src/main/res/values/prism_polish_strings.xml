@@ -360,4 +360,24 @@
     <string name="prism_steam_diag_disk">Storage write failed. Check free space and folder permissions in Steam storage settings.</string>
     <string name="prism_steam_diag_cdn">Steam content server (CDN) returned an error. Switch VPN region or retry later; some regions block specific depots.</string>
     <string name="prism_steam_diag_generic">Steam request failed. Check network connectivity, retry, or use Offline Mode for already-installed single-player games.</string>
+
+    <!-- Game-Adaptive Compat Rescue -->
+    <string name="prism_detail_action_compat_rescue">Compat Rescue</string>
+    <string name="prism_rescue_manual_summary">Diagnose and safely test fixes for %1$s</string>
+    <string name="prism_rescue_snapshot_ready">Original settings backed up; restore anytime</string>
+    <string name="prism_rescue_restore_btn">Restore</string>
+    <string name="prism_rescue_restored_toast">Restored original game settings</string>
+    <string name="prism_rescue_applied_fmt">Applied: %1$s</string>
+    <string name="prism_rescue_godot_to_gl">Godot: Switch to OpenGL3</string>
+    <string name="prism_rescue_godot_to_vk">Godot: Switch to Vulkan</string>
+    <string name="prism_rescue_godot_sub">Sets --rendering-driver for Godot black screens or Vulkan init failures</string>
+    <string name="prism_rescue_chromium_title">NW.js / RPG Maker GPU Fix</string>
+    <string name="prism_rescue_chromium_sub">Adds --in-process-gpu --disable-gpu-sandbox for white/black screens</string>
+    <string name="prism_rescue_esync_title">Disable ESYNC (WINEESYNC=0)</string>
+    <string name="prism_rescue_esync_sub">Fixes eventfd: Too many open files crashes</string>
+    <string name="prism_rescue_audio_to_alsa">Audio: Switch to ALSA</string>
+    <string name="prism_rescue_audio_to_pulse">Audio: Switch to PulseAudio</string>
+    <string name="prism_rescue_audio_sub">Try toggling audio backend if sound stutters or stays silent</string>
+    <string name="prism_rescue_more_fixes">More Compatibility Fixes</string>
+    <string name="prism_rescue_launch_test">Launch &amp; Test</string>
 </resources>

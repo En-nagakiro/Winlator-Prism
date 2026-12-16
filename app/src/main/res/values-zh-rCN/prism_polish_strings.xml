@@ -360,4 +360,24 @@
     <string name="prism_steam_diag_disk">本地写入失败。请检查剩余存储空间及 Steam 存储目录读写权限。</string>
     <string name="prism_steam_diag_cdn">Steam 下载节点（CDN）返回异常。建议切换代理地区节点后重试，部分地区会拦截下载分片。</string>
     <string name="prism_steam_diag_generic">Steam 请求失败。请检查网络后重试；已安装的单机游戏可先用离线模式游玩。</string>
+
+    <!-- 兼容急救 -->
+    <string name="prism_detail_action_compat_rescue">兼容急救</string>
+    <string name="prism_rescue_manual_summary">针对「%1$s」按实际特征排查并安全试修</string>
+    <string name="prism_rescue_snapshot_ready">已备份修复前配置，随时可一键还原</string>
+    <string name="prism_rescue_restore_btn">恢复原配置</string>
+    <string name="prism_rescue_restored_toast">已恢复修复前配置</string>
+    <string name="prism_rescue_applied_fmt">已应用：%1$s</string>
+    <string name="prism_rescue_godot_to_gl">Godot：切换 OpenGL3 渲染</string>
+    <string name="prism_rescue_godot_to_vk">Godot：切换 Vulkan 渲染</string>
+    <string name="prism_rescue_godot_sub">写入 --rendering-driver 参数，解决 Godot 黑屏或渲染初始化失败</string>
+    <string name="prism_rescue_chromium_title">NW.js / RPG Maker 画面修复</string>
+    <string name="prism_rescue_chromium_sub">附加 --in-process-gpu --disable-gpu-sandbox，解决白屏或黑屏</string>
+    <string name="prism_rescue_esync_title">关闭 ESYNC（WINEESYNC=0）</string>
+    <string name="prism_rescue_esync_sub">解决 eventfd 文件句柄耗尽导致的闪退</string>
+    <string name="prism_rescue_audio_to_alsa">音频：切换为 ALSA</string>
+    <string name="prism_rescue_audio_to_pulse">音频：切换为 PulseAudio</string>
+    <string name="prism_rescue_audio_sub">游戏破音、慢放或无声时可尝试切换音频后端</string>
+    <string name="prism_rescue_more_fixes">更多兼容项</string>
+    <string name="prism_rescue_launch_test">启动测试</string>
 </resources>

@@ -17,6 +17,7 @@ First release under the standalone **Caustic** architecture (`Winlator_Prism_6.0
 - **Settings Cleanup & Expert Mode**: Removed error-prone legacy switches (global Disable XInput, DRI3 toggle, hide launch curtain, manual surface format) and moved low-level graphics, CPU affinity, BCn emulation, Vulkan extension blacklist, and developer tools behind an opt-in **Expert Mode** toggle (off by default).
 - **3-Tab Guide Sheet & In-Place Diagnostics**:
   - Redesigned the startup dialog into a compact 3-tab guide (**Scope / Quick Fixes / Report**) with collapsible troubleshooting items;
+  - Added a permanent **Compat Rescue** action tile in Game Details with game-adaptive PE import & engine detection (Godot, NW.js / RPG Maker, Unity, Classic DirectDraw, OpenGL, MIDI assets, missing runtimes, ESYNC, and media decoding), backed by an automatic pre-rescue snapshot with one-tap restore;
   - Added a live **Controller Status** diagnostic card across Controls, container/shortcut Input settings, and the in-game sidebar to surface detected gamepads, conflicting Android Accessibility services, and one-tap recovery for legacy global XInput disable;
   - Added in-place **Steam error and zero-speed stall diagnostics** across sign-in, library, and downloads (network/VPN TUN routing, auth/Guard, storage permissions, and CDN errors).
 - **UI Fixes**: Updated the main header badge to `6.0 Caustic` and separated container launch curtain copy (**Start Desktop**) from game shortcut launches (**Start Window**).

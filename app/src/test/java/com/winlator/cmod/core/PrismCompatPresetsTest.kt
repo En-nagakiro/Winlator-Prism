@@ -818,4 +818,167 @@ class PrismCompatPresetsTest {
         assertNotNull(extracted)
         assertEquals("vcruntime140_1.dll", extracted)
     }
+
+    @Test
+    fun rescueSnapshotCapturesOnceAndRestoresExactBaselineAcrossMultipleFixes() {
+        val (_, shortcut) = newTestShortcut("GodotSample", "C:\\Games\\GodotSample\\Game.exe")
+        shortcut.putExtra("execArgs", "--windowed")
+        shortcut.putExtra("audioDriver", "pulseaudio")
+        // emulator and envVars are intentionally absent before rescue
+        assertFalse(PrismCrashRecovery.hasRescueSnapshot(shortcut))
+
+        assertTrue(PrismCrashRecovery.captureRescueSnapshotIfNeeded(shortcut))
+        assertTrue(PrismCrashRecovery.hasRescueSnapshot(shortcut))
+
+        // Apply multiple rescue tweaks sequentially
+        assertEquals("opengl3", PrismCrashRecovery.applyGodotRenderFix(shortcut))
+        assertFalse("Second capture must NOT overwrite original baseline", PrismCrashRecovery.captureRescueSnapshotIfNeeded(shortcut))
+        PrismCrashRecovery.applyEsyncDisableFix(shortcut)
+        assertEquals("alsa", PrismCrashRecovery.applyAudioDriverToggleFix(shortcut))
+        PrismCrashRecovery.applyToggleEmulatorFix(shortcut)
+
+        assertTrue(shortcut.getExtra("execArgs").contains("--rendering-driver opengl3"))
+        assertEquals("0", EnvVars(shortcut.getExtra("envVars")).get("WINEESYNC"))
+        assertEquals("alsa", shortcut.getExtra("audioDriver"))
+        assertEquals("Box64", shortcut.getExtra("emulator"))
+
+        // Restore must return to exact untouched baseline and remove originally absent keys
+        assertTrue(PrismCrashRecovery.restoreRescueSnapshot(shortcut))
+        assertFalse(PrismCrashRecovery.hasRescueSnapshot(shortcut))
+        assertEquals("--windowed", shortcut.getExtra("execArgs", null))
+        assertEquals("pulseaudio", shortcut.getExtra("audioDriver", null))
+        assertEquals(null, shortcut.getExtra("emulator", null))
+        assertEquals(null, shortcut.getExtra("envVars", null))
+    }
+
+    @Test
+    fun godotChromiumEsyncAndAudioRescueActionsStayIdempotentAndClean() {
+        val (_, shortcut) = newTestShortcut("AdaptiveSample", "C:\\Games\\AdaptiveSample\\Game.exe")
+        shortcut.putExtra("execArgs", "--fullscreen")
+        shortcut.putExtra("envVars", "FOO=bar")
+
+        assertEquals("opengl3", PrismCrashRecovery.applyGodotRenderFix(shortcut))
+        assertEquals("--fullscreen --rendering-driver opengl3", shortcut.getExtra("execArgs"))
+        assertEquals("vulkan", PrismCrashRecovery.applyGodotRenderFix(shortcut))
+        assertEquals("--fullscreen --rendering-driver vulkan", shortcut.getExtra("execArgs"))
+
+        PrismCrashRecovery.applyChromiumNwjsFix(shortcut)
+        val afterFirstNw = shortcut.getExtra("execArgs")
+        assertTrue(afterFirstNw.contains("--in-process-gpu"))
+        assertTrue(afterFirstNw.contains("--disable-gpu-sandbox"))
+        PrismCrashRecovery.applyChromiumNwjsFix(shortcut)
+        assertEquals(afterFirstNw, shortcut.getExtra("execArgs"))
+
+        PrismCrashRecovery.applyEsyncDisableFix(shortcut)
+        val env = EnvVars(shortcut.getExtra("envVars"))
+        assertEquals("bar", env.get("FOO"))
+        assertEquals("0", env.get("WINEESYNC"))
+
+        assertEquals("alsa", PrismCrashRecovery.applyAudioDriverToggleFix(shortcut))
+        assertEquals("pulseaudio", PrismCrashRecovery.applyAudioDriverToggleFix(shortcut))
+    }
+
+    @Test
+    fun peInspectorDetectsPe32ImportsGodotNwjsMidiAndConservativeMissingRuntimes() {
+        // 1. Minimal valid PE32 binary importing ddraw.dll + d3dx9_43.dll
+        val retroDir = tempFolder.newFolder("pe_retro")
+        val exeFile = File(retroDir, "retro.exe")
+        writeMinimalPe32WithImports(exeFile, listOf("ddraw.dll", "d3dx9_43.dll"))
+        File(retroDir, "bgm").apply { mkdirs() }.let { File(it, "theme.mid").writeText("MThd") }
+
+        val pe = PrismPeInspector.inspectPeBinary(exeFile)
+        assertTrue(pe.isValidPe)
+        assertFalse(pe.is64Bit)
+        assertTrue("ddraw.dll" in pe.importedDlls)
+        assertTrue("d3dx9_43.dll" in pe.importedDlls)
+        assertTrue(PrismPeInspector.hasMidiAssets(retroDir))
+
+        // Uninitialized prefix (no system32) must NOT false-alarm missing runtimes
+        val emptyWin = tempFolder.newFolder("empty_win")
+        assertTrue(PrismPeInspector.findLikelyMissingRuntimes(pe, retroDir, emptyWin).isEmpty())
+
+        // Initialized prefix missing d3dx9_43.dll flags DirectX runtime; placing it in syswow64 clears warning
+        val initWin = tempFolder.newFolder("init_win")
+        File(initWin, "system32").mkdirs()
+        val syswow64 = File(initWin, "syswow64").apply { mkdirs() }
+        val probeMissing = PrismPeInspector.probeGame(exeFile, retroDir, initWin)
+        assertEquals(PrismPeInspector.DetectedEngine.CLASSIC_DDRAW, probeMissing.engine)
+        assertTrue(probeMissing.likelyMissingRuntimes.any { it.dllName == "d3dx9_43.dll" })
+
+        File(syswow64, "d3dx9_43.dll").writeText("dll")
+        val probePresent = PrismPeInspector.probeGame(exeFile, retroDir, initWin)
+        assertTrue(probePresent.likelyMissingRuntimes.isEmpty())
+
+        // 2. Godot .pck detection & NW.js detection
+        val godotDir = tempFolder.newFolder("godot_game")
+        File(godotDir, "game.pck").writeBytes("GDPC\u0002\u0000\u0000\u0000".toByteArray())
+        assertEquals(PrismPeInspector.DetectedEngine.GODOT, PrismPeInspector.probeGame(null, godotDir, null).engine)
+
+        val nwDir = tempFolder.newFolder("nwjs_game")
+        File(nwDir, "nw.dll").writeText("nw")
+        assertEquals(PrismPeInspector.DetectedEngine.CHROMIUM_NWJS, PrismPeInspector.probeGame(null, nwDir, null).engine)
+    }
+
+    @Test
+    fun crashRecoveryDiagnosticsSurfaceGodotNwjsEsyncAndMediaErrors() {
+        val godotDir = tempFolder.newFolder("diag_godot")
+        File(godotDir, "demo.pck").writeBytes("GDPC\u0002\u0000\u0000\u0000".toByteArray())
+        val godotProbe = PrismPeInspector.probeGame(null, godotDir, null)
+        val log = """
+            eventfd: Too many open files
+            0034:err:gstreamer:winegstreamer_create_video_decoder failed to decode stream
+        """.trimIndent()
+
+        val hints = PrismCrashRecovery.analyzeCrashDiagnostics(
+            exePath = "C:\\Games\\GodotDemo\\demo.exe",
+            exeDir = godotDir,
+            recentLogText = log,
+            probe = godotProbe
+        )
+        assertTrue(hints.any { it.recommendedAction == PrismCrashRecovery.RescueActionKind.GODOT_RENDER })
+        assertTrue(hints.any { it.recommendedAction == PrismCrashRecovery.RescueActionKind.ESYNC_OFF })
+        assertTrue(hints.any { it.recommendedAction == PrismCrashRecovery.RescueActionKind.VIDEO })
+    }
+
+    private fun writeMinimalPe32WithImports(target: File, dllNames: List<String>) {
+        // Layout:
+        // 0x000..0x03F: DOS header (e_lfanew = 0x80)
+        // 0x080..0x097: PE signature + COFF header (1 section, optHeaderSize = 0xE0)
+        // 0x098..0x177: Optional header PE32 (magic=0x10B, Import Dir RVA=0x2000)
+        // 0x178..0x19F: Section .idata (VA=0x2000, VSize=0x200, RawSize=0x200, RawPtr=0x200)
+        // 0x200..0x3FF: Import descriptors + ASCII DLL strings
+        val buf = java.nio.ByteBuffer.allocate(0x400).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buf.put(0, 'M'.code.toByte())
+        buf.put(1, 'Z'.code.toByte())
+        buf.putInt(0x3C, 0x80)
+
+        buf.put(0x80, 'P'.code.toByte())
+        buf.put(0x81, 'E'.code.toByte())
+        buf.putShort(0x86, 1) // NumberOfSections
+        buf.putShort(0x94, 0xE0) // SizeOfOptionalHeader
+
+        buf.putShort(0x98, 0x010B) // PE32 magic
+        buf.putInt(0x98 + 104, 0x2000) // Import Directory RVA
+        buf.putInt(0x98 + 108, 0x100)  // Import Directory Size
+
+        // Section header at 0x178
+        buf.putInt(0x178 + 8, 0x200)   // VirtualSize
+        buf.putInt(0x178 + 12, 0x2000) // VirtualAddress
+        buf.putInt(0x178 + 16, 0x200)  // SizeOfRawData
+        buf.putInt(0x178 + 20, 0x200)  // PointerToRawData
+
+        // Import descriptors at 0x200, strings at 0x300
+        var strPos = 0x300
+        dllNames.forEachIndexed { idx, dll ->
+            val descOff = 0x200 + idx * 20
+            val nameRva = 0x2000 + (strPos - 0x200)
+            buf.putInt(descOff, 0x2080)      // OriginalFirstThunk (non-zero)
+            buf.putInt(descOff + 12, nameRva) // Name RVA
+            buf.putInt(descOff + 16, 0x2090) // FirstThunk (non-zero)
+            val bytes = dll.toByteArray(Charsets.US_ASCII)
+            for (b in bytes) buf.put(strPos++, b)
+            buf.put(strPos++, 0)
+        }
+        target.writeBytes(buf.array())
+    }
 }
