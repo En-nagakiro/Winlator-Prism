@@ -227,6 +227,14 @@ class PrismEngineBaselineFallbackTest {
         assertTrue(scNw.getExtra("execArgs").contains("--no-sandbox"))
         assertEquals("wined3d", scNw.getExtra("dxwrapper"))
 
+        // Unity new shortcut with blank execArgs gets -force-gfx-direct (prevents ARM64/Wine deadlocks)
+        val unityFreshDir = tempFolder.newFolder("AutoUnityFresh")
+        File(unityFreshDir, "UnityPlayer.dll").writeText("unity")
+        val unityFreshExe = File(unityFreshDir, "FreshUnity.exe").apply { writeBytes(byteArrayOf(1)) }
+        val scUnityFresh = newShortcutForExe(unityFreshExe, "FreshUnity")
+        PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scUnityFresh, unityFreshExe)
+        assertEquals("-force-gfx-direct", scUnityFresh.getExtra("execArgs"))
+
         // Existing user execArgs must NOT be overwritten
         val unityDir = tempFolder.newFolder("AutoUnityKeepArgs")
         File(unityDir, "UnityPlayer.dll").writeText("unity")

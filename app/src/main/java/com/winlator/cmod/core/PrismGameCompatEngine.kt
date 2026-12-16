@@ -574,11 +574,14 @@ object PrismGameCompatEngine {
                 shortcut.saveData()
             }
             PrismPeInspector.DetectedEngine.UNITY -> {
-                // Keep first-import non-invasive for Unity: avoid forcing -force-gfx-direct silently
-                // on heavy 3D Unity titles where single-threaded rendering can hurt FPS; keep it in
-                // the opt-in Unity engine baseline and Compat Rescue.
+                // -force-gfx-direct keeps D3D11/DXVK unchanged and only disables Unity's cross-thread
+                // GfxDeviceWorker queue, preventing ARM64/Wine deadlocks & launch black screens
+                // (used by 49/49 Unity presets including Silksong) without breaking bootability.
                 shortcut.putExtra("prismSceneProfile", "engine_unity")
                 shortcut.putExtra("autoProxyDlls", "1")
+                if (existingArgs.isEmpty()) {
+                    shortcut.putExtra("execArgs", "-force-gfx-direct")
+                }
                 shortcut.saveData()
             }
             PrismPeInspector.DetectedEngine.MODERN_DX12 -> {
