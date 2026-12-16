@@ -13,7 +13,14 @@ First release under the standalone **Caustic** architecture (`Winlator_Prism_6.0
 ### Highlights
 - **Single-Track Native X++ & Leaner Footprint**: Standardized on the native X++ display backend, retiring legacy Java X11, unused OpenXR/PRoot/VirGL modules, and duplicate native libraries; added native X++ soft-keyboard pan, PiP guard, top-bar cursor mapping, and hover-lag fixes.
 - **Modular Runtime Foundation**: Rebuilt container config codecs, launch environment construction, and process lifecycle management for cleaner Proton/FEXCore handling, config migration, and zero-leak exits.
-- **All Latest 5.0 Features Included**: Bundled official PPA ARMv8.0-A **FEXCore 2612** (with automatic `2611` migration), 187 hardware-adaptive game presets with one-tap component install, v4 dual-thumb controls with editable touch zones, hardened Steam CDN downloads, startup troubleshooting notice with full diagnostics export, default start page, and sidebar Graphics/ReShade/LSFG polish.
+- **Direct-Touch Right-Click Mode Toggle**: Added an **R-Mode** toggle directly beneath Right-Click on the floating touch capsule (synced with the in-game sidebar). While active, single-finger taps and drags send mouse right-click and reset automatically on mode exit or pause.
+- **Settings Cleanup & Expert Mode**: Removed error-prone legacy switches (global Disable XInput, DRI3 toggle, hide launch curtain, manual surface format) and moved low-level graphics, CPU affinity, BCn emulation, Vulkan extension blacklist, and developer tools behind an opt-in **Expert Mode** toggle (off by default).
+- **3-Tab Guide Sheet & In-Place Diagnostics**:
+  - Redesigned the startup dialog into a compact 3-tab guide (**Scope / Quick Fixes / Report**) with collapsible troubleshooting items;
+  - Added a live **Controller Status** diagnostic card across Controls, container/shortcut Input settings, and the in-game sidebar to surface detected gamepads, conflicting Android Accessibility services, and one-tap recovery for legacy global XInput disable;
+  - Added in-place **Steam error and zero-speed stall diagnostics** across sign-in, library, and downloads (network/VPN TUN routing, auth/Guard, storage permissions, and CDN errors).
+- **UI Fixes**: Updated the main header badge to `6.0 Caustic` and separated container launch curtain copy (**Start Desktop**) from game shortcut launches (**Start Window**).
+- **All Latest 5.0 Features Included**: Bundled official PPA ARMv8.0-A **FEXCore 2612** (with automatic `2611` migration), 187 hardware-adaptive game presets with one-tap component install, v4 dual-thumb controls with editable touch zones, hardened Steam CDN downloads, default start page, and sidebar Graphics/ReShade/LSFG polish.
 
 ---
 
