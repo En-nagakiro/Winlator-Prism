@@ -52,6 +52,8 @@ import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.fexcore.FEXCorePreset
+import com.winlator.cmod.runtime.PrismCrashFingerprint
+import com.winlator.cmod.runtime.PrismGuestOutputTail
 import com.winlator.cmod.ui.AtelierHairlineDivider
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZMotion
@@ -76,12 +78,15 @@ import java.util.Locale
  */
 object PrismCrashRecovery {
     private const val PREFS_NAME = "prism_crash_recovery"
+    private const val LAST_FP_PREFS_NAME = "prism_last_crash_fingerprint"
     private const val EARLY_EXIT_THRESHOLD_MS = 15_000L
     private const val BLACK_SCREEN_MIN_MS = 3_000L
     private const val BLACK_SCREEN_MAX_MS = 60_000L
     private const val PENDING_TTL_MS = 5 * 60_000L
+    private const val LAST_FP_TTL_MS = 24 * 60 * 60_000L
     private const val RECENT_LOG_MAX_AGE_MS = 10 * 60_000L
     private const val LOG_TAIL_MAX_BYTES = 64 * 1024
+    private const val PERSISTED_TAIL_MAX_CHARS = 32 * 1024
 
     private const val KEY_PATH = "shortcut_path"
     private const val KEY_CONTAINER = "container_id"
@@ -90,6 +95,9 @@ object PrismCrashRecovery {
     private const val KEY_RUNTIME_MS = "runtime_ms"
     private const val KEY_BLACK_SCREEN = "black_screen"
     private const val KEY_RECORDED_AT = "recorded_at"
+    private const val KEY_GUEST_TAIL = "guest_tail"
+    private const val KEY_FP_SUMMARY = "fp_summary"
+    private const val KEY_FP_RECORDED_AT = "fp_recorded_at"
 
     const val EXTRA_RESCUE_BACKUP = "prismRescueBackup"
     const val UNITY_FORCE_GFX_DIRECT_ARG = "-force-gfx-direct"
@@ -154,8 +162,15 @@ object PrismCrashRecovery {
         val gameName: String,
         val exitCode: Int,
         val runtimeMs: Long,
-        val blackScreenNoWindow: Boolean = false
+        val blackScreenNoWindow: Boolean = false,
+        val guestTail: String = ""
     )
+
+    private fun capTailForPrefs(tail: String?): String {
+        val raw = tail.orEmpty()
+        if (raw.length <= PERSISTED_TAIL_MAX_CHARS) return raw
+        return raw.substring(raw.length - PERSISTED_TAIL_MAX_CHARS)
+    }
 
     private fun save(context: Context?, crash: PendingCrash) {
         if (context == null) return
@@ -168,6 +183,7 @@ object PrismCrashRecovery {
             .putInt(KEY_EXIT_CODE, crash.exitCode)
             .putLong(KEY_RUNTIME_MS, crash.runtimeMs)
             .putBoolean(KEY_BLACK_SCREEN, crash.blackScreenNoWindow)
+            .putString(KEY_GUEST_TAIL, capTailForPrefs(crash.guestTail))
             .putLong(KEY_RECORDED_AT, System.currentTimeMillis())
             .commit()
     }
@@ -185,11 +201,52 @@ object PrismCrashRecovery {
             gameName = prefs.getString(KEY_NAME, null).orEmpty().ifBlank { File(path).nameWithoutExtension },
             exitCode = prefs.getInt(KEY_EXIT_CODE, 0),
             runtimeMs = prefs.getLong(KEY_RUNTIME_MS, 1000L),
-            blackScreenNoWindow = prefs.getBoolean(KEY_BLACK_SCREEN, false)
+            blackScreenNoWindow = prefs.getBoolean(KEY_BLACK_SCREEN, false),
+            guestTail = prefs.getString(KEY_GUEST_TAIL, "").orEmpty()
         )
         prefs.edit().clear().commit()
         if (containerId <= 0 || System.currentTimeMillis() - recordedAt > PENDING_TTL_MS) return null
         return crash
+    }
+
+    @JvmStatic
+    fun recordLastCrashFingerprint(
+        context: Context?,
+        gameName: String?,
+        exitCode: Int,
+        runtimeMs: Long,
+        guestTail: String?
+    ) {
+        if (context == null) return
+        val fp = PrismCrashFingerprint.extract(guestTail, exitCode) ?: return
+        val formatted = buildString {
+            append("Game: ").append(gameName.orEmpty().ifBlank { "Unknown" })
+                .append(" | ExitCode: ").append(exitCode)
+                .append(" | RuntimeMs: ").append(runtimeMs.coerceAtLeast(0L)).append('\n')
+            append("Signature: ").append(fp.formatSummary()).append('\n')
+            if (fp.frames.isNotEmpty()) {
+                append("Frames: ").append(fp.frames.joinToString(" -> ")).append('\n')
+            }
+            if (fp.sample.isNotEmpty()) {
+                append("Sample:\n")
+                fp.sample.forEach { append("  ").append(it).append('\n') }
+            }
+        }.trimEnd()
+        context.applicationContext
+            .getSharedPreferences(LAST_FP_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_FP_SUMMARY, formatted)
+            .putLong(KEY_FP_RECORDED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    @JvmStatic
+    fun readLastCrashSummary(context: Context?): String {
+        if (context == null) return ""
+        val prefs = context.applicationContext.getSharedPreferences(LAST_FP_PREFS_NAME, Context.MODE_PRIVATE)
+        val recordedAt = prefs.getLong(KEY_FP_RECORDED_AT, 0L)
+        if (recordedAt <= 0L || System.currentTimeMillis() - recordedAt > LAST_FP_TTL_MS) return ""
+        return prefs.getString(KEY_FP_SUMMARY, "").orEmpty()
     }
 
     @JvmStatic
@@ -202,7 +259,8 @@ object PrismCrashRecovery {
         exitCode: Int,
         runtimeMs: Long,
         userInitiatedExit: Boolean,
-        hasMappedGameWindow: Boolean = false
+        hasMappedGameWindow: Boolean = false,
+        guestTail: String? = null
     ) {
         if (userInitiatedExit || shortcutPath.isNullOrBlank() || containerId <= 0) return
         if (exitCode == 0 && hasMappedGameWindow) return
@@ -215,7 +273,8 @@ object PrismCrashRecovery {
                 gameName = gameName.orEmpty().ifBlank { File(shortcutPath).nameWithoutExtension },
                 exitCode = exitCode,
                 runtimeMs = runtimeMs,
-                blackScreenNoWindow = false
+                blackScreenNoWindow = false,
+                guestTail = guestTail.orEmpty()
             )
         )
     }
@@ -238,7 +297,8 @@ object PrismCrashRecovery {
                 gameName = gameName.orEmpty().ifBlank { File(shortcutPath).nameWithoutExtension },
                 exitCode = 0,
                 runtimeMs = runtimeMs,
-                blackScreenNoWindow = true
+                blackScreenNoWindow = true,
+                guestTail = PrismGuestOutputTail.snapshot()
             )
         )
     }
@@ -260,7 +320,8 @@ object PrismCrashRecovery {
                 gameName = gameName.orEmpty().ifBlank { File(shortcutPath).nameWithoutExtension },
                 exitCode = 0,
                 runtimeMs = runtimeMs.coerceAtLeast(1000L),
-                blackScreenNoWindow = true
+                blackScreenNoWindow = true,
+                guestTail = PrismGuestOutputTail.snapshot()
             )
         )
     }
@@ -674,6 +735,55 @@ object PrismCrashRecovery {
             )
         }
 
+        // 9. Structured crash fingerprint hints (conservative phrasing, deduplicated against above)
+        val fp = PrismCrashFingerprint.extract(log)
+        if (fp != null) {
+            when {
+                fp.component == "vkd3d" && fp.kind == "shader_compile" &&
+                    hints.none { it.recommendedAction == RescueActionKind.RUNTIME_CENTER } -> {
+                    hints.add(
+                        DiagnosticHint(
+                            severity = DiagnosticSeverity.WARN,
+                            message = "检测到疑似着色器编译报错（${fp.code}），建议尝试在运行库中心启用原生 Direct3D 运行库",
+                            recommendedAction = RescueActionKind.RUNTIME_CENTER
+                        )
+                    )
+                }
+
+                fp.component == "wine" && fp.kind == "unimplemented" -> {
+                    hints.add(
+                        DiagnosticHint(
+                            severity = DiagnosticSeverity.WARN,
+                            message = "检测到疑似未实现系统接口（${fp.code}），可尝试切换 Wine/Proton 版本或安装对应运行库",
+                            recommendedAction = RescueActionKind.RUNTIME_CENTER
+                        )
+                    )
+                }
+
+                (fp.component == "box64" || fp.component == "fex") &&
+                    (fp.kind == "unimplemented" || fp.kind == "unimplemented_syscall" || fp.kind == "signal") &&
+                    hints.none { it.recommendedAction == RescueActionKind.EMULATOR_SWITCH } -> {
+                    hints.add(
+                        DiagnosticHint(
+                            severity = DiagnosticSeverity.WARN,
+                            message = "检测到疑似转译器异常（${fp.component}/${fp.code}），建议尝试切换 Box64 / FEXCore 重试",
+                            recommendedAction = RescueActionKind.EMULATOR_SWITCH
+                        )
+                    )
+                }
+
+                fp.component == "wine" && fp.kind == "wineserver_lost" -> {
+                    hints.add(
+                        DiagnosticHint(
+                            severity = DiagnosticSeverity.INFO,
+                            message = "检测到 Wine 后台服务异常中断（常见于系统内存不足或后台被查杀），建议释放内存后重试",
+                            recommendedAction = null
+                        )
+                    )
+                }
+            }
+        }
+
         return hints
     }
 
@@ -774,7 +884,18 @@ object PrismCrashRecovery {
         val exeDir = exeFile?.parentFile
         val containerWinDir = resolveContainerWindowsDir(container)
         val probe = PrismPeInspector.probeGame(exeFile, exeDir, containerWinDir)
-        val recentLog = readRecentLogSnippet(activity)
+        val recentLog = buildString {
+            val capturedTail = crash?.guestTail?.takeIf { it.isNotBlank() }
+                ?: PrismGuestOutputTail.snapshot().takeIf { it.isNotBlank() }
+            if (!capturedTail.isNullOrBlank()) {
+                append(capturedTail)
+            }
+            val fileSnippet = readRecentLogSnippet(activity)
+            if (fileSnippet.isNotBlank()) {
+                if (isNotEmpty()) append('\n')
+                append(fileSnippet)
+            }
+        }
         val diagnostics = analyzeCrashDiagnostics(shortcut.path, exeDir, recentLog, probe)
         val isMali = isMaliDeviceSafe(activity)
 

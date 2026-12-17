@@ -30,6 +30,7 @@ import com.winlator.cmod.core.PreloaderDialog;
 import com.winlator.cmod.core.PrismCrashRecovery;
 import com.winlator.cmod.core.PrismNotificationIds;
 import com.winlator.cmod.core.ProcessHelper;
+import com.winlator.cmod.runtime.PrismGuestOutputTail;
 import com.winlator.cmod.services.NotificationService;
 import com.winlator.cmod.steam.SteamAchievements;
 import com.winlator.cmod.steam.SteamCloud;
@@ -345,6 +346,13 @@ public final class SessionLifecycleAndCrashHandler {
             long runtimeMs = guestLaunchElapsedMs > 0L
                     ? SystemClock.elapsedRealtime() - guestLaunchElapsedMs
                     : 0L;
+            String guestTail = PrismGuestOutputTail.snapshot();
+            PrismCrashRecovery.recordLastCrashFingerprint(
+                    activity,
+                    shortcut.name,
+                    exitCode,
+                    runtimeMs,
+                    guestTail);
             PrismCrashRecovery.recordIfEarlyCrash(
                     activity,
                     shortcut.file != null ? shortcut.file.getAbsolutePath() : null,
@@ -353,7 +361,8 @@ public final class SessionLifecycleAndCrashHandler {
                     exitCode,
                     runtimeMs,
                     false,
-                    hasMappedGameWindow);
+                    hasMappedGameWindow,
+                    guestTail);
         }
         onExit.run();
     }

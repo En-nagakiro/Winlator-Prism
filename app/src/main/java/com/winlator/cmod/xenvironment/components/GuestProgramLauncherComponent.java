@@ -40,6 +40,7 @@ import com.winlator.cmod.runtime.AndroidProcessSignaler;
 import com.winlator.cmod.runtime.LaunchEnvironmentSnapshot;
 import com.winlator.cmod.runtime.LaunchPreferencesSnapshot;
 import com.winlator.cmod.runtime.PreloadCopyTask;
+import com.winlator.cmod.runtime.PrismGuestOutputTail;
 import com.winlator.cmod.runtime.RuntimeAssetOp;
 import com.winlator.cmod.runtime.RuntimeLaunchSpec;
 import com.winlator.cmod.runtime.RuntimeLaunchSpecBuilder;
@@ -388,12 +389,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
         Log.d("GuestLauncher", "Final LD_PRELOAD: " + spec.getEnv().get("LD_PRELOAD"));
         Log.d(TAG, "Launching guest argv: " + spec.getArgv());
 
-        Function1<String, Unit> outputListener = ProcessHelper.hasDebugCallbacks()
-                ? line -> {
-                    ProcessHelper.dispatchDebugLine(line);
-                    return Unit.INSTANCE;
-                }
-                : null;
+        PrismGuestOutputTail.reset();
+        Function1<String, Unit> outputListener = line -> {
+            PrismGuestOutputTail.append(line);
+            if (ProcessHelper.hasDebugCallbacks()) {
+                ProcessHelper.dispatchDebugLine(line);
+            }
+            return Unit.INSTANCE;
+        };
 
         SubreaperSessionLauncher launcher = new SubreaperSessionLauncher(
                 AndroidProcessSignaler.INSTANCE,

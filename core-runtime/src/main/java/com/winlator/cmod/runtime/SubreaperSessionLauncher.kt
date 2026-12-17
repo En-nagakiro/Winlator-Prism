@@ -58,6 +58,7 @@ class SubreaperSessionLauncher @JvmOverloads constructor(
         private var exitCodeValue: Int? = null
         private val closed = AtomicBoolean(false)
         private val listeners = ArrayList<(Int) -> Unit>()
+        private val drainThreads = CopyOnWriteArrayList<Thread>()
         private val workerThreads = CopyOnWriteArrayList<Thread>()
 
         override val exitFuture: CompletableFuture<Int> = CompletableFuture()
@@ -71,8 +72,12 @@ class SubreaperSessionLauncher @JvmOverloads constructor(
         fun startWatchers() {
             val listener = outputListener
             if (listener != null) {
-                workerThreads.add(spawnDrainThread("prism-session-stdout-$pid", process.inputStream, listener))
-                workerThreads.add(spawnDrainThread("prism-session-stderr-$pid", process.errorStream, listener))
+                val stdoutThread = spawnDrainThread("prism-session-stdout-$pid", process.inputStream, listener)
+                val stderrThread = spawnDrainThread("prism-session-stderr-$pid", process.errorStream, listener)
+                drainThreads.add(stdoutThread)
+                drainThreads.add(stderrThread)
+                workerThreads.add(stdoutThread)
+                workerThreads.add(stderrThread)
             }
             val waitThread = Thread({
                 val code = try {
@@ -80,6 +85,16 @@ class SubreaperSessionLauncher @JvmOverloads constructor(
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     if (runCatching { process.isAlive }.getOrDefault(false)) -1 else runCatching { process.exitValue() }.getOrDefault(-1)
+                }
+                // Give stdout/stderr drain threads a short bounded grace window to flush final
+                // crash lines before exit listeners snapshot PrismGuestOutputTail.
+                val deadlineMs = System.currentTimeMillis() + 80L
+                for (t in drainThreads) {
+                    val remaining = deadlineMs - System.currentTimeMillis()
+                    if (remaining <= 0L) break
+                    if (t.isAlive && t !== Thread.currentThread()) {
+                        runCatching { t.join(remaining) }
+                    }
                 }
                 publishExit(code)
             }, "prism-session-wait-$pid").apply {

@@ -77,7 +77,20 @@ public class FEXCorePresetManager {
             }
         }
 
+        normalizeSmcChecksEnvVars(envVars);
         return envVars;
+    }
+
+    public static void normalizeSmcChecksEnvVars(EnvVars envVars) {
+        if (envVars == null) return;
+        String value = envVars.get("FEX_SMCCHECKS");
+        if (value.isEmpty()) {
+            value = envVars.get("FEX_SMC_CHECKS");
+        }
+        if (!value.isEmpty()) {
+            envVars.put("FEX_SMCCHECKS", value);
+            envVars.put("FEX_SMC_CHECKS", value);
+        }
     }
 
     public static ArrayList<FEXCorePreset> getPresets(Context context) {

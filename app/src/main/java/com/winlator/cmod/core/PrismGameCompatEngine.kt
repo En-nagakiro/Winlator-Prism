@@ -461,17 +461,71 @@ object PrismGameCompatEngine {
         return null
     }
 
+    private val DOTNET_CORE_MARKERS: Set<String> = setOf("hostfxr.dll", "coreclr.dll")
+
+    private fun isDotNetCoreMarkerFile(file: File): Boolean {
+        if (!file.isFile) return false
+        val lower = file.name.lowercase(Locale.ROOT)
+        return lower.endsWith(".runtimeconfig.json") || lower in DOTNET_CORE_MARKERS
+    }
+
+    /**
+     * Detects .NET Core / .NET 5+ (CoreCLR) games by checking [gameDir] and its direct
+     * subdirectories for `*.runtimeconfig.json`, `hostfxr.dll`, or `coreclr.dll`.
+     */
+    @JvmStatic
+    fun isDotNetCoreGame(gameDir: File?): Boolean {
+        if (gameDir == null || !gameDir.isDirectory) return false
+        val top = gameDir.listFiles() ?: return false
+        if (top.any { isDotNetCoreMarkerFile(it) }) return true
+        return top.any { entry ->
+            entry.isDirectory && (entry.listFiles()?.any { isDotNetCoreMarkerFile(it) } == true)
+        }
+    }
+
+    /**
+     * Applies non-invasive CoreCLR runtime defaults for Wine + FEX when [gameDir] is a
+     * .NET Core / .NET 5+ game. Never overrides values explicitly configured by the user.
+     *
+     * - `DOTNET_SYSTEM_GLOBALIZATION_USENLS=true`: avoids Wine's incomplete ICU symbols while
+     *   preserving full CJK/locale collation (unlike invariant mode).
+     * - `DOTNET_EnableWriteXorExecute=0`: prevents CoreCLR W^X double-mapping spin hangs under FEX.
+     */
+    @JvmStatic
+    fun applyDotNetCoreCompat(gameDir: File?, envVars: EnvVars): Boolean {
+        if (!isDotNetCoreGame(gameDir)) return false
+        var changed = false
+        if (!envVars.has("DOTNET_SYSTEM_GLOBALIZATION_USENLS")) {
+            envVars.put("DOTNET_SYSTEM_GLOBALIZATION_USENLS", "true")
+            changed = true
+        }
+        if (!envVars.has("DOTNET_EnableWriteXorExecute")) {
+            envVars.put("DOTNET_EnableWriteXorExecute", "0")
+            changed = true
+        }
+        if (changed) {
+            runCatching {
+                Log.i(TAG, "Applied .NET Core compatibility defaults for ${gameDir?.name ?: "game"}")
+            }
+        }
+        return changed
+    }
+
     /**
      * Called right before launching GuestProgramLauncherComponent in XServerDisplayActivity.
-     * Injects local proxy DLL overrides (native,builtin) for Chinese patches & classic middleware.
+     * Applies non-invasive .NET Core guards and local proxy DLL overrides (native,builtin)
+     * for Chinese patches & classic middleware.
      */
     @JvmStatic
     fun applyLaunchCompat(context: Context?, container: Container?, shortcut: Shortcut?, envVars: EnvVars) {
         if (shortcut == null) return
-        if (shortcut.getExtra("autoProxyDlls", "1") == "0") return
 
         val exeFile = resolveShortcutExeFile(container, shortcut)
         val gameDir = exeFile?.parentFile ?: return
+        applyDotNetCoreCompat(gameDir, envVars)
+
+        if (shortcut.getExtra("autoProxyDlls", "1") == "0") return
+
         val allowGpuProxy = shortcut.getExtra(EXTRA_ALLOW_GPU_PROXY_DLL, "0") == "1"
         val proxyDlls = detectLocalProxyDlls(gameDir, allowGpuProxy)
         if (proxyDlls.isEmpty()) return
@@ -480,7 +534,9 @@ object PrismGameCompatEngine {
         val merged = mergeDllOverrides(current, proxyDlls, allowGpuProxy)
         if (merged != current) {
             envVars.put("WINEDLLOVERRIDES", merged)
-            Log.i(TAG, "Auto-enabled local proxy DLLs for ${exeFile.name} (allowGpuProxy=$allowGpuProxy): ${proxyDlls.joinToString(",")}")
+            runCatching {
+                Log.i(TAG, "Auto-enabled local proxy DLLs for ${exeFile.name} (allowGpuProxy=$allowGpuProxy): ${proxyDlls.joinToString(",")}")
+            }
         }
     }
 

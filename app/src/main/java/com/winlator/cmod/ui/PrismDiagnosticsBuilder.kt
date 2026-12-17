@@ -43,7 +43,8 @@ data class DeviceDiagnosticsSnapshot(
     val box64LogsEnabled: Boolean,
     val logsPath: String,
     val recentLogFiles: List<String>,
-    val installedComponents: List<String>
+    val installedComponents: List<String>,
+    val lastCrashSummary: String = ""
 )
 
 data class ContainerDiagnosticsSnapshot(
@@ -185,6 +186,12 @@ object PrismDiagnosticsBuilder {
             val logsSummary = if (device.recentLogFiles.isEmpty()) "none" else device.recentLogFiles.joinToString(", ")
             appendLine("RecentLogs: $logsSummary")
 
+            if (device.lastCrashSummary.isNotBlank()) {
+                appendLine()
+                appendLine("[Last Crash Fingerprint]")
+                appendLine(device.lastCrashSummary.trim())
+            }
+
             if (device.installedComponents.isNotEmpty()) {
                 appendLine()
                 appendLine("[Installed Components]")
@@ -314,7 +321,8 @@ object PrismDiagnosticsBuilder {
             box64LogsEnabled = sp.getBoolean("enable_box64_logs", false),
             logsPath = logsDir.absolutePath,
             recentLogFiles = recentLogs,
-            installedComponents = installedComponents
+            installedComponents = installedComponents,
+            lastCrashSummary = com.winlator.cmod.core.PrismCrashRecovery.readLastCrashSummary(context)
         )
     }
 

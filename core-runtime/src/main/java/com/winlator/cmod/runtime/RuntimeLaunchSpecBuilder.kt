@@ -147,6 +147,7 @@ object RuntimeLaunchSpecBuilder {
         execEnv.putAllMergingCompositeKeys(compatEnv)
         execEnv.remove("MANGOHUD")
         execEnv.remove("MANGOHUD_CONFIG")
+        normalizeFexSmcChecks(execEnv, baseUserEnv, compatEnv)
 
         applyAdaptiveTurnipDebug(
             execEnv,
@@ -518,6 +519,27 @@ object RuntimeLaunchSpecBuilder {
             ""
         }
     }
+
+    private fun normalizeFexSmcChecks(
+        execEnv: EnvVars,
+        baseUserEnv: Map<String, String>,
+        compatEnv: Map<String, String>,
+    ) {
+        val preferred = pickSmcValue(compatEnv)
+            ?: pickSmcValue(baseUserEnv)
+            ?: pickSmcValue(execEnv)
+            ?: return
+        execEnv.put("FEX_SMCCHECKS", preferred)
+        execEnv.put("FEX_SMC_CHECKS", preferred)
+    }
+
+    private fun pickSmcValue(env: Map<String, String>): String? =
+        env["FEX_SMCCHECKS"]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: env["FEX_SMC_CHECKS"]?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun pickSmcValue(env: EnvVars): String? =
+        env.get("FEX_SMCCHECKS").trim().takeIf { it.isNotEmpty() }
+            ?: env.get("FEX_SMC_CHECKS").trim().takeIf { it.isNotEmpty() }
 
     private fun firstExisting(existing: Set<String>, candidates: List<String>): String? =
         candidates.firstOrNull { normalizePath(it) in existing }

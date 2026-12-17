@@ -589,6 +589,8 @@ public final class GameSessionController {
         WineStartMenuCreator.create(activity, container);
         WineUtils.createDosdevicesSymlinks(container);
         WineUtils.ensureChineseFontSupport(activity, container);
+        com.winlator.cmod.core.PrismWineSxsHelper.ensureLaunchWinSxS(
+                container, wineInfo, imageFs.getWinePath());
         com.winlator.cmod.core.WineAudioCompatPatcher.ensureMsacm32FormatSuggestCompatibility(
                 activity, container, imageFs.getWinePath());
         com.winlator.cmod.core.WineAudioCompatPatcher.ensureQuartzDirectSoundFocusCompatibility(
