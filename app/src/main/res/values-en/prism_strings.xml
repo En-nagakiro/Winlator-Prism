@@ -295,7 +295,7 @@
     <string name="prism_advanced_section_title">Advanced &amp; Maintenance</string>
     <string name="prism_settings_advanced_expand">Expand Advanced &amp; Maintenance</string>
     <string name="prism_settings_advanced_collapse">Collapse Advanced &amp; Maintenance</string>
-    <string name="prism_settings_advanced_sub">Translators · Paths · XServer · Logs · Experimental · ImageFS</string>
+    <string name="prism_settings_advanced_sub">Expert Mode · Paths · Logs · Experimental · ImageFS</string>
     <string name="prism_expert_settings_title">Advanced Settings (Expert)</string>
     <string name="prism_expert_container_sub">Display server · Vulkan &amp; driver tuning · DX translation · FEX/Box64 · Audio · CPU · Env vars · Drives</string>
     <string name="prism_expert_game_sub">Container · GPU driver &amp; Vulkan · DXVK version/async · FEX/Box64 · Audio · CPU · Env vars · DLL overrides</string>

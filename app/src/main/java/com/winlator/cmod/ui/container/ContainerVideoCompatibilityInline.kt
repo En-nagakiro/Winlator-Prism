@@ -152,8 +152,9 @@ internal fun ContainerCompatibilityInline(containerId: Int, callbacks: Container
     var boxPreset by remember { mutableStateOf(container.getBox64Preset()) }
     var fexPreset by remember { mutableStateOf(container.getFEXCorePreset()) }
 
-    val boxPresets = remember { Box64PresetManager.getPresets("box64", context) }
-    val fexPresets = remember { FEXCorePresetManager.getPresets(context) }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val boxPresets = remember(configuration) { Box64PresetManager.getPresets("box64", context) }
+    val fexPresets = remember(configuration) { FEXCorePresetManager.getPresets(context) }
     val boxType = if (arm64) ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64 else ContentProfile.ContentType.CONTENT_TYPE_BOX64
     val defaultBox = if (arm64) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64
     val boxVersions = remember(contents, arm64) { componentVersions(contents, boxType, boxVersion, true, defaultBox) }
@@ -174,7 +175,7 @@ internal fun ContainerCompatibilityInline(containerId: Int, callbacks: Container
                 VCDivider()
                 VCDownloadChoice(uiStr(R.string.ui_wowbox64_version), boxVersion, boxVersions, installedBox, "WOWBox64", callbacks) { boxVersion = it }
                 VCDivider()
-                VCPresetChoice("Box64 Preset", boxPreset, boxPresets.map { it.name }.toTypedArray(), boxPresets.map { it.id }.toTypedArray()) { boxPreset = it }
+                VCPresetChoice(uiStr(R.string.box64_preset), boxPreset, boxPresets.map { it.name }.toTypedArray(), boxPresets.map { it.id }.toTypedArray()) { boxPreset = it }
             }
         } else {
             VCReadOnly(uiStr(R.string.ui_64_bit_emulator), "Box64")
@@ -183,7 +184,7 @@ internal fun ContainerCompatibilityInline(containerId: Int, callbacks: Container
             VCDivider()
             VCDownloadChoice(uiStr(R.string.box64_version), boxVersion, boxVersions, installedBox, "Box64", callbacks) { boxVersion = it }
             VCDivider()
-            VCPresetChoice("Box64 Preset", boxPreset, boxPresets.map { it.name }.toTypedArray(), boxPresets.map { it.id }.toTypedArray()) { boxPreset = it }
+            VCPresetChoice(uiStr(R.string.box64_preset), boxPreset, boxPresets.map { it.name }.toTypedArray(), boxPresets.map { it.id }.toTypedArray()) { boxPreset = it }
         }
         OutlinedButton(onClick = callbacks::onManageComponents, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
             Text(uiStr(R.string.ui_manage_installed_versions))
@@ -275,7 +276,8 @@ private fun VCDownloadChoice(label: String, selected: String, entries: Array<Str
 
 @Composable
 private fun VCPresetChoice(label: String, selectedId: String, names: Array<String>, ids: Array<String>, onSelected: (String) -> Unit) {
-    val index = ids.indexOf(selectedId).coerceAtLeast(0)
+    val trimmed = selectedId.trim()
+    val index = ids.indexOfFirst { it.equals(trimmed, ignoreCase = true) }.coerceAtLeast(0)
     VCChoice(label, names.getOrElse(index) { selectedId }, names) { name ->
         val i = names.indexOf(name).coerceAtLeast(0)
         onSelected(ids.getOrElse(i) { selectedId })

@@ -1009,10 +1009,17 @@ internal fun SettingMappedChoice(
     hint: String? = null,
     onSelectedId: (String) -> Unit
 ) {
-    val shown = entries[selectedId] ?: selectedId
+    val shown = resolveMappedChoiceLabel(selectedId, entries)
     SettingChoice(label, shown, entries.values.toList(), hint = hint) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
+}
+
+internal fun resolveMappedChoiceLabel(selectedId: String, entries: Map<String, String>): String {
+    entries[selectedId]?.let { return it }
+    val trimmed = selectedId.trim()
+    entries.entries.firstOrNull { it.key.equals(trimmed, ignoreCase = true) }?.let { return it.value }
+    return uiOptionLabel(trimmed)
 }
 
 @Composable

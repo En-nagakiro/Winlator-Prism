@@ -94,13 +94,21 @@ public class FEXCorePresetManager {
         }
     }
 
+    private static String resolvePresetLabel(Context context, int resId) {
+        try {
+            return com.winlator.cmod.ui.UiStrings.get(resId);
+        } catch (Throwable ignored) {
+            return context.getString(resId);
+        }
+    }
+
     public static ArrayList<FEXCorePreset> getPresets(Context context) {
         ArrayList<FEXCorePreset> presets = new ArrayList<>();
-        presets.add(new FEXCorePreset(FEXCorePreset.STABILITY, context.getString(R.string.stability)));
-        presets.add(new FEXCorePreset(FEXCorePreset.COMPATIBILITY, context.getString(R.string.compatibility)));
-        presets.add(new FEXCorePreset(FEXCorePreset.INTERMEDIATE, context.getString(R.string.intermediate)));
-        presets.add(new FEXCorePreset(FEXCorePreset.PERFORMANCE, context.getString(R.string.performance)));
-        presets.add(new FEXCorePreset(FEXCorePreset.EXTREME, context.getString(R.string.extreme)));
+        presets.add(new FEXCorePreset(FEXCorePreset.STABILITY, resolvePresetLabel(context, R.string.stability)));
+        presets.add(new FEXCorePreset(FEXCorePreset.COMPATIBILITY, resolvePresetLabel(context, R.string.compatibility)));
+        presets.add(new FEXCorePreset(FEXCorePreset.INTERMEDIATE, resolvePresetLabel(context, R.string.intermediate)));
+        presets.add(new FEXCorePreset(FEXCorePreset.PERFORMANCE, resolvePresetLabel(context, R.string.performance)));
+        presets.add(new FEXCorePreset(FEXCorePreset.EXTREME, resolvePresetLabel(context, R.string.extreme)));
         for (String[] preset : customPresetsIterator(context)) presets.add(new FEXCorePreset(preset[0], preset[1]));
         return presets;
     }

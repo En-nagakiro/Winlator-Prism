@@ -295,7 +295,7 @@
     <string name="prism_advanced_section_title">进阶与维护</string>
     <string name="prism_settings_advanced_expand">展开进阶与系统维护</string>
     <string name="prism_settings_advanced_collapse">收起进阶与系统维护</string>
-    <string name="prism_settings_advanced_sub">转译预设 · 路径 · XServer · 日志 · 实验项 · ImageFS</string>
+    <string name="prism_settings_advanced_sub">专家模式 · 路径 · 日志 · 实验项 · ImageFS</string>
     <string name="prism_expert_settings_title">高级设置（专家区）</string>
     <string name="prism_expert_container_sub">渲染 · 驱动 · DX 翻译 · 转译器 · 音频 · CPU · 环境变量</string>
     <string name="prism_expert_game_sub">容器 · 驱动与渲染 · DXVK · 转译器 · 音频 · CPU · DLL 覆写</string>

@@ -243,6 +243,10 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     AppLanguagePreference()
                     InsetGroupDivider()
                     DefaultStartPagePreference()
+                    GroupDivider()
+                    ToggleRow(uiStr(R.string.ui_animated_artwork), com.winlator.cmod.ui.library.rememberArtworkMotionEnabled()) {
+                        callbacks.onBooleanChanged("animated_artwork", it)
+                    }
                     InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.Storefront, "Steam", null) {
                         context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))
@@ -286,16 +290,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         model.gameSavesAllShortcuts,
                         null
                     ) { callbacks.onBooleanChanged("game_saves_all_shortcuts", it) }
-                    GroupDivider()
-                    CursorSpeedRow(model.cursorSpeedPercent, callbacks::onCursorSpeedChanged)
-                    GroupDivider()
-                    ToggleRow(
-                        uiStr(R.string.ui_capture_external_pointer),
-                        model.cursorLock,
-                        null
-                    ) {
-                        callbacks.onBooleanChanged("cursor_lock", it)
-                    }
                 }
             }
 
@@ -324,27 +318,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     exit = WinZMotion.shrinkSpring()
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SectionTitle(uiStr(R.string.ui_presets))
                         GroupCard {
-                            PresetChoiceRow(
-                                icon = Icons.Outlined.Memory,
-                                title = stringResource(R.string.box64_preset),
-                                choices = model.box64Presets,
-                                selectedId = model.selectedBox64Preset,
-                                kind = "box64",
-                                onSelected = callbacks::onBox64PresetSelected,
-                                onAction = callbacks::onPresetAction
-                            )
-                            GroupDivider()
-                            PresetChoiceRow(
-                                icon = Icons.Outlined.Speed,
-                                title = stringResource(R.string.fexcore_preset),
-                                choices = model.fexPresets,
-                                selectedId = model.selectedFexPreset,
-                                kind = "fexcore",
-                                onSelected = callbacks::onFexPresetSelected,
-                                onAction = callbacks::onPresetAction
-                            )
+                            ToggleRow(
+                                uiStr(R.string.prism_expert_mode_title),
+                                expertMode,
+                                uiStr(R.string.prism_expert_mode_hint)
+                            ) { PrismExpertMode.setEnabled(context, it) }
                         }
 
                         SectionTitle(uiStr(R.string.ui_path_settings))
@@ -352,19 +331,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                             GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, onClick = callbacks::onChooseWinlatorPath)
                             InsetGroupDivider()
                             GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, onClick = callbacks::onChooseShortcutPath)
-                        }
-
-                        SectionTitle(stringResource(R.string.xserver))
-                        GroupCard {
-                            ToggleRow(uiStr(R.string.ui_animated_artwork), com.winlator.cmod.ui.library.rememberArtworkMotionEnabled()) {
-                                callbacks.onBooleanChanged("animated_artwork", it)
-                            }
-                            GroupDivider()
-                            ToggleRow(
-                                uiStr(R.string.prism_expert_mode_title),
-                                expertMode,
-                                uiStr(R.string.prism_expert_mode_hint)
-                            ) { PrismExpertMode.setEnabled(context, it) }
                         }
 
                         SectionTitle(stringResource(R.string.logs))
@@ -746,163 +712,6 @@ private fun ToggleRow(
             }
         }
         AtelierSwitch(checked = checked, onCheckedChange = onChecked)
-    }
-}
-
-@Composable
-private fun CursorSpeedRow(value: Int, onChanged: (Int) -> Unit) {
-    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(10, 200).toFloat()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(uiStr(R.string.ui_cursor_speed), modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            Text(
-                "${draft.roundToInt()}%",
-                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        AtelierSlider(
-            value = draft,
-            onValueChange = { draft = it },
-            onValueChangeFinished = { onChanged(draft.roundToInt()) },
-            valueRange = 10f..200f
-        )
-    }
-}
-
-@Composable
-private fun PresetChoiceRow(
-    icon: ImageVector,
-    title: String,
-    choices: List<SettingChoice>,
-    selectedId: String,
-    kind: String,
-    onSelected: (String) -> Unit,
-    onAction: (String, String, String) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var actionsOpen by remember { mutableStateOf(false) }
-    val selected = choices.firstOrNull { it.id == selectedId } ?: choices.firstOrNull()
-    val inlineSegmented = choices.size in 2..3 && choices.all { it.name.length <= 10 }
-
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                onClick = { if (!inlineSegmented) expanded = !expanded },
-                enabled = !inlineSegmented,
-                modifier = Modifier.weight(1f),
-                color = androidx.compose.ui.graphics.Color.Transparent
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SmallIcon(icon)
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                        Text(selected?.name.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (!inlineSegmented) {
-                        Icon(
-                            if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            Box {
-                IconButton(onClick = { actionsOpen = true }) {
-                    Icon(Icons.Outlined.MoreVert, uiStr(R.string.ui_preset_actions), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                DropdownMenu(
-                    expanded = actionsOpen,
-                    onDismissRequest = { actionsOpen = false },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(uiStr(R.string.ui_create_new)) },
-                        leadingIcon = { Icon(Icons.Outlined.Add, null) },
-                        onClick = {
-                            actionsOpen = false
-                            onAction(kind, "", "add")
-                        }
-                    )
-                    if (selectedId.isNotBlank()) {
-                        DropdownMenuItem(
-                            text = { Text(uiStr(R.string.ui_clone)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                            onClick = {
-                                actionsOpen = false
-                                onAction(kind, selectedId, "duplicate")
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(uiStr(R.string.edit)) },
-                            leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                            onClick = {
-                                actionsOpen = false
-                                onAction(kind, selectedId, "edit")
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(uiStr(R.string.ui_delete)) },
-                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                            onClick = {
-                                actionsOpen = false
-                                onAction(kind, selectedId, "remove")
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (inlineSegmented) {
-            AtelierSilkSegmentedPills(
-                options = choices.map { it.id to it.name },
-                selected = selectedId,
-                onSelect = onSelected,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-            )
-        } else if (expanded) {
-            AtelierHairlineDivider(insetStart = 16.dp, insetEnd = 16.dp)
-            choices.forEach { choice ->
-                val isSelected = choice.id == selectedId
-                Surface(
-                    onClick = {
-                        onSelected(choice.id)
-                        expanded = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = androidx.compose.ui.graphics.Color.Transparent
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 65.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            choice.name,
-                            modifier = Modifier.weight(1f),
-                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isSelected) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

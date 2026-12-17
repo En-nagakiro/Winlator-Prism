@@ -110,8 +110,9 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     val localeEntries = remember { listOf("Default") + context.resources.getStringArray(R.array.some_lc_all).toList() }
     val soundFonts = remember { loadShortcutSoundFontsV2(context) }
     val gpuNames = remember { loadShortcutGpuNamesV2(context) }
-    val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
-    val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
+    val localeConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val fexPresets = remember(localeConfig) { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
+    val boxPresets = remember(localeConfig) { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
     val profiles = remember(stateReloadVersion) {
         linkedMapOf("0" to "None").apply {
             InputControlsManager(context).getProfiles(true).forEach { put(it.id.toString(), it.name) }

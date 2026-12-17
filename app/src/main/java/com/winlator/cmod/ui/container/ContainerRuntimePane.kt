@@ -58,8 +58,9 @@ internal fun ContainerRuntimePane(
     val graphicsEntries = remember { context.resources.getStringArray(R.array.graphics_driver_entries).toList() }
     val audioEntries = remember { context.resources.getStringArray(R.array.audio_driver_entries).toList() }
     val wrapperEntries = remember { context.resources.getStringArray(R.array.dxwrapper_entries).toList() }
-    val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
-    val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
+    val localeConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val fexPresets = remember(localeConfig) { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
+    val boxPresets = remember(localeConfig) { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
 
     var renderer by remember { mutableStateOf(if (container.getUseDisplayX()) "DisplayX" else if (container.isRendererNative()) "EGL" else "Vulkan") }
     var screen by remember { mutableStateOf(normalizeResolution(container.getScreenSize())) }

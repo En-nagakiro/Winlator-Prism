@@ -126,8 +126,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     val localeEntries = remember { listOf("Default") + context.resources.getStringArray(R.array.some_lc_all).toList() }
     val soundFonts = remember(revision) { loadContainerSoundFontsV2(context) }
     val gpuNames = remember { loadContainerGpuNamesV2(context) }
-    val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
-    val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
+    val localeConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val fexPresets = remember(localeConfig) { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
+    val boxPresets = remember(localeConfig) { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
 
     val initialCatalog = remember(arm64, revision) {
         buildLocalSettingsCatalog(context, arm64)

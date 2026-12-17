@@ -111,12 +111,20 @@ public abstract class Box64PresetManager {
         return envVars;
     }
 
+    private static String resolvePresetLabel(Context context, int resId) {
+        try {
+            return com.winlator.cmod.ui.UiStrings.get(resId);
+        } catch (Throwable ignored) {
+            return context.getString(resId);
+        }
+    }
+
     public static ArrayList<Box64Preset> getPresets(String prefix, Context context) {
         ArrayList<Box64Preset> presets = new ArrayList<>();
-        presets.add(new Box64Preset(Box64Preset.STABILITY, context.getString(R.string.stability)));
-        presets.add(new Box64Preset(Box64Preset.COMPATIBILITY, context.getString(R.string.compatibility)));
-        presets.add(new Box64Preset(Box64Preset.INTERMEDIATE, context.getString(R.string.intermediate)));
-        presets.add(new Box64Preset(Box64Preset.PERFORMANCE, context.getString(R.string.performance)));
+        presets.add(new Box64Preset(Box64Preset.STABILITY, resolvePresetLabel(context, R.string.stability)));
+        presets.add(new Box64Preset(Box64Preset.COMPATIBILITY, resolvePresetLabel(context, R.string.compatibility)));
+        presets.add(new Box64Preset(Box64Preset.INTERMEDIATE, resolvePresetLabel(context, R.string.intermediate)));
+        presets.add(new Box64Preset(Box64Preset.PERFORMANCE, resolvePresetLabel(context, R.string.performance)));
         for (String[] preset : customPresetsIterator(prefix, context)) presets.add(new Box64Preset(preset[0], preset[1]));
         return presets;
     }

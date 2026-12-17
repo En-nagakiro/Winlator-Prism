@@ -130,7 +130,9 @@ data class InputControlsModel @JvmOverloads constructor(
     val hapticsEnabled: Boolean = true,
     val touchAssistPillEnabled: Boolean = true,
     val touchLongPressRightClickEnabled: Boolean = true,
-    val touchRippleEnabled: Boolean = true
+    val touchRippleEnabled: Boolean = true,
+    val cursorSpeedPercent: Int = 100,
+    val cursorLockEnabled: Boolean = true
 )
 
 @Stable
@@ -144,6 +146,8 @@ interface InputControlsCallbacks {
     fun onTouchAssistPillChanged(enabled: Boolean)
     fun onTouchLongPressRightClickChanged(enabled: Boolean)
     fun onTouchRippleChanged(enabled: Boolean)
+    fun onCursorSpeedChanged(percent: Int)
+    fun onCursorLockChanged(enabled: Boolean)
     fun onAddProfile()
     fun onEditProfile()
     fun onDuplicateProfile()
@@ -990,6 +994,49 @@ private fun DirectTouchGroupCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        AtelierHairlineDivider(insetStart = 16.dp)
+        PointerSpeedRow(
+            value = model.cursorSpeedPercent,
+            onChanged = callbacks::onCursorSpeedChanged
+        )
+        AtelierHairlineDivider(insetStart = 16.dp)
+        AtelierControlToggleRow(
+            title = uiStr(R.string.ui_capture_external_pointer),
+            subtitle = uiStr(R.string.prism_set_hint_cursor_lock),
+            checked = model.cursorLockEnabled,
+            onCheckedChange = callbacks::onCursorLockChanged
+        )
+    }
+}
+
+@Composable
+private fun PointerSpeedRow(value: Int, onChanged: (Int) -> Unit) {
+    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(10, 200).toFloat()) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = uiStr(R.string.ui_cursor_speed),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "${draft.roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        AtelierSlider(
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = { onChanged(draft.roundToInt()) },
+            valueRange = 10f..200f
+        )
     }
 }
 

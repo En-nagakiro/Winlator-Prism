@@ -232,6 +232,19 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
+            public void onCursorSpeedChanged(int percent) {
+                int clamped = Math.max(10, Math.min(200, percent));
+                preferences.edit().putFloat("cursor_speed", clamped / 100.0f).apply();
+                refreshCompose();
+            }
+
+            @Override
+            public void onCursorLockChanged(boolean enabled) {
+                preferences.edit().putBoolean("cursor_lock", enabled).apply();
+                refreshCompose();
+            }
+
+            @Override
             public void onAddProfile() {
                 ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
                     currentProfile = manager.createProfile(name);
@@ -365,6 +378,8 @@ public class InputControlsFragment extends Fragment {
                 "overlay_opacity",
                 InputControlsView.DEFAULT_OVERLAY_OPACITY
         ) * 100.0f);
+        int cursorSpeedPercent = Math.round(preferences.getFloat("cursor_speed", 1.0f) * 100.0f);
+        boolean cursorLockEnabled = preferences.getBoolean("cursor_lock", true);
         return new InputControlsModel(
                 profileItems,
                 currentProfile != null ? currentProfile.id : 0,
@@ -376,7 +391,9 @@ public class InputControlsFragment extends Fragment {
                 PrismControlsConfig.isHapticsEnabled(preferences),
                 PrismTouchConfig.isAssistPillEnabled(preferences),
                 PrismTouchConfig.isLongPressRightClickEnabled(preferences),
-                PrismTouchConfig.isTouchRippleEnabled(preferences)
+                PrismTouchConfig.isTouchRippleEnabled(preferences),
+                cursorSpeedPercent,
+                cursorLockEnabled
         );
     }
 

@@ -278,7 +278,7 @@
     <string name="prism_advanced_section_title">Avançado e Manutenção</string>
     <string name="prism_settings_advanced_expand">Expandir Avançado e Manutenção</string>
     <string name="prism_settings_advanced_collapse">Recolher Avançado e Manutenção</string>
-    <string name="prism_settings_advanced_sub">Tradutores · Caminhos · XServer · Logs · Experimental · ImageFS</string>
+    <string name="prism_settings_advanced_sub">Modo Especialista · Caminhos · Logs · Experimental · ImageFS</string>
     <string name="prism_expert_settings_title">Configurações Avançadas (Especialista)</string>
     <string name="prism_expert_container_sub">Servidor gráfico · Vulkan e driver · Tradução DX · FEX/Box64 · Áudio · CPU · Variáveis · Unidades</string>
     <string name="prism_expert_game_sub">Container · Driver GPU e Vulkan · DXVK/async · FEX/Box64 · Áudio · CPU · Variáveis · DLLs</string>

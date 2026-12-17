@@ -148,7 +148,7 @@
     <string name="prism_wc_empty_category">Nenhum componente corresponde a esta categoria.</string>
     <string name="prism_wc_bundle_includes">Inclui</string>
 
-    <string name="prism_ctrl_section_touch">Toque Direto</string>
+    <string name="prism_ctrl_section_touch">Toque Direto e Ponteiro</string>
     <string name="prism_ctrl_preview_label">Pré-visualização</string>
     <string name="prism_ctrl_preview_idle_tag">Esmaecer Inativo</string>
     <string name="prism_ctrl_element_count">%1$d controles</string>
@@ -325,7 +325,7 @@
 
     <!-- Modo Especialista -->
     <string name="prism_expert_mode_title">Modo Especialista</string>
-    <string name="prism_expert_mode_hint">Exibe opções avançadas de GPU, CPU e desenvolvedor; ajustes incorretos podem impedir a inicialização.</string>
+    <string name="prism_expert_mode_hint">Desbloqueia opções avançadas de gráficos, CPU e ambiente nas configurações de contêiner e jogo, além dos logs de depuração abaixo; ajustes incorretos podem impedir a inicialização.</string>
 
     <!-- Diagnóstico de Controle -->
     <string name="prism_ctrl_diag_global_xinput_off_title">XInput global desativado</string>

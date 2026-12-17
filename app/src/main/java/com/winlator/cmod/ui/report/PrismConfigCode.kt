@@ -58,7 +58,7 @@ data class PrismConfigPayload(
         val presetLabel = buildString {
             append(emulator.ifBlank { "FEXCore" })
             val p = if (emulator.equals("Box64", true)) box64Preset else fexCorePreset
-            if (p.isNotBlank()) append(" · ").append(p)
+            if (p.isNotBlank()) append(" · ").append(com.winlator.cmod.ui.uiOptionLabel(p.trim()))
         }
         return listOf(
             uiStr(R.string.prism_config_row_res) to screenSize.replace("x", "×"),

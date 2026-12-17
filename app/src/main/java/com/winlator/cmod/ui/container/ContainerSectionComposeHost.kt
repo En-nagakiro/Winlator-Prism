@@ -646,7 +646,8 @@ private fun IdChoiceSetting(
     ids: Array<String>,
     onSelectedId: (String) -> Unit
 ) {
-    val selectedIndex = ids.indexOf(selectedId).takeIf { it >= 0 } ?: 0
+    val trimmed = selectedId.trim()
+    val selectedIndex = ids.indexOfFirst { it.equals(trimmed, ignoreCase = true) }.takeIf { it >= 0 } ?: 0
     ChoiceSetting(
         icon = icon,
         label = label,

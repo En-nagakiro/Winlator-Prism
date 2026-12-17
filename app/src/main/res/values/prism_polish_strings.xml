@@ -161,7 +161,7 @@
     <string name="prism_wc_bundle_includes">Includes</string>
 
     <!-- Controls Panel Redesign -->
-    <string name="prism_ctrl_section_touch">Direct Touch</string>
+    <string name="prism_ctrl_section_touch">Direct Touch &amp; Pointer</string>
     <string name="prism_ctrl_preview_label">Live Preview</string>
     <string name="prism_ctrl_preview_idle_tag">Idle Dim</string>
     <string name="prism_ctrl_element_count">%1$d controls</string>
@@ -339,7 +339,7 @@
 
     <!-- Expert Mode -->
     <string name="prism_expert_mode_title">Expert Mode</string>
-    <string name="prism_expert_mode_hint">Show low-level graphics, CPU, and developer options; misconfiguration can prevent launches.</string>
+    <string name="prism_expert_mode_hint">Unlocks low-level graphics, CPU, and environment options inside container and game settings, plus debug logs below; misconfiguration may prevent launches.</string>
 
     <!-- Controller Health Diagnostics -->
     <string name="prism_ctrl_diag_global_xinput_off_title">Global XInput is disabled</string>
