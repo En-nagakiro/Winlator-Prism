@@ -176,19 +176,10 @@ public class NotificationService extends Service {
 
         com.winlator.cmod.steam.SteamService.shutdown(this);
         androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.core.PrismNotificationIds.SESSION_NOTIFICATION_ID);
-        // Do not block the service main thread while terminating Wine processes.
+        // Do not block the service main thread while terminating Wine/support processes.
         new Thread(() -> {
             try {
-                ProcessHelper.terminateAllWineProcesses();
-                long deadline = SystemClock.uptimeMillis() + 1500;
-                while (SystemClock.uptimeMillis() < deadline
-                        && !ProcessHelper.listRunningWineProcesses().isEmpty()) {
-                    Thread.sleep(50);
-                }
-                ProcessHelper.killAllWineProcesses();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                ProcessHelper.killAllWineProcesses();
+                ProcessHelper.terminateAndReapGuestProcesses(true, 1500L, 300L);
             } catch (Exception e) {
                 Log.w(TAG, "Unable to stop all Wine processes cleanly", e);
             } finally {
@@ -211,15 +202,9 @@ public class NotificationService extends Service {
     public void onTaskRemoved(Intent rootIntent) {
         com.winlator.cmod.steam.SteamService.shutdown(this);
         androidx.core.app.NotificationManagerCompat.from(this).cancel(com.winlator.cmod.core.PrismNotificationIds.SESSION_NOTIFICATION_ID);
-        // Clean up Wine/Subreaper child processes so swiping the task never leaves background zombies.
+        // Clean up Wine/PulseAudio/Subreaper child processes so swiping the task never leaves orphans.
         try {
-            ProcessHelper.terminateAllWineProcesses();
-            long deadline = SystemClock.uptimeMillis() + 400;
-            while (SystemClock.uptimeMillis() < deadline
-                    && !ProcessHelper.listRunningWineProcesses().isEmpty()) {
-                Thread.sleep(40);
-            }
-            ProcessHelper.killAllWineProcesses();
+            ProcessHelper.terminateAndReapGuestProcesses(true, 400L, 200L);
         } catch (Throwable ignored) {
             try { ProcessHelper.killAllWineProcesses(); } catch (Throwable ignored2) {}
         }

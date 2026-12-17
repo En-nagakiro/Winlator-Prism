@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.preference.PreferenceManager;
@@ -203,7 +204,23 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
             sessionHandle = null;
         }
         if (handle != null) {
-            handle.killNow();
+            boolean onMainThread = Looper.myLooper() == Looper.getMainLooper();
+            if (onMainThread) {
+                // On abnormal UI-thread destroy, send SIGTERM to libsubreaper so it cleans up
+                // its isolated child process group asynchronously without risking an ANR or
+                // orphaning grandchildren via immediate SIGKILL on subreaper.
+                int pid = handle.getPid();
+                if (pid > 0 && handle.isAlive()) {
+                    try {
+                        ProcessHelper.terminateProcess(pid);
+                    } catch (Throwable ignored) {}
+                    handle.awaitExit(200L);
+                }
+            } else {
+                // Allow > 1100 ms so libsubreaper's internal SIGTERM (800 ms) -> SIGKILL (300 ms)
+                // process-group reap cycle finishes before Java escalates to SIGKILL on subreaper.
+                handle.terminateGracefully(1600L);
+            }
             handle.close();
         }
     }

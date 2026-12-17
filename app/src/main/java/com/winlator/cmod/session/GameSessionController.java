@@ -645,6 +645,13 @@ public final class GameSessionController {
                 : "-all");
 
         String rootPath = imageFs.getRootDir().getPath();
+        // Reap any stale guest/support daemons left behind by a previous abnormal exit BEFORE
+        // clearing imagefs/tmp so a live wineserver or PulseAudio instance never collides with
+        // fresh X11/SHM/PulseAudio sockets or prefix locks.
+        if (!ProcessHelper.listRunningGuestSupportProcesses().isEmpty()) {
+            Log.w("GameSessionController", "Sweeping stale guest/support processes before launch");
+            ProcessHelper.terminateAndReapGuestProcesses(true, 400L, 300L);
+        }
         FileUtils.clear(imageFs.getTmpDir());
 
         guestProgramLauncherComponent = new GuestProgramLauncherComponent(
@@ -763,10 +770,20 @@ public final class GameSessionController {
         }
     }
 
+    public void stopGuestProgram() {
+        try {
+            if (guestProgramLauncherComponent != null) guestProgramLauncherComponent.stop();
+        } catch (Throwable ignored) {}
+    }
+
     public void stopRuntimeComponents() {
+        // Stop guest processes first (while X11/SHM/audio/IPC are still alive so wineserver
+        // and DXVK/Mesa can flush caches cleanly), then stop IPC handlers and remaining
+        // XEnvironment components in LIFO order (Audio -> NativeX11 -> SysVSharedMemory).
+        stopGuestProgram();
         try { if (midiHandler != null) midiHandler.stop(); } catch (Throwable ignored) {}
-        try { if (environment != null) environment.stopEnvironmentComponents(); } catch (Throwable ignored) {}
         try { if (winHandler != null) winHandler.stop(); } catch (Throwable ignored) {}
         try { if (wineRequestHandler != null) wineRequestHandler.stop(); } catch (Throwable ignored) {}
+        try { if (environment != null) environment.stopEnvironmentComponents(); } catch (Throwable ignored) {}
     }
 }

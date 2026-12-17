@@ -30,27 +30,42 @@
 #error "libsubreaper.so currently targets AArch64 (arm64-v8a)"
 #endif
 
-#define SYS_exit_group 94L
-#define SYS_nanosleep  101L
-#define SYS_prctl      167L
-#define SYS_clone      220L
-#define SYS_execve     221L
-#define SYS_wait4      260L
-#define SYS_prlimit64  261L
+#define SYS_exit_group      94L
+#define SYS_nanosleep       101L
+#define SYS_kill            129L
+#define SYS_rt_sigprocmask  135L
+#define SYS_rt_sigtimedwait 137L
+#define SYS_setpgid         154L
+#define SYS_prctl           167L
+#define SYS_clone           220L
+#define SYS_execve          221L
+#define SYS_wait4           260L
+#define SYS_prlimit64       261L
 
 #define PR_SET_PDEATHSIG       1L
+#define PR_SET_TIMERSLACK      29L
 #define PR_SET_CHILD_SUBREAPER 36L
 #define RLIMIT_NOFILE          7L
+#define SIG_BLOCK              0L
+#define SIG_SETMASK            2L
+#define SIGINT                 2L
+#define SIGKILL                9L
 #define SIGTERM                15L
 #define SIGCHLD                17L
 #define EINTR                  4L
 #define ECHILD                 10L
+#define EAGAIN                 11L
 #define WNOHANG                1L
+#define KERNEL_SIGSET_SIZE     8L
 
 /* After the primary child exits, give wineserver/services a bounded window to flush
- * registry/saves and exit cleanly before returning so the container cannot hang forever. */
+ * registry/saves and exit cleanly; if any descendants linger past this window (or when
+ * SIGTERM/SIGINT requests teardown), signal the child process group cleanly and reap. */
 #define POST_EXIT_POLL_NS      50000000L /* 50 ms */
-#define POST_EXIT_MAX_POLLS    60        /* 3.0 s */
+#define POST_EXIT_MAX_POLLS    60        /* 3.0 s natural flush grace */
+#define SHUTDOWN_TERM_POLLS    16        /* 800 ms grace after SIGTERM to -pgid */
+#define SHUTDOWN_KILL_POLLS    6         /* 300 ms reap window after SIGKILL to -pgid */
+#define MAX_SIGNAL_WAKEUPS     256       /* guard against signal-storm extension */
 
 struct rlimit64 {
     uint64_t rlim_cur;
@@ -115,6 +130,16 @@ static void sys_exit_group(int code) {
     }
 }
 
+static void signal_guest_tree(long child_pid, int primary_exited, long sig) {
+    /* Signal the isolated guest process group (child_pid == child_pgid).
+     * Because subreaper stays outside child_pgid, SIGKILL here never kills subreaper itself,
+     * letting it reap every descendant cleanly until ECHILD. */
+    (void)sys_call2(SYS_kill, -child_pid, sig);
+    if (!primary_exited) {
+        (void)sys_call2(SYS_kill, child_pid, sig);
+    }
+}
+
 __attribute__((used, visibility("hidden"), noreturn))
 void subreaper_main(uint64_t *sp) {
     long argc = (long)sp[0];
@@ -133,15 +158,36 @@ void subreaper_main(uint64_t *sp) {
         (void)sys_call4(SYS_prlimit64, 0L, RLIMIT_NOFILE, (long)&rl, 0L);
     }
 
+    /* Tighten kernel timer slack from Android's 50 us default to 1 ns (inherited across
+     * clone/execve) to reduce futex/sleep frame-pacing overshoot with zero CPU spin cost. */
+    (void)sys_call5(SYS_prctl, PR_SET_TIMERSLACK, 1L, 0L, 0L, 0L);
+
     /* Become a child subreaper so detached grandchildren never reparent to PID 1.
      * Note: do NOT set PR_SET_PDEATHSIG on this parent process because ProcessHelper
      * launches us from a short-lived Java worker thread, and Linux delivers PDEATHSIG
      * when the spawning thread exits rather than when the Android app process exits. */
     (void)sys_call5(SYS_prctl, PR_SET_CHILD_SUBREAPER, 1L, 0L, 0L, 0L);
 
+    /* Block SIGINT/SIGTERM/SIGCHLD in the subreaper so rt_sigtimedwait receives both
+     * child exits and teardown requests synchronously with zero signal-handler trampoline. */
+    uint64_t wait_mask = (1ULL << (SIGINT - 1))
+            | (1ULL << (SIGTERM - 1))
+            | (1ULL << (SIGCHLD - 1));
+    uint64_t chld_mask = (1ULL << (SIGCHLD - 1));
+    uint64_t old_mask = 0;
+    int mask_ok = (sys_call4(SYS_rt_sigprocmask, SIG_BLOCK,
+                             (long)&wait_mask, (long)&old_mask, KERNEL_SIGSET_SIZE) == 0);
+
     /* Fork via clone(SIGCHLD, ...) without touching userspace TLS/libc. */
     long pid = sys_call5(SYS_clone, SIGCHLD, 0L, 0L, 0L, 0L);
     if (pid == 0) {
+        /* Place the guest tree in its own process group (pgid == child_pid). */
+        (void)sys_call2(SYS_setpgid, 0L, 0L);
+        /* Restore inherited signal mask before execve so guest processes behave normally. */
+        if (mask_ok) {
+            (void)sys_call4(SYS_rt_sigprocmask, SIG_SETMASK,
+                            (long)&old_mask, 0L, KERNEL_SIGSET_SIZE);
+        }
         /* Safe here: subreaper_main is single-threaded and stays alive for the whole
          * container lifetime. If subreaper is ever killed externally, notify the primary
          * guest child cleanly via SIGTERM instead of leaving it detached. */
@@ -153,37 +199,135 @@ void subreaper_main(uint64_t *sp) {
         sys_exit_group(126);
     }
 
+    /* Race-free partner to the child's setpgid(0, 0). Harmless if child already exec'd. */
+    (void)sys_call2(SYS_setpgid, pid, pid);
+
     int child_exit = 0;
     int primary_exited = 0;
+    int shutting_down = 0;
+    int term_sent = 0;
+    int kill_sent = 0;
     int grace_polls = 0;
+    int grace_wakeups = 0;
+    int shutdown_polls = 0;
+    int shutdown_wakeups = 0;
+
     for (;;) {
-        int status = 0;
-        long options = primary_exited ? WNOHANG : 0L;
-        long w = sys_call4(SYS_wait4, -1L, (long)&status, options, 0L);
-        if (w == pid) {
-            if ((status & 0x7f) == 0) {
-                child_exit = (status >> 8) & 0xff;
-            } else {
-                child_exit = 128 + (status & 0x7f);
-            }
-            primary_exited = 1;
-        } else if (w > 0) {
-            /* Reaped a detached child/grandchild; immediately check for more. */
-            continue;
-        } else if (w == 0) {
-            /* Only reachable when primary_exited == 1 (WNOHANG). */
-            if (grace_polls >= POST_EXIT_MAX_POLLS) {
-                break;
-            }
-            struct timespec64 ts = {0, POST_EXIT_POLL_NS};
-            (void)sys_call2(SYS_nanosleep, (long)&ts, 0L);
-            grace_polls++;
-        } else {
-            if (w == -EINTR) {
+        /* Drain every already-exited child/grandchild without blocking. */
+        for (;;) {
+            int status = 0;
+            long w = sys_call4(SYS_wait4, -1L, (long)&status, WNOHANG, 0L);
+            if (w == pid) {
+                if ((status & 0x7f) == 0) {
+                    child_exit = (status >> 8) & 0xff;
+                } else {
+                    child_exit = 128 + (status & 0x7f);
+                }
+                primary_exited = 1;
                 continue;
             }
-            /* -ECHILD: every child and adopted orphan has exited. */
-            break;
+            if (w > 0 || w == -EINTR) {
+                continue;
+            }
+            if (w == 0) {
+                /* At least one child or adopted descendant is still alive. */
+                break;
+            }
+            /* -ECHILD: every child and adopted orphan has exited and been reaped. */
+            sys_exit_group(child_exit);
+        }
+
+        if (shutting_down) {
+            if (!term_sent) {
+                signal_guest_tree(pid, primary_exited, SIGTERM);
+                term_sent = 1;
+            } else if (!kill_sent && shutdown_polls >= SHUTDOWN_TERM_POLLS) {
+                signal_guest_tree(pid, primary_exited, SIGKILL);
+                kill_sent = 1;
+            } else if (shutdown_polls >= SHUTDOWN_TERM_POLLS + SHUTDOWN_KILL_POLLS) {
+                break;
+            }
+
+            struct timespec64 ts = {0, POST_EXIT_POLL_NS};
+            if (mask_ok) {
+                long sig = sys_call4(SYS_rt_sigtimedwait, (long)&chld_mask,
+                                     0L, (long)&ts, KERNEL_SIGSET_SIZE);
+                if (sig == SIGCHLD) {
+                    if (++shutdown_wakeups >= MAX_SIGNAL_WAKEUPS) {
+                        shutdown_polls++;
+                        shutdown_wakeups = 0;
+                    }
+                } else if (sig == -EAGAIN || sig == -EINTR) {
+                    shutdown_polls++;
+                } else {
+                    mask_ok = 0;
+                    (void)sys_call2(SYS_nanosleep, (long)&ts, 0L);
+                    shutdown_polls++;
+                }
+            } else {
+                (void)sys_call2(SYS_nanosleep, (long)&ts, 0L);
+                shutdown_polls++;
+            }
+            continue;
+        }
+
+        if (primary_exited) {
+            if (grace_polls >= POST_EXIT_MAX_POLLS) {
+                /* Do not abandon lingering descendants (e.g. stuck wineserver or
+                 * UnityCrashHandler64.exe) to PID 1: actively terminate and reap them. */
+                shutting_down = 1;
+                continue;
+            }
+            struct timespec64 ts = {0, POST_EXIT_POLL_NS};
+            if (mask_ok) {
+                long sig = sys_call4(SYS_rt_sigtimedwait, (long)&wait_mask,
+                                     0L, (long)&ts, KERNEL_SIGSET_SIZE);
+                if (sig == SIGTERM || sig == SIGINT) {
+                    shutting_down = 1;
+                } else if (sig == SIGCHLD) {
+                    if (++grace_wakeups >= MAX_SIGNAL_WAKEUPS) {
+                        grace_polls++;
+                        grace_wakeups = 0;
+                    }
+                } else if (sig == -EAGAIN || sig == -EINTR) {
+                    grace_polls++;
+                } else {
+                    mask_ok = 0;
+                    (void)sys_call2(SYS_nanosleep, (long)&ts, 0L);
+                    grace_polls++;
+                }
+            } else {
+                (void)sys_call2(SYS_nanosleep, (long)&ts, 0L);
+                grace_polls++;
+            }
+            continue;
+        }
+
+        /* Normal steady state: sleep with zero CPU until SIGCHLD or SIGTERM/SIGINT. */
+        if (mask_ok) {
+            long sig = sys_call4(SYS_rt_sigtimedwait, (long)&wait_mask,
+                                 0L, 0L, KERNEL_SIGSET_SIZE);
+            if (sig == SIGTERM || sig == SIGINT) {
+                shutting_down = 1;
+                child_exit = 128 + (int)sig;
+            } else if (sig == SIGCHLD || sig == -EINTR || sig == -EAGAIN) {
+                continue;
+            } else {
+                mask_ok = 0;
+            }
+        } else {
+            int status = 0;
+            long w = sys_call4(SYS_wait4, -1L, (long)&status, 0L, 0L);
+            if (w == pid) {
+                if ((status & 0x7f) == 0) {
+                    child_exit = (status >> 8) & 0xff;
+                } else {
+                    child_exit = 128 + (status & 0x7f);
+                }
+                primary_exited = 1;
+            } else if (w < 0 && w != -EINTR) {
+                break;
+            }
         }
     }
 

@@ -268,16 +268,21 @@ public class XServerDisplayActivity extends AppCompatActivity implements Contain
                 shortcut,
                 () -> {
                     inputCoordinator.releaseHeldKeys();
+                    inputCoordinator.releaseIme();
                     saveSidebarGraphicsState();
                     hudSidebarCoordinator.getTelemetryTracker().persistOnce();
                 },
+                sessionController::stopGuestProgram,
                 this::stopRuntimeComponents);
     }
 
     private void stopRuntimeComponents() {
-        inputCoordinator.releaseIme();
-        displayBinder.forceCleanup();
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            inputCoordinator.releaseIme();
+        }
+        // LIFO teardown: stop guest & runtime environment BEFORE display fallback cleanup.
         sessionController.stopRuntimeComponents();
+        displayBinder.forceCleanup();
     }
 
     // --- Session & Test Facade ---

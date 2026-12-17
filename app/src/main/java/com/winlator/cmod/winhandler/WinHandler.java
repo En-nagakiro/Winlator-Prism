@@ -42,8 +42,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Iterator;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class WinHandler {
     private static final short SERVER_PORT = 7947;
@@ -57,8 +60,13 @@ public class WinHandler {
     private final DatagramPacket sendPacket = new DatagramPacket(sendData.array(), 64);
     private final DatagramPacket receivePacket = new DatagramPacket(receiveData.array(), 64);
     private final ArrayDeque<Runnable> actions = new ArrayDeque<>();
-    private boolean initReceived = false;
-    private boolean running = false;
+    private volatile boolean initReceived = false;
+    private volatile boolean running = false;
+    private volatile ExecutorService sendExecutor;
+    private volatile ExecutorService receiveExecutor;
+    private volatile ExecutorService vibrationExecutor;
+    private volatile ScheduledExecutorService delayedExecExecutor;
+    private final AtomicBoolean inputListenerRegistered = new AtomicBoolean(false);
     private OnGetProcessInfoListener onGetProcessInfoListener;
     private final Map<Integer, ExternalController> controllers = new HashMap<>();
     private InetAddress localhost;
@@ -116,7 +124,10 @@ public class WinHandler {
             public void onInputDeviceChanged(int deviceId) {
             }
         };
-        inputManager.registerInputDeviceListener(inputDeviceListener, null);
+        if (inputManager != null) {
+            inputManager.registerInputDeviceListener(inputDeviceListener, null);
+            inputListenerRegistered.set(true);
+        }
 
         preferences = PreferenceManager.getDefaultSharedPreferences(activity.getBaseContext());
         xinputDisabled = preferences.getBoolean("xinput_toggle", false);
@@ -306,15 +317,25 @@ public class WinHandler {
         }
     }
 
+    private static Thread newDaemonThread(String name, Runnable runnable) {
+        Thread thread = new Thread(runnable, name);
+        thread.setDaemon(true);
+        return thread;
+    }
+
     private void startSendThread() {
-        Executors.newSingleThreadExecutor().execute(() -> {
+        ExecutorService exec = Executors.newSingleThreadExecutor(r -> newDaemonThread("WinHandler-Send", r));
+        sendExecutor = exec;
+        exec.execute(() -> {
             while (running) {
                 synchronized (actions) {
-                    while (initReceived && !actions.isEmpty())
+                    while (running && initReceived && !actions.isEmpty())
                         actions.poll().run();
+                    if (!running) break;
                     try {
                         actions.wait();
                     } catch (InterruptedException e) {
+                        if (!running) break;
                     }
                 }
             }
@@ -325,13 +346,33 @@ public class WinHandler {
         running = false;
         closeFakeInputWriter();
 
-        if (socket != null) {
-            socket.close();
-            socket = null;
+        DatagramSocket s = socket;
+        socket = null;
+        if (s != null) {
+            try {
+                s.close();
+            } catch (Throwable ignored) {}
         }
 
         synchronized (actions) {
-            actions.notify();
+            actions.notifyAll();
+        }
+
+        shutdownExecutor(sendExecutor);
+        sendExecutor = null;
+        shutdownExecutor(receiveExecutor);
+        receiveExecutor = null;
+        shutdownExecutor(vibrationExecutor);
+        vibrationExecutor = null;
+        shutdownExecutor(delayedExecExecutor);
+        delayedExecExecutor = null;
+    }
+
+    private static void shutdownExecutor(ExecutorService executor) {
+        if (executor != null) {
+            try {
+                executor.shutdownNow();
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -340,7 +381,9 @@ public class WinHandler {
             return;
         vibrationRunning = true;
 
-        Executors.newSingleThreadExecutor().execute(() -> {
+        ExecutorService exec = Executors.newSingleThreadExecutor(r -> newDaemonThread("WinHandler-Vibration", r));
+        vibrationExecutor = exec;
+        exec.execute(() -> {
             try {
                 vibrationServer = new LocalServerSocket("winlator_vibration");
                 Log.d("WinHandler", "Vibration listener started on abstract socket: winlator_vibration");
@@ -568,7 +611,9 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
         running = true;
         startSendThread();
-        Executors.newSingleThreadExecutor().execute(() -> {
+        ExecutorService exec = Executors.newSingleThreadExecutor(r -> newDaemonThread("WinHandler-Recv", r));
+        receiveExecutor = exec;
+        exec.execute(() -> {
             try {
                 socket = new DatagramSocket(null);
                 socket.setReuseAddress(true);
@@ -765,8 +810,10 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     public void closeFakeInputWriter() {
-        if (inputManager != null && inputDeviceListener != null) {
-            inputManager.unregisterInputDeviceListener(inputDeviceListener);
+        if (inputManager != null && inputDeviceListener != null && inputListenerRegistered.compareAndSet(true, false)) {
+            try {
+                inputManager.unregisterInputDeviceListener(inputDeviceListener);
+            } catch (Throwable ignored) {}
         }
         for (int i = 0; i < MAX_CONTROLLERS; i++) {
             if (writers[i] != null) {
@@ -857,7 +904,14 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         if (command == null || command.trim().isEmpty() || delaySeconds < 0)
             return;
 
-        Executors.newSingleThreadScheduledExecutor().schedule(() -> exec(command), delaySeconds, TimeUnit.SECONDS);
+        ScheduledExecutorService scheduler = delayedExecExecutor;
+        if (scheduler == null || scheduler.isShutdown()) {
+            scheduler = Executors.newSingleThreadScheduledExecutor(r -> newDaemonThread("WinHandler-Delayed", r));
+            delayedExecExecutor = scheduler;
+        }
+        scheduler.schedule(() -> {
+            if (running) exec(command);
+        }, delaySeconds, TimeUnit.SECONDS);
     }
 
 }

@@ -407,6 +407,7 @@ public final class SessionLifecycleAndCrashHandler {
             @NonNull Object startupLock,
             @Nullable Shortcut shortcut,
             @NonNull Runnable onBeforeExitTeardown,
+            @NonNull Runnable onStopGuest,
             @NonNull Runnable onStopRuntimeComponents) {
         if (!stateMachine.tryBeginStop(reason, exitCode)) return;
         onBeforeExitTeardown.run();
@@ -438,39 +439,36 @@ public final class SessionLifecycleAndCrashHandler {
                     SteamCloud.awaitShutdown(activity, shortcut);
                 }
             } finally {
-                activity.runOnUiThread(() -> finishExitAfterSteam(shortcut, onStopRuntimeComponents));
+                finishExitAfterSteam(shortcut, onStopGuest, onStopRuntimeComponents);
             }
         }, threadName).start();
     }
 
     private void finishExitAfterSteam(
             @Nullable Shortcut shortcut,
+            @NonNull Runnable onStopGuest,
             @NonNull Runnable onStopRuntimeComponents) {
-        onStopRuntimeComponents.run();
-
         boolean cleanupScheduled = false;
         try {
             Thread cleanupThread = new Thread(() -> {
                 try {
-                    ProcessHelper.terminateAllWineProcesses();
+                    // Stage 1: Terminate guest processes gracefully while X11/SHM/Audio are still
+                    // alive so wineserver/DXVK/Mesa can flush state and exit without hanging.
+                    try {
+                        onStopGuest.run();
+                    } catch (Throwable ignored) {}
+                    ProcessHelper.terminateAndReapGuestProcesses(false, 800L, 400L);
 
-                    long start = System.currentTimeMillis();
-                    while (!ProcessHelper.listRunningWineProcesses().isEmpty()) {
-                        long elapsed = System.currentTimeMillis() - start;
-                        if (elapsed >= 1500L) {
-                            for (String pid : ProcessHelper.listRunningWineProcesses()) {
-                                try {
-                                    ProcessHelper.killProcess(Integer.parseInt(pid));
-                                } catch (NumberFormatException ignored) {}
-                            }
-                            break;
-                        }
-                        try {
-                            Thread.sleep(50L);
-                        } catch (InterruptedException ignored) {
-                            break;
-                        }
-                    }
+                    // Stage 2: Stop remaining runtime components in strict LIFO order
+                    // (MIDI/WinHandler/WineRequestHandler -> Audio -> NativeX11 -> SysVSHM).
+                    try {
+                        onStopRuntimeComponents.run();
+                    } catch (Throwable ignored) {}
+
+                    // Stage 3: Sweep any lingering support daemons (libpulseaudio/libsubreaper)
+                    // and wait for kernel reaping before finishing the Activity or restarting JVM.
+                    ProcessHelper.terminateAndReapGuestProcesses(true, 300L, 300L);
+
                     if (shortcut != null && GameSaveManager.shouldAutoBackup(activity, shortcut)) {
                         GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                         if (saveResult.ok) {
@@ -492,7 +490,7 @@ public final class SessionLifecycleAndCrashHandler {
             if (!cleanupScheduled) {
                 releasePrefixLease();
                 closePreloaderOnUiThread();
-                finishGameActivity();
+                activity.runOnUiThread(this::finishGameActivity);
             }
         }
     }

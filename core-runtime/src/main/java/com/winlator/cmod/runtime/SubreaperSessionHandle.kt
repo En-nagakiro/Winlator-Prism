@@ -76,7 +76,7 @@ object AndroidProcessSignaler : ProcessSignaler {
                     .joinToString("")
             }.getOrDefault("")
             val stat = runCatching { File(proc, "$pid/stat").readText() }.getOrDefault("")
-            val haystack = "$stat $cmd"
+            val haystack = "$stat $cmd".lowercase(java.util.Locale.ROOT)
             if (haystack.contains("libsubreaper")) continue
             if (haystack.contains("wineserver")) servers.add(pid) else clients.add(pid)
         }

@@ -14,9 +14,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public abstract class ProcessHelper {
@@ -80,14 +80,133 @@ public abstract class ProcessHelper {
 
     public static void terminateAllWineProcesses() {
         for (String process : listRunningWineProcesses()) {
-            terminateProcess(Integer.parseInt(process));
+            try {
+                terminateProcess(Integer.parseInt(process));
+            } catch (NumberFormatException ignored) {}
         }
     }
 
     public static void killAllWineProcesses() {
         for (String process : listRunningWineProcesses()) {
-            killProcess(Integer.parseInt(process));
+            try {
+                killProcess(Integer.parseInt(process));
+            } catch (NumberFormatException ignored) {}
         }
+    }
+
+    /**
+     * Gracefully terminates and reaps running Wine guest processes (and optionally support
+     * daemons such as libpulseaudio.so and libsubreaper.so). Always sends SIGKILL to guest
+     * processes before any lingering subreaper wrapper so grandchildren are never orphaned
+     * to PID 1, and waits a bounded reap window after SIGKILL for socket/FD release.
+     *
+     * @return true if no matching processes remain alive when the method returns.
+     */
+    public static boolean terminateAndReapGuestProcesses(
+            boolean includeSupportDaemons,
+            long graceMs,
+            long postKillWaitMs) {
+        return terminateAndReapGuestProcesses(
+                new File("/proc"),
+                safeMyPid(),
+                includeSupportDaemons,
+                graceMs,
+                postKillWaitMs,
+                ProcessHelper::terminateProcess,
+                ProcessHelper::killProcess);
+    }
+
+    static boolean terminateAndReapGuestProcesses(
+            File procDir,
+            int selfPid,
+            boolean includeSupportDaemons,
+            long graceMs,
+            long postKillWaitMs,
+            Callback<Integer> termSender,
+            Callback<Integer> killSender) {
+        List<ProcEntry> entries = scanGuestProcesses(procDir, selfPid, includeSupportDaemons);
+        if (entries.isEmpty()) return true;
+
+        // Signal subreapers first so each wrapper can cleanly SIGTERM/reap its process group,
+        // then signal guest processes directly in case any detached via setsid().
+        for (ProcEntry entry : entries) {
+            if (entry.isSubreaper) termSender.call(entry.pid);
+        }
+        for (ProcEntry entry : entries) {
+            if (!entry.isSubreaper) termSender.call(entry.pid);
+        }
+
+        if (waitUntilGone(procDir, selfPid, includeSupportDaemons, graceMs)) {
+            return true;
+        }
+
+        List<ProcEntry> remaining = scanGuestProcesses(procDir, selfPid, includeSupportDaemons);
+        if (remaining.isEmpty()) return true;
+
+        // Kill non-subreaper processes first so subreaper stays alive long enough to reap them.
+        boolean killedAnyGuest = false;
+        for (ProcEntry entry : remaining) {
+            if (!entry.isSubreaper) {
+                killSender.call(entry.pid);
+                killedAnyGuest = true;
+            }
+        }
+
+        long firstReapWait = killedAnyGuest ? Math.min(200L, Math.max(0L, postKillWaitMs)) : 0L;
+        if (firstReapWait > 0L && waitUntilGone(procDir, selfPid, includeSupportDaemons, firstReapWait)) {
+            return true;
+        }
+
+        List<ProcEntry> survivors = scanGuestProcesses(procDir, selfPid, includeSupportDaemons);
+        if (survivors.isEmpty()) return true;
+
+        for (ProcEntry entry : survivors) {
+            if (!entry.isSubreaper) killSender.call(entry.pid);
+        }
+        for (ProcEntry entry : survivors) {
+            if (entry.isSubreaper) killSender.call(entry.pid);
+        }
+
+        long remainingWait = Math.max(0L, postKillWaitMs - firstReapWait);
+        return waitUntilGone(procDir, selfPid, includeSupportDaemons, remainingWait);
+    }
+
+    private static boolean waitUntilGone(
+            File procDir,
+            int selfPid,
+            boolean includeSupportDaemons,
+            long timeoutMs) {
+        if (scanGuestProcesses(procDir, selfPid, includeSupportDaemons).isEmpty()) {
+            return true;
+        }
+        if (timeoutMs <= 0L) return false;
+        long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
+        while (System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(40L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            if (scanGuestProcesses(procDir, selfPid, includeSupportDaemons).isEmpty()) {
+                return true;
+            }
+        }
+        return scanGuestProcesses(procDir, selfPid, includeSupportDaemons).isEmpty();
+    }
+
+    public static boolean isProcessAlive(int pid) {
+        return isProcessAlive(new File("/proc"), pid);
+    }
+
+    static boolean isProcessAlive(File procDir, int pid) {
+        if (pid <= 0 || procDir == null) return false;
+        String pidStr = String.valueOf(pid);
+        File pidDir = new File(procDir, pidStr);
+        if (!pidDir.isDirectory()) return false;
+        String stat = readStatLine(procDir, pidStr);
+        if (stat.isEmpty()) return false;
+        return !isDeadOrZombieState(parseStatState(stat));
     }
 
     public static void pauseAllWineProcesses() {
@@ -115,7 +234,7 @@ public abstract class ProcessHelper {
                 int pid = Integer.parseInt(pidStr);
                 String cmd = readCmdline(proc, pidStr);
                 String stat = readStatLine(proc, pidStr);
-                String haystack = stat + " " + cmd;
+                String haystack = (stat + " " + cmd).toLowerCase(Locale.ROOT);
                 // Keep our subreaper wrapper awake to reap children cleanly.
                 if (haystack.contains("libsubreaper")) continue;
                 if (haystack.contains("wineserver")) servers.add(pid);
@@ -368,35 +487,149 @@ public abstract class ProcessHelper {
         return affinityMask;
     }
 
-    public static ArrayList<String> listRunningWineProcesses(){
-        File proc = new File("/proc");
-        String[] filters = {"wine", "exe"};
-        String[] allPids;
-        ArrayList<String> filteredPids = new ArrayList<String>();
-        List<String> filterList = Arrays.asList(filters);
-        allPids = proc.list(new FilenameFilter(){
-            public boolean accept(File proc, String filename){
-                return new File(proc, filename).isDirectory() && Character.isDigit(filename.charAt(0));
+    static final class ProcEntry {
+        final int pid;
+        final boolean isSubreaper;
+        final boolean isPulseAudio;
+
+        ProcEntry(int pid, boolean isSubreaper, boolean isPulseAudio) {
+            this.pid = pid;
+            this.isSubreaper = isSubreaper;
+            this.isPulseAudio = isPulseAudio;
+        }
+    }
+
+    private static int safeMyPid() {
+        try {
+            return Process.myPid();
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    public static ArrayList<String> listRunningWineProcesses() {
+        return listRunningWineProcesses(new File("/proc"), safeMyPid());
+    }
+
+    public static ArrayList<String> listRunningGuestSupportProcesses() {
+        return listRunningGuestSupportProcesses(new File("/proc"), safeMyPid());
+    }
+
+    static ArrayList<String> listRunningWineProcesses(File procDir, int selfPid) {
+        ArrayList<String> result = new ArrayList<>();
+        for (ProcEntry entry : scanGuestProcesses(procDir, selfPid, false)) {
+            result.add(String.valueOf(entry.pid));
+        }
+        return result;
+    }
+
+    static ArrayList<String> listRunningGuestSupportProcesses(File procDir, int selfPid) {
+        ArrayList<String> result = new ArrayList<>();
+        for (ProcEntry entry : scanGuestProcesses(procDir, selfPid, true)) {
+            result.add(String.valueOf(entry.pid));
+        }
+        return result;
+    }
+
+    static List<ProcEntry> scanGuestProcesses(File procDir, int selfPid, boolean includeSupportDaemons) {
+        ArrayList<ProcEntry> matched = new ArrayList<>();
+        if (procDir == null || !procDir.isDirectory()) return matched;
+
+        String[] allPids = procDir.list(new FilenameFilter() {
+            public boolean accept(File dir, String filename) {
+                if (filename == null || filename.isEmpty() || !Character.isDigit(filename.charAt(0))) {
+                    return false;
+                }
+                for (int i = 1; i < filename.length(); i++) {
+                    if (!Character.isDigit(filename.charAt(i))) return false;
+                }
+                return new File(dir, filename).isDirectory();
             }
         });
-        if (allPids == null) return filteredPids;
+        if (allPids == null) return matched;
 
-        for (int index = 0; index < allPids.length; index++){
-            String data = readStatLine(proc, allPids[index]);
-            String cmdline = readCmdline(proc, allPids[index]);
-            String haystack = data + " " + cmdline;
-            for (String filter : filterList) {
-                if (haystack.contains(filter)) {
-                    filteredPids.add(allPids[index]);
-                    break;
+        for (String pidStr : allPids) {
+            int pid;
+            try {
+                pid = Integer.parseInt(pidStr);
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (pid <= 0 || pid == selfPid) continue;
+
+            String stat = readStatLine(procDir, pidStr);
+            if (!stat.isEmpty() && isDeadOrZombieState(parseStatState(stat))) {
+                continue;
+            }
+
+            String commLower = parseStatComm(stat).toLowerCase(Locale.ROOT);
+            String rawCmdline = readRawCmdline(procDir, pidStr);
+            String argv0Lower = extractArgv0(rawCmdline).toLowerCase(Locale.ROOT);
+            String cmdlineLower = rawCmdline.replace('\0', ' ').toLowerCase(Locale.ROOT);
+            if (commLower.isEmpty() && cmdlineLower.isEmpty()) continue;
+
+            boolean isSubreaper = commLower.startsWith("libsubreaper")
+                    || argv0Lower.equals("libsubreaper.so")
+                    || argv0Lower.endsWith("/libsubreaper.so");
+            boolean isPulseAudio = !isSubreaper && (commLower.contains("pulseaudio")
+                    || argv0Lower.equals("libpulseaudio.so")
+                    || argv0Lower.endsWith("/libpulseaudio.so"));
+
+            if (isSubreaper || isPulseAudio) {
+                if (includeSupportDaemons) {
+                    matched.add(new ProcEntry(pid, isSubreaper, isPulseAudio));
                 }
+                continue;
+            }
+
+            if (isWineGuestMatch(commLower, argv0Lower, cmdlineLower)) {
+                matched.add(new ProcEntry(pid, false, false));
             }
         }
-        return filteredPids;
+        return matched;
+    }
+
+    static char parseStatState(String statLine) {
+        if (statLine == null || statLine.isEmpty()) return '\0';
+        int closeParen = statLine.lastIndexOf(')');
+        if (closeParen < 0) return '\0';
+        for (int i = closeParen + 1; i < statLine.length(); i++) {
+            char c = statLine.charAt(i);
+            if (!Character.isWhitespace(c)) return c;
+        }
+        return '\0';
+    }
+
+    static String parseStatComm(String statLine) {
+        if (statLine == null || statLine.isEmpty()) return "";
+        int openParen = statLine.indexOf('(');
+        int closeParen = statLine.lastIndexOf(')');
+        if (openParen < 0 || closeParen <= openParen) return "";
+        return statLine.substring(openParen + 1, closeParen);
+    }
+
+    static boolean isDeadOrZombieState(char state) {
+        return state == 'Z' || state == 'X' || state == 'x';
+    }
+
+    private static String extractArgv0(String rawCmdline) {
+        if (rawCmdline == null || rawCmdline.isEmpty()) return "";
+        int nul = rawCmdline.indexOf('\0');
+        return nul >= 0 ? rawCmdline.substring(0, nul) : rawCmdline.trim();
+    }
+
+    private static boolean isWineGuestMatch(String commLower, String argv0Lower, String cmdlineLower) {
+        if (commLower.contains("wine") || commLower.contains("exe")) return true;
+        if (cmdlineLower.contains("wine") || cmdlineLower.contains("exe")) return true;
+        if (commLower.equals("box64") || argv0Lower.equals("box64") || argv0Lower.endsWith("/box64")) return true;
+        return commLower.startsWith("fexinterpreter")
+                || commLower.startsWith("fexloader")
+                || argv0Lower.endsWith("/fexinterpreter")
+                || argv0Lower.endsWith("/fexloader");
     }
 
     private static String readStatLine(File proc, String pid) {
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(new File(proc, pid + "/stat"))))) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(new File(proc, pid + "/stat")), StandardCharsets.UTF_8))) {
             String line = br.readLine();
             return line != null ? line : "";
         }
@@ -405,21 +638,25 @@ public abstract class ProcessHelper {
         }
     }
 
-    private static String readCmdline(File proc, String pid) {
-        try (FileInputStream stream =
-                     new FileInputStream(new File(proc, pid + "/cmdline"))) {
-            byte[] buffer = new byte[512];
-            int count = stream.read(buffer);
-            if (count <= 0) return "";
-
-            StringBuilder commandLine = new StringBuilder(count);
-            for (int i = 0; i < count; i++)
-                commandLine.append(buffer[i] == 0 ? ' ' : (char)buffer[i]);
-            return commandLine.toString();
+    private static String readRawCmdline(File proc, String pid) {
+        try (FileInputStream stream = new FileInputStream(new File(proc, pid + "/cmdline"))) {
+            byte[] buffer = new byte[4096];
+            int total = 0;
+            while (total < buffer.length) {
+                int count = stream.read(buffer, total, buffer.length - total);
+                if (count <= 0) break;
+                total += count;
+            }
+            if (total <= 0) return "";
+            return new String(buffer, 0, total, StandardCharsets.UTF_8);
         }
         catch (Exception e) {
             return "";
         }
+    }
+
+    private static String readCmdline(File proc, String pid) {
+        return readRawCmdline(proc, pid).replace('\0', ' ');
     }
 
     public static int getProcessAffinityMask(int pid) {

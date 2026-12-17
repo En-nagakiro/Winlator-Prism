@@ -59,7 +59,13 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
     }
 
     public void stopEnvironmentComponents() {
-        for (EnvironmentComponent environmentComponent : this) environmentComponent.stop();
+        // Teardown in strict LIFO order so guest Wine processes exit cleanly before
+        // audio, native X11, and SysV shared memory servers are destroyed beneath them.
+        for (int i = components.size() - 1; i >= 0; i--) {
+            try {
+                components.get(i).stop();
+            } catch (Throwable ignored) {}
+        }
     }
 
     public void onPause() {

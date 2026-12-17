@@ -20,7 +20,7 @@ import java.util.Locale;
 
 public class WineRegistryEditor implements Closeable {
     private final File file;
-    private final File cloneFile;
+    private File cloneFile = null;
     private boolean modified = false;
     private boolean createKeyIfNotExist = true;
     private int lastParentKeyPosition = 0;
@@ -44,15 +44,31 @@ public class WineRegistryEditor implements Closeable {
 
     public WineRegistryEditor(File file) {
         this.file = file;
-        cloneFile = FileUtils.createTempFile(file.getParentFile(), FileUtils.getBasename(file.getPath()));
+    }
+
+    private File getReadFile() {
+        return cloneFile != null ? cloneFile : file;
+    }
+
+    private boolean ensureCloneFile() {
+        if (cloneFile != null && cloneFile.isFile()) return true;
+        File temp = FileUtils.createTempFile(file.getParentFile(), FileUtils.getBasename(file.getPath()));
         if (!file.isFile()) {
             try {
-                cloneFile.createNewFile();
+                temp.createNewFile();
+                cloneFile = temp;
+                return true;
             } catch (IOException e) {
+                temp.delete();
+                return false;
             }
-        } else if (!FileUtils.copy(file, cloneFile)) {
-            cloneFile.delete();
         }
+        if (FileUtils.copy(file, temp)) {
+            cloneFile = temp;
+            return true;
+        }
+        temp.delete();
+        return false;
     }
 
     private static String escape(String str) {
@@ -70,11 +86,27 @@ public class WineRegistryEditor implements Closeable {
                 (index = line.indexOf('=', index)) != -1;
     }
 
+    private static boolean replaceFile(File src, File dst) {
+        if (src.renameTo(dst)) return true;
+        try {
+            java.nio.file.Files.move(src.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     @Override
     public void close() {
-        if (modified && cloneFile.exists()) {
-            cloneFile.renameTo(file);
-        } else cloneFile.delete();
+        if (cloneFile != null) {
+            if (modified && cloneFile.exists()) {
+                if (!replaceFile(cloneFile, file)) {
+                    cloneFile.delete();
+                }
+            } else {
+                cloneFile.delete();
+            }
+        }
     }
 
     private void resetLastParentKeyPositionIfNeed(String newKey) {
@@ -108,6 +140,7 @@ public class WineRegistryEditor implements Closeable {
     }
 
     private Location createKey(String key) {
+        if (!ensureCloneFile()) return null;
         lastParentKeyPosition = 0;
         Location location = getParentKeyLocation(key);
         boolean success = false;
@@ -151,9 +184,8 @@ public class WineRegistryEditor implements Closeable {
         } catch (IOException e) {
         }
 
-        if (success) {
+        if (success && replaceFile(tempFile, cloneFile)) {
             modified = true;
-            tempFile.renameTo(cloneFile);
             return new Location(offset, totalLength, totalLength);
         } else {
             tempFile.delete();
@@ -217,8 +249,10 @@ public class WineRegistryEditor implements Closeable {
         if (valueLocation == null) return null;
         boolean success = false;
         char[] buffer = new char[valueLocation.length()];
+        File readFile = getReadFile();
+        if (!readFile.isFile()) return null;
 
-        try (BufferedReader reader = new BufferedReader(new FileReader(cloneFile), StreamUtils.BUFFER_SIZE)) {
+        try (BufferedReader reader = new BufferedReader(new FileReader(readFile), StreamUtils.BUFFER_SIZE)) {
             skipFully(reader, valueLocation.start);
             int totalRead = 0;
             while (totalRead < buffer.length) {
@@ -230,6 +264,30 @@ public class WineRegistryEditor implements Closeable {
         } catch (IOException e) {
         }
         return success ? unescape(new String(buffer)) : null;
+    }
+
+    private boolean rawValueMatches(Location valueLocation, String expectedRawValue) {
+        if (valueLocation == null || expectedRawValue == null) return false;
+        if (valueLocation.length() != expectedRawValue.length()) return false;
+        File readFile = getReadFile();
+        if (!readFile.isFile()) return false;
+        char[] buffer = new char[valueLocation.length()];
+        try (BufferedReader reader = new BufferedReader(new FileReader(readFile), StreamUtils.BUFFER_SIZE)) {
+            skipFully(reader, valueLocation.start);
+            int totalRead = 0;
+            while (totalRead < buffer.length) {
+                int read = reader.read(buffer, totalRead, buffer.length - totalRead);
+                if (read <= 0) break;
+                totalRead += read;
+            }
+            if (totalRead != buffer.length) return false;
+            for (int i = 0; i < buffer.length; i++) {
+                if (buffer[i] != expectedRawValue.charAt(i)) return false;
+            }
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private void setRawValue(String key, String name, String value) {
@@ -244,6 +302,10 @@ public class WineRegistryEditor implements Closeable {
         if (keyLocation == null) return;
 
         Location valueLocation = getValueLocation(keyLocation, name);
+        if (valueLocation != null && rawValueMatches(valueLocation, value)) {
+            return;
+        }
+        if (!ensureCloneFile()) return;
         char[] buffer = new char[StreamUtils.BUFFER_SIZE];
         boolean success = false;
 
@@ -274,9 +336,8 @@ public class WineRegistryEditor implements Closeable {
         } catch (IOException e) {
         }
 
-        if (success) {
+        if (success && replaceFile(tempFile, cloneFile)) {
             modified = true;
-            tempFile.renameTo(cloneFile);
         } else tempFile.delete();
     }
 
@@ -310,6 +371,7 @@ public class WineRegistryEditor implements Closeable {
     }
 
     private boolean removeRegion(Location location) {
+        if (!ensureCloneFile()) return false;
         char[] buffer = new char[StreamUtils.BUFFER_SIZE];
         boolean success = false;
 
@@ -338,11 +400,13 @@ public class WineRegistryEditor implements Closeable {
         } catch (IOException e) {
         }
 
-        if (success) {
+        if (success && replaceFile(tempFile, cloneFile)) {
             modified = true;
-            tempFile.renameTo(cloneFile);
-        } else tempFile.delete();
-        return success;
+            return true;
+        } else {
+            tempFile.delete();
+            return false;
+        }
     }
 
     private Location getKeyLocation(String key) {
@@ -350,7 +414,9 @@ public class WineRegistryEditor implements Closeable {
     }
 
     private Location getKeyLocation(String key, boolean keyAsPrefix) {
-        try (BufferedReader reader = new BufferedReader(new FileReader(cloneFile), StreamUtils.BUFFER_SIZE)) {
+        File readFile = getReadFile();
+        if (!readFile.isFile()) return null;
+        try (BufferedReader reader = new BufferedReader(new FileReader(readFile), StreamUtils.BUFFER_SIZE)) {
             int lastIndex = key.lastIndexOf("\\");
             String parentKey = lastParentKeyPosition == 0 && lastIndex != -1 ? "[" + escape(key.substring(0, lastIndex)) : null;
 
@@ -406,7 +472,9 @@ public class WineRegistryEditor implements Closeable {
 
     private Location getValueLocation(Location keyLocation, String name) {
         if (keyLocation.start == keyLocation.end) return null;
-        try (BufferedReader reader = new BufferedReader(new FileReader(cloneFile), StreamUtils.BUFFER_SIZE)) {
+        File readFile = getReadFile();
+        if (!readFile.isFile()) return null;
+        try (BufferedReader reader = new BufferedReader(new FileReader(readFile), StreamUtils.BUFFER_SIZE)) {
             skipFully(reader, keyLocation.start);
             name = name != null ? "\"" + escape(name) + "\"=" : "@=";
             int totalLength = 0;

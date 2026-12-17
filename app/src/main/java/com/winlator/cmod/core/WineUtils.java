@@ -12,11 +12,17 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -303,35 +309,38 @@ public abstract class WineUtils {
         return true;
     }
 
-public static void changeServicesStatus(Container container, String startupSelection) {
-    final String[] services = {
-        "BITS:3", "Eventlog:2", "HTTP:3", "LanmanServer:3", "NDIS:2",
-        "PlugPlay:4", "RpcSs:4", "scardsvr:3", "Schedule:3",
-        "Spooler:3", "StiSvc:3", "TermService:3",
-        "winebus:2", "winehid:2", "Winmgmt:3", "wuauserv:3"
-    };
+    public static void changeServicesStatus(Container container, String startupSelection) {
+        File systemRegFile = new File(container.getRootDir(), ".wine/system.reg");
+        changeServicesStatus(systemRegFile, startupSelection);
+    }
 
-    final String[] aggressiveServices = {
-        "BITS:3", "Eventlog:2", "FontCache:3", "FontCache3.0.0.0:3",
-        "HTTP:3", "LanmanServer:3", "MountMgr:2", "MSIServer:3",
-        "NDIS:2", "nsiproxy:3", "PlugPlay:2", "RpcSs:3",
-        "scardsvr:3", "Schedule:3", "SharedGpuResources:2",
-        "Spooler:3", "StiSvc:3", "TermService:3",
-        "TrkWks:3", "W32Time:3", "winebus:2", "winehid:2", "Winmgmt:3", "wuauserv:3"
-    };
+    static boolean changeServicesStatus(File systemRegFile, String startupSelection) {
+        if (systemRegFile == null || !systemRegFile.isFile()) return false;
 
-    File systemRegFile = new File(container.getRootDir(), ".wine/system.reg");
+        final String[] services = {
+            "BITS:3", "Eventlog:2", "HTTP:3", "LanmanServer:3", "NDIS:2",
+            "PlugPlay:4", "RpcSs:4", "scardsvr:3", "Schedule:3",
+            "Spooler:3", "StiSvc:3", "TermService:3",
+            "winebus:2", "winehid:2", "Winmgmt:3", "wuauserv:3"
+        };
 
-    byte selection = Container.STARTUP_SELECTION_NORMAL;
-    try {
-        selection = Byte.parseByte(startupSelection);
-    } catch (NumberFormatException e) {}
+        final String[] aggressiveServices = {
+            "BITS:3", "Eventlog:2", "FontCache:3", "FontCache3.0.0.0:3",
+            "HTTP:3", "LanmanServer:3", "MountMgr:2", "MSIServer:3",
+            "NDIS:2", "nsiproxy:3", "PlugPlay:2", "RpcSs:3",
+            "scardsvr:3", "Schedule:3", "SharedGpuResources:2",
+            "Spooler:3", "StiSvc:3", "TermService:3",
+            "TrkWks:3", "W32Time:3", "winebus:2", "winehid:2", "Winmgmt:3", "wuauserv:3"
+        };
 
-    try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
-        registryEditor.setCreateKeyIfNotExist(false);
+        byte selection = Container.STARTUP_SELECTION_NORMAL;
+        try {
+            selection = Byte.parseByte(startupSelection);
+        } catch (NumberFormatException e) {}
 
         String[] targetList = (selection == Container.STARTUP_SELECTION_AGGRESSIVE) ? aggressiveServices : services;
-
+        LinkedHashMap<String, Integer> desiredStarts = new LinkedHashMap<>();
+        HashMap<String, String> escapedHeaderToKey = new HashMap<>();
         for (String service : targetList) {
             String name = service.substring(0, service.indexOf(":"));
             int value = Character.getNumericValue(service.charAt(service.length() - 1));
@@ -350,12 +359,60 @@ public static void changeServicesStatus(Container container, String startupSelec
 
             for (String controlSet : new String[]{"CurrentControlSet", "ControlSet001", "ControlSet002"}) {
                 String key = "System\\" + controlSet + "\\Services\\" + name;
-                if (registryEditor.getDwordValue(key, "Start", -1) != value)
-                    registryEditor.setDwordValue(key, "Start", value);
+                desiredStarts.put(key, value);
+                escapedHeaderToKey.put("[" + key.replace("\\", "\\\\") + "]", key);
             }
         }
+
+        // Single-pass scan over system.reg to find only the existing service keys whose Start
+        // DWORD differs from desiredStarts; avoids 48-72 full-file scans when already in sync.
+        LinkedHashMap<String, Integer> updatesNeeded = new LinkedHashMap<>();
+        try (BufferedReader reader = new BufferedReader(new FileReader(systemRegFile), StreamUtils.BUFFER_SIZE)) {
+            String activeKey = null;
+            boolean sawStartInActive = false;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("[")) {
+                    if (activeKey != null && !sawStartInActive) {
+                        updatesNeeded.put(activeKey, desiredStarts.get(activeKey));
+                    }
+                    int closeBracket = line.indexOf(']');
+                    String header = closeBracket > 0 ? line.substring(0, closeBracket + 1) : "";
+                    activeKey = escapedHeaderToKey.get(header);
+                    sawStartInActive = false;
+                } else if (activeKey != null && line.startsWith("\"Start\"=")) {
+                    sawStartInActive = true;
+                    String raw = line.substring("\"Start\"=".length()).trim();
+                    int current = -1;
+                    if (raw.startsWith("dword:")) {
+                        try {
+                            current = Integer.decode("0x" + raw.substring(6));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                    Integer desired = desiredStarts.get(activeKey);
+                    if (desired != null && current != desired) {
+                        updatesNeeded.put(activeKey, desired);
+                    }
+                }
+            }
+            if (activeKey != null && !sawStartInActive) {
+                updatesNeeded.put(activeKey, desiredStarts.get(activeKey));
+            }
+        } catch (IOException e) {
+            // Fall back to full editor reconciliation if streaming scan fails.
+            updatesNeeded.putAll(desiredStarts);
+        }
+
+        if (updatesNeeded.isEmpty()) return false;
+
+        try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
+            registryEditor.setCreateKeyIfNotExist(false);
+            for (Map.Entry<String, Integer> entry : updatesNeeded.entrySet()) {
+                registryEditor.setDwordValue(entry.getKey(), "Start", entry.getValue());
+            }
+        }
+        return true;
     }
-}
 
     /**
      * Configure Wine DirectInput joystick registry keys for all gamepads.

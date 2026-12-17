@@ -9,6 +9,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Runtime audio compatibility helpers for Proton/Wine on Android:
@@ -136,20 +137,97 @@ object WineAudioCompatPatcher {
 
     private val LIBAV_SONAME_REGEX = Regex("""lib(?:avcodec|avformat|avutil|swresample|swscale)\.so\.\d+""")
 
+    private const val STAMP_FILE_REL_PATH = "usr/var/cache/prism-audio-patch-stamps-v1.txt"
+    private val stampLock = Any()
+    private val memoryStamps = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var loadedStampPath: String? = null
+
+    private fun resolveStampFile(imageFs: ImageFs): File =
+        File(imageFs.rootDir, STAMP_FILE_REL_PATH)
+
+    private fun loadStampFileIfNeeded(stampFile: File?) {
+        if (stampFile == null) return
+        val path = stampFile.absolutePath
+        if (loadedStampPath == path) return
+        synchronized(stampLock) {
+            if (loadedStampPath == path) return
+            memoryStamps.clear()
+            if (stampFile.isFile) {
+                runCatching {
+                    stampFile.readLines(StandardCharsets.UTF_8).forEach { line ->
+                        val sep = line.indexOf('=')
+                        if (sep > 0) {
+                            memoryStamps[line.substring(0, sep)] = line.substring(sep + 1)
+                        }
+                    }
+                }
+            }
+            loadedStampPath = path
+        }
+    }
+
+    private fun saveStampFile(stampFile: File?) {
+        if (stampFile == null) return
+        synchronized(stampLock) {
+            runCatching {
+                stampFile.parentFile?.mkdirs()
+                val body = memoryStamps.entries.sortedBy { it.key }
+                    .joinToString("\n") { "${it.key}=${it.value}" }
+                FileUtils.writeString(stampFile, body)
+            }
+        }
+    }
+
+    @JvmStatic
+    internal fun resetStampCacheForTesting() {
+        synchronized(stampLock) {
+            memoryStamps.clear()
+            loadedStampPath = null
+        }
+    }
+
+    /**
+     * Runs [patchFn] on [file] only when its `length|lastModified` signature is not yet recorded
+     * in [stampFile] under [kind]. Avoids re-reading multi-MB Wine DLLs on every launch while
+     * automatically re-checking whenever a Wine build or container DLL is updated.
+     */
+    @JvmStatic
+    fun patchFileWithStamp(
+        file: File?,
+        kind: String,
+        stampFile: File?,
+        patchFn: (File) -> Boolean,
+    ): Boolean {
+        if (file == null || !file.isFile || !file.canRead() || !file.canWrite()) return false
+        loadStampFileIfNeeded(stampFile)
+        val key = "$kind|${file.absolutePath}"
+        val beforeSig = "${file.length()}|${file.lastModified()}"
+        if (memoryStamps[key] == beforeSig) {
+            return false
+        }
+        val patched = patchFn(file)
+        val afterSig = "${file.length()}|${file.lastModified()}"
+        memoryStamps[key] = afterSig
+        saveStampFile(stampFile)
+        return patched
+    }
+
     @JvmStatic
     fun ensureMsacm32FormatSuggestCompatibility(context: Context?, container: Container?, activeWinePath: String?) {
         if (context == null) return
         try {
             val candidates = LinkedHashSet<File>()
+            val imageFs = ImageFs.find(context)
             if (!activeWinePath.isNullOrBlank()) {
                 candidates.add(File(activeWinePath, "lib/wine/i386-windows/msacm32.dll"))
-            }
-            val imageFs = ImageFs.find(context)
-            val optDir = File(imageFs.rootDir, "opt")
-            if (optDir.isDirectory) {
-                optDir.listFiles()?.forEach { wineDir ->
-                    if (wineDir.isDirectory && (wineDir.name.startsWith("proton") || wineDir.name.startsWith("wine"))) {
-                        candidates.add(File(wineDir, "lib/wine/i386-windows/msacm32.dll"))
+            } else {
+                val optDir = File(imageFs.rootDir, "opt")
+                if (optDir.isDirectory) {
+                    optDir.listFiles()?.forEach { wineDir ->
+                        if (wineDir.isDirectory && (wineDir.name.startsWith("proton") || wineDir.name.startsWith("wine"))) {
+                            candidates.add(File(wineDir, "lib/wine/i386-windows/msacm32.dll"))
+                        }
                     }
                 }
             }
@@ -158,8 +236,9 @@ object WineAudioCompatPatcher {
             }
             candidates.add(File(imageFs.rootDir, "${ImageFs.WINEPREFIX}/drive_c/windows/syswow64/msacm32.dll"))
 
+            val stampFile = resolveStampFile(imageFs)
             for (dll in candidates) {
-                if (patchMsacm32File(dll)) {
+                if (patchFileWithStamp(dll, "msacm32_v1", stampFile, ::patchMsacm32File)) {
                     Log.i(TAG, "Applied msacm32 acmFormatSuggest compatibility patches: ${dll.absolutePath}")
                 }
             }
@@ -326,23 +405,24 @@ object WineAudioCompatPatcher {
                 candidates.add(File(wineRoot, "lib/wine/aarch64-windows/quartz.dll"))
             }
 
+            val imageFs = ImageFs.find(context)
             if (!activeWinePath.isNullOrBlank()) {
                 addWineQuartzCandidates(File(activeWinePath))
-            }
-            val imageFs = ImageFs.find(context)
-            val optDir = File(imageFs.rootDir, "opt")
-            if (optDir.isDirectory) {
-                optDir.listFiles()?.forEach { wineDir ->
-                    if (wineDir.isDirectory && (wineDir.name.startsWith("proton") || wineDir.name.startsWith("wine"))) {
-                        addWineQuartzCandidates(wineDir)
+            } else {
+                val optDir = File(imageFs.rootDir, "opt")
+                if (optDir.isDirectory) {
+                    optDir.listFiles()?.forEach { wineDir ->
+                        if (wineDir.isDirectory && (wineDir.name.startsWith("proton") || wineDir.name.startsWith("wine"))) {
+                            addWineQuartzCandidates(wineDir)
+                        }
                     }
                 }
-            }
-            val installedWineDir = imageFs.installedWineDir
-            if (installedWineDir.isDirectory) {
-                installedWineDir.listFiles()?.forEach { wineDir ->
-                    if (wineDir.isDirectory) {
-                        addWineQuartzCandidates(wineDir)
+                val installedWineDir = imageFs.installedWineDir
+                if (installedWineDir.isDirectory) {
+                    installedWineDir.listFiles()?.forEach { wineDir ->
+                        if (wineDir.isDirectory) {
+                            addWineQuartzCandidates(wineDir)
+                        }
                     }
                 }
             }
@@ -353,8 +433,9 @@ object WineAudioCompatPatcher {
             candidates.add(File(imageFs.rootDir, "${ImageFs.WINEPREFIX}/drive_c/windows/syswow64/quartz.dll"))
             candidates.add(File(imageFs.rootDir, "${ImageFs.WINEPREFIX}/drive_c/windows/system32/quartz.dll"))
 
+            val stampFile = resolveStampFile(imageFs)
             for (dll in candidates) {
-                if (patchQuartzFile(dll)) {
+                if (patchFileWithStamp(dll, "quartz_v1", stampFile, ::patchQuartzFile)) {
                     Log.i(TAG, "Applied quartz direct_sound_SetFocusWindow compatibility patch: ${dll.absolutePath}")
                 }
             }

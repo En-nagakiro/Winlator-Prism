@@ -63,6 +63,7 @@ public class FEXCorePresetManager {
             envVars.put("FEX_MULTIBLOCK", "1");
             envVars.put("FEX_DYNAMICL1CACHE", "1");
             envVars.put("FEX_DISABLEL2CACHE", "0");
+            envVars.put("FEX_SMALLTSCSCALE", "1");
         }
         else if (id.equals(FEXCorePreset.EXTREME)) {
             envVars.putAll(getEnvVars(context, FEXCorePreset.PERFORMANCE));
