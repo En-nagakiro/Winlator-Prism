@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -64,14 +63,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,8 +84,6 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ui.PrismAtelierWordmark
 import com.winlator.cmod.ui.atelierPressScale
 import com.winlator.cmod.ui.atelierTopSpecular
-import com.winlator.cmod.ui.prismSpectralBorder
-import com.winlator.cmod.ui.prismSpectralBrush
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinlatorTechnicalStyle
@@ -98,6 +98,157 @@ internal fun resolveInitPhaseStringRes(coreReady: Boolean, progress: Int): Int =
     else -> R.string.prism_init_phase_system
 }
 
+private val CausticPlateTitanium = Color(0xFFF5F5F7)
+private val CausticFacetObsidian = Color(0xFF121418)
+
+private fun buildCausticPaths(
+    sidePx: Float,
+    upperLeftFacet: Path,
+    lowerRightFacet: Path,
+    causticCore: Path
+) {
+    // Map the 108x108 adaptive icon viewport (optical 76-unit safe span centered at 54,54)
+    // directly into the squircle plate so silhouette matches ic_launcher_caustic_foreground.xml.
+    val scale = sidePx / 76f
+    val half = sidePx * 0.5f
+    fun mx(x: Float): Float = (x - 54f) * scale + half
+    fun my(y: Float): Float = (y - 54f) * scale + half
+
+    upperLeftFacet.reset()
+    upperLeftFacet.moveTo(mx(53.91f), my(38.28f))
+    upperLeftFacet.lineTo(mx(50.44f), my(29.44f))
+    upperLeftFacet.quadraticTo(mx(49.44f), my(26.89f), mx(47.69f), my(28.99f))
+    upperLeftFacet.lineTo(mx(27.33f), my(53.31f))
+    upperLeftFacet.quadraticTo(mx(24.84f), my(56.28f), mx(28.05f), my(58.45f))
+    upperLeftFacet.lineTo(mx(49.10f), my(72.74f))
+    upperLeftFacet.quadraticTo(mx(51.04f), my(74.05f), mx(52.33f), my(72.10f))
+    upperLeftFacet.lineTo(mx(53.91f), my(69.72f))
+    upperLeftFacet.lineTo(mx(49.77f), my(59.72f))
+    upperLeftFacet.quadraticTo(mx(49.33f), my(58.67f), mx(48.28f), my(58.23f))
+    upperLeftFacet.lineTo(mx(38.28f), my(54.00f))
+    upperLeftFacet.lineTo(mx(48.28f), my(49.77f))
+    upperLeftFacet.quadraticTo(mx(49.33f), my(49.33f), mx(49.77f), my(48.28f))
+    upperLeftFacet.close()
+
+    lowerRightFacet.reset()
+    lowerRightFacet.moveTo(mx(54.09f), my(69.72f))
+    lowerRightFacet.lineTo(mx(57.56f), my(78.56f))
+    lowerRightFacet.quadraticTo(mx(58.56f), my(81.11f), mx(60.31f), my(79.01f))
+    lowerRightFacet.lineTo(mx(80.67f), my(54.69f))
+    lowerRightFacet.quadraticTo(mx(83.16f), my(51.72f), mx(79.95f), my(49.55f))
+    lowerRightFacet.lineTo(mx(58.90f), my(35.26f))
+    lowerRightFacet.quadraticTo(mx(56.96f), my(33.95f), mx(55.67f), my(35.90f))
+    lowerRightFacet.lineTo(mx(54.09f), my(38.28f))
+    lowerRightFacet.lineTo(mx(58.23f), my(48.28f))
+    lowerRightFacet.quadraticTo(mx(58.67f), my(49.33f), mx(59.72f), my(49.77f))
+    lowerRightFacet.lineTo(mx(69.72f), my(54.00f))
+    lowerRightFacet.lineTo(mx(59.72f), my(58.23f))
+    lowerRightFacet.quadraticTo(mx(58.67f), my(58.67f), mx(58.23f), my(59.72f))
+    lowerRightFacet.close()
+
+    causticCore.reset()
+    causticCore.moveTo(mx(54.00f), my(38.28f))
+    causticCore.lineTo(mx(58.23f), my(48.28f))
+    causticCore.quadraticTo(mx(58.67f), my(49.33f), mx(59.72f), my(49.77f))
+    causticCore.lineTo(mx(69.72f), my(54.00f))
+    causticCore.lineTo(mx(59.72f), my(58.23f))
+    causticCore.quadraticTo(mx(58.67f), my(58.67f), mx(58.23f), my(59.72f))
+    causticCore.lineTo(mx(54.00f), my(69.72f))
+    causticCore.lineTo(mx(49.77f), my(59.72f))
+    causticCore.quadraticTo(mx(49.33f), my(58.67f), mx(48.28f), my(58.23f))
+    causticCore.lineTo(mx(38.28f), my(54.00f))
+    causticCore.lineTo(mx(48.28f), my(49.77f))
+    causticCore.quadraticTo(mx(49.33f), my(49.33f), mx(49.77f), my(48.28f))
+    causticCore.close()
+}
+
+/**
+ * Pure vector animated dual-facet Caustic emblem matching the flat Titanium/Obsidian launcher icon.
+ * Two interlocking obsidian facets converge into place on entry, breathe subtly along the caustic
+ * seam during extraction, and lock flush into the static icon silhouette once ready.
+ */
+@Composable
+internal fun CausticDualFacetInitEmblem(
+    converged: Boolean,
+    ready: Boolean,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val entranceSeparation by animateFloatAsState(
+        targetValue = if (converged || reducedMotion) 0f else 1f,
+        animationSpec = WinZMotion.springSmooth(),
+        label = "causticFacetSeparation"
+    )
+    val entranceRotation by animateFloatAsState(
+        targetValue = if (converged || reducedMotion) 0f else -14f,
+        animationSpec = WinZMotion.springSmooth(),
+        label = "causticFacetRotation"
+    )
+    val liveWeight by animateFloatAsState(
+        targetValue = if (converged && !ready && !reducedMotion) 1f else 0f,
+        animationSpec = WinZMotion.springSnappy(),
+        label = "causticLiveWeight"
+    )
+    val breathe: Float = if (reducedMotion || ready) {
+        0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "causticFacetBreathe")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = WinZMotion.AppleStandardEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "causticAperturePhase"
+        ).value
+    }
+
+    val upperLeftFacet = remember { Path() }
+    val lowerRightFacet = remember { Path() }
+    val causticCore = remember { Path() }
+    val cachedSidePx = remember { floatArrayOf(-1f) }
+
+    Canvas(
+        modifier = modifier
+            .background(CausticPlateTitanium)
+            .semantics { contentDescription = "Winlator Prism" }
+    ) {
+        val side = size.minDimension
+        if (side <= 0f) return@Canvas
+        if (cachedSidePx[0] != side) {
+            cachedSidePx[0] = side
+            buildCausticPaths(side, upperLeftFacet, lowerRightFacet, causticCore)
+        }
+
+        val gapFraction = entranceSeparation * 0.16f + liveWeight * breathe * 0.018f
+        val dx = gapFraction * side
+        val dy = dx * 0.25f
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+
+        rotate(degrees = entranceRotation, pivot = center) {
+            if (liveWeight > 0.01f) {
+                val focus = 1f - breathe
+                drawPath(
+                    path = causticCore,
+                    color = CausticFacetObsidian.copy(alpha = liveWeight * (0.035f + 0.075f * focus))
+                )
+                drawPath(
+                    path = causticCore,
+                    color = CausticFacetObsidian.copy(alpha = liveWeight * (0.08f + 0.14f * focus)),
+                    style = Stroke(width = 0.85.dp.toPx(), join = StrokeJoin.Miter)
+                )
+            }
+            translate(left = -dx, top = -dy) {
+                drawPath(path = upperLeftFacet, color = CausticFacetObsidian)
+            }
+            translate(left = dx, top = dy) {
+                drawPath(path = lowerRightFacet, color = CausticFacetObsidian)
+            }
+        }
+    }
+}
+
 /**
  * Optical Prism caustic orbital ring used during first-launch initialization and ImageFS unpack.
  * Renders cleanly at 90/120/144Hz via GPU Canvas with zero layout thrash, and degrades cleanly
@@ -110,6 +261,7 @@ fun PrismOrbitalProgressRing(
     modifier: Modifier = Modifier,
     ringSize: Dp = 112.dp,
     strokeWidth: Dp = 3.5.dp,
+    monochromeCaustic: Boolean = false,
     centerContent: @Composable () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
@@ -154,11 +306,19 @@ fun PrismOrbitalProgressRing(
     }
 
     val trackColor = tokens.segmentedTrackColor.copy(alpha = if (tokens.isLight) 0.9f else 0.75f)
-    val spectralColors = if (tokens.isProTitanium) {
-        tokens.prismSpectralColors
-    } else {
-        val primary = MaterialTheme.colorScheme.primary
-        listOf(primary.copy(alpha = 0.95f), primary.copy(alpha = 0.45f), primary.copy(alpha = 0.95f))
+    val useMonochrome = monochromeCaustic && tokens.isProTitanium
+    val monochromeInk = if (tokens.isLight) CausticFacetObsidian else CausticPlateTitanium
+    val spectralColors = when {
+        useMonochrome -> listOf(
+            monochromeInk.copy(alpha = 0.96f),
+            monochromeInk.copy(alpha = if (tokens.isLight) 0.44f else 0.56f),
+            monochromeInk.copy(alpha = 0.96f)
+        )
+        tokens.isProTitanium -> tokens.prismSpectralColors
+        else -> {
+            val primary = MaterialTheme.colorScheme.primary
+            listOf(primary.copy(alpha = 0.95f), primary.copy(alpha = 0.45f), primary.copy(alpha = 0.95f))
+        }
     }
     val readyColor = tokens.statusGreen
 
@@ -181,6 +341,11 @@ fun PrismOrbitalProgressRing(
             // Subtle breathing optical caustic aura
             val auraColors = if (ready) {
                 listOf(readyColor.copy(alpha = 0.16f), Color.Transparent)
+            } else if (useMonochrome) {
+                listOf(
+                    monochromeInk.copy(alpha = (if (tokens.isLight) 0.08f else 0.12f) * ambientPulse),
+                    Color.Transparent
+                )
             } else {
                 listOf(
                     spectralColors.first().copy(alpha = 0.16f * ambientPulse),
@@ -229,13 +394,23 @@ fun PrismOrbitalProgressRing(
                 }
             }
 
-            // Primary progress arc (spectral refraction while working, crisp Apple green on ready)
+            // Primary progress arc (monochrome caustic or spectral refraction while working, green on ready)
             val sweep = (smoothProgress * 360f).coerceAtLeast(if (ready) 360f else 18f)
             if (ready) {
                 drawArc(
                     color = readyColor,
                     startAngle = -90f,
                     sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            } else if (useMonochrome) {
+                drawArc(
+                    color = monochromeInk.copy(alpha = 0.92f),
+                    startAngle = -90f,
+                    sweepAngle = sweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
@@ -276,6 +451,7 @@ internal fun PrismFirstLaunchInitScreen(
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
 
     var stageEmblem by remember { mutableStateOf(reducedMotion) }
+    var stageFacetLock by remember { mutableStateOf(reducedMotion) }
     var stageTitle by remember { mutableStateOf(reducedMotion) }
     var stageProgress by remember { mutableStateOf(reducedMotion) }
     var stageAction by remember { mutableStateOf(reducedMotion) }
@@ -283,16 +459,19 @@ internal fun PrismFirstLaunchInitScreen(
     LaunchedEffect(reducedMotion) {
         if (reducedMotion) {
             stageEmblem = true
+            stageFacetLock = true
             stageTitle = true
             stageProgress = true
             stageAction = true
         } else {
             stageEmblem = true
-            delay(180L)
+            delay(110L)
+            stageFacetLock = true
+            delay(110L)
             stageTitle = true
-            delay(220L)
+            delay(200L)
             stageProgress = true
-            delay(360L)
+            delay(340L)
             stageAction = true
         }
     }
@@ -331,8 +510,15 @@ internal fun PrismFirstLaunchInitScreen(
     )
 
     val phaseRes = resolveInitPhaseStringRes(coreReady, rawProgress)
+    val causticInk = if (tokens.isLight) CausticFacetObsidian else CausticPlateTitanium
     val horizonBrush = if (tokens.isProTitanium) {
-        prismSpectralBrush(tokens, alpha = 0.90f)
+        Brush.horizontalGradient(
+            listOf(
+                Color.Transparent,
+                causticInk.copy(alpha = if (tokens.isLight) 0.28f else 0.36f),
+                Color.Transparent
+            )
+        )
     } else {
         Brush.horizontalGradient(
             listOf(
@@ -364,6 +550,7 @@ internal fun PrismFirstLaunchInitScreen(
                     ready = coreReady,
                     ringSize = if (landscape) 104.dp else 124.dp,
                     strokeWidth = 3.5.dp,
+                    monochromeCaustic = true,
                     modifier = Modifier.graphicsLayer {
                         alpha = emblemAlpha
                         scaleX = emblemScale
@@ -372,15 +559,20 @@ internal fun PrismFirstLaunchInitScreen(
                 ) {
                     val iconSize = if (landscape) 62.dp else 72.dp
                     val iconShape = RoundedCornerShape(if (landscape) 17.dp else 20.dp)
+                    val plateBorderColor = if (tokens.isLight) {
+                        CausticFacetObsidian.copy(alpha = 0.12f)
+                    } else {
+                        Color.White.copy(alpha = 0.20f)
+                    }
                     Box(contentAlignment = Alignment.BottomEnd) {
-                        Image(
-                            painter = painterResource(R.drawable.winlator_launcher_full),
-                            contentDescription = "Winlator Prism",
-                            contentScale = ContentScale.Crop,
+                        CausticDualFacetInitEmblem(
+                            converged = stageFacetLock,
+                            ready = coreReady,
+                            reducedMotion = reducedMotion,
                             modifier = Modifier
                                 .size(iconSize)
                                 .clip(iconShape)
-                                .border(0.75.dp, tokens.cardBorderColor, iconShape)
+                                .border(0.75.dp, plateBorderColor, iconShape)
                         )
                         androidx.compose.animation.AnimatedVisibility(
                             visible = coreReady,
@@ -507,7 +699,12 @@ internal fun PrismFirstLaunchInitScreen(
                                             brush = if (coreReady) {
                                                 Brush.horizontalGradient(listOf(tokens.statusGreen, tokens.statusGreen))
                                             } else if (tokens.isProTitanium) {
-                                                prismSpectralBrush(tokens, alpha = 0.95f)
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        causticInk.copy(alpha = 0.84f),
+                                                        causticInk
+                                                    )
+                                                )
                                             } else {
                                                 Brush.horizontalGradient(
                                                     listOf(
@@ -537,14 +734,7 @@ internal fun PrismFirstLaunchInitScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .atelierPressScale(ctaInteraction, pressedScale = 0.97f)
-                            .then(
-                                if (tokens.isProTitanium) {
-                                    Modifier.prismSpectralBorder(shape = CircleShape, width = 1.dp, alpha = 0.92f)
-                                } else {
-                                    Modifier
-                                }
-                            ),
+                            .atelierPressScale(ctaInteraction, pressedScale = 0.97f),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,

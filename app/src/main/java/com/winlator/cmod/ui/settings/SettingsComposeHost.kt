@@ -243,10 +243,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     AppLanguagePreference()
                     InsetGroupDivider()
                     DefaultStartPagePreference()
-                    GroupDivider()
-                    ToggleRow(uiStr(R.string.ui_animated_artwork), com.winlator.cmod.ui.library.rememberArtworkMotionEnabled()) {
-                        callbacks.onBooleanChanged("animated_artwork", it)
-                    }
                     InsetGroupDivider()
                     GroupedNavRow(Icons.Outlined.Storefront, "Steam", null) {
                         context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))

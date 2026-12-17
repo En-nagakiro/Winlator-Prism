@@ -4,5 +4,5 @@
         android:width="108dp"
         android:height="108dp"
         android:gravity="center"
-        android:drawable="@drawable/winlator_launcher_full" />
+        android:drawable="@drawable/ic_launcher_caustic_foreground" />
 </layer-list>

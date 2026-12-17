@@ -1,6 +1,5 @@
 package com.winlator.cmod.ui.library
 
-import android.content.SharedPreferences
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -16,8 +15,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.preference.PreferenceManager
 
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
@@ -26,8 +23,8 @@ import kotlin.math.sin
 
 // Slow breathing/zoom motion adapted from teldommm/WinLite for the detail
 // header and the selected landscape cover. Existing image paths, crop and
-// offline fallback are unchanged. The lifecycle pauses the clock when hidden;
-// the Library settings switch can disable motion entirely.
+// offline fallback are unchanged. The lifecycle pauses the clock when hidden
+// and respects Android's Remove Animations setting.
 
 // True where artwork may animate at all. Default false so a screen that never provides it stays still.
 internal val LocalArtworkMotion = staticCompositionLocalOf { false }
@@ -35,22 +32,9 @@ internal val LocalArtworkMotion = staticCompositionLocalOf { false }
 // True while motion is allowed but the screen is not visible: the clock stops, the frame stays.
 internal val LocalArtworkMotionPaused = compositionLocalOf { false }
 
-// Observe preference changes so an already-composed screen updates immediately.
 @Composable
 internal fun rememberArtworkMotionEnabled(): Boolean {
-    val context = LocalContext.current
-    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context.applicationContext) }
-    var enabled by remember { mutableStateOf(prefs.getBoolean("animated_artwork", true)) }
-    DisposableEffect(prefs) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
-            if (key == "animated_artwork") {
-                enabled = changed.getBoolean("animated_artwork", true)
-            }
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    return enabled
+    return !com.winlator.cmod.ui.theme.rememberReducedMotion()
 }
 
 /**

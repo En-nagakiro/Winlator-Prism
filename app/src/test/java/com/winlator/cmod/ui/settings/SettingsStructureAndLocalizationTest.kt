@@ -40,6 +40,8 @@ class SettingsStructureAndLocalizationTest {
         assertFalse("Global presets block must be removed from Settings", settingsSrc.contains("R.string.ui_presets"))
         assertFalse("Cursor speed must be moved out of Settings", settingsSrc.contains("R.string.ui_cursor_speed"))
         assertFalse("External pointer capture must be moved out of Settings", settingsSrc.contains("R.string.ui_capture_external_pointer"))
+        assertFalse("Animated artwork toggle must be removed from Settings", settingsSrc.contains("R.string.ui_animated_artwork"))
+        assertFalse("Animated artwork pref key must be removed from Settings", settingsSrc.contains("\"animated_artwork\""))
         assertTrue("Expert mode switch must remain in Settings", settingsSrc.contains("R.string.prism_expert_mode_title"))
 
         val controlsSrc = repoFile("app/src/main/java/com/winlator/cmod/ui/inputcontrols/InputControlsComposeHost.kt").readText()
@@ -65,5 +67,19 @@ class SettingsStructureAndLocalizationTest {
         assertFalse("Advanced subtitle should not mention stale XServer: $advSub", advSub.contains("XServer"))
         assertFalse("Advanced subtitle should not mention removed 转译预设: $advSub", advSub.contains("转译预设"))
         assertTrue("Advanced subtitle should mention 专家模式: $advSub", advSub.contains("专家模式"))
+    }
+
+    @Test
+    fun causticFlatVectorLauncherIconAndInitEmblemAreWired() {
+        val bgXml = repoFile("app/src/main/res/values/ic_launcher_background.xml").readText()
+        assertTrue("Adaptive icon background should be Titanium White #F5F5F7", bgXml.contains("#F5F5F7"))
+
+        val adaptiveXml = repoFile("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").readText()
+        assertTrue("Adaptive icon should use caustic foreground vector", adaptiveXml.contains("@drawable/ic_launcher_caustic_foreground"))
+        assertTrue("Adaptive icon should provide Android 13+ monochrome layer", adaptiveXml.contains("@drawable/ic_launcher_caustic_monochrome"))
+
+        val initUi = repoFile("app/src/main/java/com/winlator/cmod/ui/onboarding/PrismFirstLaunchInitUi.kt").readText()
+        assertTrue("First-launch init screen should animate CausticDualFacetInitEmblem", initUi.contains("CausticDualFacetInitEmblem("))
+        assertTrue("First-launch init screen should use monochrome Caustic orbital ring", initUi.contains("monochromeCaustic = true"))
     }
 }
