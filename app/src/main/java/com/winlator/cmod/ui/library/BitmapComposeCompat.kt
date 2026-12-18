@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -156,14 +157,22 @@ internal fun LibraryRoot(
     val filter = if (selectedFilter == LibraryFilter.Steam) LibraryFilter.All else selectedFilter
     val context = LocalContext.current
     val storePrefs = remember(context) { context.getSharedPreferences("library_compose_state", 0) }
-    var storeMask by rememberSaveable { mutableStateOf(storePrefs.getInt("store-mask", 3)) }
+    var storeMask by rememberSaveable { mutableStateOf(storePrefs.getInt("store-mask", 7)) }
     val changeStores: (Int) -> Unit = { mask -> storeMask = mask; storePrefs.edit().putInt("store-mask", mask).apply() }
     LaunchedEffect(Unit) {
-        if ((storeMask and 3) != storeMask) changeStores((storeMask and 3).takeIf { it != 0 } ?: 3)
-        storePrefs.edit().putInt("store-mask-version", 4).apply()
+        val version = storePrefs.getInt("store-mask-version", 0)
+        var mask = storeMask and 7
+        if (version < 5) {
+            val oldMask = storeMask and 3
+            mask = if (oldMask == 0 || oldMask == 3) 7 else oldMask
+            changeStores(mask)
+        } else if (mask != storeMask) {
+            changeStores(mask.takeIf { it != 0 } ?: 7)
+        }
+        storePrefs.edit().putInt("store-mask-version", 5).apply()
         if (filterName == LibraryFilter.Steam.name) {
             filterName = LibraryFilter.All.name
-            changeStores(if (steamFilterAvailable) 2 else 3)
+            changeStores(if (steamFilterAvailable) 2 else 7)
         }
     }
     val visible = remember(items, filter, query, storeMask) {
@@ -207,7 +216,8 @@ internal fun LibraryRoot(
                 LibraryAddGamesChoice(
                     label = "Steam",
                     subtitle = uiStr(R.string.steam_ui_account_downloads),
-                    icon = Icons.Outlined.Storefront
+                    icon = Icons.Outlined.Storefront,
+                    iconPainter = painterResource(R.drawable.ic_steam)
                 ) {
                     showAddGames.value = false
                     activity?.let { host ->
@@ -215,6 +225,22 @@ internal fun LibraryRoot(
                             com.winlator.cmod.steam.SteamActivity::class.java
                         } else {
                             com.winlator.cmod.steam.StoreSettingsActivity::class.java
+                        }
+                        host.startActivity(Intent(host, target))
+                    }
+                }
+                LibraryAddGamesChoice(
+                    label = uiStr(R.string.epic_store_name),
+                    subtitle = uiStr(R.string.epic_settings_entry_subtitle),
+                    icon = Icons.Outlined.Storefront,
+                    iconPainter = painterResource(R.drawable.ic_epic)
+                ) {
+                    showAddGames.value = false
+                    activity?.let { host ->
+                        val target = if (com.winlator.cmod.epic.EpicSettings.enabled(host)) {
+                            com.winlator.cmod.epic.EpicActivity::class.java
+                        } else {
+                            com.winlator.cmod.epic.EpicSettingsActivity::class.java
                         }
                         host.startActivity(Intent(host, target))
                     }
@@ -581,7 +607,7 @@ private fun PortraitHeroCinemaStage(
         bitmap = posterBmp ?: iconBmp
     )
     val glowAlpha = ambientGlowAlpha(isLightTheme = isLight)
-    val isLocal = !item.shortcutPath.startsWith("steam://")
+    val isLocal = !isStoreRemotePath(item.shortcutPath)
 
     Box(
         modifier = Modifier
@@ -1079,9 +1105,9 @@ private fun PrismEmptyLibraryQuickStart(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Outlined.Storefront,
-                                null,
-                                Modifier.size(16.dp),
+                                painter = painterResource(R.drawable.ic_stores_steam_epic),
+                                contentDescription = null,
+                                modifier = Modifier.width(26.dp).height(13.dp),
                                 tint = if (tokens.isProTitanium) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.width(6.dp))
@@ -1167,6 +1193,7 @@ private fun LibraryAddGamesChoice(
     label: String,
     subtitle: String,
     icon: ImageVector,
+    iconPainter: Painter? = null,
     onClick: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
@@ -1181,7 +1208,24 @@ private fun LibraryAddGamesChoice(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AtelierIconBadge(icon = icon, active = !tokens.isProTitanium)
+            if (iconPainter != null) {
+                val active = !tokens.isProTitanium
+                val bg = if (active) tokens.iconBadgeActiveBg else tokens.iconBadgeIdleBg
+                val tint = if (active) tokens.iconBadgeActiveFg else tokens.iconBadgeIdleFg
+                Surface(
+                    modifier = Modifier.size(36.dp),
+                    shape = RoundedCornerShape(if (tokens.isProTitanium) 9.dp else 10.dp),
+                    color = bg,
+                    border = if (tokens.isProTitanium) BorderStroke(0.5.dp, tokens.cardBorderColor) else null,
+                    tonalElevation = 0.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(iconPainter, null, Modifier.size(20.dp), tint = tint)
+                    }
+                }
+            } else {
+                AtelierIconBadge(icon = icon, active = !tokens.isProTitanium)
+            }
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1201,8 +1245,9 @@ private fun LibraryAddGamesChoice(
 private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
     val tokens = LocalPrismVisualTokens.current
     val steam = item.shortcutPath.startsWith("steam://")
+    val epic = item.shortcutPath.startsWith("epic://")
     val color = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
-    if (!steam) {
+    if (!steam && !epic) {
         val text = buildString {
             append(item.containerName)
             val res = formatCompactScreenSize(item.screenSize)
@@ -1234,13 +1279,13 @@ private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_steam),
+                    painterResource(if (epic) R.drawable.ic_epic else R.drawable.ic_steam),
                     null,
                     Modifier.size(14.dp),
                     tint = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Steam",
+                    if (epic) "Epic Games" else "Steam",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1319,7 +1364,12 @@ private fun LibraryFilters(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(Icons.Outlined.Storefront, null, Modifier.size(15.dp), tint = accentTint)
+                    Icon(
+                        painterResource(R.drawable.ic_stores_steam_epic),
+                        null,
+                        Modifier.width(24.dp).height(12.dp),
+                        tint = accentTint
+                    )
                     Text(
                         uiStr(R.string.steam_ui_stores),
                         fontSize = 12.sp,
@@ -1339,10 +1389,10 @@ private fun LibraryFilters(
             ) {
                 DropdownMenuItem(
                     text = { Text(uiStr(R.string.gog_all_stores)) },
-                    leadingIcon = { Checkbox(mask == 3, null) },
-                    onClick = { stores(if (mask == 3) 0 else 3) }
+                    leadingIcon = { Checkbox(mask == 7, null) },
+                    onClick = { stores(if (mask == 7) 0 else 7) }
                 )
-                listOf(1 to uiStr(R.string.gog_local_games), 2 to "Steam").forEach { (bit, name) ->
+                listOf(1 to uiStr(R.string.gog_local_games), 2 to "Steam", 4 to uiStr(R.string.epic_store_name)).forEach { (bit, name) ->
                     DropdownMenuItem(
                         text = { Text(name) },
                         leadingIcon = { Checkbox(mask and bit != 0, null) },
@@ -1360,12 +1410,30 @@ private fun LibraryFilters(
                 )
                 DropdownMenuItem(
                     text = { Text("Steam") },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_steam), null, Modifier.size(18.dp))
+                    },
                     onClick = {
                         expanded = false
                         val target = if (com.winlator.cmod.steam.SteamSettings.enabled(context)) {
                             com.winlator.cmod.steam.SteamActivity::class.java
                         } else {
                             com.winlator.cmod.steam.StoreSettingsActivity::class.java
+                        }
+                        context.startActivity(Intent(context, target))
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("${uiStr(R.string.epic_store_name)} · ${uiStr(R.string.epic_experimental_badge)}") },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_epic), null, Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        expanded = false
+                        val target = if (com.winlator.cmod.epic.EpicSettings.enabled(context)) {
+                            com.winlator.cmod.epic.EpicActivity::class.java
+                        } else {
+                            com.winlator.cmod.epic.EpicSettingsActivity::class.java
                         }
                         context.startActivity(Intent(context, target))
                     }
@@ -1843,7 +1911,7 @@ internal fun LibraryItemMenuCompat(
                     cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT)
                 }
             }
-            val isLocalShortcut = !item.shortcutPath.startsWith("steam://")
+            val isLocalShortcut = !isStoreRemotePath(item.shortcutPath)
             if (isLocalShortcut) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

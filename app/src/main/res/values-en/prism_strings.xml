@@ -155,7 +155,7 @@
     <string name="prism_nav_controls_short">Controls</string>
     <string name="prism_nav_settings_short">Settings</string>
     <string name="prism_lib_add_games_title">Add Games</string>
-    <string name="prism_lib_stores_sub">Steam · GOG · itch.io</string>
+    <string name="prism_lib_stores_sub">Steam · Epic Games</string>
     <string name="prism_lib_file_manager_sub">Scan local folders for .exe games</string>
     <string name="prism_lib_filter_all">All</string>
     <string name="prism_lib_filter_favorites">Favorites</string>

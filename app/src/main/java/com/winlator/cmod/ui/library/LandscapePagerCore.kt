@@ -249,7 +249,7 @@ internal fun LandscapePagerCore(
     val stageBase = if (!tokens.isLight) tokens.heroScrimBase else Color.Black
     val stageInk = Color(0xFFF5F5F7)
     val legacyStageAccent = if (!tokens.isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-    val isLocal = !item.shortcutPath.startsWith("steam://")
+    val isLocal = !isStoreRemotePath(item.shortcutPath)
 
     Box(
         modifier = Modifier

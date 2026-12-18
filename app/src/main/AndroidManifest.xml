@@ -43,6 +43,9 @@
         <activity android:name=".steam.StoreSettingsActivity" android:screenOrientation="user" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <activity android:name=".steam.SteamActivity" android:screenOrientation="user" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <service android:name=".steam.SteamService" android:foregroundServiceType="dataSync" android:exported="false" />
+        <activity android:name=".epic.EpicSettingsActivity" android:screenOrientation="user" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" android:exported="false" />
+        <activity android:name=".epic.EpicActivity" android:screenOrientation="user" android:theme="@style/AppThemeFullscreen" android:windowSoftInputMode="adjustResize" android:exported="false" />
+        <service android:name=".epic.EpicDownloadService" android:foregroundServiceType="dataSync" android:exported="false" />
 
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

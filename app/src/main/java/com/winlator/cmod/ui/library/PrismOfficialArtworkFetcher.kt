@@ -54,6 +54,7 @@ object PrismOfficialArtworkFetcher {
 
     const val SOURCE_OFFICIAL_STEAM = "official_steam"
     const val SOURCE_OFFICIAL_GOG = "official_gog"
+    const val SOURCE_OFFICIAL_EPIC = "official_epic"
     const val SOURCE_STEAMGRID_FALLBACK = "steamgrid_fallback"
     const val SOURCE_STEAMGRID_NETWORK_FALLBACK = "steamgrid_network_fallback"
     const val SOURCE_STEAMGRID_PRESERVED = "steamgrid_preserved"
@@ -63,6 +64,7 @@ object PrismOfficialArtworkFetcher {
     private val AUTO_GENERATED_SOURCES = setOf(
         SOURCE_OFFICIAL_STEAM,
         SOURCE_OFFICIAL_GOG,
+        SOURCE_OFFICIAL_EPIC,
         SOURCE_STEAMGRID_FALLBACK,
         SOURCE_STEAMGRID_NETWORK_FALLBACK,
         SOURCE_THEGAMESDB_FALLBACK
@@ -557,6 +559,7 @@ object PrismOfficialArtworkFetcher {
         val appContext = context.applicationContext
         val explicitSteamId = shortcut.getExtra("steamAppId").trim().toIntOrNull()?.takeIf(::isValidSteamAppId)
         val gogGameId = shortcut.getExtra("gogGameId").trim().takeIf { it.isNotEmpty() }
+        val epicAppName = shortcut.getExtra("epicAppName").trim().takeIf { it.isNotEmpty() }
         val identity = buildShortcutIdentity(shortcut.name, shortcut.path, explicitSteamId)
 
         // If the shortcut explicitly belongs to GOG and already has official GOG cached artwork, reuse it first
@@ -566,6 +569,19 @@ object PrismOfficialArtworkFetcher {
             if (gogArt.isFile && gogArt.length() > 0L && copyBitmapAsPngAtomic(gogArt, destFile)) {
                 markOfficialSaved(appContext, kind, cacheKey, destFile, SOURCE_OFFICIAL_GOG, identity)
                 return OfficialFetchOutcome.DOWNLOADED_OFFICIAL
+            }
+        }
+
+        if (explicitSteamId == null && epicAppName != null) {
+            val game = com.winlator.cmod.epic.EpicSession.state.value.games.firstOrNull { it.appName == epicAppName }
+                ?: com.winlator.cmod.epic.EpicGames.loadCachedGames(appContext).firstOrNull { it.appName == epicAppName }
+            if (game != null) {
+                com.winlator.cmod.epic.EpicGames.ensureArtwork(appContext, game)
+                val epicArt = com.winlator.cmod.epic.EpicGames.artworkFile(appContext, epicAppName, cover = kind == ArtworkKind.COVER)
+                if (epicArt.isFile && epicArt.length() > 0L && copyBitmapAsPngAtomic(epicArt, destFile)) {
+                    markOfficialSaved(appContext, kind, cacheKey, destFile, SOURCE_OFFICIAL_EPIC, identity)
+                    return OfficialFetchOutcome.DOWNLOADED_OFFICIAL
+                }
             }
         }
 

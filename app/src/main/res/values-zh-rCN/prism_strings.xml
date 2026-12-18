@@ -155,7 +155,7 @@
     <string name="prism_nav_controls_short">控制</string>
     <string name="prism_nav_settings_short">设置</string>
     <string name="prism_lib_add_games_title">添加游戏</string>
-    <string name="prism_lib_stores_sub">Steam · GOG · itch.io</string>
+    <string name="prism_lib_stores_sub">Steam · Epic Games</string>
     <string name="prism_lib_file_manager_sub">从本地目录扫描 .exe 添加游戏</string>
     <string name="prism_lib_filter_all">全部</string>
     <string name="prism_lib_filter_favorites">收藏</string>

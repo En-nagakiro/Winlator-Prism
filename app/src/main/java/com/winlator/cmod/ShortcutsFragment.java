@@ -685,7 +685,8 @@ public class ShortcutsFragment extends Fragment {
                         shortcut.container != null ? shortcut.container.getWineVersion() : null,
                         shortcut.getUseDisplayX() ? "DisplayX" : shortcut.getRendererNative() ? "EGL" : "Vulkan",
                         com.winlator.cmod.steam.SteamLibrary.shortcutAppId(shortcut),
-                        screenSize, frameGenBadge, controlBadge, lastAvgFps));
+                        screenSize, frameGenBadge, controlBadge, lastAvgFps,
+                        shortcut.getExtra("epicAppName").trim().isEmpty() ? null : shortcut.getExtra("epicAppName").trim()));
             }
             libraryHandler.post(() -> {
                 if (isAdded() && libraryController != null && generation == libraryModelGeneration.get()) libraryController.setItems(items);

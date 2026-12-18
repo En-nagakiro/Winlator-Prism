@@ -80,7 +80,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -244,8 +246,16 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     InsetGroupDivider()
                     DefaultStartPagePreference()
                     InsetGroupDivider()
-                    GroupedNavRow(Icons.Outlined.Storefront, "Steam", null) {
+                    GroupedNavRow(painterResource(R.drawable.ic_steam), "Steam", null) {
                         context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))
+                    }
+                    InsetGroupDivider()
+                    GroupedNavRow(
+                        painterResource(R.drawable.ic_epic),
+                        uiStr(R.string.epic_title),
+                        uiStr(R.string.epic_settings_entry_subtitle)
+                    ) {
+                        context.startActivity(Intent(context, com.winlator.cmod.epic.EpicSettingsActivity::class.java))
                     }
                     InsetGroupDivider()
                     GitHubMirrorPreference()
@@ -629,6 +639,45 @@ private fun GroupedNavRow(
     trailingRotation: Float = 0f,
     onClick: () -> Unit
 ) {
+    GroupedNavRowContent(
+        iconContent = { SmallIcon(icon, emphasized = emphasizedIcon) },
+        title = title,
+        subtitle = subtitle,
+        trailingIcon = trailingIcon,
+        trailingRotation = trailingRotation,
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun GroupedNavRow(
+    icon: Painter,
+    title: String,
+    subtitle: String?,
+    trailingIcon: ImageVector = Icons.Outlined.ChevronRight,
+    emphasizedIcon: Boolean = false,
+    trailingRotation: Float = 0f,
+    onClick: () -> Unit
+) {
+    GroupedNavRowContent(
+        iconContent = { SmallIcon(icon, emphasized = emphasizedIcon) },
+        title = title,
+        subtitle = subtitle,
+        trailingIcon = trailingIcon,
+        trailingRotation = trailingRotation,
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun GroupedNavRowContent(
+    iconContent: @Composable () -> Unit,
+    title: String,
+    subtitle: String?,
+    trailingIcon: ImageVector,
+    trailingRotation: Float,
+    onClick: () -> Unit
+) {
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
@@ -638,7 +687,7 @@ private fun GroupedNavRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SmallIcon(icon, emphasized = emphasizedIcon)
+        iconContent()
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -681,6 +730,37 @@ private fun SmallIcon(icon: ImageVector, emphasized: Boolean = false) {
         icon = icon,
         active = if (tokens.isProTitanium) emphasized else true
     )
+}
+
+@Composable
+private fun SmallIcon(painter: Painter, emphasized: Boolean = false) {
+    val tokens = LocalPrismVisualTokens.current
+    val active = if (tokens.isProTitanium) emphasized else true
+    val bg = if (active) tokens.iconBadgeActiveBg else tokens.iconBadgeIdleBg
+    val tint = if (active) tokens.iconBadgeActiveFg else tokens.iconBadgeIdleFg
+    val shape = RoundedCornerShape(if (tokens.isProTitanium) 9.dp else 10.dp)
+    val border = when {
+        tokens.isProTitanium && active -> null
+        tokens.isProTitanium -> BorderStroke(0.5.dp, tokens.cardBorderColor)
+        active -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+        else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    Surface(
+        modifier = Modifier.size(36.dp),
+        shape = shape,
+        color = bg,
+        border = border,
+        tonalElevation = 0.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painter,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }
 
 @Composable

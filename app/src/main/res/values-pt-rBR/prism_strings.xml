@@ -143,7 +143,7 @@
     <string name="prism_nav_controls_short">Controles</string>
     <string name="prism_nav_settings_short">Ajustes</string>
     <string name="prism_lib_add_games_title">Adicionar Jogos</string>
-    <string name="prism_lib_stores_sub">Steam · GOG · itch.io</string>
+    <string name="prism_lib_stores_sub">Steam · Epic Games</string>
     <string name="prism_lib_file_manager_sub">Escanear pastas locais por jogos .exe</string>
     <string name="prism_lib_filter_all">Todos</string>
     <string name="prism_lib_filter_favorites">Favoritos</string>

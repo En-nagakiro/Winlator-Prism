@@ -59,7 +59,8 @@ data class LibraryItem @JvmOverloads constructor(
     val screenSize: String = "",
     val frameGenBadge: String = "",
     val controlBadge: String = "",
-    val lastAvgFps: Int = 0
+    val lastAvgFps: Int = 0,
+    val epicAppName: String? = null
 )
 
 @Stable
@@ -185,7 +186,15 @@ object LibraryComposeHost {
                             if (saved) context.startForegroundService(Intent(context, SteamService::class.java))
                         }
                         val steamItems = rememberSteamLibrary(context, steam.library, enabled, mainLibraryOnly = !showUninstalled.value)
-                        val merged = remember(items.value, steamItems, recordedFpsMap) {
+                        val epicEnabled = com.winlator.cmod.epic.EpicSettings.enabled(context)
+                        val epicState by com.winlator.cmod.epic.EpicSession.state.collectAsState()
+                        LaunchedEffect(epicEnabled) {
+                            if (epicEnabled) com.winlator.cmod.epic.EpicSession.init(context)
+                        }
+                        val epicItems = com.winlator.cmod.epic.rememberEpicLibrary(
+                            context, epicState.games, epicEnabled, mainLibraryOnly = !showUninstalled.value
+                        )
+                        val merged = remember(items.value, steamItems, epicItems, recordedFpsMap) {
                             val knownSteam = steamItems.mapNotNull { SteamLibrary.appId(it.shortcutPath) }.toSet()
                             val local = items.value.filter { it.steamAppId == null || it.steamAppId !in knownSteam }
                                 .map { item ->
@@ -193,17 +202,43 @@ object LibraryComposeHost {
                                         item.copy(id = "steam-$id", shortcutPath = "steam://$id", containerName = "Steam · Installed")
                                     } ?: item
                                 }.distinctBy { it.id }
-                            (local + steamItems).map { item ->
+                            val localEpicNames = local.mapNotNull { it.epicAppName }.toSet()
+                            val remoteEpic = epicItems.filter { it.epicAppName == null || it.epicAppName !in localEpicNames }
+                            (local + steamItems + remoteEpic).map { item ->
                                 val recorded = recordedFpsMap[item.name.trim()] ?: 0
                                 if (recorded > 0 && item.lastAvgFps != recorded) item.copy(lastAvgFps = recorded) else item
                             }
                         }
                         val combined = remember(context, callbacks) { object : LibraryCallbacks {
-                            override fun onOpen(path: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.open(context, path) else callbacks.onOpen(path) }
-                            override fun onRun(path: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.open(context, path) else callbacks.onRun(path) }
+                            override fun onOpen(path: String) {
+                                when {
+                                    com.winlator.cmod.epic.EpicLibrary.appName(path) != null -> com.winlator.cmod.epic.EpicLibrary.open(context, path)
+                                    SteamLibrary.appId(path) != null -> SteamLibrary.open(context, path)
+                                    else -> callbacks.onOpen(path)
+                                }
+                            }
+                            override fun onRun(path: String) {
+                                when {
+                                    com.winlator.cmod.epic.EpicLibrary.appName(path) != null -> com.winlator.cmod.epic.EpicLibrary.open(context, path)
+                                    SteamLibrary.appId(path) != null -> SteamLibrary.open(context, path)
+                                    else -> callbacks.onRun(path)
+                                }
+                            }
                             override fun onGridViewChanged(value: Boolean) = callbacks.onGridViewChanged(value)
-                            override fun onAction(path: String, action: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.open(context, path) else callbacks.onAction(path, action) }
-                            override fun onArtworkNeeded(path: String, kind: String) { if (SteamLibrary.appId(path) != null) SteamLibrary.requestArtwork(context, path, kind) else callbacks.onArtworkNeeded(path, kind) }
+                            override fun onAction(path: String, action: String) {
+                                when {
+                                    com.winlator.cmod.epic.EpicLibrary.appName(path) != null -> com.winlator.cmod.epic.EpicLibrary.open(context, path)
+                                    SteamLibrary.appId(path) != null -> SteamLibrary.open(context, path)
+                                    else -> callbacks.onAction(path, action)
+                                }
+                            }
+                            override fun onArtworkNeeded(path: String, kind: String) {
+                                when {
+                                    com.winlator.cmod.epic.EpicLibrary.appName(path) != null -> com.winlator.cmod.epic.EpicLibrary.requestArtwork(context, path, kind)
+                                    SteamLibrary.appId(path) != null -> SteamLibrary.requestArtwork(context, path, kind)
+                                    else -> callbacks.onArtworkNeeded(path, kind)
+                                }
+                            }
                             override fun onImportShortcut() = callbacks.onImportShortcut()
                             override fun onImportConfigCode(path: String, payload: com.winlator.cmod.ui.report.PrismConfigPayload) = callbacks.onImportConfigCode(path, payload)
                         } }
@@ -248,11 +283,18 @@ internal fun filterLibraryItems(items: List<LibraryItem>, filter: LibraryFilter)
 }
 
 internal fun filterLibraryStores(items: List<LibraryItem>, mask: Int): List<LibraryItem> = items.filter {
-    val bit = if (it.shortcutPath.startsWith("steam://")) 2 else 1
+    val bit = when {
+        it.shortcutPath.startsWith("steam://") -> 2
+        it.epicAppName != null -> 4
+        else -> 1
+    }
     mask and bit != 0
 }
 
+internal fun isStoreRemotePath(path: String): Boolean =
+    path.startsWith("steam://") || path.startsWith("epic://")
+
 internal fun isInstalledLibraryItem(item: LibraryItem): Boolean {
-    val remote = item.shortcutPath.startsWith("steam://")
+    val remote = isStoreRemotePath(item.shortcutPath)
     return !remote || item.containerName.endsWith("· Installed")
 }

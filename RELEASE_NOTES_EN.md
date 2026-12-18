@@ -22,6 +22,12 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 ### Steam
 - **Keep Steam China-only CDN servers as a tail fallback**: Downloads no longer drop `steam_china_only` servers outright; regular HTTPS/HTTP servers are preferred and China-only servers are only tried after those fail, preventing `no usable CDN server` on mainland networks whose directory returns only China-only nodes.
 
+### Epic Games (Experimental)
+- **Added experimental Epic Games module**: Settings → Appearance now has an Epic Games entry below Steam (marked Experimental). Supports Epic web OAuth sign-in with encrypted token storage, owned Windows library loading, binary manifest parsing, concurrent CDN chunk downloads, pause/resume, file SHA-1 verification/repair, and automatic cover/banner artwork.
+- **Dedicated library and launch flow**: The Epic screen supports search, download progress/speed/ETA, and container/executable selection to create a shortcut and launch through the existing Wine launch path. Epic games can also be filtered in the library Store filter or shown in the main library.
+- **Experimental notice and limits**: The first-open dialog, settings page and library all clearly mark this as experimental. Only single-player/offline titles are targeted; purchasing/claiming, DLC management, cloud saves, achievements, EOS online services, and EAC/BattlEye/Denuvo compatibility are not included.
+- **Store entry/icon updates**: Settings Steam/Epic entries now use brand logos, the main library "Stores" filter pill uses a combined Steam + Epic logo, and the filter/entry list includes Epic Games.
+
 ### HUD
 - **Added HUD appearance themes**: In-game sidebar → HUD → More Fine-Tuning → Appearance now offers **Titanium Dark / Titanium Light** (default Titanium Dark), persisted independently and applied live.
 - **Redesigned HUD visuals**: Block and bar states now share smoked-glass material, hairline borders, subtle top specular highlight, and restrained cool accents (GPU ice blue, CPU periwinkle, RAM cool teal, PWR mist blue, ice-blue curve). FPS stays neutral when healthy and only uses warning/hot colors on abnormal values. Transparency, scale, metric toggles, frame-generation badge, and performance report linkage are preserved.
