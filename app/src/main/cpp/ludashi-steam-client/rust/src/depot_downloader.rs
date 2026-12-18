@@ -146,7 +146,7 @@ pub fn validate_resolved_download_inputs(
 }
 
 fn is_usable_cdn_server(server: &CContentServerDirectoryServerInfo, app_id: Option<u32>) -> bool {
-    if server.steam_china_only || server.use_as_proxy {
+    if server.use_as_proxy {
         return false;
     }
     if server.host.is_empty() && server.vhost.is_empty() {
@@ -168,11 +168,27 @@ pub fn filter_usable_cdn_servers_for_app(
     servers: impl IntoIterator<Item = CContentServerDirectoryServerInfo>,
     app_id: Option<u32>,
 ) -> Vec<CContentServerDirectoryServerInfo> {
-    let (https, http): (Vec<_>, Vec<_>) = servers
+    // Prefer normal HTTPS servers, then normal HTTP servers. Steam China-only servers are
+    // kept as a tail fallback: on mainland networks they are often the only servers returned
+    // by the directory (and can be much faster), while rejected hosts are cooled down by the
+    // fetch driver. Keeping them last means non-China accounts only pay for them if all
+    // regular servers fail.
+    let (preferred, china_fallback): (Vec<_>, Vec<_>) = servers
         .into_iter()
         .filter(|server| is_usable_cdn_server(server, app_id))
+        .partition(|server| !server.steam_china_only);
+    let (https, http): (Vec<_>, Vec<_>) = preferred
+        .into_iter()
         .partition(|server| server.use_https());
-    https.into_iter().chain(http).collect()
+    let (china_https, china_http): (Vec<_>, Vec<_>) = china_fallback
+        .into_iter()
+        .partition(|server| server.use_https());
+    https
+        .into_iter()
+        .chain(http)
+        .chain(china_https)
+        .chain(china_http)
+        .collect()
 }
 
 pub fn filter_usable_cdn_servers(
@@ -640,7 +656,7 @@ mod tests {
     }
 
     #[test]
-    fn filters_non_china_servers_with_hosts() {
+    fn filters_cdn_servers_and_keeps_china_only_as_fallback() {
         let servers = filter_usable_cdn_servers_for_app(
             [
                 CContentServerDirectoryServerInfo {
@@ -686,6 +702,13 @@ mod tests {
                     ..Default::default()
                 },
                 CContentServerDirectoryServerInfo {
+                    host: "china-https".into(),
+                    server_type: "SteamCache".into(),
+                    https_support: "mandatory".into(),
+                    steam_china_only: true,
+                    ..Default::default()
+                },
+                CContentServerDirectoryServerInfo {
                     host: String::new(),
                     ..Default::default()
                 },
@@ -695,7 +718,13 @@ mod tests {
         let hosts: Vec<&str> = servers.iter().map(|s| s.host.as_str()).collect();
         assert_eq!(
             hosts,
-            ["https-opt.example", "app-match.example", "http-only.example"]
+            [
+                "https-opt.example",
+                "app-match.example",
+                "http-only.example",
+                "china-https",
+                "china",
+            ]
         );
 
         let generic = filter_usable_cdn_servers([

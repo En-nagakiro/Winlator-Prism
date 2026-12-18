@@ -19,6 +19,9 @@
 - **DirectInput 可见性修正**：DInput 可见时不再写入 `"override"`（会切换为 Wine 内部 XInput HID 设备，部分 DInput 游戏不识别），改为删除注册表项，让 Wine 以手柄自身的 HID Gamepad 设备暴露给 DirectInput。
 - **winebus 禁用 hidraw 优先**：启动前写入 `DisableHidraw=1`，避免 DualShock/DualSense 等手柄仅通过 hidraw 到达时在容器内被丢弃。
 
+### Steam
+- **保留中国区 CDN 节点作为尾部兜底**：下载不再直接过滤 `steam_china_only` 节点，常规 HTTPS/HTTP 节点优先，全部失败后才尝试中国区节点，避免大陆网络只返回中国区节点时出现 `no usable CDN server`。
+
 ### HUD
 - **新增 HUD 外观主题**：局内侧边栏 → HUD → 更多局内微调 → 外观新增 **钛黑 / 钛白** 主题选择（默认钛黑），独立持久化，切换后实时生效。
 - **HUD 视觉重做**：方块态与条状态统一为烟熏玻璃材质、细描边、顶部微高光与冷色点缀（GPU 冰蓝、CPU 长春花蓝、RAM 冷青、PWR 雾蓝、冰蓝曲线）；FPS 正常时保持中性色，仅在异常时使用警告/过热色。原有透明度、缩放、指标开关、帧生成标识与性能报告联动保留。

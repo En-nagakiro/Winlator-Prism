@@ -19,6 +19,9 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 - **DirectInput visibility fix**: Visible DirectInput no longer writes `"override"` (which swaps in Wine's internal XInput HID device and some DirectInput games ignore); registry entries are removed so Wine exposes the pad's own HID gamepad device to DirectInput.
 - **Prefer SDL/evdev over hidraw in winebus**: Writes `DisableHidraw=1` before launch so DualShock/DualSense pads that only arrive via hidraw are not dropped inside the container.
 
+### Steam
+- **Keep Steam China-only CDN servers as a tail fallback**: Downloads no longer drop `steam_china_only` servers outright; regular HTTPS/HTTP servers are preferred and China-only servers are only tried after those fail, preventing `no usable CDN server` on mainland networks whose directory returns only China-only nodes.
+
 ### HUD
 - **Added HUD appearance themes**: In-game sidebar → HUD → More Fine-Tuning → Appearance now offers **Titanium Dark / Titanium Light** (default Titanium Dark), persisted independently and applied live.
 - **Redesigned HUD visuals**: Block and bar states now share smoked-glass material, hairline borders, subtle top specular highlight, and restrained cool accents (GPU ice blue, CPU periwinkle, RAM cool teal, PWR mist blue, ice-blue curve). FPS stays neutral when healthy and only uses warning/hot colors on abnormal values. Transparency, scale, metric toggles, frame-generation badge, and performance report linkage are preserved.

@@ -70,19 +70,18 @@ pub(super) fn request_cdn_servers(
     }
     let distinct_host = host_keys.len();
     let distinct_vhost = vhost_keys.len();
-    let dropped_china = servers.iter().filter(|s| s.steam_china_only).count();
+    let china_fallback = servers.iter().filter(|s| s.steam_china_only).count();
     let dropped_no_host = servers
         .iter()
-        .filter(|s| !s.steam_china_only && s.host.is_empty())
+        .filter(|s| s.host.is_empty() && s.vhost.is_empty())
         .count();
     android_log(
         "LUDASHI_STEAM_DL",
         &format!(
             "cdn pool detail: requested(cell={cell_id} max_servers={requested_max_servers}) \
-entries={} distinct_host={distinct_host} distinct_vhost_key={distinct_vhost} usable={} \
-dropped_china={dropped_china} dropped_no_host={dropped_no_host}",
+entries={} distinct_host={distinct_host} distinct_vhost_key={distinct_vhost} \
+china_fallback={china_fallback} dropped_no_host={dropped_no_host}",
             servers.len(),
-            servers.len() - dropped_china - dropped_no_host,
         ),
     );
     Some(servers)
