@@ -246,7 +246,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     InsetGroupDivider()
                     DefaultStartPagePreference()
                     InsetGroupDivider()
-                    GroupedNavRow(painterResource(R.drawable.ic_steam), "Steam", null) {
+                    GroupedNavRow(painterResource(R.drawable.ic_steam), "Steam", uiStr(R.string.steam_ui_integration)) {
                         context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))
                     }
                     InsetGroupDivider()
