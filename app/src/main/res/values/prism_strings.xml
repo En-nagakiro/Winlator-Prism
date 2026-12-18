@@ -76,6 +76,8 @@
     <string name="prism_hud_badge">PRISM Badge</string>
     <string name="prism_hud_dual_cell">Dual-cell power correction (2x)</string>
     <string name="prism_hud_badge_text">PRISM</string>
+    <string name="prism_hud_theme_title">HUD Theme</string>
+    <string name="prism_input_pointer_title">Pointer &amp; Camera</string>
     <string name="prism_hud_label_pwr">PWR</string>
     <string name="prism_hud_label_bat">BAT</string>
     <string name="prism_hud_label_ram">RAM</string>

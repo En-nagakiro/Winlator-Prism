@@ -806,15 +806,27 @@ public class ExternalController {
         return false;
     }
 
+    private static boolean hasControllerMotionAxis(InputDevice device) {
+        if (device == null) return false;
+        return device.getMotionRange(MotionEvent.AXIS_X) != null
+                || device.getMotionRange(MotionEvent.AXIS_Y) != null
+                || device.getMotionRange(MotionEvent.AXIS_Z) != null
+                || device.getMotionRange(MotionEvent.AXIS_RX) != null
+                || device.getMotionRange(MotionEvent.AXIS_RY) != null
+                || device.getMotionRange(MotionEvent.AXIS_RZ) != null
+                || device.getMotionRange(MotionEvent.AXIS_HAT_X) != null
+                || device.getMotionRange(MotionEvent.AXIS_HAT_Y) != null;
+    }
+
     private static boolean isControllerCandidate(InputDevice device) {
-        if (device == null || device.isVirtual()) return false;
+        if (device == null) return false;
         String name = device.getName();
         String lowerName = name != null ? name.toLowerCase(Locale.ROOT) : "";
         // Reject OEM uinput devices, fingerprint/stylus/button/audio nodes that can advertise gamepad sources.
         if (isSystemNonGamepadName(lowerName)) return false;
 
         int sources = device.getSources();
-        if (isKnownPhysicalGamepad(device, lowerName, sources)) {
+        if (!device.isVirtual() && isKnownPhysicalGamepad(device, lowerName, sources)) {
             return true;
         }
 
@@ -825,6 +837,14 @@ public class ExternalController {
         boolean hasMouse = (sources & InputDevice.SOURCE_MOUSE) != 0;
         boolean hasJoystick = hasRawJoystick && (!hasMouse || isLikelyThirdPartyGamepadName(lowerName) || hasAnyGamepadKeys(device));
         if (!hasGamepad && !hasJoystick) return false;
+
+        // Some handhelds and vendor controllers expose built-in controls as virtual input devices.
+        // Accept them only when they actually carry gamepad axes or face buttons (not a bare
+        // virtual uinput node); known OEM virtual devices are rejected above or can be blocked.
+        if (device.isVirtual()) {
+            return !isLikelyKeyboardName(lowerName)
+                    && (hasAnyGamepadKeys(device) || hasControllerMotionAxis(device));
+        }
 
         if (device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
             if (!hasGamepad && isLikelyKeyboardName(lowerName)) return false;

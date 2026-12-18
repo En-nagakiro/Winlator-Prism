@@ -6,6 +6,31 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 
 ---
 
+## Unreleased (2026-12-18)
+
+### Shortcuts & Touch
+- **Added “None” exec-argument preset**: The shortcut Exec Arguments preset menu now has a localized **None** option at the top to clear all launch arguments in one tap instead of deleting them line by line.
+- **Moved direct-touch toggles**: “Hold finger for Right-Click” and “Tap Ripple” moved from More Fine-Tuning into the Touch Mode card directly below “Right-Click Mode”.
+
+### Controller Compatibility
+- **Pre-assign controller slots before launch**: Connected gamepads are assigned stable descriptor-keyed slots and input nodes before Wine boots, so games see physical pads on first enumeration and physical pads keep Player 1 over the on-screen virtual pad.
+- **Hot-plug and disconnect debounce**: Transient Bluetooth disconnects/reconnects within 400ms no longer tear down the slot and input node immediately; added `onInputDeviceChanged` handling for pads that expose full gamepad capabilities lazily.
+- **Accept virtual input devices with real gamepad capabilities**: Built-in handheld controls and vendor virtual pads can now be detected, while system uinput/fingerprint/stylus filters and manual device blocking remain; controller self-check includes them too.
+- **DirectInput visibility fix**: Visible DirectInput no longer writes `"override"` (which swaps in Wine's internal XInput HID device and some DirectInput games ignore); registry entries are removed so Wine exposes the pad's own HID gamepad device to DirectInput.
+- **Prefer SDL/evdev over hidraw in winebus**: Writes `DisableHidraw=1` before launch so DualShock/DualSense pads that only arrive via hidraw are not dropped inside the container.
+
+### HUD
+- **Added HUD appearance themes**: In-game sidebar → HUD → More Fine-Tuning → Appearance now offers **Titanium Dark / Titanium Light** (default Titanium Dark), persisted independently and applied live.
+- **Redesigned HUD visuals**: Block and bar states now share smoked-glass material, hairline borders, subtle top specular highlight, and restrained cool accents (GPU ice blue, CPU periwinkle, RAM cool teal, PWR mist blue, ice-blue curve). FPS stays neutral when healthy and only uses warning/hot colors on abnormal values. Transparency, scale, metric toggles, frame-generation badge, and performance report linkage are preserved.
+- **Cleaned up stacked HUD fine-tuning headings**: Replaced legacy bare headings with structured Compose cards for enable/style, appearance (theme/scale/opacity), metrics, and action buttons.
+
+### In-Game Input Panel
+- **Restored in-game controls profile selection**: Added a top “Controls Profile” card in the Input panel with profile dropdown, full editor entry, and “Edit Layout In-Game”.
+- **Regrouped input settings**: Organized into Controls Profile, Touch Mode, Appearance (control style, opacity, show touchscreen controls, idle fade, slide-across, timeout, haptics), Pointer & Camera (camera sensitivity, hide cursor, disable mouse), External Controllers, and More Fine-Tuning (vibration settings).
+- **Preserved the top layout**: The telemetry chart and four quick-toggle tiles remain untouched; legacy stacked bare headings are no longer rendered.
+
+---
+
 ## v6.0.0-caustic (`Caustic`)
 
 First release under the standalone **Caustic** architecture (`Winlator_Prism_6.0.0_Caustic.apk`, package `com.winlator.prism`). Supports direct in-place upgrade over previous `5.0-prism-*` releases while preserving existing containers and saves.

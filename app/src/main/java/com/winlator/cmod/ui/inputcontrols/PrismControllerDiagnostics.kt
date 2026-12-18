@@ -122,7 +122,7 @@ object PrismControllerDiagnostics {
         runCatching {
             for (deviceId in InputDevice.getDeviceIds()) {
                 val device = InputDevice.getDevice(deviceId) ?: continue
-                if (!device.isVirtual && ExternalController.isGameController(device)) {
+                if (ExternalController.isGameController(device)) {
                     val name = device.name?.trim().orEmpty()
                     if (name.isNotEmpty()) connectedNames.add(name)
                 }

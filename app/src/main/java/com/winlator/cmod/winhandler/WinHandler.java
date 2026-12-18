@@ -20,6 +20,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.input.InputManager;
 import android.os.Handler;
+import android.os.Looper;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.VibrationEffect;
@@ -77,11 +78,14 @@ public class WinHandler {
 
     private static final int MAX_CONTROLLERS = 4;
     private static final int OSC_DEVICE_ID = -1;
+    private static final long PHYSICAL_DISCONNECT_DEBOUNCE_MS = 400L;
     private FakeInputWriter[] writers = new FakeInputWriter[MAX_CONTROLLERS];
     private Map<Integer, Integer> deviceToSlot = new HashMap<>();
     private Map<String, Integer> descriptorToSlot = new HashMap<>();
     private Set<Integer> usedSlots = new HashSet<>();
     private String fakeInputBasePath;
+    private final Handler inputHandler = new Handler(Looper.getMainLooper());
+    private final Map<Integer, Runnable> pendingDeviceReleases = new HashMap<>();
     private LocalServerSocket vibrationServer;
     private volatile boolean vibrationRunning = false;
     private boolean[] vibrationEnabledSlots = new boolean[MAX_CONTROLLERS];
@@ -100,6 +104,7 @@ public class WinHandler {
         this.inputDeviceListener = new InputManager.InputDeviceListener() {
             @Override
             public void onInputDeviceAdded(int deviceId) {
+                cancelPendingDeviceRelease(deviceId);
                 InputDevice device = InputDevice.getDevice(deviceId);
                 if (device != null && ExternalController.isGameController(device)) {
                     prioritizePhysicalController(deviceId);
@@ -109,19 +114,16 @@ public class WinHandler {
 
             @Override
             public void onInputDeviceRemoved(int deviceId) {
-                boolean wasTracked;
-                synchronized (WinHandler.this) {
-                    wasTracked = deviceToSlot.containsKey(deviceId) || controllers.containsKey(deviceId);
-                }
-                releaseSlot(deviceId);
-                boolean hasPhysical = hasConnectedPhysicalController();
-                if (wasTracked || !hasPhysical) {
-                    activity.onPhysicalControllerConnectionChanged(hasPhysical);
-                }
+                scheduleDeviceRelease(deviceId);
             }
 
             @Override
             public void onInputDeviceChanged(int deviceId) {
+                // Some pads only expose their full gamepad capability on a later change event.
+                cancelPendingDeviceRelease(deviceId);
+                if (assignConnectedDeviceIfPossible(deviceId, "changed")) {
+                    activity.onPhysicalControllerConnectionChanged(true);
+                }
             }
         };
         if (inputManager != null) {
@@ -655,6 +657,85 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         }
     }
 
+    /**
+     * Assigns every already-connected gamepad to a slot before Wine boots so the guest sees
+     * controllers present at launch from its first device enumeration (and physical pads keep
+     * Player 1 over the on-screen virtual pad). Slots are ordered by stable device descriptor.
+     */
+    public synchronized int preAssignConnectedControllers() {
+        if (fakeInputBasePath == null || fakeInputBasePath.isEmpty()) return 0;
+        ArrayList<Integer> ids = new ArrayList<>();
+        for (int deviceId : InputDevice.getDeviceIds()) ids.add(deviceId);
+        ids.sort((a, b) -> {
+            InputDevice da = InputDevice.getDevice(a);
+            InputDevice db = InputDevice.getDevice(b);
+            String ka = da != null ? ExternalController.getDeviceDescriptor(da) : "";
+            String kb = db != null ? ExternalController.getDeviceDescriptor(db) : "";
+            int cmp = ka.compareTo(kb);
+            return cmp != 0 ? cmp : Integer.compare(a, b);
+        });
+        int assignedCount = 0;
+        for (int deviceId : ids) {
+            if (usedSlots.size() >= MAX_CONTROLLERS) break;
+            if (assignConnectedDeviceIfPossible(deviceId, "startup-scan")) assignedCount++;
+        }
+        if (assignedCount > 0) {
+            Log.d("WinHandler", "Pre-assigned " + assignedCount + " controller(s) before Wine startup.");
+        }
+        return assignedCount;
+    }
+
+    private synchronized boolean assignConnectedDeviceIfPossible(int deviceId, String source) {
+        if (deviceToSlot.containsKey(deviceId)) return false;
+        InputDevice device = InputDevice.getDevice(deviceId);
+        if (device == null || !ExternalController.isGameController(device)) return false;
+        if (usedSlots.size() >= MAX_CONTROLLERS) {
+            String descriptor = ExternalController.getDeviceDescriptor(device);
+            Integer shared = descriptorToSlot.get(descriptor);
+            if (shared == null || !usedSlots.contains(shared)) return false;
+        }
+        prioritizePhysicalController(deviceId);
+        if (!deviceToSlot.containsKey(deviceId)) return false;
+        Log.d("WinHandler", "Auto-assigned device " + deviceId + " to slot " + deviceToSlot.get(deviceId) + " via " + source);
+        return true;
+    }
+
+    private void scheduleDeviceRelease(final int deviceId) {
+        if (deviceId == OSC_DEVICE_ID) {
+            releaseSlot(deviceId);
+            return;
+        }
+        cancelPendingDeviceRelease(deviceId);
+        Runnable release = () -> {
+            pendingDeviceReleases.remove(deviceId);
+            boolean wasTracked;
+            synchronized (WinHandler.this) {
+                wasTracked = deviceToSlot.containsKey(deviceId) || controllers.containsKey(deviceId);
+                releaseSlot(deviceId);
+            }
+            boolean hasPhysical = hasConnectedPhysicalController();
+            if (wasTracked || !hasPhysical) {
+                activity.onPhysicalControllerConnectionChanged(hasPhysical);
+            }
+        };
+        pendingDeviceReleases.put(deviceId, release);
+        inputHandler.postDelayed(release, PHYSICAL_DISCONNECT_DEBOUNCE_MS);
+        Log.d("WinHandler", "Device " + deviceId + " removed; releasing slot in "
+                + PHYSICAL_DISCONNECT_DEBOUNCE_MS + "ms unless it reconnects first.");
+    }
+
+    private void cancelPendingDeviceRelease(int deviceId) {
+        Runnable pending = pendingDeviceReleases.remove(deviceId);
+        if (pending != null) inputHandler.removeCallbacks(pending);
+    }
+
+    private void cancelAllPendingDeviceReleases() {
+        for (Runnable pending : pendingDeviceReleases.values()) {
+            inputHandler.removeCallbacks(pending);
+        }
+        pendingDeviceReleases.clear();
+    }
+
     public void sendGamepadState() {
         if (xinputDisabled) {
             releaseSlot(OSC_DEVICE_ID);
@@ -730,14 +811,17 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
     private synchronized int assignSlot(int deviceId) {
         Integer existing = deviceToSlot.get(deviceId);
-        if (existing != null)
+        if (existing != null) {
+            ensureWriterForSlot(existing, false);
             return existing;
+        }
 
         String descriptor = resolveDeviceDescriptor(deviceId);
         if (descriptor != null) {
             Integer sharedSlot = descriptorToSlot.get(descriptor);
             if (sharedSlot != null && usedSlots.contains(sharedSlot)) {
                 deviceToSlot.put(deviceId, sharedSlot);
+                ensureWriterForSlot(sharedSlot, false);
                 Log.d("WinHandler", "Reused slot " + sharedSlot + " for composite device " + deviceId);
                 return sharedSlot;
             }
@@ -749,13 +833,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
                 deviceToSlot.put(deviceId, slot);
                 if (descriptor != null) descriptorToSlot.put(descriptor, slot);
                 if (fakeInputBasePath != null) {
-                    if (writers[slot] == null || !writers[slot].isOpen()) {
-                        writers[slot] = new FakeInputWriter(fakeInputBasePath, slot);
-                        writers[slot].open();
-                    } else {
-                        // Reuse persistent open writer (e.g. Slot 0) without unlinking event0.
-                        writers[slot].reset();
-                    }
+                    ensureWriterForSlot(slot, true);
                     Log.d("WinHandler", "Assigned device " + deviceId + " to slot " + slot);
                 }
                 return slot;
@@ -763,6 +841,17 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         }
         Log.w("WinHandler", "No slots available for device " + deviceId);
         return -1;
+    }
+
+    private void ensureWriterForSlot(int slot, boolean resetIfOpen) {
+        if (slot < 0 || slot >= MAX_CONTROLLERS || fakeInputBasePath == null) return;
+        if (writers[slot] == null || !writers[slot].isOpen()) {
+            writers[slot] = new FakeInputWriter(fakeInputBasePath, slot);
+            writers[slot].open();
+        } else if (resetIfOpen) {
+            // Reuse persistent open writer (e.g. Slot 0) without unlinking event0.
+            writers[slot].reset();
+        }
     }
 
     private synchronized void releaseSlot(int deviceId) {
@@ -810,6 +899,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     public void closeFakeInputWriter() {
+        cancelAllPendingDeviceReleases();
         if (inputManager != null && inputDeviceListener != null && inputListenerRegistered.compareAndSet(true, false)) {
             try {
                 inputManager.unregisterInputDeviceListener(inputDeviceListener);

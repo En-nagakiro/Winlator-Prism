@@ -49,6 +49,9 @@ public class WinlatorHUD extends View {
     private static final String KEY_ALPHA = "hud_alpha_int";
     private static final String KEY_VERT = "hud_vertical";
     public static final String KEY_DUAL_CELL = "hud_dual_cell_correction";
+    public static final String KEY_THEME = "hud_theme";
+    public static final String THEME_TITANIUM_DARK = "titanium_dark";
+    public static final String THEME_TITANIUM_LIGHT = "titanium_light";
 
     public static final int SHOW_FPS = 1;
     public static final int SHOW_GPU_USAGE = 1 << 1;
@@ -72,30 +75,36 @@ public class WinlatorHUD extends View {
             | SHOW_POWER | SHOW_RENDERER | SHOW_RAM | SHOW_GPU_NAME | SHOW_CPU_TEMP
             | SHOW_BATTERY_TEMP | SHOW_CHARGE_STATE | SHOW_GRAPH | SHOW_BADGE;
 
-    private static final int C_BG = Color.argb(212, 0x13, 0x12, 0x0F);
-    private static final int C_BORDER = Color.argb(128, 0xD4, 0xBA, 0x8B);
-    private static final int C_BADGE_BG = Color.argb(200, 0x29, 0x24, 0x1B);
-    private static final int C_BADGE_FG = Color.rgb(0xD4, 0xBA, 0x8B);
-    private static final int C_LSFG_BG = Color.argb(190, 0x14, 0x35, 0x26);
-    private static final int C_LSFG_FG = Color.rgb(0x4A, 0xDE, 0x80);
-    private static final int C_GRAPH_BG = Color.argb(178, 0x1C, 0x1A, 0x16);
-    private static final int C_GRAPH_GRID60 = Color.argb(86, 0x4A, 0xDE, 0x80);
-    private static final int C_GRAPH_GRID30 = Color.argb(86, 0xFB, 0xBF, 0x24);
-    private static final int C_WHITE = Color.rgb(0xF3, 0xEF, 0xE7);
-    private static final int C_MUTED = Color.rgb(0x9E, 0x98, 0x8C);
-    private static final int C_GPU_NAME = Color.rgb(0xE8, 0xD5, 0xB0);
-    private static final int C_GPU_USAGE = Color.rgb(0xC9, 0xA8, 0xF5);
-    private static final int C_CPU = Color.rgb(0x93, 0xC5, 0xFD);
-    private static final int C_BATT = Color.rgb(0xFB, 0x92, 0x3C);
-    private static final int C_CHG = Color.rgb(0x4A, 0xDE, 0x80);
-    private static final int C_TEMP = Color.rgb(0xFB, 0x71, 0x85);
-    private static final int C_FPS = Color.rgb(0x4A, 0xDE, 0x80);
-    private static final int C_FPS_FG = Color.rgb(0x00, 0xE6, 0x76);
-    private static final int C_REND = Color.rgb(0xE8, 0xD5, 0xB0);
-    private static final int C_RAM = Color.rgb(0x86, 0xEF, 0xAC);
-    private static final int C_SEP = Color.rgb(0x4A, 0x45, 0x3C);
-    private static final int C_WARN = Color.rgb(0xFB, 0xBF, 0x24);
-    private static final int C_HOT = Color.rgb(0xF8, 0x71, 0x71);
+    private int C_BG = 0xFF0B0B0E;
+    private int C_BORDER = 0xFFFFFFFF;
+    private int C_BADGE_BG = 0x00000000;
+    private int C_BADGE_FG = 0xFF6E6E73;
+    private int C_LSFG_BG = 0x00000000;
+    private int C_LSFG_FG = 0xFF7DD3FC;
+    private int C_GRAPH_BG = 0x00000000;
+    private int C_GRAPH_GRID60 = 0x14FFFFFF;
+    private int C_GRAPH_GRID30 = 0x0CFFFFFF;
+    private int C_WHITE = 0xFFF5F5F7;
+    private int C_MUTED = 0xFFA1A1A6;
+    private int C_TERTIARY = 0xFF6E6E73;
+    private int C_HAIRLINE = 0x14FFFFFF;
+    private int C_SPECULAR = 0x26FFFFFF;
+    private int C_GPU_NAME = 0xFF6E6E73;
+    private int C_GPU_USAGE = 0xFF7DD3FC;
+    private int C_CPU = 0xFFA5B4FC;
+    private int C_BATT = 0xFF93C5FD;
+    private int C_CHG = 0xFFA1A1A6;
+    private int C_TEMP = 0xFFF5F5F7;
+    private int C_FPS = 0xFFF5F5F7;
+    private int C_FPS_FG = 0xFF7DD3FC;
+    private int C_REND = 0xFFA1A1A6;
+    private int C_RAM = 0xFF7DD8C8;
+    private int C_SEP = 0xFF6E6E73;
+    private int C_WARN = 0xFFF0B56A;
+    private int C_HOT = 0xFFEF7D75;
+    private int bgAlphaBase = 212;
+    private int borderAlphaBase = 34;
+    private String hudTheme = THEME_TITANIUM_DARK;
 
     private static final int TEXT_FLAGS = Paint.ANTI_ALIAS_FLAG
             | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG;
@@ -217,14 +226,21 @@ public class WinlatorHUD extends View {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener prefListener =
             (sharedPreferences, key) -> {
-                if (!KEY_SHOW.equals(key)) return;
+                if (!KEY_SHOW.equals(key) && !KEY_THEME.equals(key)) return;
                 uiHandler.post(() -> {
-                    // Read the latest value: several toggles may change before this runs.
-                    int newMask = sharedPreferences.getInt(KEY_SHOW, SHOW_DEFAULT);
-                    if (showMask == newMask) return;
-                    showMask = newMask;
-                    if ((newMask & SHOW_GPU_USAGE) == 0) stopGpuSampling();
-                    requestRelayout();
+                    if (KEY_THEME.equals(key)) {
+                        hudTheme = readTheme(sharedPreferences);
+                        applyThemePalette();
+                        refreshPaintsAfterTheme();
+                        requestRelayout();
+                    } else {
+                        // Read the latest value: several toggles may change before this runs.
+                        int newMask = sharedPreferences.getInt(KEY_SHOW, SHOW_DEFAULT);
+                        if (showMask == newMask) return;
+                        showMask = newMask;
+                        if ((newMask & SHOW_GPU_USAGE) == 0) stopGpuSampling();
+                        requestRelayout();
+                    }
                 });
             };
 
@@ -233,6 +249,24 @@ public class WinlatorHUD extends View {
     private float snapFps = 0;
     private String generatedFpsText = "";
     private final Paint pGenerated = new Paint(TEXT_FLAGS);
+    private final Paint pCaps = new Paint(TEXT_FLAGS);
+    private final Paint pFpsNum = new Paint(TEXT_FLAGS);
+    private final Paint pFpsUnit = new Paint(TEXT_FLAGS);
+    private final Paint pHeroSide = new Paint(TEXT_FLAGS);
+    private final Paint pMetricLabel = new Paint(TEXT_FLAGS);
+    private final Paint pMetricValue = new Paint(TEXT_FLAGS);
+    private final Paint pBarFps = new Paint(TEXT_FLAGS);
+    private final Paint pBarUnit = new Paint(TEXT_FLAGS);
+    private final Paint pBarItem = new Paint(TEXT_FLAGS);
+    private final Paint pBarLabel = new Paint(TEXT_FLAGS);
+    private final Paint pBarAccent = new Paint(TEXT_FLAGS);
+    private final Paint pDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pRule = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pSpecular = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pGraphGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Shader specularShader = null;
+    private float specularShaderWidth = -1f;
+    private int frameGenMultiplier = 2;
     private VulkanRendererControls frameGenerationSource = null;
     private long lastGeneratedFrames = 0;
     public interface TelemetryListener {
@@ -299,12 +333,12 @@ public class WinlatorHUD extends View {
 
         float density = context.getResources().getDisplayMetrics().density;
         DENSITY = density;
-        TS = 12f * density;
-        TSR = 10.5f * density;
-        PAD = 7f * density;
-        CORNER = 8f * density;
-        GRAPH_H = 40f * density;
-        CARD_MIN_W = 248f * density;
+        TS = 10.5f * density;
+        TSR = 9.5f * density;
+        PAD = 12f * density;
+        CORNER = 18f * density;
+        GRAPH_H = 44f * density;
+        CARD_MIN_W = 252f * density;
 
         lblRam = safeStr(context, R.string.prism_hud_label_ram, "RAM") + " ";
         lblPwr = safeStr(context, R.string.prism_hud_label_pwr, "PWR") + " ";
@@ -312,6 +346,7 @@ public class WinlatorHUD extends View {
         lblChg = safeStr(context, R.string.prism_hud_label_chg, "CHG");
         lblBadge = safeStr(context, R.string.prism_hud_badge_text, "PRISM");
 
+        hudTheme = readTheme(prefs);
         initPaints(density);
         detectGpuPathsOnce();
         detectGpuNameOnce();
@@ -331,47 +366,238 @@ public class WinlatorHUD extends View {
         }
     }
 
+    private static String readTheme(SharedPreferences prefs) {
+        String value = prefs.getString(KEY_THEME, THEME_TITANIUM_DARK);
+        return THEME_TITANIUM_LIGHT.equals(value) ? THEME_TITANIUM_LIGHT : THEME_TITANIUM_DARK;
+    }
+
+    public static String getThemePreference(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return readTheme(prefs);
+    }
+
+    public static void setThemePreference(Context context, String theme) {
+        String normalized = THEME_TITANIUM_LIGHT.equals(theme) ? THEME_TITANIUM_LIGHT : THEME_TITANIUM_DARK;
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_THEME, normalized).apply();
+    }
+
+    public String getHudTheme() {
+        return hudTheme;
+    }
+
+    public void setHudTheme(String theme, boolean save) {
+        String normalized = THEME_TITANIUM_LIGHT.equals(theme) ? THEME_TITANIUM_LIGHT : THEME_TITANIUM_DARK;
+        if (save) prefs.edit().putString(KEY_THEME, normalized).apply();
+        if (normalized.equals(hudTheme)) return;
+        hudTheme = normalized;
+        applyThemePalette();
+        refreshPaintsAfterTheme();
+        requestRelayout();
+    }
+
+    private void applyThemePalette() {
+        boolean light = THEME_TITANIUM_LIGHT.equals(hudTheme);
+        if (!light) {
+            C_BG = 0xFF0B0B0E;
+            C_BORDER = 0xFFFFFFFF;
+            bgAlphaBase = 212;
+            borderAlphaBase = 34;
+            C_WHITE = 0xFFF5F5F7;
+            C_MUTED = 0xFFA1A1A6;
+            C_TERTIARY = 0xFF6E6E73;
+            C_HAIRLINE = 0x14FFFFFF;
+            C_SPECULAR = 0x26FFFFFF;
+            C_GPU_USAGE = 0xFF7DD3FC;
+            C_CPU = 0xFFA5B4FC;
+            C_RAM = 0xFF7DD8C8;
+            C_BATT = 0xFF93C5FD;
+            C_CHG = 0xFFA1A1A6;
+            C_TEMP = C_WHITE;
+            C_FPS = C_WHITE;
+            C_FPS_FG = C_GPU_USAGE;
+            C_REND = 0xFFA1A1A6;
+            C_GPU_NAME = 0xFF6E6E73;
+            C_SEP = C_TERTIARY;
+            C_WARN = 0xFFF0B56A;
+            C_HOT = 0xFFEF7D75;
+            C_BADGE_BG = 0x00000000;
+            C_BADGE_FG = C_TERTIARY;
+            C_LSFG_BG = 0x00000000;
+            C_LSFG_FG = C_GPU_USAGE;
+            C_GRAPH_BG = 0x00000000;
+            C_GRAPH_GRID60 = 0x12FFFFFF;
+            C_GRAPH_GRID30 = 0x0AFFFFFF;
+        } else {
+            C_BG = 0xFFEEF0F4;
+            C_BORDER = 0xFF1D1D1F;
+            bgAlphaBase = 176;
+            borderAlphaBase = 34;
+            C_WHITE = 0xFF1C1C1E;
+            C_MUTED = 0xFF55565B;
+            C_TERTIARY = 0xFF6E6F75;
+            C_HAIRLINE = 0x161D1D1F;
+            C_SPECULAR = 0x8CFFFFFF;
+            C_GPU_USAGE = 0xFF0A84C8;
+            C_CPU = 0xFF5B6FD6;
+            C_RAM = 0xFF168F86;
+            C_BATT = 0xFF5D7F9E;
+            C_CHG = 0xFF55565B;
+            C_TEMP = C_WHITE;
+            C_FPS = C_WHITE;
+            C_FPS_FG = C_GPU_USAGE;
+            C_REND = 0xFF55565B;
+            C_GPU_NAME = 0xFF6E6F75;
+            C_SEP = C_TERTIARY;
+            C_WARN = 0xFFB97712;
+            C_HOT = 0xFFC0392F;
+            C_BADGE_BG = 0x00000000;
+            C_BADGE_FG = C_TERTIARY;
+            C_LSFG_BG = 0x00000000;
+            C_LSFG_FG = C_GPU_USAGE;
+            C_GRAPH_BG = 0x00000000;
+            C_GRAPH_GRID60 = 0x141D1D1F;
+            C_GRAPH_GRID30 = 0x0C1D1D1F;
+        }
+        lastBgAlpha = -1;
+        specularShader = null;
+        specularShaderWidth = -1f;
+    }
+
+    private void refreshPaintsAfterTheme() {
+        if (pBg != null) pBg.setColor(C_BG);
+        if (pBorder != null) pBorder.setColor(C_BORDER);
+        if (pVal != null) pVal.setColor(C_WHITE);
+        if (pDynVal != null) pDynVal.setColor(C_WHITE);
+        if (pMuted != null) pMuted.setColor(C_MUTED);
+        if (pRend != null) pRend.setColor(C_REND);
+        if (pGpuName != null) pGpuName.setColor(C_GPU_NAME);
+        if (pCaps != null) pCaps.setColor(C_MUTED);
+        if (pFpsNum != null) pFpsNum.setColor(C_WHITE);
+        if (pFpsUnit != null) pFpsUnit.setColor(C_TERTIARY);
+        if (pHeroSide != null) pHeroSide.setColor(C_MUTED);
+        if (pMetricLabel != null) pMetricLabel.setColor(C_TERTIARY);
+        if (pMetricValue != null) pMetricValue.setColor(C_WHITE);
+        if (pBarFps != null) pBarFps.setColor(C_WHITE);
+        if (pBarUnit != null) pBarUnit.setColor(C_TERTIARY);
+        if (pBarItem != null) pBarItem.setColor(C_MUTED);
+        if (pBarLabel != null) pBarLabel.setColor(C_TERTIARY);
+        if (pBarAccent != null) pBarAccent.setColor(C_GPU_USAGE);
+        if (pGenerated != null) pGenerated.setColor(C_FPS_FG);
+        if (pFps != null) pFps.setColor(C_FPS);
+    }
+
     private void initPaints(float density) {
-        Typeface mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
-        Typeface sansBold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+        Typeface sans = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL);
+        Typeface sansMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface sansLight = Typeface.create("sans-serif-light", Typeface.NORMAL);
+        applyThemePalette();
+
         pBg.setStyle(Paint.Style.FILL);
         pBg.setColor(C_BG);
 
         pBorder.setStyle(Paint.Style.STROKE);
-        pBorder.setStrokeWidth(Math.max(1f, density));
+        pBorder.setStrokeWidth(Math.max(1f, 0.75f * density));
         pBorder.setColor(C_BORDER);
 
+        pRule.setStyle(Paint.Style.FILL);
+        pRule.setColor(C_HAIRLINE);
+
+        pSpecular.setStyle(Paint.Style.STROKE);
+        pSpecular.setStrokeWidth(Math.max(1f, density * 0.75f));
+
         pBadgeBg.setStyle(Paint.Style.FILL);
-        pBadgeText.setTextSize(9.5f * density);
-        pBadgeText.setTypeface(sansBold);
+        pBadgeText.setTextSize(8.5f * density);
+        pBadgeText.setTypeface(sansMedium);
+        pBadgeText.setLetterSpacing(0.12f);
+        pBadgeText.setColor(C_TERTIARY);
 
         pGraphBg.setStyle(Paint.Style.FILL);
         pGraphBg.setColor(C_GRAPH_BG);
         pGraphGrid.setStyle(Paint.Style.STROKE);
         pGraphGrid.setStrokeWidth(Math.max(1f, 0.75f * density));
         pGraphLine.setStyle(Paint.Style.STROKE);
-        pGraphLine.setStrokeWidth(Math.max(1.5f, 1.6f * density));
+        pGraphLine.setStrokeWidth(Math.max(1.25f * density, 1.25f));
         pGraphLine.setStrokeCap(Paint.Cap.ROUND);
         pGraphLine.setStrokeJoin(Paint.Join.ROUND);
         pGraphFill.setStyle(Paint.Style.FILL);
-        pGraphLabel.setTextSize(8.5f * density);
-        pGraphLabel.setTypeface(mono);
-        pGraphLabel.setColor(C_MUTED);
+        pGraphLabel.setTextSize(8f * density);
+        pGraphLabel.setTypeface(sans);
+        pGraphLabel.setColor(C_TERTIARY);
 
-        pDynVal.setTextSize(TS); pDynVal.setTypeface(mono); pDynVal.setColor(C_WHITE);
-        pMuted.setTextSize(TSR); pMuted.setTypeface(mono); pMuted.setColor(C_MUTED);
+        pCaps.setTextSize(8.5f * density);
+        pCaps.setTypeface(sansMedium);
+        pCaps.setLetterSpacing(0.12f);
+        pCaps.setColor(C_MUTED);
 
-        pVal.setTextSize(TS); pVal.setTypeface(mono); pVal.setColor(C_WHITE);
-        pGpuName.setTextSize(TSR); pGpuName.setTypeface(mono); pGpuName.setColor(C_GPU_NAME);
-        pGpuUsage.setTextSize(TS); pGpuUsage.setTypeface(mono); pGpuUsage.setColor(C_GPU_USAGE);
-        pCpu.setTextSize(TS); pCpu.setTypeface(mono); pCpu.setColor(C_CPU);
-        pBat.setTextSize(TS); pBat.setTypeface(sansBold); pBat.setColor(C_BATT);
-        pTmp.setTextSize(TS); pTmp.setTypeface(sansBold); pTmp.setColor(C_TEMP);
-        pFps.setTextSize(TS); pFps.setTypeface(mono); pFps.setColor(C_FPS);
-        pRend.setTextSize(TSR); pRend.setTypeface(mono); pRend.setColor(C_REND);
-        pRam.setTextSize(TS); pRam.setTypeface(sansBold); pRam.setColor(C_RAM);
-        pSep.setTextSize(TS); pSep.setTypeface(mono); pSep.setColor(C_SEP);
-        pChg.setTextSize(TSR); pChg.setTypeface(sansBold); pChg.setColor(C_CHG);
+        pFpsNum.setTextSize(31f * density);
+        pFpsNum.setTypeface(sansLight);
+        pFpsNum.setLetterSpacing(-0.035f);
+        pFpsNum.setColor(C_WHITE);
+
+        pFpsUnit.setTextSize(8.5f * density);
+        pFpsUnit.setTypeface(sansMedium);
+        pFpsUnit.setLetterSpacing(0.14f);
+        pFpsUnit.setColor(C_TERTIARY);
+
+        pHeroSide.setTextSize(9.5f * density);
+        pHeroSide.setTypeface(sans);
+        pHeroSide.setColor(C_MUTED);
+
+        pMetricLabel.setTextSize(8.5f * density);
+        pMetricLabel.setTypeface(sansMedium);
+        pMetricLabel.setLetterSpacing(0.12f);
+        pMetricLabel.setColor(C_TERTIARY);
+
+        pMetricValue.setTextSize(10.5f * density);
+        pMetricValue.setTypeface(sansMedium);
+        pMetricValue.setColor(C_WHITE);
+
+        pBarFps.setTextSize(15f * density);
+        pBarFps.setTypeface(sansMedium);
+        pBarFps.setLetterSpacing(-0.025f);
+        pBarFps.setColor(C_WHITE);
+
+        pBarUnit.setTextSize(8f * density);
+        pBarUnit.setTypeface(sansMedium);
+        pBarUnit.setLetterSpacing(0.13f);
+        pBarUnit.setColor(C_TERTIARY);
+
+        pBarItem.setTextSize(9.5f * density);
+        pBarItem.setTypeface(sans);
+        pBarItem.setColor(C_MUTED);
+
+        pBarLabel.setTextSize(8f * density);
+        pBarLabel.setTypeface(sansMedium);
+        pBarLabel.setLetterSpacing(0.10f);
+        pBarLabel.setColor(C_TERTIARY);
+
+        pBarAccent.setTextSize(8.5f * density);
+        pBarAccent.setTypeface(sansMedium);
+        pBarAccent.setLetterSpacing(0.10f);
+        pBarAccent.setColor(C_GPU_USAGE);
+
+        pDot.setStyle(Paint.Style.FILL);
+        pGraphGlow.setStyle(Paint.Style.FILL);
+
+        pGenerated.setTextSize(9.5f * density);
+        pGenerated.setTypeface(sansMedium);
+        pGenerated.setColor(C_FPS_FG);
+
+        pDynVal.setTextSize(TS); pDynVal.setTypeface(sansMedium); pDynVal.setColor(C_WHITE);
+        pMuted.setTextSize(TSR); pMuted.setTypeface(sans); pMuted.setColor(C_MUTED);
+
+        pVal.setTextSize(TS); pVal.setTypeface(sansMedium); pVal.setColor(C_WHITE);
+        pGpuName.setTextSize(8.5f * density); pGpuName.setTypeface(sansMedium); pGpuName.setLetterSpacing(0.11f); pGpuName.setColor(C_GPU_NAME);
+        pGpuUsage.setTextSize(8.5f * density); pGpuUsage.setTypeface(sansMedium); pGpuUsage.setColor(C_GPU_USAGE);
+        pCpu.setTextSize(8.5f * density); pCpu.setTypeface(sansMedium); pCpu.setColor(C_CPU);
+        pBat.setTextSize(8.5f * density); pBat.setTypeface(sansMedium); pBat.setColor(C_BATT);
+        pTmp.setTextSize(TS); pTmp.setTypeface(sansMedium); pTmp.setColor(C_TEMP);
+        pFps.setTextSize(TS); pFps.setTypeface(sansMedium); pFps.setColor(C_FPS);
+        pRend.setTextSize(8.5f * density); pRend.setTypeface(sansMedium); pRend.setLetterSpacing(0.11f); pRend.setColor(C_REND);
+        pRam.setTextSize(8.5f * density); pRam.setTypeface(sansMedium); pRam.setColor(C_RAM);
+        pSep.setTextSize(TS); pSep.setTypeface(sans); pSep.setColor(C_SEP);
+        pChg.setTextSize(TSR); pChg.setTypeface(sans); pChg.setColor(C_CHG);
 
         wLabelGpu = pGpuUsage.measureText("GPU ");
         wLabelCpu = pCpu.measureText("CPU ");
@@ -384,7 +610,7 @@ public class WinlatorHUD extends View {
 
         wVal100pct = pVal.measureText("100%");
         wValCpuTemp = pVal.measureText("150°C");
-        wValFps = pVal.measureText("999 1%L 999") + 4f * density;
+        wValFps = pBarFps.measureText("999") + pBarUnit.measureText(" FPS") + 8f * density;
         wValWatt = pVal.measureText("99.9W");
         wValTemp = pVal.measureText("150°C");
         wChg = pChg.measureText(" " + lblChg);
@@ -956,36 +1182,51 @@ public class WinlatorHUD extends View {
         return pw;
     }
 
-    private void drawFrametimeGraph(Canvas canvas, float left, float top, float width, float height) {
-        graphRect.set(left, top, left + width, top + height);
-        float r = 4f * DENSITY;
-        canvas.drawRoundRect(graphRect, r, r, pGraphBg);
+    private void ensureSpecularShader(float width) {
+        if (specularShader != null && Math.abs(specularShaderWidth - width) < 0.5f) return;
+        specularShaderWidth = width;
+        specularShader = new LinearGradient(
+                0, 0, width, 0,
+                new int[]{0x00000000, C_SPECULAR, 0x00000000},
+                new float[]{0f, 0.5f, 1f},
+                Shader.TileMode.CLAMP);
+    }
 
-        // Scale 0..50ms (16.7ms = 60fps line, 33.3ms = 30fps line)
+    private void drawGlassBackground(Canvas canvas, float width, float height, float corner) {
+        bgRect.set(0.5f, 0.5f, width - 0.5f, height - 0.5f);
+        canvas.drawRoundRect(bgRect, corner, corner, pBg);
+        canvas.drawRoundRect(bgRect, corner, corner, pBorder);
+        float inset = Math.min(16f * DENSITY, width * 0.25f);
+        float specW = width - inset * 2f;
+        if (specW > 4f) {
+            ensureSpecularShader(specW);
+            pSpecular.setShader(specularShader);
+            canvas.drawLine(inset, 0.75f, width - inset, 0.75f, pSpecular);
+            pSpecular.setShader(null);
+        }
+    }
+
+    private void drawFrametimeGraph(Canvas canvas, float left, float top, float width, float height) {
         float maxMs = 50f;
         float y60 = top + height * (1f - 16.7f / maxMs);
         float y30 = top + height * (1f - 33.3f / maxMs);
 
         pGraphGrid.setColor(C_GRAPH_GRID60);
-        canvas.drawLine(left + 2f, y60, left + width - 2f, y60, pGraphGrid);
+        canvas.drawLine(left, y60, left + width, y60, pGraphGrid);
         pGraphGrid.setColor(C_GRAPH_GRID30);
-        canvas.drawLine(left + 2f, y30, left + width - 2f, y30, pGraphGrid);
-
-        // Reference labels on right edge
-        float lblX = left + width - pGraphLabel.measureText("33ms") - 3f * DENSITY;
-        canvas.drawText("33ms", lblX, y30 - 1.5f * DENSITY, pGraphLabel);
-        canvas.drawText("16ms", lblX, y60 - 1.5f * DENSITY, pGraphLabel);
+        canvas.drawLine(left, y30, left + width, y30, pGraphGrid);
 
         int count = graphCount;
         if (count < 2) {
-            canvas.drawText("Frametime", left + 4f * DENSITY, top + height * 0.58f, pGraphLabel);
+            pGraphLabel.setColor(C_TERTIARY);
+            canvas.drawText("Frametime", left + 2f * DENSITY, top + height * 0.62f, pGraphLabel);
             return;
         }
 
-        float plotLeft = left + 2f * DENSITY;
-        float plotW = Math.max(4f, width - 4f * DENSITY);
-        float plotTop = top + 2f * DENSITY;
-        float plotH = Math.max(4f, height - 4f * DENSITY);
+        float plotLeft = left;
+        float plotW = Math.max(4f, width);
+        float plotTop = top + 1.5f * DENSITY;
+        float plotH = Math.max(4f, height - 3f * DENSITY);
         float stepX = plotW / Math.max(1, GRAPH_POINTS - 1);
         int startIdx = GRAPH_POINTS - count;
 
@@ -1010,11 +1251,51 @@ public class WinlatorHUD extends View {
         graphFillPath.lineTo(lastX, top + height);
         graphFillPath.close();
 
-        int lineColor = colorForFps(snapFps);
+        int lineColor = C_FPS_FG;
         pGraphFill.setShader(new LinearGradient(
                 0, top, 0, top + height,
-                Color.argb(85, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
-                Color.argb(8, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
+                Color.argb(54, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
+                Color.argb(0, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
+                Shader.TileMode.CLAMP));
+        canvas.drawPath(graphFillPath, pGraphFill);
+        pGraphLine.setColor(lineColor);
+        canvas.drawPath(graphPath, pGraphLine);
+    }
+
+    private void drawSparkline(Canvas canvas, float left, float top, float width, float height) {
+        int count = graphCount;
+        if (count < 2) {
+            pGraphGrid.setColor(C_GRAPH_GRID60);
+            canvas.drawLine(left, top + height * 0.6f, left + width, top + height * 0.6f, pGraphGrid);
+            return;
+        }
+        float maxMs = 50f;
+        float stepX = width / Math.max(1, GRAPH_POINTS - 1);
+        int startIdx = GRAPH_POINTS - count;
+        graphPath.reset();
+        graphFillPath.reset();
+        float lastX = left;
+        for (int i = 0; i < count; i++) {
+            float ms = Math.max(1f, Math.min(maxMs, graphSamples[i]));
+            float px = left + (startIdx + i) * stepX;
+            float py = top + height * (1f - ms / maxMs);
+            if (i == 0) {
+                graphPath.moveTo(px, py);
+                graphFillPath.moveTo(px, top + height);
+                graphFillPath.lineTo(px, py);
+            } else {
+                graphPath.lineTo(px, py);
+                graphFillPath.lineTo(px, py);
+            }
+            lastX = px;
+        }
+        graphFillPath.lineTo(lastX, top + height);
+        graphFillPath.close();
+        int lineColor = C_FPS_FG;
+        pGraphFill.setShader(new LinearGradient(
+                0, top, 0, top + height,
+                Color.argb(40, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
+                Color.argb(0, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
                 Shader.TileMode.CLAMP));
         canvas.drawPath(graphFillPath, pGraphFill);
         pGraphLine.setColor(lineColor);
@@ -1026,10 +1307,10 @@ public class WinlatorHUD extends View {
         if (getVisibility() != VISIBLE) return;
 
         try {
-            int targetAlpha = (int) (210 * hudAlpha);
+            int targetAlpha = (int) (bgAlphaBase * hudAlpha);
             if (targetAlpha != lastBgAlpha) {
                 pBg.setAlpha(targetAlpha);
-                pBorder.setAlpha(Math.min(255, (int) (135 * hudAlpha)));
+                pBorder.setAlpha(Math.min(255, (int) (borderAlphaBase * hudAlpha)));
                 lastBgAlpha = targetAlpha;
             }
 
@@ -1038,490 +1319,441 @@ public class WinlatorHUD extends View {
         } catch (Exception ignored) {}
     }
 
+    private float drawBarSeparator(Canvas canvas, float x, float centerY) {
+        x += 9f * DENSITY;
+        pRule.setColor(C_HAIRLINE);
+        canvas.drawRect(x, centerY - 7f * DENSITY,
+                x + Math.max(1f, 0.75f * DENSITY), centerY + 7f * DENSITY, pRule);
+        return x + 9f * DENSITY;
+    }
+
+    private float drawBarMetric(Canvas canvas, float x, float centerY, float baseline,
+                                int accentColor, String label, String value, int valueColor) {
+        pDot.setColor(accentColor);
+        canvas.drawCircle(x + 1.5f * DENSITY, centerY, 1.5f * DENSITY, pDot);
+        x += 3f * DENSITY + 4f * DENSITY;
+        pBarLabel.setColor(C_TERTIARY);
+        canvas.drawText(label, x, baseline, pBarLabel);
+        x += pBarLabel.measureText(label) + 4f * DENSITY;
+        pBarItem.setColor(valueColor);
+        canvas.drawText(value, x, baseline, pBarItem);
+        x += pBarItem.measureText(value);
+        return x;
+    }
+
     private void drawHorizontal(Canvas canvas) {
-        float x = PAD;
-        float baseline = PAD + TS;
-        float contentWidth = Math.min(getWidth(), measureHorizontalContent());
+        float height = getHeight();
+        float width = Math.min(getWidth(), measureHorizontalContent());
+        float centerY = height * 0.5f;
+        float barBaseline = centerY + 5.2f * DENSITY;
+        float itemBaseline = centerY + 3.3f * DENSITY;
+        drawGlassBackground(canvas, width, height, 13f * DENSITY);
 
-        bgRect.set(0.5f, 0.5f, contentWidth - 0.5f, getHeight() - 0.5f);
-        canvas.drawRoundRect(bgRect, CORNER, CORNER, pBg);
-        canvas.drawRoundRect(bgRect, CORNER, CORNER, pBorder);
+        float x = 13f * DENSITY;
+        boolean any = false;
 
-        boolean hasGroup = false;
-
-        if ((showMask & SHOW_BADGE) != 0) {
-            float pillTop = (getHeight() - (TSR + 4f * DENSITY)) * 0.5f;
-            float pw = drawLeftPill(canvas, lblBadge, x, pillTop, C_BADGE_BG, C_BADGE_FG);
-            x += pw + 6f * DENSITY;
+        if ((showMask & SHOW_FPS) != 0) {
+            pDot.setColor(C_GPU_USAGE);
+            canvas.drawCircle(x + 2f * DENSITY, centerY, 2f * DENSITY, pDot);
+            x += 4f * DENSITY + 8f * DENSITY;
+            pBarFps.setColor(colorForFps(snapFps));
+            canvas.drawText(strFps, x, barBaseline, pBarFps);
+            x += pBarFps.measureText(strFps) + 4f * DENSITY;
+            pBarUnit.setColor(C_TERTIARY);
+            canvas.drawText("FPS", x, itemBaseline, pBarUnit);
+            x += pBarUnit.measureText("FPS");
+            if (frameGenerationActive) {
+                String fg = frameGenTag + " " + frameGenMultiplier + "×";
+                x += 6f * DENSITY;
+                pBarAccent.setColor(C_GPU_USAGE);
+                canvas.drawText(fg, x, itemBaseline, pBarAccent);
+                x += pBarAccent.measureText(fg);
+            }
+            any = true;
         }
 
-        if ((showMask & SHOW_RENDERER) != 0) {
-            String tag = isNative ? ("X++ " + strRend) : strRend;
-            canvas.drawText(tag, x, baseline, pRend);
-            x += pRend.measureText(tag);
-            hasGroup = true;
-        }
-
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText(gpuNameLabel, x, baseline, pGpuName);
-            x += wDynGpuName;
-            hasGroup = true;
+        if ((showMask & SHOW_GRAPH) != 0) {
+            if (any) x = drawBarSeparator(canvas, x, centerY);
+            pBarLabel.setColor(C_TERTIARY);
+            canvas.drawText("1%L", x, itemBaseline, pBarLabel);
+            x += pBarLabel.measureText("1%L") + 4f * DENSITY;
+            pBarItem.setColor(C_MUTED);
+            canvas.drawText(strOnePctLow, x, itemBaseline, pBarItem);
+            x += pBarItem.measureText(strOnePctLow) + 9f * DENSITY;
+            pBarLabel.setColor(C_TERTIARY);
+            canvas.drawText("FT", x, itemBaseline, pBarLabel);
+            x += pBarLabel.measureText("FT") + 4f * DENSITY;
+            pBarItem.setColor(C_MUTED);
+            canvas.drawText(strFrameTime, x, itemBaseline, pBarItem);
+            x += pBarItem.measureText(strFrameTime) + 6f * DENSITY;
+            drawSparkline(canvas, x, centerY - 9f * DENSITY, 64f * DENSITY, 18f * DENSITY);
+            x += 64f * DENSITY;
+            any = true;
         }
 
         if ((showMask & SHOW_GPU_USAGE) != 0) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText("GPU ", x, baseline, pGpuUsage);
-            x += wLabelGpu;
-            canvas.drawText(strGpu, x, baseline, pVal);
-            x += wDynGpu;
-            hasGroup = true;
+            if (any) x = drawBarSeparator(canvas, x, centerY);
+            x = drawBarMetric(canvas, x, centerY, itemBaseline, C_GPU_USAGE, "GPU", strGpu,
+                    "N/A".equals(strGpu) ? C_MUTED : C_WHITE);
+            any = true;
         }
-
         if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText("CPU ", x, baseline, pCpu);
-            x += wLabelCpu;
-
-            if ((showMask & SHOW_CPU_USAGE) != 0) {
-                canvas.drawText(strCpuUsage, x, baseline, pVal);
-                x += wDynCpuUsage;
-            }
-
+            if (any) x = drawBarSeparator(canvas, x, centerY);
+            String value = (showMask & SHOW_CPU_USAGE) != 0 ? strCpuUsage : "";
             if ((showMask & SHOW_CPU_TEMP) != 0) {
-                if ((showMask & SHOW_CPU_USAGE) != 0) x += wInnerSpace;
-                pDynVal.setColor(colorForTempC(snapCpuTemp));
-                canvas.drawText(strCpuTemp, x, baseline, pDynVal);
-                x += wDynCpuTemp;
+                if (!value.isEmpty()) value += " · ";
+                value += strCpuTemp;
             }
-            hasGroup = true;
+            int valueColor = ((showMask & SHOW_CPU_USAGE) == 0) ? colorForTempC(snapCpuTemp) : C_WHITE;
+            x = drawBarMetric(canvas, x, centerY, itemBaseline, C_CPU, "CPU", value, valueColor);
+            any = true;
         }
-
         if ((showMask & SHOW_RAM) != 0) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText(lblRam, x, baseline, pRam);
-            x += wLabelRam;
-            canvas.drawText(strRam, x, baseline, pVal);
-            x += wDynRam;
-            hasGroup = true;
+            if (any) x = drawBarSeparator(canvas, x, centerY);
+            x = drawBarMetric(canvas, x, centerY, itemBaseline, C_RAM, lblRam.trim(), strRam,
+                    "N/A".equals(strRam) ? C_MUTED : C_WHITE);
+            any = true;
         }
-
-        if ((showMask & SHOW_POWER) != 0) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText(lblPwr, x, baseline, pBat);
-            x += wLabelPwr;
-            pDynVal.setColor(colorForPowerMw(snapMw));
-            canvas.drawText(strPwr, x, baseline, pDynVal);
-            x += wDynPwr;
-
-            if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) {
-                canvas.drawText(" " + lblChg, x, baseline, pChg);
-                x += wChg;
+        if ((showMask & SHOW_POWER) != 0 || ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging)) {
+            if (any) x = drawBarSeparator(canvas, x, centerY);
+            String value;
+            if ((showMask & SHOW_POWER) != 0) {
+                value = strPwr;
+                if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) value += " · " + lblChg;
+            } else {
+                value = lblChg;
             }
-            hasGroup = true;
-        } else if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText(lblChg, x, baseline, pChg);
-            x += wChgStandalone;
-            hasGroup = true;
+            x = drawBarMetric(canvas, x, centerY, itemBaseline, C_BATT, lblPwr.trim(), value,
+                    colorForPowerMw(snapMw));
+            any = true;
         }
-
         if ((showMask & SHOW_BATTERY_TEMP) != 0) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText(lblBat, x, baseline, pTmp);
-            x += wLabelTmp;
-            pDynVal.setColor(colorForTempC(snapTmp));
-            canvas.drawText(strTmp, x, baseline, pDynVal);
-            x += wDynTmp;
-            hasGroup = true;
+            if (any) x = drawBarSeparator(canvas, x, centerY);
+            x = drawBarMetric(canvas, x, centerY, itemBaseline, C_TERTIARY, lblBat.trim(), strTmp,
+                    colorForTempC(snapTmp));
         }
+    }
 
-        if ((showMask & SHOW_FPS) != 0) {
-            if (hasGroup) x += drawSep(canvas, x, baseline);
-            canvas.drawText("FPS ", x, baseline, pFps);
-            x += wLabelFps;
-            drawFps(canvas, x, baseline);
+    private float drawMetricRow(Canvas canvas, float left, float right, float top, float rowH,
+                                int accentColor, String label, String value, int valueColor,
+                                String suffix, int suffixColor, boolean last) {
+        float centerY = top + rowH * 0.5f;
+        float baseline = centerY + 3.3f * DENSITY;
+        pDot.setColor(accentColor);
+        canvas.drawCircle(left + 1.5f * DENSITY, centerY, 1.5f * DENSITY, pDot);
+        pMetricLabel.setColor(C_TERTIARY);
+        canvas.drawText(label, left + 8f * DENSITY, baseline, pMetricLabel);
+        float mainW = pMetricValue.measureText(value);
+        float suffixW = suffix.isEmpty() ? 0f : pMuted.measureText(suffix);
+        float gap = suffix.isEmpty() ? 0f : 5f * DENSITY;
+        float startX = right - mainW - suffixW - gap;
+        pMetricValue.setColor(valueColor);
+        canvas.drawText(value, startX, baseline, pMetricValue);
+        if (!suffix.isEmpty()) {
+            pMuted.setColor(suffixColor);
+            canvas.drawText(suffix, startX + mainW + gap, baseline, pMuted);
         }
+        if (!last) {
+            pRule.setColor(C_HAIRLINE);
+            canvas.drawRect(left, top + rowH - Math.max(1f, 0.5f * DENSITY), right, top + rowH, pRule);
+        }
+        return top + rowH;
     }
 
     private void drawVertical(Canvas canvas) {
-        float lineH = TS + PAD * 1.45f;
+        float padH = 14f * DENSITY;
+        float padV = 11f * DENSITY;
         float width = Math.min(getWidth(), measureVerticalReserved());
         float height = getHeight();
+        drawGlassBackground(canvas, width, height, CORNER);
 
-        bgRect.set(0.5f, 0.5f, width - 0.5f, height - 0.5f);
-        canvas.drawRoundRect(bgRect, CORNER, CORNER, pBg);
-        canvas.drawRoundRect(bgRect, CORNER, CORNER, pBorder);
-
-        float y = PAD;
-
-        // Top header bar: X++/X11 + LSFG pill + optional tiny Snow Prism badge
-        boolean hasHeader = ((showMask & SHOW_RENDERER) != 0) || ((showMask & SHOW_BADGE) != 0) || frameGenerationActive;
-        if (hasHeader) {
-            float pillX = PAD;
+        float x = padH;
+        float y = padV;
+        boolean showHeader = ((showMask & SHOW_RENDERER) != 0) || frameGenerationActive || ((showMask & SHOW_BADGE) != 0);
+        if (showHeader) {
+            float capsBaseline = y + 8.5f * DENSITY;
             if ((showMask & SHOW_RENDERER) != 0) {
                 String backendTag = isNative ? "X++" : "X11";
-                pillX += drawLeftPill(canvas, backendTag, pillX, y, C_BADGE_BG, C_REND) + 5f * DENSITY;
-                if (strRend != null && !strRend.isEmpty()) {
-                    canvas.drawText(strRend, pillX, y + TSR + 1.5f * DENSITY, pRend);
-                    pillX += pRend.measureText(strRend) + 6f * DENSITY;
-                }
+                String tag = (strRend != null && !strRend.isEmpty())
+                        ? backendTag + " · " + strRend.toUpperCase(Locale.US)
+                        : backendTag;
+                pCaps.setColor(C_MUTED);
+                canvas.drawText(tag, x, capsBaseline, pCaps);
             }
             if (frameGenerationActive) {
-                drawLeftPill(canvas, frameGenTag, pillX, y, C_LSFG_BG, C_LSFG_FG);
+                String fg = frameGenTag + " " + frameGenMultiplier + "×";
+                float tw = pCaps.measureText(fg);
+                float tx = width - padH - tw;
+                pDot.setColor(C_GPU_USAGE);
+                canvas.drawCircle(tx - 7f * DENSITY, capsBaseline - 3f * DENSITY, 1.8f * DENSITY, pDot);
+                pCaps.setColor(C_MUTED);
+                canvas.drawText(fg, tx, capsBaseline, pCaps);
+            } else if ((showMask & SHOW_BADGE) != 0) {
+                float tw = pCaps.measureText(lblBadge);
+                pCaps.setColor(C_TERTIARY);
+                canvas.drawText(lblBadge, width - padH - tw, capsBaseline, pCaps);
             }
-            if ((showMask & SHOW_BADGE) != 0) {
-                drawBadgePill(canvas, lblBadge, width - PAD, y, C_BADGE_BG, C_BADGE_FG);
-            }
-            y += TSR + 8f * DENSITY;
+            y += 8.5f * DENSITY + 9f * DENSITY;
         }
 
-        // Hero FPS + 1% Low + Frametime row
         if ((showMask & SHOW_FPS) != 0) {
-            float fx = PAD;
-            canvas.drawText("FPS ", fx, y + TS, pFps);
-            fx += wLabelFps;
-            pDynVal.setColor(colorForFps(snapFps));
-            canvas.drawText(strFps, fx, y + TS, pDynVal);
-            fx += pDynVal.measureText(strFps);
+            float heroBase = y + 29f * DENSITY;
+            pFpsNum.setColor(colorForFps(snapFps));
+            canvas.drawText(strFps, x, heroBase, pFpsNum);
+            float fx = x + pFpsNum.measureText(strFps) + 6f * DENSITY;
+            pFpsUnit.setColor(C_TERTIARY);
+            canvas.drawText("FPS", fx, heroBase, pFpsUnit);
+            fx += pFpsUnit.measureText("FPS");
             if (!generatedFpsText.isEmpty()) {
-                pGenerated.set(pVal);
-                pGenerated.setColor(C_LSFG_FG);
-                canvas.drawText(generatedFpsText, fx, y + TS, pGenerated);
-                fx += pGenerated.measureText(generatedFpsText);
+                String gen = generatedFpsText.trim();
+                pGenerated.setColor(C_FPS_FG);
+                canvas.drawText(gen, fx + 6f * DENSITY, heroBase, pGenerated);
             }
             if ((showMask & SHOW_GRAPH) != 0) {
-                String lowTag = "  1%L " + strOnePctLow;
-                canvas.drawText(lowTag, fx, y + TS, pMuted);
-                float msW = pMuted.measureText(strFrameTime);
-                float msX = Math.max(fx + pMuted.measureText(lowTag) + 8f * DENSITY, width - PAD - msW);
-                canvas.drawText(strFrameTime, msX, y + TS, pMuted);
+                String line1 = "1%L " + strOnePctLow;
+                String line2 = "FT " + strFrameTime;
+                pHeroSide.setColor(C_MUTED);
+                canvas.drawText(line1, width - padH - pHeroSide.measureText(line1), y + 11f * DENSITY, pHeroSide);
+                canvas.drawText(line2, width - padH - pHeroSide.measureText(line2), y + 23f * DENSITY, pHeroSide);
             }
-            y += lineH;
+            y += 31f * DENSITY + 8f * DENSITY;
         }
 
-        // Real-time Frametime Waveform Graph
         if ((showMask & SHOW_GRAPH) != 0) {
-            drawFrametimeGraph(canvas, PAD, y + 1f * DENSITY, width - PAD * 2, GRAPH_H);
-            y += GRAPH_H + PAD * 0.9f;
+            drawFrametimeGraph(canvas, x, y, width - padH * 2f, GRAPH_H);
+            y += GRAPH_H + 7f * DENSITY;
         }
 
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) {
-            canvas.drawText(gpuNameLabel, PAD, y + TSR, pGpuName);
-            y += TSR + PAD * 1.1f;
+        boolean hasGpuName = (showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty();
+        if (hasGpuName) {
+            pGpuName.setColor(C_TERTIARY);
+            canvas.drawText(gpuNameLabel.toUpperCase(Locale.US), x, y + 8.5f * DENSITY, pGpuName);
+            y += 8.5f * DENSITY + 7f * DENSITY;
         }
 
-        if ((showMask & SHOW_GPU_USAGE) != 0) {
-            canvas.drawText("GPU ", PAD, y + TS, pGpuUsage);
-            canvas.drawText(strGpu, PAD + wLabelGpu, y + TS, pVal);
-            y += lineH;
-        }
-
-        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
-            float x = PAD;
-            canvas.drawText("CPU ", x, y + TS, pCpu);
-            x += wLabelCpu;
-
-            if ((showMask & SHOW_CPU_USAGE) != 0) {
-                canvas.drawText(strCpuUsage, x, y + TS, pVal);
-                x += wDynCpuUsage;
+        boolean hasGpu = (showMask & SHOW_GPU_USAGE) != 0;
+        boolean hasCpu = (showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0;
+        boolean hasRam = (showMask & SHOW_RAM) != 0;
+        boolean hasPower = (showMask & SHOW_POWER) != 0 || ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging);
+        boolean hasBat = (showMask & SHOW_BATTERY_TEMP) != 0;
+        int rowCount = (hasGpu ? 1 : 0) + (hasCpu ? 1 : 0) + (hasRam ? 1 : 0)
+                + (hasPower ? 1 : 0) + (hasBat ? 1 : 0);
+        if (rowCount > 0) {
+            pRule.setColor(C_HAIRLINE);
+            canvas.drawRect(x, y, width - padH, y + Math.max(1f, 0.75f * DENSITY), pRule);
+            y += 1f * DENSITY + 3f * DENSITY;
+            float rowH = 20f * DENSITY;
+            int drawn = 0;
+            if (hasGpu) {
+                drawn++;
+                y = drawMetricRow(canvas, x, width - padH, y, rowH, C_GPU_USAGE, "GPU", strGpu,
+                        "N/A".equals(strGpu) ? C_MUTED : C_WHITE, "", C_MUTED, drawn == rowCount);
             }
-
-            if ((showMask & SHOW_CPU_TEMP) != 0) {
-                if ((showMask & SHOW_CPU_USAGE) != 0) x += wInnerSpace;
-                pDynVal.setColor(colorForTempC(snapCpuTemp));
-                canvas.drawText(strCpuTemp, x, y + TS, pDynVal);
+            if (hasCpu) {
+                drawn++;
+                String main = (showMask & SHOW_CPU_USAGE) != 0 ? strCpuUsage : "";
+                String suffix = "";
+                if ((showMask & SHOW_CPU_TEMP) != 0) {
+                    suffix = (main.isEmpty() ? "" : "· ") + strCpuTemp;
+                }
+                if (main.isEmpty()) { main = suffix; suffix = ""; }
+                y = drawMetricRow(canvas, x, width - padH, y, rowH, C_CPU, "CPU", main,
+                        C_WHITE, suffix, colorForTempC(snapCpuTemp), drawn == rowCount);
             }
-            y += lineH;
-        }
-
-        if ((showMask & SHOW_RAM) != 0) {
-            canvas.drawText(lblRam, PAD, y + TS, pRam);
-            canvas.drawText(strRam, PAD + wLabelRam, y + TS, pVal);
-            y += lineH;
-        }
-
-        if ((showMask & SHOW_POWER) != 0) {
-            canvas.drawText(lblPwr, PAD, y + TS, pBat);
-            float x = PAD + wLabelPwr;
-            pDynVal.setColor(colorForPowerMw(snapMw));
-            canvas.drawText(strPwr, x, y + TS, pDynVal);
-            x += wDynPwr;
-            if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) {
-                canvas.drawText(" " + lblChg, x, y + TS, pChg);
+            if (hasRam) {
+                drawn++;
+                y = drawMetricRow(canvas, x, width - padH, y, rowH, C_RAM, lblRam.trim(), strRam,
+                        "N/A".equals(strRam) ? C_MUTED : C_WHITE, "", C_MUTED, drawn == rowCount);
             }
-            y += lineH;
-        } else if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) {
-            canvas.drawText(lblChg, PAD, y + TS, pChg);
-            y += lineH;
-        }
-
-        if ((showMask & SHOW_BATTERY_TEMP) != 0) {
-            canvas.drawText(lblBat, PAD, y + TS, pTmp);
-            pDynVal.setColor(colorForTempC(snapTmp));
-            canvas.drawText(strTmp, PAD + wLabelTmp, y + TS, pDynVal);
-        }
-    }
-
-    private void drawFps(Canvas canvas, float x, float y) {
-        pDynVal.setColor(colorForFps(snapFps));
-        canvas.drawText(strFps, x, y, pDynVal);
-        float cursor = x + pDynVal.measureText(strFps);
-        if (!generatedFpsText.isEmpty()) {
-            pGenerated.set(pVal);
-            pGenerated.setColor(C_LSFG_FG);
-            canvas.drawText(generatedFpsText, cursor, y, pGenerated);
-            cursor += pGenerated.measureText(generatedFpsText);
-        }
-        if ((showMask & SHOW_GRAPH) != 0) {
-            canvas.drawText(" 1%L " + strOnePctLow, cursor, y, pMuted);
+            if (hasPower) {
+                drawn++;
+                String main = (showMask & SHOW_POWER) != 0 ? strPwr : "";
+                String suffix = "";
+                if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) suffix = lblChg;
+                if (main.isEmpty()) { main = suffix; suffix = ""; }
+                y = drawMetricRow(canvas, x, width - padH, y, rowH, C_BATT, lblPwr.trim(), main,
+                        colorForPowerMw(snapMw), suffix, C_MUTED, drawn == rowCount);
+            }
+            if (hasBat) {
+                drawn++;
+                y = drawMetricRow(canvas, x, width - padH, y, rowH, C_TERTIARY, lblBat.trim(), strTmp,
+                        colorForTempC(snapTmp), "", C_MUTED, drawn == rowCount);
+            }
         }
     }
 
     private float drawSep(Canvas canvas, float x, float baseline) {
-        canvas.drawText(" | ", x, baseline, pSep);
-        return wSep;
+        return 0f;
+    }
+    private float horizontalContentWidth(boolean reserved) {
+        float width = 26f * DENSITY;
+        float sep = Math.max(1f, 0.75f * DENSITY);
+        boolean any = false;
+
+        if ((showMask & SHOW_FPS) != 0) {
+            width += 12f * DENSITY;
+            width += (reserved ? pBarFps.measureText("999") : pBarFps.measureText(strFps))
+                    + 4f * DENSITY + pBarUnit.measureText("FPS");
+            if (frameGenerationActive) {
+                width += 6f * DENSITY + pBarAccent.measureText(frameGenTag + " " + frameGenMultiplier + "×");
+            }
+            any = true;
+        }
+        if ((showMask & SHOW_GRAPH) != 0) {
+            if (any) width += 18f * DENSITY + sep;
+            width += pBarLabel.measureText("1%L") + 4f * DENSITY
+                    + (reserved ? pBarItem.measureText("999") : pBarItem.measureText(strOnePctLow))
+                    + 9f * DENSITY;
+            width += pBarLabel.measureText("FT") + 4f * DENSITY
+                    + (reserved ? pBarItem.measureText("99.9ms") : pBarItem.measureText(strFrameTime))
+                    + 6f * DENSITY;
+            width += 64f * DENSITY;
+            any = true;
+        }
+        if ((showMask & SHOW_GPU_USAGE) != 0) {
+            if (any) width += 18f * DENSITY + sep;
+            width += 7f * DENSITY + pBarLabel.measureText("GPU") + 4f * DENSITY
+                    + (reserved ? pBarItem.measureText("100%") : pBarItem.measureText(strGpu));
+            any = true;
+        }
+        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
+            if (any) width += 18f * DENSITY + sep;
+            String value;
+            if (reserved) {
+                value = "100% · 150°C";
+            } else {
+                value = (showMask & SHOW_CPU_USAGE) != 0 ? strCpuUsage : "";
+                if ((showMask & SHOW_CPU_TEMP) != 0) {
+                    if (!value.isEmpty()) value += " · ";
+                    value += strCpuTemp;
+                }
+            }
+            width += 7f * DENSITY + pBarLabel.measureText("CPU") + 4f * DENSITY
+                    + pBarItem.measureText(value);
+            any = true;
+        }
+        if ((showMask & SHOW_RAM) != 0) {
+            if (any) width += 18f * DENSITY + sep;
+            width += 7f * DENSITY + pBarLabel.measureText(lblRam.trim()) + 4f * DENSITY
+                    + (reserved ? pBarItem.measureText("100%") : pBarItem.measureText(strRam));
+            any = true;
+        }
+        if ((showMask & SHOW_POWER) != 0 || ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging)) {
+            if (any) width += 18f * DENSITY + sep;
+            String value;
+            if (reserved) {
+                value = "99.9W · CHG";
+            } else if ((showMask & SHOW_POWER) != 0) {
+                value = strPwr;
+                if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) value += " · " + lblChg;
+            } else {
+                value = lblChg;
+            }
+            width += 7f * DENSITY + pBarLabel.measureText(lblPwr.trim()) + 4f * DENSITY
+                    + pBarItem.measureText(value);
+            any = true;
+        }
+        if ((showMask & SHOW_BATTERY_TEMP) != 0) {
+            if (any) width += 18f * DENSITY + sep;
+            width += 7f * DENSITY + pBarLabel.measureText(lblBat.trim()) + 4f * DENSITY
+                    + (reserved ? pBarItem.measureText("150°C") : pBarItem.measureText(strTmp));
+        }
+        return width;
     }
 
     private float measureHorizontalContent() {
-        float width = PAD * 2;
-        int groups = 0;
-
-        if ((showMask & SHOW_BADGE) != 0) {
-            width += pBadgeText.measureText(lblBadge) + 14f * DENSITY;
-        }
-        if ((showMask & SHOW_RENDERER) != 0) {
-            String tag = isNative ? ("X++ " + strRend) : strRend;
-            width += pRend.measureText(tag);
-            groups++;
-        }
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) {
-            width += wDynGpuName;
-            groups++;
-        }
-        if ((showMask & SHOW_GPU_USAGE) != 0) {
-            width += wLabelGpu + wDynGpu;
-            groups++;
-        }
-        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
-            width += wLabelCpu;
-            if ((showMask & SHOW_CPU_USAGE) != 0) width += wDynCpuUsage;
-            if ((showMask & SHOW_CPU_TEMP) != 0) {
-                if ((showMask & SHOW_CPU_USAGE) != 0) width += wInnerSpace;
-                width += wDynCpuTemp;
-            }
-            groups++;
-        }
-        if ((showMask & SHOW_RAM) != 0) {
-            width += wLabelRam + wDynRam;
-            groups++;
-        }
-        if ((showMask & SHOW_POWER) != 0) {
-            width += wLabelPwr + wDynPwr;
-            if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) width += wChg;
-            groups++;
-        } else if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) {
-            width += wChgStandalone;
-            groups++;
-        }
-        if ((showMask & SHOW_BATTERY_TEMP) != 0) {
-            width += wLabelTmp + wDynTmp;
-            groups++;
-        }
-        if ((showMask & SHOW_FPS) != 0) {
-            width += wLabelFps + wDynFps;
-            groups++;
-        }
-
-        if (groups > 1) width += (groups - 1) * wSep;
-        return width;
+        return horizontalContentWidth(false);
     }
 
     private float measureHorizontalReserved() {
-        float width = PAD * 2;
-        int groups = 0;
-
-        if ((showMask & SHOW_BADGE) != 0) {
-            width += pBadgeText.measureText(lblBadge) + 14f * DENSITY;
-        }
-        if ((showMask & SHOW_RENDERER) != 0) {
-            String tag = isNative ? ("X++ " + strRend) : strRend;
-            width += Math.max(wDynRend, pRend.measureText(tag));
-            groups++;
-        }
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) {
-            width += wDynGpuName;
-            groups++;
-        }
-        if ((showMask & SHOW_GPU_USAGE) != 0) {
-            width += wLabelGpu + Math.max(wVal100pct, wDynGpu);
-            groups++;
-        }
-        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
-            width += wLabelCpu;
-            if ((showMask & SHOW_CPU_USAGE) != 0) {
-                width += Math.max(wVal100pct, wDynCpuUsage);
-            }
-            if ((showMask & SHOW_CPU_TEMP) != 0) {
-                if ((showMask & SHOW_CPU_USAGE) != 0) width += wInnerSpace;
-                width += Math.max(wValCpuTemp, wDynCpuTemp);
-            }
-            groups++;
-        }
-        if ((showMask & SHOW_RAM) != 0) {
-            width += wLabelRam + Math.max(wVal100pct, wDynRam);
-            groups++;
-        }
-        if ((showMask & SHOW_POWER) != 0) {
-            width += wLabelPwr + Math.max(wValWatt, wDynPwr);
-            if ((showMask & SHOW_CHARGE_STATE) != 0) width += wChg;
-            groups++;
-        } else if ((showMask & SHOW_CHARGE_STATE) != 0) {
-            width += wChgStandalone;
-            groups++;
-        }
-        if ((showMask & SHOW_BATTERY_TEMP) != 0) {
-            width += wLabelTmp + Math.max(wValTemp, wDynTmp);
-            groups++;
-        }
-        if ((showMask & SHOW_FPS) != 0) {
-            width += wLabelFps + Math.max(wValFps, wDynFps);
-            groups++;
-        }
-
-        if (groups > 1) width += (groups - 1) * wSep;
-        return width;
+        return horizontalContentWidth(true);
     }
 
     private float measureVerticalContent() {
-        float width = PAD * 2;
-
-        if ((showMask & SHOW_RENDERER) != 0) {
-            width = Math.max(width, PAD * 2 + wDynRend);
-        }
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) {
-            width = Math.max(width, PAD * 2 + wDynGpuName);
-        }
-        if ((showMask & SHOW_GPU_USAGE) != 0) {
-            width = Math.max(width, PAD * 2 + wLabelGpu + wDynGpu);
-        }
-        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
-            float row = wLabelCpu;
-            if ((showMask & SHOW_CPU_USAGE) != 0) row += wDynCpuUsage;
-            if ((showMask & SHOW_CPU_TEMP) != 0) {
-                if ((showMask & SHOW_CPU_USAGE) != 0) row += wInnerSpace;
-                row += wDynCpuTemp;
-            }
-            width = Math.max(width, PAD * 2 + row);
-        }
-        if ((showMask & SHOW_RAM) != 0) {
-            width = Math.max(width, PAD * 2 + wLabelRam + wDynRam);
-        }
-        if ((showMask & SHOW_POWER) != 0) {
-            float row = wLabelPwr + wDynPwr;
-            if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) row += wChg;
-            width = Math.max(width, PAD * 2 + row);
-        } else if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) {
-            width = Math.max(width, PAD * 2 + wChgStandalone);
-        }
-        if ((showMask & SHOW_BATTERY_TEMP) != 0) {
-            width = Math.max(width, PAD * 2 + wLabelTmp + wDynTmp);
-        }
-        if ((showMask & SHOW_FPS) != 0) {
-            width = Math.max(width, PAD * 2 + wLabelFps + wDynFps);
-        }
-        return width;
+        return measureVerticalReserved();
     }
 
     private float measureVerticalReserved() {
+        float padH = 14f * DENSITY;
         float width = CARD_MIN_W;
-
-        // Guarantee header row (X++ + renderer + LSFG + Snow Prism badge) never collides
-        float headerW = PAD * 2;
+        float headerW = padH * 2f;
         if ((showMask & SHOW_RENDERER) != 0) {
-            headerW += pBadgeText.measureText("X++") + 14f * DENSITY + wDynRend + 10f * DENSITY;
+            String backendTag = isNative ? "X++" : "X11";
+            String tag = (strRend != null && !strRend.isEmpty())
+                    ? backendTag + " · " + strRend.toUpperCase(Locale.US)
+                    : backendTag;
+            headerW += pCaps.measureText(tag);
         }
         if (frameGenerationActive) {
-            headerW += pBadgeText.measureText(frameGenTag) + 14f * DENSITY;
-        }
-        if ((showMask & SHOW_BADGE) != 0) {
-            headerW += pBadgeText.measureText(lblBadge) + 16f * DENSITY;
+            headerW += 7f * DENSITY + pCaps.measureText(frameGenTag + " " + frameGenMultiplier + "×") + 8f * DENSITY;
+        } else if ((showMask & SHOW_BADGE) != 0) {
+            headerW += pCaps.measureText(lblBadge) + 8f * DENSITY;
         }
         width = Math.max(width, headerW);
 
-        // Guarantee FPS + 1%L + ms row never collides
         if ((showMask & SHOW_FPS) != 0) {
-            float fpsRowW = PAD * 2 + wLabelFps + Math.max(wValFps, wDynFps);
+            float rowW = padH * 2f + pFpsNum.measureText("999") + 6f * DENSITY + pFpsUnit.measureText("FPS");
+            if (frameGenerationActive) rowW += 6f * DENSITY + pGenerated.measureText("-> 999");
             if ((showMask & SHOW_GRAPH) != 0) {
-                fpsRowW += pMuted.measureText("  1%L 999  99.9ms") + 8f * DENSITY;
+                float sideW = Math.max(pHeroSide.measureText("1%L 999"), pHeroSide.measureText("FT 99.9ms"));
+                rowW += 10f * DENSITY + sideW;
             }
-            width = Math.max(width, fpsRowW);
+            width = Math.max(width, rowW);
         }
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) {
-            width = Math.max(width, PAD * 2 + wDynGpuName);
-        }
+
+        float maxLabel = 0f;
+        float maxVal = 0f;
         if ((showMask & SHOW_GPU_USAGE) != 0) {
-            width = Math.max(width,
-                    PAD * 2 + wLabelGpu + Math.max(wVal100pct, wDynGpu));
+            maxLabel = Math.max(maxLabel, pMetricLabel.measureText("GPU"));
+            maxVal = Math.max(maxVal, pMetricValue.measureText("100%"));
         }
         if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) {
-            float row = wLabelCpu;
-            if ((showMask & SHOW_CPU_USAGE) != 0) {
-                row += Math.max(wVal100pct, wDynCpuUsage);
-            }
-            if ((showMask & SHOW_CPU_TEMP) != 0) {
-                if ((showMask & SHOW_CPU_USAGE) != 0) row += wInnerSpace;
-                row += Math.max(wValCpuTemp, wDynCpuTemp);
-            }
-            width = Math.max(width, PAD * 2 + row);
+            maxLabel = Math.max(maxLabel, pMetricLabel.measureText("CPU"));
+            maxVal = Math.max(maxVal, pMetricValue.measureText("100%") + 5f * DENSITY + pMuted.measureText("· 150°C"));
         }
         if ((showMask & SHOW_RAM) != 0) {
-            width = Math.max(width,
-                    PAD * 2 + wLabelRam + Math.max(wVal100pct, wDynRam));
+            maxLabel = Math.max(maxLabel, pMetricLabel.measureText(lblRam.trim()));
+            maxVal = Math.max(maxVal, pMetricValue.measureText("100%"));
         }
-        if ((showMask & SHOW_POWER) != 0) {
-            float row = wLabelPwr + Math.max(wValWatt, wDynPwr);
-            if ((showMask & SHOW_CHARGE_STATE) != 0) row += wChg;
-            width = Math.max(width, PAD * 2 + row);
-        } else if ((showMask & SHOW_CHARGE_STATE) != 0) {
-            width = Math.max(width, PAD * 2 + wChgStandalone);
+        if ((showMask & SHOW_POWER) != 0 || ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging)) {
+            maxLabel = Math.max(maxLabel, pMetricLabel.measureText(lblPwr.trim()));
+            maxVal = Math.max(maxVal, pMetricValue.measureText("99.9W") + 5f * DENSITY + pMuted.measureText(lblChg));
         }
         if ((showMask & SHOW_BATTERY_TEMP) != 0) {
-            width = Math.max(width,
-                    PAD * 2 + wLabelTmp + Math.max(wValTemp, wDynTmp));
+            maxLabel = Math.max(maxLabel, pMetricLabel.measureText(lblBat.trim()));
+            maxVal = Math.max(maxVal, pMetricValue.measureText("150°C"));
         }
-        if ((showMask & SHOW_FPS) != 0) {
-            width = Math.max(width,
-                    PAD * 2 + wLabelFps + Math.max(wValFps, wDynFps));
+        if (maxLabel > 0f) {
+            width = Math.max(width, padH * 2f + 8f * DENSITY + maxLabel + 12f * DENSITY + maxVal);
         }
         return width;
     }
 
     private float measureVerticalHeight() {
-        float lineH = TS + PAD * 1.45f;
-        float h = PAD * 2;
-        boolean hasHeader = ((showMask & SHOW_RENDERER) != 0) || ((showMask & SHOW_BADGE) != 0) || frameGenerationActive;
-        if (hasHeader) h += TSR + 8f * DENSITY;
-        if ((showMask & SHOW_FPS) != 0) h += lineH;
-        if ((showMask & SHOW_GRAPH) != 0) h += GRAPH_H + PAD * 0.9f;
-        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) h += TSR + PAD * 1.1f;
-        if ((showMask & SHOW_GPU_USAGE) != 0) h += lineH;
-        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) h += lineH;
-        if ((showMask & SHOW_RAM) != 0) h += lineH;
-        if ((showMask & SHOW_POWER) != 0) h += lineH;
-        else if ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging) h += lineH;
-        if ((showMask & SHOW_BATTERY_TEMP) != 0) h += lineH;
-        return Math.max(lineH + PAD, h);
+        float padV = 11f * DENSITY;
+        float h = padV;
+        boolean hasHeader = ((showMask & SHOW_RENDERER) != 0) || frameGenerationActive || ((showMask & SHOW_BADGE) != 0);
+        if (hasHeader) h += 8.5f * DENSITY + 9f * DENSITY;
+        if ((showMask & SHOW_FPS) != 0) h += 31f * DENSITY + 8f * DENSITY;
+        if ((showMask & SHOW_GRAPH) != 0) h += GRAPH_H + 7f * DENSITY;
+        if ((showMask & SHOW_GPU_NAME) != 0 && !gpuNameLabel.isEmpty()) h += 8.5f * DENSITY + 7f * DENSITY;
+        int rows = 0;
+        if ((showMask & SHOW_GPU_USAGE) != 0) rows++;
+        if ((showMask & (SHOW_CPU_USAGE | SHOW_CPU_TEMP)) != 0) rows++;
+        if ((showMask & SHOW_RAM) != 0) rows++;
+        if ((showMask & SHOW_POWER) != 0 || ((showMask & SHOW_CHARGE_STATE) != 0 && snapCharging)) rows++;
+        if ((showMask & SHOW_BATTERY_TEMP) != 0) rows++;
+        if (rows > 0) h += 1f * DENSITY + 3f * DENSITY + rows * 20f * DENSITY;
+        h += padV;
+        return Math.max(38f * DENSITY, h);
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        float lineH = TS + PAD * 2;
         float width = vertical ? Math.max(CARD_MIN_W, measureVerticalReserved()) : measureHorizontalReserved();
-        float height = vertical ? measureVerticalHeight() : lineH;
+        float height = vertical ? measureVerticalHeight() : 38f * DENSITY;
         setMeasuredDimension((int) Math.ceil(width), (int) Math.ceil(height));
     }
-
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
@@ -2023,7 +2255,11 @@ public class WinlatorHUD extends View {
                     .putFloat(KEY_Y, 16f)
                     .putBoolean(KEY_VIS, true)
                     .putBoolean(KEY_DUAL_CELL, false)
+                    .putString(KEY_THEME, THEME_TITANIUM_DARK)
                     .apply();
+            hudTheme = THEME_TITANIUM_DARK;
+            applyThemePalette();
+            refreshPaintsAfterTheme();
             if (!mesaRendererActive) refreshBackendRenderer(true);
             startStatsThread();
             setVisibility(VISIBLE);
@@ -2045,6 +2281,7 @@ public class WinlatorHUD extends View {
         if (source != null) {
             String eng = source.getFrameGenerationEngine();
             frameGenTag = "lsfg".equalsIgnoreCase(eng) ? "LSFG" : "WFG";
+            frameGenMultiplier = Math.max(1, source.getFrameGenerationMultiplier());
         }
         if (active != frameGenerationActive) {
             frameGenerationActive = active;

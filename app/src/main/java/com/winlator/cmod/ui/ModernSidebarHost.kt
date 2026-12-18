@@ -105,6 +105,7 @@ import com.winlator.cmod.ui.theme.WinZMotion
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.performPrismTick
 import com.winlator.cmod.ui.theme.technicalMonospace
+import com.winlator.cmod.widget.WinlatorHUD
 import com.winlator.cmod.widget.SeekBar as LegacySlider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -422,22 +423,12 @@ private fun Sidebar(state: ModernSidebarController) {
                         }
                         if (panel == R.id.LLSubScreen) FullscreenModeSelector(state, tokens)
                         if (panel == R.id.LLSubInput) {
-                            PrismPointerModeCard(state, tokens)
-                            val sessionXinputDisabled = remember(state.revision) {
-                                val shortcut = state.activity.shortcut
-                                val container = state.activity.container
-                                val raw = shortcut?.getExtra("disableXinput")
-                                    ?: container?.getExtra("disableXinput")
-                                "1" == raw
-                            }
-                            com.winlator.cmod.ui.inputcontrols.PrismControllerHealthCard(
-                                xinputDisabledInTarget = sessionXinputDisabled,
-                                compact = true,
-                                onReenableGlobalXinput = { state.refresh() }
-                            )
+                            InputSidebarPanel(state, tokens)
                         }
-                        if (source is ViewGroup) {
-                            val hasAdvancedDrawer = panel == R.id.LLSubInput || panel == R.id.LLSubGraphics || panel == R.id.LLSubFPS
+                        if (panel == R.id.LLSubFPS) {
+                            HudSidebarPanel(state, tokens)
+                        } else if (source is ViewGroup && panel != R.id.LLSubInput) {
+                            val hasAdvancedDrawer = panel == R.id.LLSubGraphics
                             LegacyFields(
                                 group = source,
                                 revision = revision,
@@ -449,12 +440,6 @@ private fun Sidebar(state: ModernSidebarController) {
                                 filterMode = if (hasAdvancedDrawer) 1 else 0,
                                 tokens = tokens
                             )
-                            if (panel == R.id.LLSubInput) {
-                                PrismCameraSensitivityCard(
-                                    state = state,
-                                    tokens = tokens
-                                )
-                            }
                             if (hasAdvancedDrawer) {
                                 val expanded = state.advancedExpanded[panel] == true
                                 PrismSidebarAdvancedToggle(
@@ -463,24 +448,6 @@ private fun Sidebar(state: ModernSidebarController) {
                                     tokens = tokens
                                 ) { state.advancedExpanded[panel] = !expanded }
                                 if (expanded) {
-                                    if (panel == R.id.LLSubInput && state.activity.sidebarPointerMode == com.winlator.cmod.inputcontrols.PrismTouchConfig.MODE_DIRECT_TOUCH) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = cockpitCardFill(tokens),
-                                            border = BorderStroke(0.5.dp, tokens.cardBorderColor)
-                                        ) {
-                                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                PrismSidebarInlineToggle(
-                                                    label = uiStr(R.string.prism_touch_long_press_rclick),
-                                                    checked = state.activity.isTouchLongPressRightClickEnabled
-                                                ) { state.activity.setTouchLongPressRightClickEnabled(it); state.refresh() }
-                                                PrismSidebarInlineToggle(
-                                                    label = uiStr(R.string.prism_touch_visual_ripple),
-                                                    checked = state.activity.isTouchVisualRippleEnabled
-                                                ) { state.activity.setTouchVisualRippleEnabled(it); state.refresh() }
-                                            }
-                                        }
-                                    }
                                     LegacyFields(
                                         group = source,
                                         revision = revision,
@@ -1254,6 +1221,7 @@ private fun LegacyFields(
             listOf(heading, uiStr(R.string.ui_rendering), uiStr(R.string.ui_display_and_effects), uiStr(R.string.sidebar_controls), "HUD")
                 .any { view.text.toString().trim().equals(it, ignoreCase = true) }) continue
         if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch || view.id == R.id.SWRelativeMouse || view.id == R.id.BTSaveGraphicsPreset) continue
+        if (view.id == R.id.SPInputControlsProfile) continue
         val isMixedContainer = view is ViewGroup && view.tag != "winz-hud-options-v2" && view.id != R.id.LLSubReshade && view.tag !is FpsLimiterControl && view !is FpsLimiterControl && !view.hasOnClickListeners() && !isSidebarAdvancedView(panelId, view)
         if (filterMode == 1 && isSidebarAdvancedView(panelId, view)) continue
         if (filterMode == 2 && !isMixedContainer && !isSidebarAdvancedView(panelId, view)) continue
@@ -1573,7 +1541,7 @@ private fun FullscreenModeSelector(state: ModernSidebarController, tokens: Prism
 }
 
 @Composable
-private fun PrismCameraSensitivityCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
+private fun InputPointerCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
     var sensitivity by remember {
         mutableFloatStateOf(normalizeCameraSensitivity(state.activity.getControlsCameraSensitivity()))
     }
@@ -1583,6 +1551,8 @@ private fun PrismCameraSensitivityCard(state: ModernSidebarController, tokens: P
         }
     }
     val isDefault = isDefaultCameraSensitivity(sensitivity)
+    val swHideCursor = state.activity.findViewById<CompoundButton>(R.id.SWHideCursor)
+    val swDisableMouse = state.activity.findViewById<CompoundButton>(R.id.SWDisableMouse)
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -1593,8 +1563,13 @@ private fun PrismCameraSensitivityCard(state: ModernSidebarController, tokens: P
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = uiStr(R.string.prism_input_pointer_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1602,8 +1577,7 @@ private fun PrismCameraSensitivityCard(state: ModernSidebarController, tokens: P
             ) {
                 Text(
                     text = uiStr(R.string.sidebar_camera_sensitivity),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1664,7 +1638,484 @@ private fun PrismCameraSensitivityCard(state: ModernSidebarController, tokens: P
                 steps = 21,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (swHideCursor != null) {
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                PrismSidebarInlineToggle(
+                    label = swHideCursor.text?.toString().orEmpty(),
+                    checked = swHideCursor.isChecked
+                ) {
+                    swHideCursor.isChecked = it
+                    state.refresh()
+                }
+            }
+            if (swDisableMouse != null) {
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                PrismSidebarInlineToggle(
+                    label = swDisableMouse.text?.toString().orEmpty(),
+                    checked = swDisableMouse.isChecked
+                ) {
+                    swDisableMouse.isChecked = it
+                    state.refresh()
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun InputSidebarPanel(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    InputProfileCard(state, tokens)
+    PrismPointerModeCard(state, tokens)
+    InputAppearanceCard(state, tokens)
+    InputPointerCard(state, tokens)
+
+    val sessionXinputDisabled = remember(state.revision) {
+        val shortcut = state.activity.shortcut
+        val container = state.activity.container
+        val raw = shortcut?.getExtra("disableXinput")
+            ?: container?.getExtra("disableXinput")
+        "1" == raw
+    }
+    com.winlator.cmod.ui.inputcontrols.PrismControllerHealthCard(
+        xinputDisabledInTarget = sessionXinputDisabled,
+        compact = true,
+        onReenableGlobalXinput = { state.refresh() }
+    )
+
+    val btVibration = state.activity.findViewById<View>(R.id.BTSubVibration)
+    if (btVibration != null && btVibration.visibility == View.VISIBLE) {
+        val expanded = state.advancedExpanded[R.id.LLSubInput] == true
+        PrismSidebarAdvancedToggle(
+            label = uiStr(if (expanded) R.string.prism_sidebar_more_collapse else R.string.prism_sidebar_more_expand),
+            expanded = expanded,
+            tokens = tokens
+        ) { state.advancedExpanded[R.id.LLSubInput] = !expanded }
+        if (expanded) {
+            OutlinedButton(
+                onClick = { btVibration.performClick(); state.refresh() },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(0.5.dp, tokens.cardBorderColor),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = cockpitCardFill(tokens),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Text(
+                    labelOf(btVibration).ifBlank { uiStr(R.string.vibration) },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputProfileCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    val revision = state.revision
+    val spinner = state.activity.findViewById<Spinner>(R.id.SPInputControlsProfile)
+    val edit = state.activity.findViewById<View>(R.id.BTInputControlsSettings)
+    val quickEdit = state.activity.findViewById<View>(R.id.BTQuickEditControls)
+    val adapter = spinner?.adapter
+    val options = remember(spinner, revision) {
+        if (adapter == null || adapter.count <= 0) emptyList()
+        else (0 until adapter.count).map { adapter.getItem(it).toString() }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                uiStr(R.string.ui_controls_profile),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (spinner != null && options.isNotEmpty()) {
+                var expanded by remember(spinner) { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { expanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = spinner.isEnabled,
+                            border = BorderStroke(0.5.dp, tokens.cardBorderColor),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = cockpitCardFill(tokens),
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) {
+                            Text(
+                                options.getOrElse(spinner.selectedItemPosition) { options.first() },
+                                Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            options.forEachIndexed { index, text ->
+                                DropdownMenuItem(text = { Text(text) }, onClick = {
+                                    expanded = false
+                                    if (index != spinner.selectedItemPosition) {
+                                        spinner.setSelection(index, false)
+                                        spinner.onItemSelectedListener?.onItemSelected(
+                                            spinner, null, index, adapter?.getItemId(index) ?: index.toLong()
+                                        )
+                                        state.refresh()
+                                    }
+                                })
+                            }
+                        }
+                    }
+                    IconButton(
+                        enabled = edit?.isEnabled == true,
+                        onClick = { edit?.performClick(); state.refresh() }
+                    ) {
+                        Icon(
+                            Icons.Outlined.Settings,
+                            contentDescription = uiStr(R.string.controls_editor),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+            if (quickEdit != null) {
+                OutlinedButton(
+                    onClick = { quickEdit.performClick(); state.refresh() },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = cockpitCardFill(tokens),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) {
+                    Text(
+                        uiStr(R.string.prism_live_edit_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputAppearanceCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    val revision = state.revision
+    val spStyle = state.activity.findViewById<Spinner>(R.id.SPControlsStyle)
+    val sbOpacity = state.activity.findViewById<LegacySlider>(R.id.SBControlsOpacity)
+    val switches = listOfNotNull(
+        state.activity.findViewById<CompoundButton>(R.id.SWShowTouchscreenControls),
+        state.activity.findViewById<CompoundButton>(R.id.SWControlsIdleFade),
+        state.activity.findViewById<CompoundButton>(R.id.SWControlsSlideAcross),
+        state.activity.findViewById<CompoundButton>(R.id.SWEnableTouchscreenTimeout),
+        state.activity.findViewById<CompoundButton>(R.id.SWEnableTouchscreenHaptics)
+    ).filter { it.visibility == View.VISIBLE }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                uiStr(R.string.prism_sb_appearance),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (spStyle != null) {
+                Text(
+                    uiStr(R.string.prism_controls_style_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val styles = listOf(
+                    0 to uiStr(R.string.prism_controls_style_glass),
+                    1 to uiStr(R.string.prism_controls_style_minimal),
+                    2 to uiStr(R.string.prism_controls_style_classic)
+                )
+                val selected = spStyle.selectedItemPosition.coerceIn(0, 2)
+                AtelierSilkSegmentedPills(
+                    options = styles,
+                    selected = selected,
+                    onSelect = { index ->
+                        if (spStyle.selectedItemPosition != index) {
+                            spStyle.setSelection(index, false)
+                            spStyle.onItemSelectedListener?.onItemSelected(
+                                spStyle, null, index, spStyle.adapter?.getItemId(index) ?: index.toLong()
+                            )
+                        }
+                        state.refresh()
+                    }
+                )
+            }
+            if (sbOpacity != null) {
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                LegacySidebarSliderRow(
+                    label = uiStr(R.string.sidebar_touch_controls_opacity),
+                    slider = sbOpacity,
+                    revision = revision,
+                    refresh = state::refresh
+                ) { "${it.roundToInt()}%" }
+            }
+            switches.forEach { sw ->
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                PrismSidebarInlineToggle(
+                    label = sw.text?.toString().orEmpty(),
+                    checked = sw.isChecked
+                ) {
+                    sw.isChecked = it
+                    state.refresh()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegacySidebarSliderRow(
+    label: String,
+    slider: LegacySlider,
+    revision: Int,
+    refresh: () -> Unit,
+    formatter: (Float) -> String
+) {
+    var value by remember(slider, revision) { mutableFloatStateOf(slider.value) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                formatter(value),
+                style = MaterialTheme.typography.labelMedium.technicalMonospace(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        AtelierSlider(
+            value = value.coerceIn(slider.minValue, slider.maxValue),
+            onValueChange = {
+                value = it
+                slider.value = it
+                slider.onValueChangeListener?.onValueChangeListener(slider, slider.value, false)
+            },
+            onValueChangeFinished = {
+                slider.onValueChangeListener?.onValueChangeListener(slider, slider.value, true)
+                refresh()
+            },
+            valueRange = slider.minValue..slider.maxValue,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun HudSidebarPanel(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    val revision = state.revision
+    val swHud = state.activity.findViewById<CompoundButton>(R.id.SWHudMaster)
+    val spStyle = state.activity.findViewById<Spinner>(R.id.SPHudStyle)
+    val sbScale = state.activity.findViewById<LegacySlider>(R.id.SBHudScale)
+    val sbAlpha = state.activity.findViewById<LegacySlider>(R.id.SBHudAlpha)
+    val btReport = state.activity.findViewById<View>(R.id.BTPerformanceReport)
+    val btReset = state.activity.findViewById<View>(R.id.BTResetHud)
+    val btLogs = state.activity.findViewById<View>(R.id.BTItemLogs)
+    val hudOn = swHud?.isChecked == true
+    val styleIndex = (spStyle?.selectedItemPosition ?: 1).coerceIn(0, 1)
+    val modern = styleIndex == 1
+    var theme by remember(revision) { mutableStateOf(WinlatorHUD.getThemePreference(state.activity)) }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PrismSidebarInlineToggle(
+                label = uiStr(R.string.sidebar_enable_hud),
+                checked = hudOn
+            ) {
+                swHud?.isChecked = it
+                state.refresh()
+            }
+            if (hudOn) {
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                Text(
+                    uiStr(R.string.sidebar_style),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                AtelierSilkSegmentedPills(
+                    options = listOf(
+                        0 to uiStr(R.string.ui_classic),
+                        1 to uiStr(R.string.ui_modern)
+                    ),
+                    selected = styleIndex,
+                    onSelect = { index ->
+                        if (spStyle != null && spStyle.selectedItemPosition != index) {
+                            spStyle.setSelection(index, false)
+                            spStyle.onItemSelectedListener?.onItemSelected(
+                                spStyle, null, index, spStyle.adapter?.getItemId(index) ?: index.toLong()
+                            )
+                        }
+                        state.refresh()
+                    }
+                )
+            }
+        }
+    }
+
+    if (hudOn && modern) {
+        val expanded = state.advancedExpanded[R.id.LLSubFPS] == true
+        PrismSidebarAdvancedToggle(
+            label = uiStr(if (expanded) R.string.prism_sidebar_more_collapse else R.string.prism_sidebar_more_expand),
+            expanded = expanded,
+            tokens = tokens
+        ) { state.advancedExpanded[R.id.LLSubFPS] = !expanded }
+
+        if (expanded) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cockpitCardFill(tokens),
+                border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        uiStr(R.string.prism_sb_appearance),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        uiStr(R.string.prism_hud_theme_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AtelierSilkSegmentedPills(
+                        options = listOf(
+                            WinlatorHUD.THEME_TITANIUM_DARK to uiStr(R.string.prism_theme_titanium_dark_name),
+                            WinlatorHUD.THEME_TITANIUM_LIGHT to uiStr(R.string.prism_theme_titanium_light_name)
+                        ),
+                        selected = theme,
+                        onSelect = { value ->
+                            WinlatorHUD.setThemePreference(state.activity, value)
+                            theme = value
+                            state.refresh()
+                        }
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                    HudLegacySliderRow(
+                        label = uiStr(R.string.sidebar_hud_size),
+                        slider = sbScale,
+                        revision = revision,
+                        refresh = state::refresh,
+                        isScale = true
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                    HudLegacySliderRow(
+                        label = uiStr(R.string.sidebar_hud_opacity),
+                        slider = sbAlpha,
+                        revision = revision,
+                        refresh = state::refresh,
+                        isScale = false
+                    )
+                }
+            }
+
+            val metricsGroup = remember(revision) {
+                state.activity.findViewById<ViewGroup>(R.id.LLModernHudOptions)
+                    ?.findViewWithTag<ViewGroup>("winz-hud-options-v2")
+            }
+            if (metricsGroup != null) {
+                HudCheckboxGrid(
+                    group = metricsGroup,
+                    revision = revision,
+                    refresh = state::refresh,
+                    tokens = tokens,
+                    title = uiStr(R.string.sidebar_hud_metrics)
+                )
+            }
+        }
+    }
+
+    val actions = remember(revision, hudOn) {
+        listOfNotNull(
+            btReport?.takeIf { it.visibility == View.VISIBLE }?.let { labelOf(it).ifBlank { uiStr(R.string.prism_report_btn) } to it },
+            btReset?.takeIf { it.visibility == View.VISIBLE }?.let { labelOf(it).ifBlank { uiStr(R.string.sidebar_reset_hud) } to it },
+            btLogs?.takeIf { it.visibility == View.VISIBLE }?.let { labelOf(it).ifBlank { "Logs" } to it }
+        )
+    }
+    if (actions.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            actions.forEach { (label, target) ->
+                OutlinedButton(
+                    onClick = { target.performClick(); state.refresh() },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(0.5.dp, tokens.cardBorderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = cockpitCardFill(tokens),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) {
+                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudLegacySliderRow(
+    label: String,
+    slider: LegacySlider?,
+    revision: Int,
+    refresh: () -> Unit,
+    isScale: Boolean
+) {
+    if (slider == null) return
+    var value by remember(slider, revision) { mutableFloatStateOf(slider.value) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            val display = if (isScale) {
+                String.format(Locale.US, "%.2f×", 1f + (value - 50f) / 50f)
+            } else {
+                "${value.roundToInt()}%"
+            }
+            Text(
+                display,
+                style = MaterialTheme.typography.labelMedium.technicalMonospace(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        AtelierSlider(
+            value = value.coerceIn(slider.minValue, slider.maxValue),
+            onValueChange = {
+                value = it
+                slider.value = it
+                slider.onValueChangeListener?.onValueChangeListener(slider, slider.value, false)
+            },
+            onValueChangeFinished = {
+                slider.onValueChangeListener?.onValueChangeListener(slider, slider.value, true)
+                refresh()
+            },
+            valueRange = slider.minValue..slider.maxValue,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -1702,6 +2153,14 @@ private fun PrismPointerModeCard(state: ModernSidebarController, tokens: PrismVi
                     label = uiStr(R.string.prism_touch_right_click_mode),
                     checked = state.activity.isDirectRightClickMode
                 ) { state.activity.setDirectRightClickMode(it); state.refresh() }
+                PrismSidebarInlineToggle(
+                    label = uiStr(R.string.prism_touch_long_press_rclick),
+                    checked = state.activity.isTouchLongPressRightClickEnabled
+                ) { state.activity.setTouchLongPressRightClickEnabled(it); state.refresh() }
+                PrismSidebarInlineToggle(
+                    label = uiStr(R.string.prism_touch_visual_ripple),
+                    checked = state.activity.isTouchVisualRippleEnabled
+                ) { state.activity.setTouchVisualRippleEnabled(it); state.refresh() }
                 Text(
                     uiStr(R.string.prism_touch_gesture_hint),
                     style = MaterialTheme.typography.labelSmall,
@@ -1762,7 +2221,7 @@ private fun RuntimeStatusCard(rows: Array<out Array<out String>>, tokens: PrismV
 }
 
 @Composable
-private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit, tokens: PrismVisualTokens) {
+private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit, tokens: PrismVisualTokens, title: String? = null) {
     @Suppress("UNUSED_VARIABLE") val snapshot = revision
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1771,6 +2230,15 @@ private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit
         border = BorderStroke(0.5.dp, tokens.cardBorderColor)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (!title.isNullOrBlank()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 2.dp, top = 2.dp, bottom = 4.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+            }
             for (i in 0 until group.childCount) {
                 val row = group.getChildAt(i)
                 if (row is android.widget.Switch) {

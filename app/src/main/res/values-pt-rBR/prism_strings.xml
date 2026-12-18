@@ -71,6 +71,8 @@
     <string name="prism_hud_badge">Selo PRISM</string>
     <string name="prism_hud_dual_cell">Correção de potência célula dupla (2x)</string>
     <string name="prism_hud_badge_text">PRISM</string>
+    <string name="prism_hud_theme_title">Tema do HUD</string>
+    <string name="prism_input_pointer_title">Ponteiro e Câmera</string>
     <string name="prism_hud_label_pwr">POT</string>
     <string name="prism_hud_label_bat">BAT</string>
     <string name="prism_hud_label_ram">RAM</string>

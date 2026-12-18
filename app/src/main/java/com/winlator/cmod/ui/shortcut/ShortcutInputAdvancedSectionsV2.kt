@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -326,6 +327,14 @@ private fun ExecArgumentsEditorV2(value: String, onChanged: (String) -> Unit) {
                         onDismissRequest = { open = false },
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(uiStr(R.string.none)) },
+                            onClick = {
+                                onChanged("")
+                                open = false
+                            }
+                        )
+                        HorizontalDivider()
                         execArgumentPresetsV2.forEach { arg ->
                             DropdownMenuItem(
                                 text = { Text(arg) },

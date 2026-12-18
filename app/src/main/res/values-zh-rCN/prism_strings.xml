@@ -76,6 +76,8 @@
     <string name="prism_hud_badge">PRISM 角标</string>
     <string name="prism_hud_dual_cell">双电芯功耗校正 (×2)</string>
     <string name="prism_hud_badge_text">PRISM</string>
+    <string name="prism_hud_theme_title">HUD 主题</string>
+    <string name="prism_input_pointer_title">指针与视角</string>
     <string name="prism_hud_label_pwr">功耗</string>
     <string name="prism_hud_label_bat">电池</string>
     <string name="prism_hud_label_ram">内存</string>

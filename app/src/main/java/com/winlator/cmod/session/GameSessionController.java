@@ -609,6 +609,7 @@ public final class GameSessionController {
             if (!extra.isEmpty()) exclusiveXInput = extra.equals("1");
         }
         WineUtils.setJoystickRegistryKeys(container, dinputEnabled, exclusiveXInput);
+        WineUtils.setWinebusOptions(container);
 
         startupSelection = shortcut != null
                 ? shortcut.getExtra("startupSelection", String.valueOf(container.getStartupSelection()))
@@ -747,6 +748,8 @@ public final class GameSessionController {
 
         File devInputDir = new File(imageFs.getRootDir(), "dev/input");
         if (!devInputDir.exists()) devInputDir.mkdirs();
+
+        if (winHandler != null) winHandler.preAssignConnectedControllers();
 
         if (lifecycle.isStopping()) return;
         environment.startEnvironmentComponents();
