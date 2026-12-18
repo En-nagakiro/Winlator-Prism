@@ -17,15 +17,12 @@
     <string name="epic_sign_out">Sign out of Epic</string>
     <string name="epic_login_title">Sign in to Epic Games</string>
     <string name="epic_login_intro">Sign in with your Epic account to read the games you own. Login uses Epic\'s official web page and only stores an encrypted refresh token on this device.</string>
-    <string name="epic_login_web">Sign in with Epic web page</string>
-    <string name="epic_login_manual_title">Enter authorization code manually</string>
-    <string name="epic_login_manual_help">If the built-in login page cannot finish, open the login link in a browser, sign in, then paste the authorizationCode from the JSON response or the full callback URL.</string>
+    <string name="epic_login_manual_title">Sign in via browser and paste code</string>
+    <string name="epic_login_manual_help">Tap the button to open the Epic login page in your browser. After signing in, copy the authorizationCode from the returned JSON (or the full callback URL) and paste it below.</string>
     <string name="epic_login_open_browser">Open login page in browser</string>
     <string name="epic_login_code_label">Authorization code / callback JSON</string>
     <string name="epic_login_submit">Sign in</string>
     <string name="epic_login_cancel">Cancel</string>
-    <string name="epic_login_web_title">Epic web login</string>
-    <string name="epic_login_web_hint">Complete sign-in below. You will be returned automatically after success.</string>
     <string name="epic_loading_library">Loading Epic library…</string>
     <string name="epic_library_empty">No Epic games found</string>
     <string name="epic_library_retry">Retry</string>
@@ -75,5 +72,6 @@
     <string name="epic_account_signed_in">Signed in as %1$s</string>
     <string name="epic_sign_out_confirm">Sign out of Epic Games? Installed games remain on disk.</string>
     <string name="epic_browser_login_help">Sign in on the Epic page, then copy the authorizationCode value from the JSON result and paste it above.</string>
-    <string name="epic_webview_failed">The built-in login page could not finish. Use manual authorization code login.</string>
+    <string name="epic_delete_task">Delete task</string>
+    <string name="epic_delete_task_confirm">Delete this download task and its partial files? This cannot be undone.</string>
 </resources>

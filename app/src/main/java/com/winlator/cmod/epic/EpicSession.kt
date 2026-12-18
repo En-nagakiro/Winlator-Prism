@@ -347,6 +347,34 @@ object EpicSession {
         }
     }
 
+    /** Removes a paused/failed download task and its partial files. Installed games use uninstall instead. */
+    fun discardTask(context: Context, appName: String) {
+        val app = context.applicationContext
+        if (downloading || appName.isBlank()) return
+        worker.execute {
+            try {
+                check(!EpicGames.installed(app, appName)) { "Installed games must be uninstalled from game details" }
+                val dir = EpicGames.directory(app, appName)
+                val root = EpicSettings.root(app).canonicalFile.toPath()
+                val dirPath = dir.canonicalFile.toPath()
+                if (dirPath.startsWith(root) && dirPath != root && dir.exists()) {
+                    java.nio.file.Files.walk(dirPath).use { paths ->
+                        paths.sorted(Comparator.reverseOrder()).forEach { java.nio.file.Files.deleteIfExists(it) }
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        activeAppName = "", activeTitle = "", done = 0, total = 0, rate = 0,
+                        etaSeconds = null, stage = "", downloadError = "", verifyResult = "", verifying = false
+                    )
+                }
+                EpicGames.changed()
+            } catch (error: Exception) {
+                _state.update { it.copy(downloadError = error.message ?: "Could not delete Epic download task") }
+            }
+        }
+    }
+
     fun verify(context: Context, game: EpicGame) {
         val app = context.applicationContext
         if (downloading || _state.value.verifying) return

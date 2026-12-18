@@ -1,12 +1,8 @@
 package com.winlator.cmod.epic
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.webkit.CookieManager
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.ImageView
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -74,7 +70,6 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val state by EpicSession.state.collectAsState()
     var accepted by remember { mutableStateOf(EpicSettings.experimentalNoticeAccepted(context)) }
-    var showWebLogin by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var selectedAppName by remember { mutableStateOf(initialAppName.takeIf { it.isNotBlank() }) }
     val games = state.games
@@ -114,7 +109,7 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
     }
 
     if (!state.signedIn && !state.savedAccount) {
-        EpicLoginScreen(state, onBack = onBack, onWebLogin = { showWebLogin = true })
+        EpicLoginScreen(state, onBack = onBack)
     } else {
         EpicLibraryScreen(
             state = state,
@@ -128,16 +123,6 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
 
     if (selectedGame != null) {
         EpicGameDialog(game = selectedGame, onDismiss = { selectedAppName = null })
-    }
-
-    if (showWebLogin) {
-        EpicWebLoginDialog(
-            onDismiss = { showWebLogin = false },
-            onCode = { code ->
-                showWebLogin = false
-                EpicSession.login(context, code)
-            }
-        )
     }
 
     if (showSignOutConfirm) {
@@ -159,7 +144,7 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun EpicLoginScreen(state: EpicUiState, onBack: () -> Unit, onWebLogin: () -> Unit) {
+private fun EpicLoginScreen(state: EpicUiState, onBack: () -> Unit) {
     val context = LocalContext.current
     var code by remember { mutableStateOf("") }
     Column(
@@ -178,39 +163,21 @@ private fun EpicLoginScreen(state: EpicUiState, onBack: () -> Unit, onWebLogin: 
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(uiStr(R.string.epic_login_intro), style = MaterialTheme.typography.bodyMedium)
                 Button(
-                    onClick = onWebLogin,
-                    enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else {
-                        Icon(Icons.Outlined.Login, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(uiStr(R.string.epic_login_web))
-                    }
-                }
-                if (state.authError.isNotBlank()) {
-                    Text(state.authError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        StoreSection {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(uiStr(R.string.epic_login_manual_title), style = MaterialTheme.typography.titleMedium)
-                Text(uiStr(R.string.epic_login_manual_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(
                     onClick = {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(EpicApi.loginUrl())))
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Outlined.OpenInBrowser, null)
                     Spacer(Modifier.width(8.dp))
                     Text(uiStr(R.string.epic_login_open_browser))
                 }
+                Text(uiStr(R.string.epic_login_manual_title), style = MaterialTheme.typography.titleMedium)
+                Text(uiStr(R.string.epic_login_manual_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
@@ -225,8 +192,14 @@ private fun EpicLoginScreen(state: EpicUiState, onBack: () -> Unit, onWebLogin: 
                     onClick = { EpicSession.login(context, code); code = "" },
                     enabled = !state.busy && code.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(uiStr(R.string.epic_login_submit)) }
+                ) {
+                    if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Text(uiStr(R.string.epic_login_submit))
+                }
                 Text(uiStr(R.string.epic_browser_login_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state.authError.isNotBlank()) {
+                    Text(state.authError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -258,23 +231,14 @@ private fun EpicLibraryScreen(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.epic_back)) }
             Icon(painterResource(R.drawable.ic_epic), null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurface)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(uiStr(R.string.epic_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                        Text(
-                            uiStr(R.string.epic_experimental_badge),
-                            Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
+                Text(uiStr(R.string.epic_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (state.accountName.isNotBlank()) {
+                    Text(
+                        uiStr(R.string.epic_account_signed_in, state.accountName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    if (state.accountName.isNotBlank()) uiStr(R.string.epic_account_signed_in, state.accountName)
-                    else uiStr(R.string.epic_experimental_badge),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             IconButton(onClick = { searchOpen = !searchOpen }) { Icon(Icons.Outlined.Search, uiStr(R.string.epic_search)) }
             IconButton(enabled = !state.libraryLoading && !state.downloading, onClick = onRefresh) {
@@ -346,6 +310,7 @@ private fun EpicLibraryScreen(
 private fun EpicDownloadCard(state: EpicUiState) {
     val context = LocalContext.current
     val game = state.games.firstOrNull { it.appName == state.activeAppName }
+    var confirmDelete by remember { mutableStateOf(false) }
     val stageText = when (state.stage) {
         "verifying" -> uiStr(R.string.epic_verifying)
         "preparing" -> uiStr(R.string.epic_preparing)
@@ -390,14 +355,38 @@ private fun EpicDownloadCard(state: EpicUiState) {
                         Icon(Icons.Outlined.Pause, null)
                         Text(uiStr(R.string.epic_pause))
                     }
-                } else if ((state.stage == "paused" || state.stage == "failed") && game != null) {
-                    Button(onClick = { EpicSession.install(context, game) }) {
-                        Icon(Icons.Outlined.Download, null)
-                        Text(uiStr(if (state.stage == "failed") R.string.epic_retry else R.string.epic_resume))
+                } else if (state.stage == "paused" || state.stage == "failed") {
+                    if (game != null) {
+                        Button(onClick = { EpicSession.install(context, game) }) {
+                            Icon(Icons.Outlined.Download, null)
+                            Text(uiStr(if (state.stage == "failed") R.string.epic_retry else R.string.epic_resume))
+                        }
+                    }
+                    if (state.activeAppName.isNotBlank()) {
+                        OutlinedButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Outlined.DeleteOutline, null)
+                            Text(uiStr(R.string.epic_delete_task))
+                        }
                     }
                 }
             }
         }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(uiStr(R.string.epic_delete_task)) },
+            text = { Text(uiStr(R.string.epic_delete_task_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    EpicSession.discardTask(context, state.activeAppName)
+                }) { Text(uiStr(R.string.epic_delete_task)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(uiStr(R.string.epic_cancel)) }
+            }
+        )
     }
 }
 
@@ -675,87 +664,6 @@ private fun EpicPlaySetup(game: EpicGame, onLaunched: () -> Unit) {
                 Icon(Icons.Outlined.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
                 Text(uiStr(R.string.epic_setup_play))
-            }
-        }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun EpicWebLoginDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
-    val context = LocalContext.current
-    var error by remember { mutableStateOf("") }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.epic_back)) }
-                    Column(Modifier.weight(1f)) {
-                        Text(uiStr(R.string.epic_login_web_title), style = MaterialTheme.typography.titleMedium)
-                        Text(uiStr(R.string.epic_login_web_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (error.isNotBlank()) {
-                    Text(error, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                AndroidView(
-                    factory = { viewContext ->
-                        WebView(viewContext).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.databaseEnabled = true
-                            settings.javaScriptCanOpenWindowsAutomatically = true
-                            settings.setSupportMultipleWindows(false)
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                            webViewClient = object : WebViewClient() {
-                                private fun handleUrl(url: String): Boolean {
-                                    if (!url.contains("/id/api/redirect") && !url.contains("authorizationCode")) return false
-                                    val direct = EpicApi.parseAuthorizationCode(url)
-                                    if (direct != null) {
-                                        onCode(direct)
-                                        return true
-                                    }
-                                    return false
-                                }
-                                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                                    val url = request?.url?.toString().orEmpty()
-                                    if (handleUrl(url)) return true
-                                    return !url.startsWith("https://")
-                                }
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    val current = url.orEmpty()
-                                    if (!current.contains("/id/api/redirect") && !current.contains("authorizationCode")) return
-                                    view?.evaluateJavascript(
-                                        "(function(){return document.body ? document.body.innerText : '';})()"
-                                    ) { raw ->
-                                        val text = runCatching {
-                                            org.json.JSONTokener(raw ?: "").nextValue() as? String ?: raw.orEmpty()
-                                        }.getOrDefault(raw.orEmpty())
-                                        val code = EpicApi.parseAuthorizationCode(text) ?: EpicApi.parseAuthorizationCode(current)
-                                        if (code != null) onCode(code)
-                                        else error = uiStr(R.string.epic_webview_failed)
-                                    }
-                                }
-                                override fun onReceivedError(
-                                    view: WebView?,
-                                    request: android.webkit.WebResourceRequest?,
-                                    errorResponse: android.webkit.WebResourceError?
-                                ) {
-                                    if (request?.isForMainFrame == true) error = uiStr(R.string.epic_webview_failed)
-                                }
-                            }
-                            loadUrl(EpicApi.loginUrl())
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                )
             }
         }
     }

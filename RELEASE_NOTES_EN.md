@@ -27,6 +27,7 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 - **Dedicated library and launch flow**: The Epic screen supports search, download progress/speed/ETA, and container/executable selection to create a shortcut and launch through the existing Wine launch path. Epic games can also be filtered in the library Store filter or shown in the main library.
 - **Experimental notice and limits**: The first-open dialog, settings page and library all clearly mark this as experimental. Only single-player/offline titles are targeted; purchasing/claiming, DLC management, cloud saves, achievements, EOS online services, and EAC/BattlEye/Denuvo compatibility are not included.
 - **Store entry/icon updates**: Settings Steam/Epic entries now use brand logos, the main library "Stores" filter pill uses a combined Steam + Epic logo, and the filter/entry list includes Epic Games.
+- **Login and task details**: The built-in WebView login did not work in testing, so login now uses browser sign-in plus pasting the authorization code; removed the duplicate experimental pill next to the header logo (the notice card remains); paused/failed downloads now have a Delete task button that cleans up partial files.
 
 ### HUD
 - **Added HUD appearance themes**: In-game sidebar → HUD → More Fine-Tuning → Appearance now offers **Titanium Dark / Titanium Light** (default Titanium Dark), persisted independently and applied live.

@@ -84,20 +84,7 @@ class EpicSettingsActivity : ImmersiveSteamActivity() {
                             ) {
                                 Icon(painterResource(R.drawable.ic_epic), null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onSurface)
                                 Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(uiStr(R.string.epic_title), style = MaterialTheme.typography.titleLarge)
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = MaterialTheme.colorScheme.tertiaryContainer
-                                        ) {
-                                            Text(
-                                                uiStr(R.string.epic_experimental_badge),
-                                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                                            )
-                                        }
-                                    }
+                                    Text(uiStr(R.string.epic_title), style = MaterialTheme.typography.titleLarge)
                                     Text(uiStr(R.string.epic_open_library_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

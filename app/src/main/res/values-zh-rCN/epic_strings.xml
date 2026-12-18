@@ -17,15 +17,12 @@
     <string name="epic_sign_out">退出 Epic 账号</string>
     <string name="epic_login_title">登录 Epic Games</string>
     <string name="epic_login_intro">使用 Epic 账号登录以读取已拥有的游戏。登录流程使用 Epic 官方网页，仅在本机保存加密的刷新令牌。</string>
-    <string name="epic_login_web">通过 Epic 网页登录</string>
-    <string name="epic_login_manual_title">手动输入授权码</string>
-    <string name="epic_login_manual_help">如果内置登录页无法完成登录，可在浏览器打开登录链接并登录，然后粘贴返回 JSON 中的 authorizationCode 或完整回调地址。</string>
+    <string name="epic_login_manual_title">浏览器登录并粘贴授权码</string>
+    <string name="epic_login_manual_help">点击上方按钮在浏览器中打开 Epic 登录页，登录后复制返回 JSON 中的 authorizationCode 或完整回调地址，粘贴到下方。</string>
     <string name="epic_login_open_browser">在浏览器中打开登录页</string>
     <string name="epic_login_code_label">授权码 / 回调 JSON</string>
     <string name="epic_login_submit">登录</string>
     <string name="epic_login_cancel">取消</string>
-    <string name="epic_login_web_title">Epic 网页登录</string>
-    <string name="epic_login_web_hint">请在下方页面完成登录，成功后会自动返回。</string>
     <string name="epic_loading_library">正在加载 Epic 游戏库…</string>
     <string name="epic_library_empty">游戏库为空</string>
     <string name="epic_library_retry">重试</string>
@@ -75,5 +72,6 @@
     <string name="epic_account_signed_in">已登录：%1$s</string>
     <string name="epic_sign_out_confirm">退出 Epic Games 账号？已安装的游戏会保留在磁盘上。</string>
     <string name="epic_browser_login_help">在 Epic 页面登录后，复制返回 JSON 中的 authorizationCode 值并粘贴到上方。</string>
-    <string name="epic_webview_failed">内置登录页未能完成登录，请使用手动授权码登录。</string>
+    <string name="epic_delete_task">删除任务</string>
+    <string name="epic_delete_task_confirm">删除该下载任务及其未完成的文件？此操作无法撤销。</string>
 </resources>
