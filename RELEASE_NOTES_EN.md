@@ -29,6 +29,7 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 - **Store entry/icon updates**: Settings Steam/Epic entries now use brand logos, the main library "Stores" filter pill uses a combined Steam + Epic logo, and the filter/entry list includes Epic Games.
 - **Login and task details**: The built-in WebView login did not work in testing, so login now uses browser sign-in plus pasting the authorization code; removed the duplicate experimental pill next to the header logo (the notice card remains); paused/failed downloads now have a Delete task button that cleans up partial files.
 - **Icon and settings polish**: Redrew the Epic icon as the same shield + EPIC GAMES mark as the desktop launcher; added a Steam integration subtitle to the Steam settings row to match the Epic entry.
+- **Original logo and trademark notice**: The Epic icon now uses the original first-version shield artwork as a high-resolution PNG alpha mask (avoiding Android vector path parsing artifacts), with the combined Steam + Epic icon updated to match; added a trademark and non-affiliation notice to Epic settings.
 
 ### HUD
 - **Added HUD appearance themes**: In-game sidebar → HUD → More Fine-Tuning → Appearance now offers **Titanium Dark / Titanium Light** (default Titanium Dark), persisted independently and applied live.

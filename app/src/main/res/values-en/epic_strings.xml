@@ -74,4 +74,5 @@
     <string name="epic_browser_login_help">Sign in on the Epic page, then copy the authorizationCode value from the JSON result and paste it above.</string>
     <string name="epic_delete_task">Delete task</string>
     <string name="epic_delete_task_confirm">Delete this download task and its partial files? This cannot be undone.</string>
+    <string name="epic_trademark_disclaimer">Epic Games and the Epic Games logo are trademarks of Epic Games, Inc. Prism is not affiliated with or endorsed by Epic Games.</string>
 </resources>

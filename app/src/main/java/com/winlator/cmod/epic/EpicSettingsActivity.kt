@@ -119,6 +119,12 @@ class EpicSettingsActivity : ImmersiveSteamActivity() {
                                 )
                             }
                         }
+                        Text(
+                            uiStr(R.string.epic_trademark_disclaimer),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                        )
                     }
                 }
                 if (help.isNotBlank()) {

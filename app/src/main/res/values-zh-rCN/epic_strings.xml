@@ -74,4 +74,5 @@
     <string name="epic_browser_login_help">在 Epic 页面登录后，复制返回 JSON 中的 authorizationCode 值并粘贴到上方。</string>
     <string name="epic_delete_task">删除任务</string>
     <string name="epic_delete_task_confirm">删除该下载任务及其未完成的文件？此操作无法撤销。</string>
+    <string name="epic_trademark_disclaimer">Epic Games 与 Epic Games 标志是 Epic Games, Inc. 的商标。Prism 与 Epic Games 无关联，也未获得其认可。</string>
 </resources>
