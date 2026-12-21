@@ -41,24 +41,6 @@ internal fun ContainerVideoGraphicsSectionV2(
     val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
-            var customScreenSelected by remember {
-                mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
-            }
-            val shownScreen = if (customScreenSelected) "Custom"
-            else screenEntries.firstOrNull { normalizeResolution(it).equals(s.screen, true) } ?: "Custom"
-            SettingChoice(uiStr(R.string.screen_size), shownScreen, screenEntries) {
-                if (it.equals("Custom", true)) {
-                    customScreenSelected = true
-                } else {
-                    customScreenSelected = false
-                    s.screen = normalizeResolution(it)
-                }
-            }
-            if (shownScreen == "Custom") {
-                SettingsDivider()
-                SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { s.screen = it }
-            }
-            SettingsDivider()
             SettingChoice(
                 uiStr(R.string.ui_renderer),
                 s.renderer,
@@ -188,28 +170,15 @@ internal fun ContainerVideoGraphicsSectionV2(
                     hint = uiStr(R.string.prism_adv_hint_freedreno_ver)
                 ) { s.freedrenoVersion = it }
             }
-            catalog?.let { c ->
-                SettingsDivider()
-                SettingDriverChoice(
-                    uiStr(R.string.ui_driver_version),
-                    s.driverVersion,
-                    c.drivers,
-                    installing,
-                    installDriver,
-                    hint = uiStr(R.string.prism_hint_container_driver)
-                ) {
-                    s.driverVersion = it
-                    s.graphics("version", it)
-                }
-                if (expertMode) {
-                    SettingsDivider()
-                    ContainerVulkanExtensionsV2(context, s.driverVersion, s.blacklistedExtensions) {
-                        s.graphics("blacklistedExtensions", it)
-                    }
-                }
-            }
             if (expertMode) {
                 SettingsDivider()
+                ContainerVulkanExtensionsV2(context, s.driverVersion, s.blacklistedExtensions) {
+                    s.graphics("blacklistedExtensions", it)
+                }
+            }
+        }
+        if (expertMode) {
+            SettingsCard {
                 SettingChoice(
                     uiStr(R.string.graphics_driver_vulkan_version),
                     s.vulkanVersion,
@@ -266,7 +235,8 @@ internal fun ContainerVideoGraphicsSectionV2(
                 ) {
                     s.resourceType = it; s.graphics("resourceType", it)
                 }
-                SettingsDivider()
+            }
+            SettingsCard {
                 SettingChoice(
                     uiStr(R.string.ui_bcn_emulation),
                     s.bcn,

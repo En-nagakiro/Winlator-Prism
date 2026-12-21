@@ -1,6 +1,7 @@
 package com.winlator.cmod.steam
 
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +31,10 @@ class SteamNativeCloudTest {
         }
     }
     @Test fun refusesSymlinkEscapesInsideTheSaveDirectory() {
+        Assume.assumeFalse(
+            "canonicalFile resolves non-existent leaf paths through symlinks only on POSIX/Android",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        )
         val r = roots(); val base = r.getValue("steamuserdata").apply { mkdirs() }
         val outside = File(base.parentFile, "outside").apply { mkdirs() }
         Files.createSymbolicLink(File(base, "link").toPath(), outside.toPath())

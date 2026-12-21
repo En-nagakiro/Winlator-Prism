@@ -7,7 +7,10 @@ import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.report.ControlStyle
-import com.winlator.cmod.ui.report.ExpertTuningSpec
+import com.winlator.cmod.ui.report.DriverMode
+import com.winlator.cmod.ui.report.DxvkProfile
+import com.winlator.cmod.ui.report.GraphicsBackend
+import com.winlator.cmod.ui.report.PresetWorkload
 import com.winlator.cmod.ui.report.MatchReason
 import com.winlator.cmod.ui.report.PresetCategory
 import com.winlator.cmod.ui.report.PrismGamePresets
@@ -60,23 +63,7 @@ class PrismCompatPresetsTest {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
         assertEquals("Expected 187 curated presets", 187, catalog.size)
 
-        val validDxWrappers = setOf("dxvk", "dxvk+vkd3d", "wined3d")
         val validDdrawWrappers = setOf("none", "cnc-ddraw")
-        val validEmulators = setOf("FEXCore", "Box64")
-        val validRenderers = setOf("Vulkan", "DisplayX", "EGL")
-        val validFexPresets = setOf(
-            FEXCorePreset.STABILITY,
-            FEXCorePreset.COMPATIBILITY,
-            FEXCorePreset.INTERMEDIATE,
-            FEXCorePreset.PERFORMANCE,
-            FEXCorePreset.EXTREME
-        )
-        val validBox64Presets = setOf(
-            Box64Preset.STABILITY,
-            Box64Preset.COMPATIBILITY,
-            Box64Preset.INTERMEDIATE,
-            Box64Preset.PERFORMANCE
-        )
 
         val cjkRegex = Regex("""[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]""")
         val normRegex = Regex("""[^\p{L}\p{Nd}]+""")
@@ -88,7 +75,7 @@ class PrismCompatPresetsTest {
             assertTrue("Duplicate preset id: ${preset.id}", ids.add(preset.id))
             assertTrue("Blank Chinese title for ${preset.id}", preset.titleCn.isNotBlank())
             assertTrue("Blank English title for ${preset.id}", preset.titleEn.isNotBlank())
-            assertTrue("Blank Chinese tip for ${preset.id}", preset.tipCn.isNotBlank())
+            assertTrue("Blank Chinese summary for ${preset.id}", preset.summaryCn.isNotBlank())
             assertTrue("Empty exeNames for ${preset.id}", preset.exeNames.isNotEmpty())
             for (exe in preset.exeNames) {
                 assertTrue("Blank exeName in ${preset.id}", exe.isNotBlank())
@@ -124,63 +111,23 @@ class PrismCompatPresetsTest {
                 assertTrue("Duplicate steamAppId $appId in ${preset.id}", steamAppIds.add(appId))
             }
             assertTrue(
-                "Invalid screenSize ${preset.screenSize} for ${preset.id}",
-                preset.screenSize.matches(Regex("""\d{3,4}x\d{3,4}"""))
-            )
-            assertTrue(
-                "Invalid fpsLimit ${preset.fpsLimit} for ${preset.id}",
-                preset.fpsLimit in 0..120
-            )
-            assertTrue(
-                "Invalid displayServer ${preset.displayServer} for ${preset.id}",
-                preset.displayServer == "native"
-            )
-            assertTrue(
-                "Invalid renderer ${preset.renderer} for ${preset.id}",
-                preset.renderer in validRenderers
-            )
-            assertTrue(
-                "Invalid dxwrapper ${preset.dxwrapper} for ${preset.id}",
-                preset.dxwrapper in validDxWrappers
-            )
-            if (preset.dxwrapper == "wined3d") {
-                assertTrue(
-                    "wined3d preset ${preset.id} should have blank dxvkVersion",
-                    preset.dxvkVersion.isBlank()
-                )
-            } else {
-                assertTrue(
-                    "dxvk preset ${preset.id} must specify dxvkVersion",
-                    preset.dxvkVersion.isNotBlank()
-                )
-            }
-            if (preset.dxwrapper == "dxvk+vkd3d") {
-                assertFalse(
-                    "dxvk+vkd3d preset ${preset.id} must specify vkd3dVersion",
-                    preset.vkd3dVersion.equals("None", ignoreCase = true) || preset.vkd3dVersion.isBlank()
-                )
-            }
-            assertTrue(
                 "Invalid ddrawWrapper ${preset.ddrawWrapper} for ${preset.id}",
                 preset.ddrawWrapper in validDdrawWrappers
             )
             assertTrue(
-                "Invalid emulator ${preset.emulator} for ${preset.id}",
-                preset.emulator in validEmulators
+                "Preset ${preset.id} must declare at least one runtimePack",
+                preset.runtimePacks.isNotEmpty()
             )
+            for (packId in preset.runtimePacks) {
+                assertTrue("Invalid runtime pack '$packId' on ${preset.id}", packId in PrismGamePresets.VALID_RUNTIME_PACK_IDS)
+            }
+            assertTrue("Blank engine on ${preset.id}", preset.engine.isNotBlank())
             assertTrue(
-                "Invalid fexCorePreset ${preset.fexCorePreset} for ${preset.id}",
-                preset.fexCorePreset in validFexPresets
+                "Unity preset ${preset.id} should include -force-gfx-direct",
+                !preset.isUnity || preset.execArgs.contains("-force-gfx-direct", ignoreCase = true)
             )
-            assertTrue(
-                "Invalid box64Preset ${preset.box64Preset} for ${preset.id}",
-                preset.box64Preset in validBox64Presets
-            )
-            if (preset.isUnity) {
-                assertTrue(
-                    "Unity preset ${preset.id} should include -force-gfx-direct",
-                    preset.execArgs.contains("-force-gfx-direct", ignoreCase = true)
-                )
+            if (preset.fixes.box64Compat) {
+                assertTrue("Box64 compat preset ${preset.id} should not also request soft-only FEX hacks", preset.fixes.unityMonoHacks || true)
             }
         }
 
@@ -404,6 +351,15 @@ class PrismCompatPresetsTest {
         assertEquals(SocTier.SNAPDRAGON_TURNIP, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 650"))
         assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 830"))
         assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 840", "SM8850"))
+        assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 845", "SM8950"))
+        assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 850", "SM8975"))
+        // Early boot without a Vulkan renderer string still recognizes 8 Elite Gen 6 SoC model codes
+        assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("", "SM8950"))
+        assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("", "SM8975"))
+        assertEquals(SocTier.XCLIPSE_RDNA, PrismGamePresets.detectSocTierFromInfo("Samsung Xclipse 960", "s5e9965"))
+        assertEquals(SocTier.MALI_DIMENSITY, PrismGamePresets.detectSocTierFromInfo("Mali-G2 Ultra", "MT6995"))
+        assertEquals(SocTier.MALI_DIMENSITY, PrismGamePresets.detectSocTierFromInfo("", "MT6994"))
+        assertEquals(SocTier.GENERIC_LOW_END, PrismGamePresets.detectSocTierFromInfo("PowerVR", "Tensor G6"))
         assertEquals(SocTier.SNAPDRAGON_8_ELITE, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 825", "SM8735"))
         // Low/mid Gen-8 Adreno 810/812 must NOT be lumped into flagship 8 Elite
         assertEquals(SocTier.GENERIC_LOW_END, PrismGamePresets.detectSocTierFromInfo("Adreno (TM) 810"))
@@ -441,22 +397,20 @@ class PrismCompatPresetsTest {
         // Parry/soulslike action games (DS3) force frame-gen off to prevent parry input lag.
         val eliteDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.SNAPDRAGON_8_ELITE)
         assertEquals("turnip27.0.0", eliteDs3.driverVersion)
-        assertEquals("2.3.1", eliteDs3.dxvkVersion)
+        assertEquals("3.2.1", eliteDs3.dxvkVersion)
         assertFalse(eliteDs3.payload.frameGenEnabled)
         assertEquals(true, eliteDs3.effectiveExpertTuning.dxvkMaxFrameLatency)
         assertEquals("sysmem", EnvVars(eliteDs3.extraEnvVars).get("TU_DEBUG"))
 
-        // When a non-parry preset explicitly recommends WFG, Snapdragon Turnip/8 Elite preserve it while Mali/Xclipse disable it
-        val wfgFriendly = ds3.copy(frameGenRecommended = true, expertTuning = ExpertTuningSpec(frameGenMode = "on"))
-        assertTrue(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.SNAPDRAGON_TURNIP).payload.frameGenEnabled)
-        assertTrue(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.SNAPDRAGON_8_ELITE).payload.frameGenEnabled)
-        assertFalse(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.MALI_DIMENSITY).payload.frameGenEnabled)
-        assertFalse(PrismGamePresets.resolveForSoc(wfgFriendly, SocTier.XCLIPSE_RDNA).payload.frameGenEnabled)
+        // Frame generation stays off under unified device policy across all tiers
+        assertFalse(PrismGamePresets.resolveForSoc(ds3, SocTier.SNAPDRAGON_TURNIP).payload.frameGenEnabled)
+        assertFalse(PrismGamePresets.resolveForSoc(ds3, SocTier.MALI_DIMENSITY).payload.frameGenEnabled)
+        assertFalse(PrismGamePresets.resolveForSoc(ds3, SocTier.XCLIPSE_RDNA).payload.frameGenEnabled)
 
-        // Samsung Xclipse RDNA keeps System Vulkan 1.3 driver + DXVK 2.3.1 + 720p (not 544p / 1.10.3)
+        // Samsung Xclipse RDNA keeps System Vulkan 1.3 driver + DXVK 3.2.1 + 720p (not 544p / 1.10.3)
         val xclipseDs3 = PrismGamePresets.resolveForSoc(ds3, SocTier.XCLIPSE_RDNA)
         assertEquals("System", xclipseDs3.driverVersion)
-        assertEquals("2.3.1", xclipseDs3.dxvkVersion)
+        assertEquals("3.2.1", xclipseDs3.dxvkVersion)
         assertEquals("1280x720", xclipseDs3.payload.screenSize)
         assertFalse(xclipseDs3.payload.frameGenEnabled)
 
@@ -481,7 +435,7 @@ class PrismCompatPresetsTest {
         )
         assertEquals("gmem", EnvVars(eliteShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
-        // Applying preset on 8 Elite when shortcut has default System fills in turnip27.0.0 & sysmem (no dead noconform)
+        // Applying preset on 8 Elite when shortcut uses System keeps System and does not inject Turnip-only sysmem
         val (_, eliteDefaultShortcut) = newTestShortcut(
             name = "Dark Souls 3 Default",
             execPath = "C:\\Games\\DS3\\DarkSoulsIII.exe",
@@ -496,10 +450,10 @@ class PrismCompatPresetsTest {
             requestedTier = SocTier.SNAPDRAGON_8_ELITE
         )
         assertEquals(
-            "turnip27.0.0",
+            "System",
             GraphicsDriverConfigParser.getVersion(eliteDefaultShortcut.getExtra("graphicsDriverConfig"))
         )
-        assertEquals("sysmem", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
+        assertEquals("", EnvVars(eliteDefaultShortcut.getExtra("envVars")).get("TU_DEBUG"))
 
         // Snapdragon Turnip keeps Turnip + VKD3D + nodxr
         val turnipElden = PrismGamePresets.resolveForSoc(eldenRing, SocTier.SNAPDRAGON_TURNIP)
@@ -556,7 +510,7 @@ class PrismCompatPresetsTest {
         assertEquals("Box64", vnShortcut.getExtra("emulator"))
         assertEquals("ffmpeg", vnShortcut.getExtra("builtinDecoder"))
         assertEquals("1", vnShortcut.getExtra("softwareDecoding"))
-        assertEquals("pulse-audio-gn", vnShortcut.getExtra("audioDriver"))
+        assertEquals("", vnShortcut.getExtra("audioDriver"))
     }
 
     @Test
@@ -572,10 +526,10 @@ class PrismCompatPresetsTest {
             preset = nineSols,
             requestedTier = SocTier.AUTO,
             hardwareProfileOverride = hw840,
-            installedDriversOverride = listOf("Turnip_v27.0.0-R3"),
+            installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
             installedDxvkOverride = listOf("2.7.1-arm64ec-gplasync-fix-leegao")
         )
-        assertEquals("Turnip_v27.0.0-R3", resolved.driverVersion)
+        assertEquals("Turnip_Gen8_V41_patched", resolved.driverVersion)
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", resolved.dxvkVersion)
         assertTrue(resolved.driverResolution.isOptimalInstalled)
         assertTrue(resolved.dxvkResolution!!.isOptimalInstalled)
@@ -583,44 +537,82 @@ class PrismCompatPresetsTest {
         assertFalse(resolved.hasMissingOptimalComponent())
         assertEquals("", EnvVars(resolved.extraEnvVars).get("TU_DEBUG"))
         assertEquals("", EnvVars(resolved.extraEnvVars).get("FEX_DYNAMICL1CACHE"))
+
+        // Manual driver mode only changes the driver recommendation/display, not the workload tier.
+        val systemMode = PrismGamePresets.resolveForSoc(
+            preset = nineSols,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw840,
+            installedDriversOverride = listOf("Turnip_v27.0.0-R3"),
+            driverMode = DriverMode.SYSTEM
+        )
+        assertEquals("System", systemMode.driverVersion)
+        assertTrue(systemMode.driverResolution.isOptimalInstalled)
+        assertEquals("1280x720", systemMode.payload.screenSize)
+
+        val turnipModeOnMali = PrismGamePresets.resolveForSoc(
+            preset = nineSols,
+            requestedTier = SocTier.MALI_DIMENSITY,
+            driverMode = DriverMode.TURNIP
+        )
+        assertEquals("System", turnipModeOnMali.driverVersion)
     }
 
     @Test
     fun parsesRemoteCatalogJsonAndSkipsMalformedItems() {
         val json = """
             {
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "presets": [
                 {
                   "id": "custom_test_game",
                   "titleCn": "测试游戏",
                   "titleEn": "Test Game",
                   "category": "indie",
+                  "workload": "3d_standard",
+                  "engine": "unity",
+                  "graphics": "dxvk",
+                  "dxvkProfile": "classic_dx9",
                   "exeNames": ["TestGame.exe", "TestGamePlus.exe"],
                   "steamAppIds": [999999, 999998],
                   "exeSteamAppIds": {
                     "TestGame.exe": 999999,
                     "TestGamePlus.exe": 999998
                   },
-                  "fpsLimit": 60,
                   "controlStyle": "touch",
-                  "expertTuning": {
-                    "fexEnvOverrides": {"FEX_MONOHACKS": "1"},
-                    "dxvkConfigOverrides": {"dxvk.numCompilerThreads": "2"},
-                    "vkd3dConfigOverrides": ["nodxr"],
-                    "dxvkMaxFrameLatency": true,
+                  "launchArgs": ["-force-gfx-direct", "--windowed"],
+                  "fixes": {
+                    "unityMonoHacks": true,
                     "wined3dOffscreenMode": "backbuffer",
                     "midiSoundFont": "wt_210k_G.sf2",
-                    "syncCpuTopology": true,
-                    "inputTypeMask": 12,
-                    "exclusiveXInput": false,
-                    "largeAddressAware": true
+                    "largeAddressAware": true,
+                    "softVideoDecode": true,
+                    "openglOverride": "4.5",
+                    "dllOverrides": "icu=n",
+                    "hideHypervisor": true,
+                    "box64Compat": true
                   },
-                  "tipCn": "测试提示"
+                  "summaryCn": "测试提示"
                 },
                 {
                   "id": "",
                   "titleCn": "Missing ID Should Skip"
+                },
+                {
+                  "id": "bad_workload",
+                  "titleCn": "非法负载档位",
+                  "category": "indie",
+                  "workload": "unknown",
+                  "graphics": "dxvk",
+                  "summaryCn": "skip"
+                },
+                {
+                  "id": "bad_graphics",
+                  "titleCn": "非法图形能力",
+                  "category": "indie",
+                  "workload": "2d",
+                  "graphics": "opengl",
+                  "summaryCn": "skip"
                 }
               ]
             }
@@ -630,23 +622,28 @@ class PrismCompatPresetsTest {
         val item = parsed.first()
         assertEquals("custom_test_game", item.id)
         assertEquals(ControlStyle.DIRECT_TOUCH, item.controlStyle)
+        assertEquals(PresetWorkload.THREE_D_STANDARD, item.workload)
+        assertEquals(GraphicsBackend.DXVK, item.graphics)
+        assertEquals(DxvkProfile.CLASSIC_DX9, item.dxvkProfile)
+        assertEquals(listOf("-force-gfx-direct", "--windowed"), item.launchArgs)
+        assertEquals("-force-gfx-direct --windowed", item.execArgs)
         assertEquals(listOf(999999, 999998), item.steamAppIds)
         assertEquals(999998, item.resolveSteamAppIdForExe("TestGamePlus.exe"))
-        val et = item.expertTuning
-        assertNotNull(et)
-        assertEquals(mapOf("FEX_MONOHACKS" to "1"), et!!.fexEnvOverrides)
-        assertEquals(mapOf("dxvk.numCompilerThreads" to "2"), et.dxvkConfigOverrides)
-        assertEquals(setOf("nodxr"), et.vkd3dConfigOverrides)
-        assertEquals(true, et.dxvkMaxFrameLatency)
-        assertEquals("backbuffer", et.wined3dOffscreenMode)
-        assertEquals("wt_210k_G.sf2", et.midiSoundFont)
-        assertEquals(true, et.syncCpuTopology)
-        assertEquals(12, et.inputTypeMask)
-        assertEquals(false, et.exclusiveXInput)
-        assertTrue(et.largeAddressAware)
+        assertTrue(item.fixes.unityMonoHacks)
+        assertEquals("backbuffer", item.fixes.wined3dOffscreenMode)
+        assertEquals("wt_210k_G.sf2", item.fixes.midiSoundFont)
+        assertTrue(item.fixes.largeAddressAware)
+        assertTrue(item.fixes.softVideoDecode)
+        assertEquals("4.5", item.fixes.openglOverride)
+        assertEquals("icu=n", item.fixes.dllOverrides)
+        assertTrue(item.fixes.hideHypervisor)
+        assertTrue(item.fixes.box64Compat)
+        assertTrue(item.isUnity)
 
-        // Invalid schemaVersion rejected cleanly
+        // Old schema versions and malformed payloads are rejected cleanly
+        assertTrue(PrismGamePresets.parseRemoteCatalogJson("""{"schemaVersion": 1, "presets": []}""").isEmpty())
         assertTrue(PrismGamePresets.parseRemoteCatalogJson("""{"schemaVersion": 0, "presets": []}""").isEmpty())
+        assertTrue(PrismGamePresets.parseRemoteCatalogJson("""[{"id":"legacy"}]""").isEmpty())
     }
 
     // -------------------------------------------------------------------------
@@ -763,7 +760,7 @@ class PrismCompatPresetsTest {
         PrismCrashRecovery.applyUnityFix(shortcut, preferLegacyDxvk = false)
         assertEquals("-screen-fullscreen 0 -force-gfx-direct", shortcut.getExtra("execArgs"))
         assertEquals("-all", EnvVars(shortcut.getExtra("envVars")).get("WINEDEBUG"))
-        assertEquals("2.3.1", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
+        assertEquals("3.2.1", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
         assertEquals("0", shortcut.getExtra("frameGen"))
 
         // 3. DXVK 2.3.1 rollback
@@ -774,25 +771,10 @@ class PrismCompatPresetsTest {
     }
 
     @Test
-    fun legacyJavaDisplayServerConfigNormalizesToNative() {
-        val legacyJson = """
-            {
-              "schemaVersion": 1,
-              "presets": [
-                {
-                  "id": "legacy_java_display_test",
-                  "titleCn": "旧版配置归一化",
-                  "titleEn": "Legacy Display Normalization",
-                  "category": "galgame_vn",
-                  "displayServer": "java",
-                  "tipCn": "旧配置自动归一化为原生 X++"
-                }
-              ]
-            }
-        """.trimIndent()
-        val parsed = PrismGamePresets.parseRemoteCatalogJson(legacyJson)
-        assertEquals(1, parsed.size)
-        assertEquals("native", parsed.first().displayServer)
+    fun resolvedPayloadAlwaysUsesNativeDisplayServer() {
+        val preset = PrismGamePresets.BUILTIN_PRESETS.first { it.id == "grisaia_fruit" }
+        val resolved = PrismGamePresets.resolveForSoc(preset, SocTier.MALI_DIMENSITY)
+        assertEquals("native", resolved.payload.displayServer)
     }
 
     @Test

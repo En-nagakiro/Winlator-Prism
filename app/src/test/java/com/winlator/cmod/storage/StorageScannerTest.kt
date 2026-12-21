@@ -4,6 +4,7 @@ import com.winlator.cmod.core.ContainerSessionGate
 import com.winlator.cmod.core.ShortcutNames
 import com.winlator.cmod.steam.SteamDownloadNotifications
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Test
 import java.nio.file.Files
 
@@ -35,6 +36,10 @@ class StorageScannerTest {
         } finally { base.resolve("drive-z").delete(); base.deleteRecursively(); external.deleteRecursively() }
     }
     @Test fun hardLinkedFilesAreNotCountedTwice() {
+        Assume.assumeFalse(
+            "Windows JVM fileKey metadata does not reliably expose hard-link identity",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        )
         val base = Files.createTempDirectory("ludashi-hardlinks").toFile()
         try {
             val original = base.resolve("original").apply { writeBytes(ByteArray(13)) }
@@ -57,6 +62,26 @@ class StorageScannerTest {
             assertFalse(cache.resolve("art.png").exists())
             assertFalse(Files.exists(cache.resolve("link").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
         } finally { cache.deleteRecursively(); external.deleteRecursively() }
+    }
+    @Test fun nestedComponentCacheIsCountedSeparatelyAndClearable() {
+        val cacheRoot = Files.createTempDirectory("ludashi-cache-nested").toFile()
+        try {
+            val componentCache = cacheRoot.resolve("component-packages").apply { mkdirs() }
+            cacheRoot.resolve("art.png").writeText("art")
+            componentCache.resolve("mono.msi").writeBytes(ByteArray(64))
+            val targets = listOf(
+                StorageTarget(cacheRoot, StorageCategory.CACHE, "Cache", "cache", removable = true),
+                StorageTarget(componentCache, StorageCategory.CACHE, "Component package cache", "cache", removable = true)
+            )
+            val snapshot = StorageScanner.measure(listOf(cacheRoot), targets)
+            assertEquals(64, snapshot.entries.first { it.target.file.canonicalFile == componentCache.canonicalFile }.bytes)
+            assertEquals(3, snapshot.bytes(StorageCategory.CACHE) - 64)
+            StorageScanner.clear(componentCache)
+            assertFalse(componentCache.resolve("mono.msi").exists())
+            assertTrue(cacheRoot.resolve("art.png").exists())
+        } finally {
+            cacheRoot.deleteRecursively()
+        }
     }
     @Test fun leavingTheStorageScreenCanCancelTraversalWithoutChangingFiles() {
         val base = Files.createTempDirectory("ludashi-storage-cancel").toFile()

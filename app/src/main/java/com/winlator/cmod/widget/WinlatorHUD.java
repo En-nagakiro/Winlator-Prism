@@ -97,6 +97,7 @@ public class WinlatorHUD extends View {
     private int C_TEMP = 0xFFF5F5F7;
     private int C_FPS = 0xFFF5F5F7;
     private int C_FPS_FG = 0xFF7DD3FC;
+    private int C_FG_CURVE = 0xFF4ADE80;
     private int C_REND = 0xFFA1A1A6;
     private int C_RAM = 0xFF7DD8C8;
     private int C_SEP = 0xFF6E6E73;
@@ -169,6 +170,7 @@ public class WinlatorHUD extends View {
     private final Paint pGraphBg = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGraphGrid = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGraphLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pGraphLineOut = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGraphFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGraphLabel = new Paint(TEXT_FLAGS);
     private final Paint pDynVal = new Paint(TEXT_FLAGS);
@@ -188,6 +190,7 @@ public class WinlatorHUD extends View {
     private final RectF pillRect = new RectF();
     private final RectF graphRect = new RectF();
     private final Path graphPath = new Path();
+    private final Path graphOutputPath = new Path();
     private final Path graphFillPath = new Path();
 
     private String lblRam = "RAM ", lblPwr = "PWR ", lblBat = "BAT ", lblChg = "CHG", lblBadge = "PRISM";
@@ -208,7 +211,9 @@ public class WinlatorHUD extends View {
     private int ftCount = 0;
     private long lastFrameEventNs = 0L;
     private final float[] graphSamples = new float[GRAPH_POINTS];
+    private final float[] graphOutputSamples = new float[GRAPH_POINTS];
     private int graphCount = 0;
+    private int graphFgCount = 0;
     private float snapFrameTimeMs = 0f;
     private float snapOnePctLow = 0f;
 
@@ -247,7 +252,9 @@ public class WinlatorHUD extends View {
     private final AtomicInteger frameAccum = new AtomicInteger(0);
     private long lastFpsNs = 0;
     private float snapFps = 0;
-    private String generatedFpsText = "";
+    private float snapOutputFps = 0;
+    private float snapDisplayFps = 0;
+    private String fpsDetailText = "";
     private final Paint pGenerated = new Paint(TEXT_FLAGS);
     private final Paint pCaps = new Paint(TEXT_FLAGS);
     private final Paint pFpsNum = new Paint(TEXT_FLAGS);
@@ -416,6 +423,7 @@ public class WinlatorHUD extends View {
             C_TEMP = C_WHITE;
             C_FPS = C_WHITE;
             C_FPS_FG = C_GPU_USAGE;
+            C_FG_CURVE = 0xFF4ADE80;
             C_REND = 0xFFA1A1A6;
             C_GPU_NAME = 0xFF6E6E73;
             C_SEP = C_TERTIARY;
@@ -446,6 +454,7 @@ public class WinlatorHUD extends View {
             C_TEMP = C_WHITE;
             C_FPS = C_WHITE;
             C_FPS_FG = C_GPU_USAGE;
+            C_FG_CURVE = 0xFF15803D;
             C_REND = 0xFF55565B;
             C_GPU_NAME = 0xFF6E6F75;
             C_SEP = C_TERTIARY;
@@ -484,6 +493,8 @@ public class WinlatorHUD extends View {
         if (pBarLabel != null) pBarLabel.setColor(C_TERTIARY);
         if (pBarAccent != null) pBarAccent.setColor(C_GPU_USAGE);
         if (pGenerated != null) pGenerated.setColor(C_FPS_FG);
+        if (pGraphLine != null) pGraphLine.setColor(C_FPS_FG);
+        if (pGraphLineOut != null) pGraphLineOut.setColor(C_FG_CURVE);
         if (pFps != null) pFps.setColor(C_FPS);
     }
 
@@ -520,6 +531,11 @@ public class WinlatorHUD extends View {
         pGraphLine.setStrokeWidth(Math.max(1.25f * density, 1.25f));
         pGraphLine.setStrokeCap(Paint.Cap.ROUND);
         pGraphLine.setStrokeJoin(Paint.Join.ROUND);
+        pGraphLineOut.setStyle(Paint.Style.STROKE);
+        pGraphLineOut.setStrokeWidth(Math.max(1.45f * density, 1.45f));
+        pGraphLineOut.setStrokeCap(Paint.Cap.ROUND);
+        pGraphLineOut.setStrokeJoin(Paint.Join.ROUND);
+        pGraphLineOut.setColor(C_FG_CURVE);
         pGraphFill.setStyle(Paint.Style.FILL);
         pGraphLabel.setTextSize(8f * density);
         pGraphLabel.setTypeface(sans);
@@ -1077,8 +1093,10 @@ public class WinlatorHUD extends View {
         int frames = frameAccum.getAndSet(0);
         long generated = sampleGeneratedFrames();
         snapFps = frames * 1_000_000_000f / dt;
-        float outputFps = frameGenerationActive ? ((frames + generated) * 1_000_000_000f / dt) : snapFps;
-        generatedFpsText = frameGenerationActive ? " -> " + Math.round(outputFps) : "";
+        snapOutputFps = frameGenerationActive ? ((frames + generated) * 1_000_000_000f / dt) : snapFps;
+        snapDisplayFps = frameGenDisplayFps(snapFps, snapOutputFps, frameGenerationActive);
+        float outputRatio = frameGenCurveRatio(frames, generated, frameGenerationActive);
+        fpsDetailText = frameGenerationActive ? "Native " + Math.max(0, Math.round(snapFps)) : "";
         lastFpsNs = now;
 
         // Compute real frametime & 1% Low FPS from per-frame ring buffer
@@ -1105,6 +1123,14 @@ public class WinlatorHUD extends View {
                     graphSamples[i] = copy[gStart + i];
                 }
                 graphCount = gCount;
+                if (outputRatio > 1.01f) {
+                    for (int i = 0; i < gCount; i++) {
+                        graphOutputSamples[i] = outputFrameTimeMs(graphSamples[i], outputRatio);
+                    }
+                    graphFgCount = gCount;
+                } else {
+                    graphFgCount = 0;
+                }
 
                 snapFrameTimeMs = sum / n;
                 Arrays.sort(copy);
@@ -1116,13 +1142,14 @@ public class WinlatorHUD extends View {
             } else {
                 snapFrameTimeMs = 0f;
                 snapOnePctLow = 0f;
+                graphFgCount = 0;
                 strOnePctLow = "--";
                 strFrameTime = "--ms";
             }
         }
 
-        strFps = Integer.toString(Math.max(0, Math.round(snapFps)));
-        String fpsDisplay = strFps + generatedFpsText
+        strFps = Integer.toString(Math.max(0, Math.round(snapDisplayFps)));
+        String fpsDisplay = strFps + fpsDetailText
                 + ((showMask & SHOW_GRAPH) != 0 ? " 1%L " + strOnePctLow : "");
         float width = pVal.measureText(fpsDisplay);
         if (width != wDynFps) {
@@ -1133,9 +1160,32 @@ public class WinlatorHUD extends View {
         if (tl != null) {
             float powerW = snapMw > 0 ? (snapMw / 1000f) : 0f;
             float tempC = snapTmp > 0 ? snapTmp : 0f;
-            tl.onSample(snapFps, outputFps, snapOnePctLow, powerW, tempC,
+            tl.onSample(snapFps, snapOutputFps, snapOnePctLow, powerW, tempC,
                     frameGenerationActive, frameGenTag, gpuNameLabel, rendererLabel);
         }
+    }
+
+    /** Primary HUD readout: post-frame-generation output FPS when active, otherwise native FPS. */
+    static float frameGenDisplayFps(float nativeFps, float outputFps, boolean active) {
+        return active ? outputFps : nativeFps;
+    }
+
+    /** Frame time in milliseconds to FPS for the HUD graph (higher values plot higher on screen). */
+    static float frameTimeToFps(float frameTimeMs) {
+        return 1000f / Math.max(1f, frameTimeMs);
+    }
+
+    /** Ratio of post-frame-generation output frames to source/native frames in a sample window. */
+    static float frameGenCurveRatio(int nativeFrames, long generatedFrames, boolean active) {
+        if (!active || nativeFrames <= 0 || generatedFrames <= 0) return 1f;
+        float ratio = (nativeFrames + generatedFrames) / (float) nativeFrames;
+        return ratio > 1.01f ? ratio : 1f;
+    }
+
+    /** Effective post-frame-generation frame interval in milliseconds, matching the frametime graph scale. */
+    static float outputFrameTimeMs(float nativeFrameMs, float ratio) {
+        if (!(ratio > 1.01f) || !(nativeFrameMs > 0f)) return nativeFrameMs;
+        return Math.max(1f, Math.min(200f, nativeFrameMs / ratio));
     }
 
     private int colorForFps(float fps) {
@@ -1206,41 +1256,58 @@ public class WinlatorHUD extends View {
         }
     }
 
-    private void drawFrametimeGraph(Canvas canvas, float left, float top, float width, float height) {
-        float maxMs = 50f;
-        float y60 = top + height * (1f - 16.7f / maxMs);
-        float y30 = top + height * (1f - 33.3f / maxMs);
+    private float graphMaxFps(int count, boolean showOutput) {
+        float peak = 30f;
+        for (int i = 0; i < count; i++) {
+            peak = Math.max(peak, frameTimeToFps(graphSamples[i]));
+        }
+        if (showOutput) {
+            for (int i = 0; i < graphFgCount; i++) {
+                peak = Math.max(peak, frameTimeToFps(graphOutputSamples[i]));
+            }
+        }
+        if (peak <= 120f) return 120f;
+        if (peak <= 180f) return 180f;
+        if (peak <= 240f) return 240f;
+        return Math.min(600f, (float) (Math.ceil(peak / 60f) * 60f));
+    }
 
-        pGraphGrid.setColor(C_GRAPH_GRID60);
-        canvas.drawLine(left, y60, left + width, y60, pGraphGrid);
-        pGraphGrid.setColor(C_GRAPH_GRID30);
-        canvas.drawLine(left, y30, left + width, y30, pGraphGrid);
-
+    private void drawFpsGraph(Canvas canvas, float left, float top, float width, float height) {
         int count = graphCount;
         if (count < 2) {
             pGraphLabel.setColor(C_TERTIARY);
-            canvas.drawText("Frametime", left + 2f * DENSITY, top + height * 0.62f, pGraphLabel);
+            canvas.drawText("Framerate", left + 2f * DENSITY, top + height * 0.62f, pGraphLabel);
             return;
         }
-
+        boolean showOutput = frameGenerationActive && graphFgCount >= 2 && graphFgCount == count;
+        float maxFps = graphMaxFps(count, showOutput);
         float plotLeft = left;
         float plotW = Math.max(4f, width);
-        float plotTop = top + 1.5f * DENSITY;
-        float plotH = Math.max(4f, height - 3f * DENSITY);
+        float plotTop = top + (showOutput ? 12f : 1.5f) * DENSITY;
+        float plotH = Math.max(4f, height - (showOutput ? 13.5f : 3f) * DENSITY);
+        float plotBottom = plotTop + plotH;
         float stepX = plotW / Math.max(1, GRAPH_POINTS - 1);
         int startIdx = GRAPH_POINTS - count;
+
+        // Reference guides at half and quarter of the selected FPS range (120 => 60 / 30 FPS).
+        float yMid = plotTop + plotH * 0.5f;
+        float yLow = plotTop + plotH * 0.75f;
+        pGraphGrid.setColor(C_GRAPH_GRID60);
+        canvas.drawLine(plotLeft, yMid, plotLeft + plotW, yMid, pGraphGrid);
+        pGraphGrid.setColor(C_GRAPH_GRID30);
+        canvas.drawLine(plotLeft, yLow, plotLeft + plotW, yLow, pGraphGrid);
 
         graphPath.reset();
         graphFillPath.reset();
         float firstX = plotLeft + startIdx * stepX;
         float lastX = firstX;
         for (int i = 0; i < count; i++) {
-            float ms = Math.max(1f, Math.min(maxMs, graphSamples[i]));
+            float fps = Math.max(0f, Math.min(maxFps, frameTimeToFps(graphSamples[i])));
             float px = plotLeft + (startIdx + i) * stepX;
-            float py = plotTop + plotH * (1f - ms / maxMs);
+            float py = plotTop + plotH * (1f - fps / maxFps);
             if (i == 0) {
                 graphPath.moveTo(px, py);
-                graphFillPath.moveTo(px, top + height);
+                graphFillPath.moveTo(px, plotBottom);
                 graphFillPath.lineTo(px, py);
             } else {
                 graphPath.lineTo(px, py);
@@ -1248,18 +1315,55 @@ public class WinlatorHUD extends View {
             }
             lastX = px;
         }
-        graphFillPath.lineTo(lastX, top + height);
+        graphFillPath.lineTo(lastX, plotBottom);
         graphFillPath.close();
 
         int lineColor = C_FPS_FG;
         pGraphFill.setShader(new LinearGradient(
-                0, top, 0, top + height,
+                0, plotTop, 0, plotBottom,
                 Color.argb(54, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
                 Color.argb(0, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)),
                 Shader.TileMode.CLAMP));
         canvas.drawPath(graphFillPath, pGraphFill);
         pGraphLine.setColor(lineColor);
         canvas.drawPath(graphPath, pGraphLine);
+        drawGraphOutputCurve(canvas, plotLeft, plotTop, plotW, plotH, maxFps, stepX, startIdx);
+        drawGraphLegend(canvas, plotLeft, top);
+    }
+
+    private void drawGraphOutputCurve(Canvas canvas, float left, float top, float width, float height,
+                                      float maxFps, float stepX, int startIdx) {
+        if (!frameGenerationActive || graphFgCount < 2 || graphFgCount != graphCount) return;
+        graphOutputPath.reset();
+        for (int i = 0; i < graphFgCount; i++) {
+            float fps = Math.max(0f, Math.min(maxFps, frameTimeToFps(graphOutputSamples[i])));
+            float px = left + (startIdx + i) * stepX;
+            float py = top + height * (1f - fps / maxFps);
+            if (i == 0) graphOutputPath.moveTo(px, py);
+            else graphOutputPath.lineTo(px, py);
+        }
+        pGraphLineOut.setColor(C_FG_CURVE);
+        canvas.drawPath(graphOutputPath, pGraphLineOut);
+    }
+
+    private void drawGraphLegend(Canvas canvas, float left, float top) {
+        if (!frameGenerationActive || graphFgCount < 2 || graphFgCount != graphCount) return;
+        float baseY = top + 7f * DENSITY;
+        float x = left + 2f * DENSITY;
+        float seg = 8f * DENSITY;
+        pGraphLine.setColor(C_FPS_FG);
+        canvas.drawLine(x, baseY, x + seg, baseY, pGraphLine);
+        x += seg + 3f * DENSITY;
+        pGraphLabel.setColor(C_FPS_FG);
+        String nativeLabel = "Native";
+        canvas.drawText(nativeLabel, x, baseY + 2.5f * DENSITY, pGraphLabel);
+        x += pGraphLabel.measureText(nativeLabel) + 7f * DENSITY;
+        pGraphLineOut.setColor(C_FG_CURVE);
+        canvas.drawLine(x, baseY, x + seg, baseY, pGraphLineOut);
+        x += seg + 3f * DENSITY;
+        pGraphLabel.setColor(C_FG_CURVE);
+        String fgLabel = (frameGenTag == null || frameGenTag.isEmpty()) ? "FG" : frameGenTag;
+        canvas.drawText(fgLabel, x, baseY + 2.5f * DENSITY, pGraphLabel);
     }
 
     private void drawSparkline(Canvas canvas, float left, float top, float width, float height) {
@@ -1269,16 +1373,20 @@ public class WinlatorHUD extends View {
             canvas.drawLine(left, top + height * 0.6f, left + width, top + height * 0.6f, pGraphGrid);
             return;
         }
-        float maxMs = 50f;
+        boolean showOutput = frameGenerationActive && graphFgCount >= 2 && graphFgCount == count;
+        float maxFps = graphMaxFps(count, showOutput);
         float stepX = width / Math.max(1, GRAPH_POINTS - 1);
         int startIdx = GRAPH_POINTS - count;
+        pGraphGrid.setColor(C_GRAPH_GRID60);
+        canvas.drawLine(left, top + height * 0.5f, left + width, top + height * 0.5f, pGraphGrid);
+
         graphPath.reset();
         graphFillPath.reset();
         float lastX = left;
         for (int i = 0; i < count; i++) {
-            float ms = Math.max(1f, Math.min(maxMs, graphSamples[i]));
+            float fps = Math.max(0f, Math.min(maxFps, frameTimeToFps(graphSamples[i])));
             float px = left + (startIdx + i) * stepX;
-            float py = top + height * (1f - ms / maxMs);
+            float py = top + height * (1f - fps / maxFps);
             if (i == 0) {
                 graphPath.moveTo(px, py);
                 graphFillPath.moveTo(px, top + height);
@@ -1300,6 +1408,7 @@ public class WinlatorHUD extends View {
         canvas.drawPath(graphFillPath, pGraphFill);
         pGraphLine.setColor(lineColor);
         canvas.drawPath(graphPath, pGraphLine);
+        drawGraphOutputCurve(canvas, left, top, width, height, maxFps, stepX, startIdx);
     }
 
     @Override
@@ -1356,13 +1465,19 @@ public class WinlatorHUD extends View {
             pDot.setColor(C_GPU_USAGE);
             canvas.drawCircle(x + 2f * DENSITY, centerY, 2f * DENSITY, pDot);
             x += 4f * DENSITY + 8f * DENSITY;
-            pBarFps.setColor(colorForFps(snapFps));
+            pBarFps.setColor(colorForFps(snapDisplayFps));
             canvas.drawText(strFps, x, barBaseline, pBarFps);
             x += pBarFps.measureText(strFps) + 4f * DENSITY;
             pBarUnit.setColor(C_TERTIARY);
             canvas.drawText("FPS", x, itemBaseline, pBarUnit);
             x += pBarUnit.measureText("FPS");
             if (frameGenerationActive) {
+                if (!fpsDetailText.isEmpty()) {
+                    x += 6f * DENSITY;
+                    pGenerated.setColor(C_FPS_FG);
+                    canvas.drawText(fpsDetailText, x, itemBaseline, pGenerated);
+                    x += pGenerated.measureText(fpsDetailText);
+                }
                 String fg = frameGenTag + " " + frameGenMultiplier + "×";
                 x += 6f * DENSITY;
                 pBarAccent.setColor(C_GPU_USAGE);
@@ -1498,16 +1613,15 @@ public class WinlatorHUD extends View {
 
         if ((showMask & SHOW_FPS) != 0) {
             float heroBase = y + 29f * DENSITY;
-            pFpsNum.setColor(colorForFps(snapFps));
+            pFpsNum.setColor(colorForFps(snapDisplayFps));
             canvas.drawText(strFps, x, heroBase, pFpsNum);
             float fx = x + pFpsNum.measureText(strFps) + 6f * DENSITY;
             pFpsUnit.setColor(C_TERTIARY);
             canvas.drawText("FPS", fx, heroBase, pFpsUnit);
             fx += pFpsUnit.measureText("FPS");
-            if (!generatedFpsText.isEmpty()) {
-                String gen = generatedFpsText.trim();
+            if (!fpsDetailText.isEmpty()) {
                 pGenerated.setColor(C_FPS_FG);
-                canvas.drawText(gen, fx + 6f * DENSITY, heroBase, pGenerated);
+                canvas.drawText(fpsDetailText.trim(), fx + 6f * DENSITY, heroBase, pGenerated);
             }
             if ((showMask & SHOW_GRAPH) != 0) {
                 String line1 = "1%L " + strOnePctLow;
@@ -1520,7 +1634,7 @@ public class WinlatorHUD extends View {
         }
 
         if ((showMask & SHOW_GRAPH) != 0) {
-            drawFrametimeGraph(canvas, x, y, width - padH * 2f, GRAPH_H);
+            drawFpsGraph(canvas, x, y, width - padH * 2f, GRAPH_H);
             y += GRAPH_H + 7f * DENSITY;
         }
 
@@ -1595,6 +1709,9 @@ public class WinlatorHUD extends View {
             width += (reserved ? pBarFps.measureText("999") : pBarFps.measureText(strFps))
                     + 4f * DENSITY + pBarUnit.measureText("FPS");
             if (frameGenerationActive) {
+                if (!fpsDetailText.isEmpty()) {
+                    width += 6f * DENSITY + pGenerated.measureText(fpsDetailText);
+                }
                 width += 6f * DENSITY + pBarAccent.measureText(frameGenTag + " " + frameGenMultiplier + "×");
             }
             any = true;
@@ -1693,7 +1810,10 @@ public class WinlatorHUD extends View {
 
         if ((showMask & SHOW_FPS) != 0) {
             float rowW = padH * 2f + pFpsNum.measureText("999") + 6f * DENSITY + pFpsUnit.measureText("FPS");
-            if (frameGenerationActive) rowW += 6f * DENSITY + pGenerated.measureText("-> 999");
+            if (frameGenerationActive) {
+                rowW += 6f * DENSITY + Math.max(pGenerated.measureText("Native 999"),
+                        pGenerated.measureText(fpsDetailText));
+            }
             if ((showMask & SHOW_GRAPH) != 0) {
                 float sideW = Math.max(pHeroSide.measureText("1%L 999"), pHeroSide.measureText("FT 99.9ms"));
                 rowW += 10f * DENSITY + sideW;
@@ -2310,7 +2430,9 @@ public class WinlatorHUD extends View {
     private void resetFpsTracking() {
         frameAccum.set(0);
         snapFps = 0;
-        generatedFpsText = "";
+        snapOutputFps = 0;
+        snapDisplayFps = 0;
+        fpsDetailText = "";
         lastFpsNs = 0;
         lastGeneratedFrames = 0;
         generatedCounterPrimed = false;
@@ -2320,6 +2442,8 @@ public class WinlatorHUD extends View {
             ftCount = 0;
             lastFrameEventNs = 0L;
             graphCount = 0;
+            graphFgCount = 0;
+            Arrays.fill(graphOutputSamples, 0f);
         }
         snapFrameTimeMs = 0f;
         snapOnePctLow = 0f;

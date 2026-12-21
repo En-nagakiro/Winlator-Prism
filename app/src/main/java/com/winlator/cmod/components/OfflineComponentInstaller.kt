@@ -64,6 +64,10 @@ object OfflineComponentInstaller {
         if (key in NESTED_KEYS) obj.optJSONObject("environment")?.optString(key, "").orEmpty() else ""
     }
 
+    /** Catalog metadata that identifies a package revision for the shared download cache. */
+    private fun stepCacheVariant(step: ComponentStep): String =
+        listOf("file_name", "file_checksum", "file_size").joinToString("|") { step.field(it).trim() }
+
     fun hasSnapshot(c: Component): Boolean {
         val url = c.snapshot
         if (!url.endsWith(".snapshot.json")) return false
@@ -236,7 +240,11 @@ object OfflineComponentInstaller {
                     val ext = if (listOf(step.field("file_name"), name).any { it.endsWith(".exe", true) }) "exe" else "msi"
                     val file = File(work, "${c.name}-${c.steps.indexOf(step)}.$ext")
                     onStage("downloading $name")
-                    if (!Downloader.downloadFile(url, file) { f -> if (f >= 0) part(f * 0.5f) }) return "download failed: $name"
+                    val fetched = Downloader.downloadFileCached(
+                        context, url, file, cacheVariant = stepCacheVariant(step)
+                    ) { f -> if (f >= 0) part(f * 0.5f) }
+                    if (!fetched.ok) return "download failed: $name"
+                    if (fetched.fromCache) onStage("using cached $name")
                     checksumNote(step, file, stage)
                     onStage("installing $name")
                     try {
@@ -258,7 +266,11 @@ object OfflineComponentInstaller {
                             val name = url.substringBefore('?').substringAfterLast('/')
                             val file = File(work, "a${archives.size}-$name")
                             onStage("downloading $name")
-                            if (!Downloader.downloadFile(url, file) { f -> if (f >= 0) part(f * 0.7f) }) return "download failed: $name"
+                            val fetched = Downloader.downloadFileCached(
+                                context, url, file, cacheVariant = stepCacheVariant(step)
+                            ) { f -> if (f >= 0) part(f * 0.7f) }
+                            if (!fetched.ok) return "download failed: $name"
+                            if (fetched.fromCache) onStage("using cached $name")
                             checksumNote(step, file, stage)
                             onStage("unpacking $name")
                             val dir = File(work, "a${archives.size}-x").apply { mkdirs() }
@@ -511,7 +523,10 @@ object OfflineComponentInstaller {
         val name = c.snapshot.substringAfterLast('/')
         val json = File(work, "${c.name}.snapshot.json")
         onStage("downloading the recording")
-        if (!Downloader.downloadFile(c.snapshot, json) { f -> if (f >= 0) part(f * 0.3f) }) return "download failed: $name"
+        val snapshotFetched = Downloader.downloadFileCached(
+            context, c.snapshot, json, cacheVariant = "snapshot.json"
+        ) { f -> if (f >= 0) part(f * 0.3f) }
+        if (!snapshotFetched.ok) return "download failed: $name"
         val snapshot = runCatching { JSONObject(json.readText()) }.getOrNull() ?: return "the recording could not be read"
         json.delete()
         if (snapshot.optInt("schema") != 1) return "the recording is of a newer kind than this app reads"
@@ -524,12 +539,15 @@ object OfflineComponentInstaller {
             val url = c.snapshot.substringBeforeLast('/') + "/" + archiveName
             val file = File(work, "${c.name}.files.tar.xz")
             onStage("downloading $archiveName")
-            if (!Downloader.downloadFile(url, file) { f -> if (f >= 0) part(0.3f + f * 1.5f) }) {
-                return "snapshot archive unavailable: $archiveName"
+            val expectedSha = archive.optString("sha256").takeIf { it.length == 64 }
+            val archiveFetched = Downloader.downloadFileCached(
+                context, url, file, cacheVariant = expectedSha.orEmpty(), expectedSha256 = expectedSha
+            ) { f -> if (f >= 0) part(0.3f + f * 1.5f) }
+            if (!archiveFetched.ok) {
+                return if (archiveFetched.checksumMismatch) "checksum mismatch: $archiveName"
+                else "snapshot archive unavailable: $archiveName"
             }
-            archive.optString("sha256").takeIf { it.length == 64 }?.let { sha ->
-                if (!digest(file, "SHA-256").equals(sha, ignoreCase = true)) return "checksum mismatch: $archiveName"
-            }
+            if (archiveFetched.fromCache) onStage("using cached $archiveName")
             onStage("unpacking $archiveName")
             val unpacked = File(work, "${c.name}.files").apply { mkdirs() }
             if (!TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, file, unpacked)) return "could not unpack $archiveName"
@@ -553,7 +571,11 @@ object OfflineComponentInstaller {
             val unpacked = File(work, "${c.name}-snapshot-src")
             try {
                 onStage("downloading $installerName")
-                if (!Downloader.downloadFile(url, installer) { f -> if (f >= 0) part(0.3f + f * 1.5f) }) return "download failed: $installerName"
+                val installerFetched = Downloader.downloadFileCached(
+                    context, url, installer, cacheVariant = stepCacheVariant(step)
+                ) { f -> if (f >= 0) part(0.3f + f * 1.5f) }
+                if (!installerFetched.ok) return "download failed: $installerName"
+                if (installerFetched.fromCache) onStage("using cached $installerName")
                 onStage("unpacking $installerName")
                 val recorder = snapshot.optJSONObject("installer")
                 val innoTried = recorder?.optJSONArray("extractors")?.toString().orEmpty().contains("innoextract")

@@ -6,7 +6,7 @@ public abstract class DefaultVersion {
     public static final String FEXCORE = "2612";
     public static final String WRAPPER = "System";
     public static final String WRAPPER_ADRENO = "turnip27.0.0";
-    public static final String DXVK = GpuFamilyClassifier.isArmMaliFamily(GPUInformation.getRenderer(null, null)) ? "1.10.3" : "2.3.1";
+    public static final String DXVK = GpuFamilyClassifier.isArmMaliFamily(GPUInformation.getRenderer(null, null)) ? "1.10.3" : "3.2.1";
     public static final String D8VK = "1.0";
     public static final String VKD3D = "None";
 }

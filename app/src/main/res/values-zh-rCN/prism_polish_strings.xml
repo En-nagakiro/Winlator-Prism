@@ -49,7 +49,7 @@
     <string name="prism_adv_hint_bcn_cache">缓存已解码纹理，减少切换场景卡顿。</string>
 
     <!-- Compatibility -->
-    <string name="prism_adv_hint_dxvk_ver">2.3.1 兼容性好；旧显卡或老游戏可试 1.10.3。</string>
+    <string name="prism_adv_hint_dxvk_ver">3.2.1 为现代默认；旧显卡或老游戏可回退 2.3.1 或 1.10.3。</string>
     <string name="prism_adv_hint_vkd3d_ver">DX12 翻译层，DX9–11 游戏无需调整。</string>
     <string name="prism_adv_hint_vkd3d_level">默认 12_1，兼容绝大多数 DX12 游戏。</string>
     <string name="prism_adv_hint_max_latency">减少渲染缓冲延迟，帧率不稳时关闭。</string>
@@ -161,7 +161,8 @@
     <string name="prism_wc_bundle_includes">包含组件</string>
 
     <!-- Controls Panel Redesign -->
-    <string name="prism_ctrl_section_touch">直触屏与指针</string>
+    <string name="prism_ctrl_section_touch">直触屏</string>
+    <string name="prism_ctrl_section_pointer">指针与鼠标</string>
     <string name="prism_ctrl_preview_label">实时预览</string>
     <string name="prism_ctrl_preview_idle_tag">静置淡出</string>
     <string name="prism_ctrl_element_count">%1$d 个控件</string>
@@ -175,6 +176,7 @@
     <string name="prism_ctrl_connected_badge">已连接</string>
     <string name="prism_ctrl_saved_badge">已保存</string>
     <string name="prism_ctrl_blocked_badge">已屏蔽</string>
+    <string name="prism_ctrl_blocked_sub">已屏蔽，不会接收该手柄输入</string>
     <string name="prism_ctrl_show_blocked">显示已屏蔽设备</string>
     <string name="prism_ctrl_block_device">屏蔽此设备</string>
     <string name="prism_ctrl_unblock_device">取消屏蔽</string>
@@ -218,12 +220,52 @@
     <string name="prism_container_delete_confirm">确认删除容器「%1$s」及其全部文件？此操作不可撤销。</string>
     <string name="prism_settings_hw_eyebrow">本机硬件与驱动引擎</string>
     <string name="prism_settings_hw_probing">正在探测图形驱动…</string>
-    <string name="prism_settings_hw_turnip">Turnip · %1$s</string>
-    <string name="prism_settings_hw_system">系统驱动 · System</string>
     <string name="prism_settings_hw_components">组件中心</string>
     <string name="prism_settings_hw_labs">实验室</string>
+    <string name="prism_settings_hw_session_guard_on">会话守护已启用</string>
+    <string name="prism_settings_hw_session_guard_off">会话守护不可用</string>
+    <string name="prism_soc_snapdragon_8_gen_2">骁龙 8 Gen 2</string>
+    <string name="prism_soc_snapdragon_8_gen_3">骁龙 8 Gen 3</string>
+    <string name="prism_soc_snapdragon_8_elite">骁龙 8 Elite</string>
+    <string name="prism_soc_snapdragon_8_elite_gen_5">骁龙 8 Elite Gen 5</string>
+    <string name="prism_soc_snapdragon_8s_gen_4">骁龙 8s Gen 4</string>
+    <string name="prism_soc_snapdragon_8_gen_1">骁龙 8 Gen 1</string>
+    <string name="prism_soc_snapdragon_8_plus_gen_1">骁龙 8+ Gen 1</string>
+    <string name="prism_soc_snapdragon_888">骁龙 888</string>
+    <string name="prism_soc_snapdragon_865">骁龙 865</string>
+    <string name="prism_soc_snapdragon_855">骁龙 855</string>
+    <string name="prism_soc_snapdragon_778g">骁龙 778G</string>
+    <string name="prism_soc_snapdragon_695">骁龙 695</string>
+    <string name="prism_soc_dimensity_9000">天玑 9000</string>
+    <string name="prism_soc_dimensity_9200">天玑 9200</string>
+    <string name="prism_soc_dimensity_9300">天玑 9300</string>
+    <string name="prism_soc_dimensity_9400">天玑 9400</string>
+    <string name="prism_soc_snapdragon_8_elite_gen_6">骁龙 8 Elite Gen 6</string>
+    <string name="prism_soc_snapdragon_8_elite_extreme_gen_6">骁龙 8 Elite Extreme Gen 6</string>
+    <string name="prism_soc_snapdragon_8s_gen_3">骁龙 8s Gen 3</string>
+    <string name="prism_soc_snapdragon_7_plus_gen_3">骁龙 7+ Gen 3</string>
+    <string name="prism_soc_snapdragon_7_plus_gen_2">骁龙 7+ Gen 2</string>
+    <string name="prism_soc_dimensity_9500">天玑 9500</string>
+    <string name="prism_soc_dimensity_9600m">天玑 9600M</string>
+    <string name="prism_soc_dimensity_9600_pro">天玑 9600 Pro</string>
+    <string name="prism_soc_exynos_2600">Exynos 2600</string>
+    <string name="prism_soc_tensor_g6">Tensor G6</string>
     <string name="prism_shortcut_preset_entry_title">游戏预设库</string>
     <string name="prism_shortcut_preset_entry_sub">按当前游戏与设备芯片自动应用推荐配置</string>
+    <string name="prism_shortcut_section_basic">基础与操控</string>
+    <string name="prism_shortcut_section_display">画面与性能</string>
+    <string name="prism_shortcut_section_language">语言与商店</string>
+    <string name="prism_shortcut_section_compat">兼容选项</string>
+    <string name="prism_shortcut_section_saves">存档备份</string>
+    <string name="prism_settings_hint_game_saves_all">所有快捷方式退出时自动备份存档，无需逐个开启。</string>
+    <string name="prism_expert_section_requires_expert">开启专家模式后可调整启动项、CPU、解码与 DLL 覆写。</string>
+    <string name="prism_expert_cat_general">基础设置</string>
+    <string name="prism_expert_cat_video">画面与驱动</string>
+    <string name="prism_expert_cat_compatibility">兼容与转译</string>
+    <string name="prism_expert_cat_input">输入与手柄</string>
+    <string name="prism_expert_cat_storage">盘符映射</string>
+    <string name="prism_expert_cat_environment">环境变量</string>
+    <string name="prism_expert_cat_advanced">高级选项</string>
     <string name="prism_lib_console_stage">宽屏卡片视图</string>
 
     <!-- Library, Detail, Launch, Sidebar & Report -->

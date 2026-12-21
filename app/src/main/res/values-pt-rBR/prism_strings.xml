@@ -276,14 +276,19 @@
     <string name="prism_crash_summary_blackscreen">%1$s não exibiu uma janela de jogo. Tente uma correção:</string>
     <string name="prism_wc_launch_first">Inicie este container uma vez para inicializar o ambiente Wine antes de instalar componentes.</string>
 
-    <string name="prism_settings_experience">Biblioteca e Controles</string>
+    <string name="prism_settings_section_appearance_launch">Aparência e Inicialização</string>
+    <string name="prism_settings_section_components_storage">Componentes e Armazenamento</string>
+    <string name="prism_settings_experience">Biblioteca e Lojas</string>
+    <string name="prism_settings_section_display_performance">Exibição e Desempenho</string>
+    <string name="prism_settings_expert_logs_section">Modo Especialista e Logs</string>
+    <string name="prism_settings_section_system_behavior">Comportamento e Compatibilidade do Sistema</string>
     <string name="prism_advanced_section_title">Avançado e Manutenção</string>
     <string name="prism_settings_advanced_expand">Expandir Avançado e Manutenção</string>
     <string name="prism_settings_advanced_collapse">Recolher Avançado e Manutenção</string>
-    <string name="prism_settings_advanced_sub">Modo Especialista · Caminhos · Logs · Experimental · ImageFS</string>
-    <string name="prism_expert_settings_title">Configurações Avançadas (Especialista)</string>
-    <string name="prism_expert_container_sub">Servidor gráfico · Vulkan e driver · Tradução DX · FEX/Box64 · Áudio · CPU · Variáveis · Unidades</string>
-    <string name="prism_expert_game_sub">Container · Driver GPU e Vulkan · DXVK/async · FEX/Box64 · Áudio · CPU · Variáveis · DLLs</string>
+    <string name="prism_settings_advanced_sub">Modo Especialista · Caminhos · Logs · Comportamento do Sistema · ImageFS</string>
+    <string name="prism_expert_settings_title">Configurações Avançadas</string>
+    <string name="prism_expert_container_sub">Exibição e drivers · Tradução · Áudio · CPU · Variáveis · Opções avançadas</string>
+    <string name="prism_expert_game_sub">Ambiente · Exibição e drivers · Tradução · Áudio · CPU · Variáveis · Argumentos</string>
     <string name="prism_hint_container_runtime">O padrão funciona na maioria dos títulos.</string>
     <string name="prism_hint_container_driver">Turnip para Snapdragon; troque para driver do sistema se houver falhas.</string>
     <string name="prism_hint_container_touch">Toque onde apontar; alterável a qualquer momento na barra lateral.</string>

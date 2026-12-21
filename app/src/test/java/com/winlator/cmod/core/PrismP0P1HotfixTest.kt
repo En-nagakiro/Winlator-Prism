@@ -195,8 +195,8 @@ class PrismP0P1HotfixTest {
         assertEquals(3.0f * scale2400, adapted2400.density, 0.001f)
         assertEquals(PrismAdaptiveDensity.MAX_FONT_SCALE, adapted2400.fontScale, 0.0001f)
 
-        // Extreme split-screen / very small height: never shrinks past readability floor
-        assertEquals(PrismAdaptiveDensity.MIN_SCALE, PrismAdaptiveDensity.computeScale(600, 260), 0.0001f)
+        // Extreme split-screen / very small height: shortest < 340dp uses ultra-compact readability floor
+        assertEquals(PrismAdaptiveDensity.MIN_SCALE_ULTRA_COMPACT, PrismAdaptiveDensity.computeScale(600, 260), 0.0001f)
 
         // Portrait: standard 412dp stays 1.0x; narrow 360dp scales gently
         assertEquals(1f, PrismAdaptiveDensity.computeScale(412, 915), 0.0001f)

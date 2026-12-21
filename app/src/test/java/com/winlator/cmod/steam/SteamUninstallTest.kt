@@ -1,6 +1,7 @@
 package com.winlator.cmod.steam
 
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +31,10 @@ class SteamUninstallTest {
         assertTrue(marker.exists())
     }
     @Test fun symlinkedInstallationOutsideLibraryIsRejected() {
+        Assume.assumeFalse(
+            "Windows JVM symlink/canonical path semantics differ from Android/Linux",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        )
         val context = RuntimeEnvironment.getApplication()
         val marker = File(context.filesDir, "steam-library/871003.json").apply { parentFile!!.mkdirs(); writeText("""{"config":{"installdir":"Linked Test"}}""") }
         val outside = File(context.filesDir, "outside-game").apply { mkdirs() }

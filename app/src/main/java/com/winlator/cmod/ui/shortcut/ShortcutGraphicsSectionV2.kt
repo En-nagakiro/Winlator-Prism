@@ -41,28 +41,6 @@ internal fun ShortcutGraphicsSectionV2(
     val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
-            var customScreenSelected by remember(s) {
-                mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
-            }
-            val screenChoice = if (customScreenSelected) "Custom"
-            else screenEntries.firstOrNull { normalizeResolution(it).equals(s.screen, true) } ?: "Custom"
-            SettingChoice(uiStr(R.string.screen_size), screenChoice, screenEntries) {
-                if (it.equals("Custom", true)) {
-                    customScreenSelected = true
-                } else {
-                    customScreenSelected = false
-                    s.screen = normalizeResolution(it)
-                    s.extra("screenSize", s.screen)
-                }
-            }
-            if (screenChoice == "Custom") {
-                SettingsDivider()
-                SettingText(uiStr(R.string.ui_custom_resolution), s.screen) { value ->
-                    s.screen = value
-                    if (Regex("\\d{2,5}x\\d{2,5}").matches(value.trim())) s.extra("screenSize", normalizeResolution(value))
-                }
-            }
-            SettingsDivider()
             SettingChoice(
                 uiStr(R.string.ui_renderer),
                 s.renderer,
@@ -241,7 +219,10 @@ internal fun ShortcutGraphicsSectionV2(
                         hint = uiStr(R.string.prism_adv_hint_turnip_mode)
                     ) { s.applyRenderingMode(it) }
                 }
-                SettingsDivider()
+            }
+        }
+        if (expertMode) {
+            SettingsCard {
                 SettingChoice(
                     uiStr(R.string.graphics_driver_vulkan_version),
                     s.vulkanVersion,
@@ -292,7 +273,8 @@ internal fun ShortcutGraphicsSectionV2(
                     listOf("auto", "dmabuf", "ahb", "opaque"),
                     hint = uiStr(R.string.prism_adv_hint_resource_type)
                 ) { s.resourceType = it; s.graphics("resourceType", it) }
-                SettingsDivider()
+            }
+            SettingsCard {
                 SettingChoice(
                     uiStr(R.string.ui_bcn_emulation),
                     s.bcn,

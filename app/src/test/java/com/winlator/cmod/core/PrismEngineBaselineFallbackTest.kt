@@ -152,7 +152,7 @@ class PrismEngineBaselineFallbackTest {
         for (engine in expectedEngines) {
             val preset = PrismGamePresets.findEngineBaseline(engine, context)
             assertNotNull("Expected engine baseline for $engine", preset)
-            assertTrue(preset!!.recommendedRuntimePackIds.all { it in PrismGamePresets.VALID_RUNTIME_PACK_IDS })
+            assertTrue(preset!!.runtimePacks.all { it in PrismGamePresets.VALID_RUNTIME_PACK_IDS })
             val resolved = PrismGamePresets.resolveForSoc(preset, SocTier.SNAPDRAGON_8_ELITE, context = context)
             assertTrue(resolved.driverVersion.isNotBlank())
         }
@@ -184,8 +184,11 @@ class PrismEngineBaselineFallbackTest {
         val dx12Fallback = PrismGamePresets.matchPresetsOrEngineBaselineForShortcut(dx12Shortcut, context)
         assertEquals(1, dx12Fallback.size)
         assertEquals("engine_dx12_modern_baseline", dx12Fallback[0].preset.id)
-        assertEquals("dxvk+vkd3d", dx12Fallback[0].preset.dxwrapper)
-        assertEquals("2.14.1", dx12Fallback[0].preset.vkd3dVersion)
+        assertEquals("dxvk_vkd3d", dx12Fallback[0].preset.graphics.id)
+        assertEquals(
+            "2.14.1",
+            PrismGamePresets.resolveForSoc(dx12Fallback[0].preset, SocTier.SNAPDRAGON_8_ELITE, context = context).vkd3dVersion
+        )
 
         // 3. Unlisted 32-bit DX9 game -> matches Classic 32-bit DX8/DX9 baseline with LAA
         val dx9Dir = tempFolder.newFolder("UnlistedDx9")
@@ -195,7 +198,7 @@ class PrismEngineBaselineFallbackTest {
         val dx9Fallback = PrismGamePresets.matchPresetsOrEngineBaselineForShortcut(dx9Shortcut, context)
         assertEquals(1, dx9Fallback.size)
         assertEquals("engine_classic_dx9_baseline", dx9Fallback[0].preset.id)
-        assertTrue(dx9Fallback[0].preset.expertTuning?.largeAddressAware == true)
+        assertTrue(dx9Fallback[0].preset.fixes.largeAddressAware)
 
         // 4. Listed game (Hollow Knight, Steam AppID 367520) MUST still prefer exact preset over Unity baseline
         val hkDir = tempFolder.newFolder("HollowKnightExact")

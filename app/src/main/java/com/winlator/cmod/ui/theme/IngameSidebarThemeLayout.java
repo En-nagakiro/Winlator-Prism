@@ -124,28 +124,42 @@ public class IngameSidebarThemeLayout extends FrameLayout {
 
         ViewGroup oldRow = (ViewGroup) oldSpinner.getParent();
         if (!(oldRow.getParent() instanceof ViewGroup)) return;
-        ViewGroup holder = (ViewGroup) oldRow.getParent();
-        int index = holder.indexOfChild(oldRow);
-
-        int topMargin = 0;
+        ViewGroup oldHolder = (ViewGroup) oldRow.getParent();
+        int oldIndex = oldHolder.indexOfChild(oldRow);
+        int oldTopMargin = 0;
         ViewGroup.LayoutParams oldParams = oldRow.getLayoutParams();
         if (oldParams instanceof ViewGroup.MarginLayoutParams) {
-            topMargin = ((ViewGroup.MarginLayoutParams) oldParams).topMargin;
+            oldTopMargin = ((ViewGroup.MarginLayoutParams) oldParams).topMargin;
         }
+        oldHolder.removeView(oldRow);
 
-        holder.removeView(oldRow);
         FpsLimiterControl control = new FpsLimiterControl(getContext());
+        control.setId(R.id.fps_limiter_control);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = topMargin;
-        holder.addView(control, Math.max(0, index), params);
+
+        // The FPS limiter now lives in the third rail tab (Screen / 设置栏), not in Rendering.
+        ViewGroup screenContent = findPanelContent(R.id.LLSubScreen);
+        if (screenContent != null) {
+            int index = screenContent.getChildCount() > 0 ? 1 : 0;
+            screenContent.addView(control, Math.min(index, screenContent.getChildCount()), params);
+        } else {
+            params.topMargin = oldTopMargin;
+            oldHolder.addView(control, Math.max(0, oldIndex), params);
+        }
+    }
+
+    private ViewGroup findPanelContent(int panelId) {
+        View panel = findViewById(panelId);
+        if (!(panel instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) panel;
+        if (group.getChildCount() == 0) return null;
+        View child = group.getChildAt(0);
+        return child instanceof ViewGroup ? (ViewGroup) child : null;
     }
 
     private void applyCompactPremiumLayout() {
         Context ctx = getContext();
-        FpsLimiterControl fps = findFirstFpsLimiter(this);
-        insertSectionLabelBefore(fps, ctx.getString(R.string.prism_sb_performance));
-
         View imageQuality = findViewById(R.id.LLStandardOptions);
         insertSectionLabelBefore(imageQuality, ctx.getString(R.string.prism_sb_image_quality));
         flattenSection(imageQuality);
@@ -232,18 +246,6 @@ public class IngameSidebarThemeLayout extends FrameLayout {
             layout.setGravity(Gravity.CENTER_VERTICAL);
             layout.setPadding(dp(16), layout.getPaddingTop(), dp(16), layout.getPaddingBottom());
         }
-    }
-
-    private FpsLimiterControl findFirstFpsLimiter(View view) {
-        if (view instanceof FpsLimiterControl) return (FpsLimiterControl) view;
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                FpsLimiterControl found = findFirstFpsLimiter(group.getChildAt(i));
-                if (found != null) return found;
-            }
-        }
-        return null;
     }
 
     private TextView findTextView(View view, String text) {

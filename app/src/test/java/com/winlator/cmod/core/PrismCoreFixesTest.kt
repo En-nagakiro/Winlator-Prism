@@ -173,7 +173,7 @@ class PrismCoreFixesTest {
         assertEquals("Adreno (TM) 740", turnip.renderer)
         assertTrue(turnip.turnipSupported)
         assertEquals(DefaultVersion.WRAPPER_ADRENO, turnip.driverVersion)
-        assertEquals("2.3.1", turnip.dxvkVersion)
+        assertEquals("3.2.1", turnip.dxvkVersion)
 
         val maliFallback = resolveOnboardingGpuStatus("Mali-G720", turnipSupported = false)
         assertEquals("Mali-G720", maliFallback.renderer)
@@ -189,16 +189,16 @@ class PrismCoreFixesTest {
         val xclipseVulkan13 = resolveOnboardingGpuStatus("Samsung Xclipse 940", turnipSupported = false, systemVulkanVersion = "1.3.277")
         assertFalse(xclipseVulkan13.turnipSupported)
         assertEquals(DefaultVersion.WRAPPER, xclipseVulkan13.driverVersion)
-        assertEquals("2.3.1", xclipseVulkan13.dxvkVersion)
+        assertEquals("3.2.1", xclipseVulkan13.dxvkVersion)
 
         val immortalisVulkan13 = resolveOnboardingGpuStatus("Immortalis-G925", turnipSupported = false, systemVulkanVersion = "1.3.289")
-        assertEquals("2.3.1", immortalisVulkan13.dxvkVersion)
+        assertEquals("3.2.1", immortalisVulkan13.dxvkVersion)
 
         val xclipseOldVulkan = resolveOnboardingGpuStatus("Samsung Xclipse 920", turnipSupported = false, systemVulkanVersion = "1.1.179")
         assertEquals("1.10.3", xclipseOldVulkan.dxvkVersion)
 
         val adrenoSystemVulkan13 = resolveOnboardingGpuStatus("Adreno (TM) 830", turnipSupported = false, systemVulkanVersion = "1.3.289")
-        assertEquals("2.3.1", adrenoSystemVulkan13.dxvkVersion)
+        assertEquals("3.2.1", adrenoSystemVulkan13.dxvkVersion)
     }
 
     @Test
@@ -229,7 +229,7 @@ class PrismCoreFixesTest {
         )
         assertTrue(adreno740.turnipSupported)
         assertEquals(DefaultVersion.WRAPPER_ADRENO, adreno740.driverVersion)
-        assertEquals("2.3.1", adreno740.dxvkVersion)
+        assertEquals("3.2.1", adreno740.dxvkVersion)
 
         // Extraction failure must not crash and must safely fall back to System Wrapper + DXVK 1.10.3.
         val fallbackOnError = detectOnboardingGpuStatus(

@@ -39,7 +39,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.SettingsCatalog
-import com.winlator.cmod.ui.uiOptionLabel
+import com.winlator.cmod.ui.expertCategoryLabel
 import com.winlator.cmod.ui.uiStr
 
 private data class ShortcutCategoryItemV2(val label: String, val icon: ImageVector)
@@ -186,7 +186,7 @@ private fun ShortcutNavItemV2(label: String, icon: ImageVector, selected: Boolea
         ) {
             Icon(icon, null, modifier = Modifier.size(15.dp))
             Text(
-                uiOptionLabel(label),
+                expertCategoryLabel(label),
                 style = if (pill) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             )
@@ -224,13 +224,7 @@ private fun ShortcutCategoryV2(
             s = s,
             audioEntries = audioEntries,
             localeEntries = localeEntries,
-            soundFonts = soundFonts,
-            containers = containers,
-            environmentLabel = environmentLabel,
-            changeContainer = changeContainer,
-            createContainer = createContainer,
-            enterContainer = enterContainer,
-            context = context
+            soundFonts = soundFonts
         )
         "Video" -> ShortcutGraphicsSectionV2(
             s = s,

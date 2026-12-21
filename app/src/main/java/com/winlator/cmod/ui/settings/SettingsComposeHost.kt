@@ -237,7 +237,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 )
             }
 
-            item("appearance-title") { SectionTitle(uiStr(R.string.ui_appearance)) }
+            item("appearance-title") { SectionTitle(uiStr(R.string.prism_settings_section_appearance_launch)) }
             item("appearance-group") {
                 GroupCard {
                     WinlatorThemePreferenceRow()
@@ -245,24 +245,10 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     AppLanguagePreference()
                     InsetGroupDivider()
                     DefaultStartPagePreference()
-                    InsetGroupDivider()
-                    GroupedNavRow(painterResource(R.drawable.ic_steam), "Steam", uiStr(R.string.steam_ui_integration)) {
-                        context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))
-                    }
-                    InsetGroupDivider()
-                    GroupedNavRow(
-                        painterResource(R.drawable.ic_epic),
-                        uiStr(R.string.epic_title),
-                        uiStr(R.string.epic_settings_entry_subtitle)
-                    ) {
-                        context.startActivity(Intent(context, com.winlator.cmod.epic.EpicSettingsActivity::class.java))
-                    }
-                    InsetGroupDivider()
-                    GitHubMirrorPreference()
                 }
             }
 
-            item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
+            item("environment-title") { SectionTitle(uiStr(R.string.prism_settings_section_components_storage)) }
             item("environment-group") {
                 GroupCard {
                     GroupedNavRow(
@@ -279,6 +265,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {
                         storage.launch(Intent(context, com.winlator.cmod.storage.StorageActivity::class.java))
                     }
+                    InsetGroupDivider()
+                    GitHubMirrorPreference()
                 }
             }
 
@@ -294,8 +282,31 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(
                         uiStr(R.string.ui_game_saves_for_all_shortcuts),
                         model.gameSavesAllShortcuts,
-                        null
+                        uiStr(R.string.prism_settings_hint_game_saves_all)
                     ) { callbacks.onBooleanChanged("game_saves_all_shortcuts", it) }
+                    GroupDivider()
+                    GroupedNavRow(painterResource(R.drawable.ic_steam), "Steam", uiStr(R.string.steam_ui_integration)) {
+                        context.startActivity(Intent(context, com.winlator.cmod.steam.StoreSettingsActivity::class.java))
+                    }
+                    InsetGroupDivider()
+                    GroupedNavRow(
+                        painterResource(R.drawable.ic_epic),
+                        uiStr(R.string.epic_title),
+                        uiStr(R.string.epic_settings_entry_subtitle)
+                    ) {
+                        context.startActivity(Intent(context, com.winlator.cmod.epic.EpicSettingsActivity::class.java))
+                    }
+                }
+            }
+
+            item("display-title") { SectionTitle(uiStr(R.string.prism_settings_section_display_performance)) }
+            item("display-group") {
+                GroupCard {
+                    ToggleRow(
+                        stringResource(R.string.high_refresh_rate),
+                        model.highRefreshRate,
+                        null
+                    ) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
                 }
             }
 
@@ -324,23 +335,14 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     exit = WinZMotion.shrinkSpring()
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionTitle(uiStr(R.string.prism_settings_expert_logs_section))
                         GroupCard {
                             ToggleRow(
                                 uiStr(R.string.prism_expert_mode_title),
                                 expertMode,
                                 uiStr(R.string.prism_expert_mode_hint)
                             ) { PrismExpertMode.setEnabled(context, it) }
-                        }
-
-                        SectionTitle(uiStr(R.string.ui_path_settings))
-                        GroupCard {
-                            GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, onClick = callbacks::onChooseWinlatorPath)
-                            InsetGroupDivider()
-                            GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, onClick = callbacks::onChooseShortcutPath)
-                        }
-
-                        SectionTitle(stringResource(R.string.logs))
-                        GroupCard {
+                            GroupDivider()
                             ToggleRow(stringResource(R.string.enable_winlator_logs), model.winlatorLogs) { callbacks.onBooleanChanged("enable_winlator_logs", it) }
                             if (expertMode) {
                                 GroupDivider()
@@ -358,7 +360,14 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                             }
                         }
 
-                        SectionTitle(stringResource(R.string.experimental))
+                        SectionTitle(uiStr(R.string.ui_path_settings))
+                        GroupCard {
+                            GroupedNavRow(Icons.Outlined.Storage, uiStr(R.string.ui_winlator_path), model.winlatorPath, onClick = callbacks::onChooseWinlatorPath)
+                            InsetGroupDivider()
+                            GroupedNavRow(Icons.Outlined.FolderOpen, uiStr(R.string.ui_shortcut_export_path), model.shortcutPath, onClick = callbacks::onChooseShortcutPath)
+                        }
+
+                        SectionTitle(uiStr(R.string.prism_settings_section_system_behavior))
                         GroupCard {
                             ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
                             GroupDivider()
@@ -373,12 +382,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                                 model.pauseWine,
                                 null
                             ) { callbacks.onBooleanChanged("pause_resume_wine", it) }
-                            GroupDivider()
-                            ToggleRow(
-                                stringResource(R.string.high_refresh_rate),
-                                model.highRefreshRate,
-                                null
-                            ) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
                         }
                         if (expertMode) {
                             EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged)
@@ -420,20 +423,17 @@ private fun DeviceHardwareStatusPlate(
     onOpenLabs: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
-    val socLabel = remember {
+    val socLabelRes = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Build.SOC_MODEL.orEmpty().trim()
-                .takeIf { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
+            resolveSocDisplayNameRes(Build.SOC_MODEL)
         } else {
             null
         }
     }
-    val subreaperChipText = uiStr(
-        R.string.prism_about_subreaper_chip,
-        uiStr(
-            if (subreaperActive) R.string.prism_report_subreaper_clean
-            else R.string.prism_subreaper_inactive
-        )
+    val socLabel = socLabelRes?.let { stringResource(it) }
+    val sessionGuardText = uiStr(
+        if (subreaperActive) R.string.prism_settings_hw_session_guard_on
+        else R.string.prism_settings_hw_session_guard_off
     )
 
     val plateInteraction = remember { MutableInteractionSource() }
@@ -530,16 +530,7 @@ private fun DeviceHardwareStatusPlate(
                         )
                     }
                     HardwareStatusPill(
-                        text = when {
-                            gpuStatus == null -> uiStr(R.string.prism_settings_hw_probing)
-                            gpuStatus.turnipSupported -> uiStr(R.string.prism_settings_hw_turnip, gpuStatus.driverVersion)
-                            else -> uiStr(R.string.prism_settings_hw_system)
-                        },
-                        accent = gpuStatus?.turnipSupported == true,
-                        positiveDot = gpuStatus?.turnipSupported == true
-                    )
-                    HardwareStatusPill(
-                        text = subreaperChipText,
+                        text = sessionGuardText,
                         accent = subreaperActive,
                         positiveDot = subreaperActive
                     )

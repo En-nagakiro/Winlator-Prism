@@ -161,6 +161,7 @@ object PrismControllerDiagnostics {
 fun PrismControllerHealthCard(
     xinputDisabledInTarget: Boolean = false,
     compact: Boolean = false,
+    hideWhenNoDevice: Boolean = false,
     onReenableGlobalXinput: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -169,6 +170,7 @@ fun PrismControllerHealthCard(
     val snapshot = remember(context, xinputDisabledInTarget, refreshTick) {
         PrismControllerDiagnostics.probe(context, targetXinputDisabled = xinputDisabledInTarget)
     }
+    if (hideWhenNoDevice && snapshot.level == ControllerHealthLevel.NO_CONTROLLER) return
 
     val amber = Color(0xFFFF9F0A)
     val dotColor = when (snapshot.level) {

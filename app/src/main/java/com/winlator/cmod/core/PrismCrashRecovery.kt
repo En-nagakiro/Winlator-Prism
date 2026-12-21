@@ -106,7 +106,7 @@ object PrismCrashRecovery {
     const val CHROMIUM_DISABLE_SANDBOX_ARG = "--disable-gpu-sandbox"
 
     private const val SAFE_DXWRAPPER_CONFIG_SEED =
-        "version=2.3.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
+        "version=3.2.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
 
     private val RESCUE_SNAPSHOT_KEYS = listOf(
         "execArgs",
@@ -512,7 +512,7 @@ object PrismCrashRecovery {
         if (!env.has("WINEESYNC")) env.put("WINEESYNC", "1")
         shortcut.putExtra("envVars", env.toString())
 
-        val dxVersion = if (preferLegacyDxvk) "1.10.3" else "2.3.1"
+        val dxVersion = if (preferLegacyDxvk) "1.10.3" else "3.2.1"
         shortcut.putExtra("dxwrapper", "dxvk")
         val dxCfg = loadSafeDxConfig(shortcut)
         dxCfg.put("version", dxVersion)

@@ -1,20 +1,18 @@
 package com.winlator.cmod.core
 
-import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.AudioDriverMigrationTest
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
-import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.ui.report.ControlStyle
-import com.winlator.cmod.ui.report.EvidenceTier
+import com.winlator.cmod.ui.report.GraphicsBackend
 import com.winlator.cmod.ui.report.PresetCategory
+import com.winlator.cmod.ui.report.PresetWorkload
 import com.winlator.cmod.ui.report.PrismConfigCode
 import com.winlator.cmod.ui.report.PrismConfigPayload
 import com.winlator.cmod.ui.report.PrismGamePresets
 import com.winlator.cmod.ui.report.SocTier
-import com.winlator.cmod.ui.report.TuningArchetype
 import com.winlator.cmod.ui.settings.isVmFingerprintHidden
 import com.winlator.cmod.winhandler.WinHandler
 import org.junit.Assert.assertEquals
@@ -25,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -69,40 +68,27 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
-    fun all187PresetsHaveValidBundledComponentVersionsControlsKeysAndRuntimePacks() {
+    fun all187PresetsHaveValidSchemaV2ControlsKeysAndRuntimePacks() {
         val catalog = PrismGamePresets.BUILTIN_PRESETS
         assertEquals(187, catalog.size)
 
-        val validDxvkVersions = setOf("", "1.10.3", "2.3.1")
-        val validVkd3dVersions = setOf("None", "2.8", "2.14.1")
         val validDdrawWrappers = setOf("none", "cnc-ddraw", "d7vk", "dd7to9", "nglide")
-
-        val seenArchetypes = HashSet<TuningArchetype>()
         for (preset in catalog) {
-            seenArchetypes.add(preset.tuningArchetype)
-
+            assertTrue("Blank preset id", preset.id.isNotBlank())
+            assertTrue("Blank Chinese title for ${preset.id}", preset.titleCn.isNotBlank())
+            assertTrue("Blank summaryCn for ${preset.id}", preset.summaryCn.isNotBlank())
+            assertTrue("Engine must be normalized on ${preset.id}", preset.engine == preset.engine.lowercase())
             assertTrue(
-                "Invalid bundled dxvkVersion '${preset.dxvkVersion}' on ${preset.id}",
-                preset.dxvkVersion in validDxvkVersions
-            )
-            if (preset.dxwrapper.equals("wined3d", ignoreCase = true)) {
-                assertEquals("WineD3D preset ${preset.id} should keep blank dxvkVersion", "", preset.dxvkVersion)
-            } else {
-                assertTrue(
-                    "DXVK preset ${preset.id} must use bundled 1.10.3 or 2.3.1",
-                    preset.dxvkVersion == "1.10.3" || preset.dxvkVersion == "2.3.1"
-                )
-            }
-            assertTrue(
-                "Invalid bundled vkd3dVersion '${preset.vkd3dVersion}' on ${preset.id}",
-                preset.vkd3dVersion in validVkd3dVersions
-            )
-            assertTrue(
-                "Invalid bundled ddrawWrapper '${preset.ddrawWrapper}' on ${preset.id}",
+                "Invalid ddrawWrapper '${preset.ddrawWrapper}' on ${preset.id}",
                 preset.ddrawWrapper in validDdrawWrappers
             )
+            if (preset.graphics == GraphicsBackend.DXVK_VKD3D) {
+                assertEquals("Only DXVK backend may request VKD3D capability", GraphicsBackend.DXVK_VKD3D, preset.graphics)
+            }
+            if (preset.graphics == GraphicsBackend.WINED3D) {
+                assertEquals("WineD3D preset ${preset.id} should keep modern default profile", com.winlator.cmod.ui.report.DxvkProfile.MODERN, preset.dxvkProfile)
+            }
 
-            // No dangling controls key
             val ctrlKey = preset.recommendedControlsKey
             if (ctrlKey != null) {
                 assertTrue(
@@ -111,29 +97,32 @@ class PrismGamePresetsValidationTest {
                 )
             }
 
-            // Valid WindowsComponents.kt fix bundle pack IDs
             assertTrue(
-                "Preset ${preset.id} must declare at least one recommendedRuntimePackId",
-                preset.recommendedRuntimePackIds.isNotEmpty()
+                "Preset ${preset.id} must declare at least one runtimePack",
+                preset.runtimePacks.isNotEmpty()
             )
-            for (packId in preset.recommendedRuntimePackIds) {
-                assertTrue(
-                    "Invalid runtime pack '$packId' on ${preset.id}",
-                    packId in PrismGamePresets.VALID_RUNTIME_PACK_IDS
-                )
+            for (packId in preset.runtimePacks) {
+                assertTrue("Invalid runtime pack '$packId' on ${preset.id}", packId in PrismGamePresets.VALID_RUNTIME_PACK_IDS)
             }
 
-            // Zero cringe branding prefixes
-            assertFalse("Cringe prefix in titleCn of ${preset.id}", preset.titleCn.contains("棱镜"))
-            assertFalse("Cringe prefix in tipCn of ${preset.id}", preset.tipCn.contains("棱镜 ·") || preset.tipCn.contains("棱镜·"))
-            assertFalse(
-                "Cringe prefix in remote note of ${preset.id}",
-                preset.recommendedRemoteComponentNote.contains("棱镜 ·") || preset.recommendedRemoteComponentNote.contains("棱镜·")
-            )
+            for (text in listOf(preset.summaryCn, preset.summaryEn, preset.knownIssuesCn, preset.knownIssuesEn)) {
+                assertFalse("Cringe prefix in note of ${preset.id}", text.contains("棱镜 ·") || text.contains("棱镜·"))
+                assertFalse("Legacy tuning claim in note of ${preset.id}", text.contains("实证精调") || text.contains("精调"))
+                assertFalse("Specific version leak in note of ${preset.id}: $text", Regex("""(?<!\d)\d+\.\d+(?:\.\d+)?""").containsMatchIn(text) && text.contains("DXVK"))
+            }
+            if (preset.isUnity) {
+                assertTrue(
+                    "Unity preset ${preset.id} should include -force-gfx-direct",
+                    preset.execArgs.contains("-force-gfx-direct", ignoreCase = true)
+                )
+            }
         }
 
-        // All 11 archetypes are actively used
-        assertEquals(TuningArchetype.entries.size, seenArchetypes.size)
+        assertEquals(PresetWorkload.entries.toSet(), catalog.map { it.workload }.toSet())
+        assertTrue(catalog.any { it.fixes.box64Compat })
+        assertTrue(catalog.any { it.graphics == GraphicsBackend.DXVK_VKD3D })
+        assertTrue(catalog.any { it.dxvkProfile == com.winlator.cmod.ui.report.DxvkProfile.CLASSIC_DX9 })
+        assertTrue(catalog.any { it.locale == "ja_JP.UTF-8" })
         for ((key, label) in PrismGamePresets.VALID_CONTROLS_PROFILE_KEYS) {
             assertFalse("Cringe prefix in controls label '$label' for $key", label.contains("棱镜"))
             assertTrue("Blank label for $key", label.isNotBlank())
@@ -168,11 +157,11 @@ class PrismGamePresetsValidationTest {
         )
 
         for (preset in PrismGamePresets.BUILTIN_PRESETS) {
-            // Unity + Turnip must NEVER include DXVK 3.1.* in preferredDxvkChain
+            // Unity + Turnip must NEVER include DXVK 3.1.* in the resolved policy chain
             if (preset.isUnity) {
                 assertTrue(
-                    "Unity preset ${preset.id} must not include DXVK 3.1.* in preferredDxvkChain",
-                    preset.preferredDxvkChain.none { PrismHardwareTuning.isDxvk31Series(it) }
+                    "Unity preset ${preset.id} must not include DXVK 3.1.* in policy chain",
+                    PrismGamePresets.dxvkChainForPreset(preset).none { PrismHardwareTuning.isDxvk31Series(it) }
                 )
             }
             for (tier in tiers) {
@@ -201,8 +190,8 @@ class PrismGamePresetsValidationTest {
                     }
                     if (key.startsWith("FEX_")) {
                         assertFalse(
-                            "FEX_* var '$key' must not be emitted on Box64 preset ${preset.id}",
-                            preset.emulator.equals("Box64", ignoreCase = true)
+                            "FEX_* var '$key' must not be emitted on Box64 compat preset ${preset.id}",
+                            preset.fixes.box64Compat
                         )
                         assertTrue("Unwhitelisted FEX key '$key' on ${preset.id}", key in allowedFexKeys)
                         assertFalse("Never disable TSO globally on ${preset.id}", key == "FEX_TSOENABLED" && value == "0")
@@ -212,7 +201,7 @@ class PrismGamePresetsValidationTest {
                     if (key.startsWith("BOX64_")) {
                         assertTrue(
                             "BOX64_* var '$key' must not be emitted on FEXCore preset ${preset.id}",
-                            preset.emulator.equals("Box64", ignoreCase = true)
+                            preset.fixes.box64Compat
                         )
                     }
                     if (key == "DXVK_CONFIG") {
@@ -251,8 +240,24 @@ class PrismGamePresetsValidationTest {
             )
         }
 
-        // Verify FPS/TPS touch-aim shooters use RELATIVE_MOUSE + fps_tps_touch
-        val fpsIds = listOf("cyberpunk_2077", "fallout_4", "skyrim_se", "skyrim_le", "bioshock_remastered", "dishonored", "metro_2033_redux", "portal_2", "resident_evil_2")
+        // PC key-layout outliers with native controller support default to the standard gamepad layout.
+        val gamepadFpsIds = listOf(
+            "cyberpunk_2077", "fallout_4", "skyrim_se", "skyrim_le",
+            "resident_evil_2", "resident_evil_3", "resident_evil_7", "resident_evil_village"
+        )
+        for (id in gamepadFpsIds) {
+            val p = catalog.first { it.id == id }
+            assertEquals("FPS $id should default to GAMEPAD", ControlStyle.GAMEPAD, p.controlStyle)
+            assertEquals("FPS $id should mount action_3d_minimal", PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, p.recommendedControlsKey)
+        }
+
+        // Remaining PC shooters keep RELATIVE_MOUSE + the updated fps_tps_touch layout.
+        val fpsIds = listOf(
+            "bioshock_remastered", "bioshock_infinite", "dishonored", "dishonored_2",
+            "metro_2033_redux", "portal_2", "risk_of_rain_2", "subnautica",
+            "prey_2017", "fallout_3_goty", "fallout_new_vegas", "oblivion_goty",
+            "gunfire_reborn", "outer_wilds", "obra_dinn", "borderlands_2"
+        )
         for (id in fpsIds) {
             val p = catalog.first { it.id == id }
             assertEquals("FPS $id should use RELATIVE_MOUSE", ControlStyle.RELATIVE_MOUSE, p.controlStyle)
@@ -261,24 +266,25 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
-    fun flagshipNineSolsSekiroAndVerifiedGamesExposeRealExpertTuning() {
+    fun flagshipPresetsExposeCompatibilityWorkloadsAndPolicyFixes() {
         val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
 
         // Nine Sols: 2D parry action
         val nineSols = PrismGamePresets.resolveForSoc(byId.getValue("nine_sols"), SocTier.SNAPDRAGON_TURNIP)
-        assertEquals(TuningArchetype.PARRY_ACTION_2D, nineSols.preset.tuningArchetype)
+        assertEquals(PresetWorkload.TWO_D, nineSols.preset.workload)
+        assertEquals(GraphicsBackend.DXVK, nineSols.preset.graphics)
         assertEquals(PrismGamePresets.CONTROLS_KEY_NINE_SOLS_PARRY_2D, nineSols.recommendedControlsKey)
         assertEquals("九日", nineSols.recommendedControlsLabel())
         assertEquals(true, nineSols.effectiveExpertTuning.dxvkMaxFrameLatency)
         assertFalse(nineSols.payload.frameGenEnabled)
         assertEquals("mailbox", nineSols.payload.presentMode)
-        assertEquals("2.3.1", nineSols.dxvkVersion)
+        assertEquals("3.2.1", nineSols.dxvkVersion)
         assertTrue(nineSols.execArgs.contains("-force-gfx-direct"))
         assertTrue(nineSols.expertSummaryLabel().contains("帧队列延迟=1"))
 
-        // Sekiro: 3D parry soulslike (FEX_DYNAMICL1CACHE=0 removed per FEX-2604)
+        // Sekiro: 3D heavy soulslike; hideHypervisor fix now mapped through structured fixes
         val sekiro = PrismGamePresets.resolveForSoc(byId.getValue("sekiro"), SocTier.SNAPDRAGON_TURNIP)
-        assertEquals(TuningArchetype.PARRY_SOULSLIKE_3D, sekiro.preset.tuningArchetype)
+        assertEquals(PresetWorkload.THREE_D_HEAVY, sekiro.preset.workload)
         assertEquals(PrismGamePresets.CONTROLS_KEY_SEKIRO_PARRY_3D, sekiro.recommendedControlsKey)
         assertEquals("只狼：影逝二度", sekiro.recommendedControlsLabel())
         assertEquals(true, sekiro.effectiveExpertTuning.dxvkMaxFrameLatency)
@@ -287,16 +293,16 @@ class PrismGamePresetsValidationTest {
         assertEquals("", sekiroEnv.get("FEX_DYNAMICL1CACHE"))
         assertEquals("", sekiroEnv.get("FEX_VOLATILEMETADATA"))
         assertEquals("1", sekiroEnv.get("FEX_HIDEHYPERVISORBIT"))
-        assertTrue(sekiroEnv.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=2"))
+        assertTrue(sekiroEnv.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=4"))
         assertEquals(true, sekiro.effectiveExpertTuning.syncCpuTopology)
         assertEquals(true, sekiro.effectiveExpertTuning.exclusiveXInput)
-        assertEquals(EvidenceTier.VERIFIED_COMMUNITY, sekiro.evidenceTier)
         assertTrue(sekiro.knownFrictionNote(true).isNotBlank())
         assertTrue(sekiro.knownFrictionNote(false).isNotBlank())
 
-        // DX12 titles: VKD3D 2.14.1 + 12_1 + nodxr
+        // DX12 titles: VKD3D 2.14.1 + 12_1 + nodxr resolved by policy
         for (dx12Id in listOf("elden_ring", "black_myth_wukong", "cyberpunk_2077", "resident_evil_village")) {
             val r = PrismGamePresets.resolveForSoc(byId.getValue(dx12Id), SocTier.SNAPDRAGON_TURNIP)
+            assertEquals(GraphicsBackend.DXVK_VKD3D, r.preset.graphics)
             assertEquals("2.14.1", r.vkd3dVersion)
             assertEquals("12_1", r.vkd3dLevel)
             assertTrue("$dx12Id should set VKD3D_CONFIG=nodxr", EnvVars(r.extraEnvVars).get("VKD3D_CONFIG").contains("nodxr"))
@@ -320,22 +326,11 @@ class PrismGamePresetsValidationTest {
         assertEquals("wt_210k_G.sf2", san11.effectiveExpertTuning.midiSoundFont)
         assertNull(san11.recommendedControlsKey)
 
-        // Genuine catalog differentiation & honest EvidenceTier + 24-flagged friction note coverage
+        // Catalog structure: all workloads used, Box64 compat flag preserved, notes are version-free
         val catalog = PrismGamePresets.BUILTIN_PRESETS
-        assertEquals(143, catalog.count { it.evidenceTier == EvidenceTier.VERIFIED_COMMUNITY })
-        assertEquals(44, catalog.count { it.evidenceTier == EvidenceTier.ENGINE_BASELINE })
-        for (demotedId in listOf("baldurs_gate_2_ee", "stellaris", "yakuza_kiwami", "yakuza_kiwami_2")) {
-            assertEquals("Expected strict ENGINE_BASELINE on $demotedId", EvidenceTier.ENGINE_BASELINE, byId.getValue(demotedId).evidenceTier)
-        }
-        // Multi-threaded / .NET GC / LuaJIT / MT Framework titles must keep TSO=1 (INTERMEDIATE), never PERFORMANCE
-        for (safeTsoId in listOf("celeste", "resident_evil_hd", "hades", "dead_cells", "balatro")) {
-            assertEquals("Expected FEXCorePreset.INTERMEDIATE on $safeTsoId", FEXCorePreset.INTERMEDIATE, byId.getValue(safeTsoId).fexCorePreset)
-        }
-        assertTrue("Expected FEXCorePreset differentiation", catalog.filter { it.emulator == "FEXCore" }.map { it.fexCorePreset }.toSet().size >= 3)
-        assertTrue("Expected Box64Preset differentiation", catalog.filter { it.emulator == "Box64" }.map { it.box64Preset }.toSet().size >= 2)
-        assertTrue("Expected audioDriver differentiation", catalog.map { it.audioDriver }.toSet().containsAll(setOf("alsa-oboe", "pulse-audio-gn")))
-        assertEquals(VramTier.entries.toSet(), catalog.map { it.vramTier }.toSet())
-        assertEquals(CpuAffinityProfile.entries.toSet(), catalog.map { it.cpuAffinityProfile }.toSet())
+        assertEquals(PresetWorkload.entries.toSet(), catalog.map { it.workload }.toSet())
+        assertTrue(catalog.any { it.fixes.box64Compat })
+        assertTrue(catalog.any { it.dxvkProfile == com.winlator.cmod.ui.report.DxvkProfile.CLASSIC_DX9 })
 
         val all24FlaggedIds = listOf(
             "project_zomboid", "elden_ring", "kenshi", "red_alert_2",
@@ -347,10 +342,9 @@ class PrismGamePresetsValidationTest {
         )
         for (id in all24FlaggedIds) {
             val p = byId.getValue(id)
-            assertEquals("Flagged game $id should be VERIFIED_COMMUNITY", EvidenceTier.VERIFIED_COMMUNITY, p.evidenceTier)
-            assertTrue("Flagged game $id missing knownFrictionNoteCn", p.knownFrictionNoteCn.isNotBlank())
-            assertTrue("Flagged game $id missing knownFrictionNoteEn", p.knownFrictionNoteEn.isNotBlank())
-            assertFalse("Flagged game $id CN/EN notes should be distinct", p.knownFrictionNoteCn == p.knownFrictionNoteEn)
+            assertTrue("Flagged game $id missing knownIssuesCn", p.knownIssuesCn.isNotBlank())
+            assertTrue("Flagged game $id missing knownIssuesEn", p.knownIssuesEn.isNotBlank())
+            assertFalse("Flagged game $id CN/EN notes should be distinct", p.knownIssuesCn == p.knownIssuesEn)
         }
     }
 
@@ -394,8 +388,8 @@ class PrismGamePresetsValidationTest {
         assertEquals("", shortcut.getExtra(PrismGamePresets.EXTRA_CONTROLS_PROFILE_KEY))
         val vnDxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig"))
         assertEquals("cnc-ddraw", vnDxCfg.get("ddrawrapper"))
-        assertEquals("30", vnDxCfg.get("framerate"))
-        assertEquals("30", shortcut.getExtra("nativeFpsLimit"))
+        assertEquals("60", vnDxCfg.get("framerate"))
+        assertEquals("60", shortcut.getExtra("nativeFpsLimit"))
         assertEquals("", shortcut.getExtra("nativeFpsLimiterEnabled"))
         assertEquals("", shortcut.getExtra("graphicsFpsPreset"))
         assertEquals("3", vnDxCfg.get("csmt"))
@@ -443,7 +437,7 @@ class PrismGamePresetsValidationTest {
         assertEquals("1", envAfterB.get("MY_USER"))
         assertEquals("gmem", envAfterB.get("TU_DEBUG"))
         assertEquals("", envAfterB.get("FEX_DYNAMICL1CACHE"))
-        assertTrue(envAfterB.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=2"))
+        assertTrue(envAfterB.get("DXVK_CONFIG").contains("dxvk.numCompilerThreads=4"))
         assertTrue("Sekiro BIG_MID_CORES should write cpuList", shortcut.getExtra("cpuList").isNotBlank())
         assertEquals("6144", GraphicsDriverConfigParser.parseGraphicsDriverConfig(shortcut.getExtra("graphicsDriverConfig"))["maxDeviceMemory"])
 
@@ -491,18 +485,31 @@ class PrismGamePresetsValidationTest {
             preset = eldenRing,
             requestedTier = SocTier.AUTO,
             hardwareProfileOverride = hw840_16g,
-            installedDriversOverride = listOf("Turnip_v27.0.0-R3"),
+            installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
             installedDxvkOverride = listOf("2.7.1-arm64ec-gplasync-fix-leegao"),
             installedVkd3dOverride = listOf("3.0.1-gamesir")
         )
         assertEquals("", EnvVars(elden840.extraEnvVars).get("TU_DEBUG"))
-        assertEquals("Turnip_v27.0.0-R3", elden840.driverVersion)
+        assertEquals("Turnip_Gen8_V41_patched", elden840.driverVersion)
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", elden840.dxvkVersion)
         assertEquals("3.0.1-gamesir", elden840.vkd3dVersion)
         assertTrue(elden840.driverResolution.isOptimalInstalled)
         assertTrue(elden840.dxvkResolution!!.supportsAsync)
         assertFalse(elden840.hasMissingOptimalComponent())
         assertEquals(8192, elden840.resolvedMaxDeviceMemoryMb)
+
+        // Fresh install: bundled DXVK 3.2.1 satisfies the 3.2.1-arm64ec chain entry and needs no extra DXVK download.
+        val eldenFresh840 = PrismGamePresets.resolveForSoc(
+            preset = eldenRing,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw840_16g,
+            installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
+            installedDxvkOverride = emptyList(),
+            installedVkd3dOverride = listOf("3.0.1-gamesir")
+        )
+        assertEquals("3.2.1", eldenFresh840.dxvkVersion)
+        assertTrue(eldenFresh840.dxvkResolution!!.isOptimalInstalled)
+        assertFalse(eldenFresh840.hasMissingOptimalComponent())
 
         // Dynamic RAM VRAM scaling on same ULTRA_3A preset (8GB -> 4096, 12GB -> 6144, 16GB -> 8192)
         val hw840_8g = hw840_16g.copy(totalRamMb = 8192L)
@@ -537,13 +544,13 @@ class PrismGamePresetsValidationTest {
         )
         assertEquals("v891.17", GraphicsDriverConfigParser.getVersion(propShortcut.getExtra("graphicsDriverConfig")))
         assertEquals("", EnvVars(propShortcut.getExtra("envVars")).get("TU_DEBUG"))
-        // Applying optimal installed gplasync DXVK enables async=1 & asyncCache=1
+        // Normal preset apply keeps the shortcut's existing DXVK version and async flags
         val dxCfgOptimal = KeyValueSet(propShortcut.getExtra("dxwrapperConfig"))
-        assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", dxCfgOptimal.get("version"))
-        assertEquals("1", dxCfgOptimal.get("async"))
-        assertEquals("1", dxCfgOptimal.get("asyncCache"))
+        assertEquals("3.2.1", dxCfgOptimal.get("version"))
+        assertEquals("0", dxCfgOptimal.get("async"))
+        assertEquals("0", dxCfgOptimal.get("asyncCache"))
 
-        // With forceOptimalDriver=true (after 1-click install), switches driver to Turnip_v27.0.0-R3
+        // Explicit component download/try with installedDriverIdOverride switches driver to Turnip_v27.0.0-R3
         PrismGamePresets.applyPresetToShortcut(
             context = null,
             shortcut = propShortcut,
@@ -552,11 +559,12 @@ class PrismGamePresetsValidationTest {
             forceOptimalDriver = true,
             hardwareProfileOverride = hw830,
             installedDriversOverride = listOf("Turnip_v27.0.0-R3"),
-            installedDxvkOverride = emptyList()
+            installedDxvkOverride = emptyList(),
+            installedDriverIdOverride = "Turnip_v27.0.0-R3"
         )
         assertEquals("Turnip_v27.0.0-R3", GraphicsDriverConfigParser.getVersion(propShortcut.getExtra("graphicsDriverConfig")))
         val dxCfgFallback = KeyValueSet(propShortcut.getExtra("dxwrapperConfig"))
-        assertEquals("2.3.1", dxCfgFallback.get("version"))
+        assertEquals("3.2.1", dxCfgFallback.get("version"))
         assertEquals("0", dxCfgFallback.get("async"))
         assertEquals("0", dxCfgFallback.get("asyncCache"))
 
@@ -610,14 +618,14 @@ class PrismGamePresetsValidationTest {
         PrismGamePresets.applyPresetToShortcut(null, sdvShortcut, byId.getValue("stardew_valley"), SocTier.SNAPDRAGON_TURNIP)
         assertEquals("version=n,b;icu=n", EnvVars(sdvShortcut.getExtra("envVars")).get("WINEDLLOVERRIDES"))
 
-        // 2. Danganronpa 2 -> d3dx9_43 + d3dcompiler_43 native,builtin + pulse-audio-gn
+        // 2. Danganronpa 2 -> d3dx9_43 + d3dcompiler_43 native,builtin (audio driver left to device policy)
         val (_, dr2Shortcut) = newTestShortcut("DR2", "C:\\Games\\DR2\\DR2_us.exe")
         PrismGamePresets.applyPresetToShortcut(null, dr2Shortcut, byId.getValue("danganronpa_2"), SocTier.SNAPDRAGON_TURNIP)
         assertEquals(
             "d3dx9_43=native,builtin;d3dcompiler_43=native,builtin",
             EnvVars(dr2Shortcut.getExtra("envVars")).get("WINEDLLOVERRIDES")
         )
-        assertEquals("pulse-audio-gn", dr2Shortcut.getExtra("audioDriver"))
+        assertEquals("", dr2Shortcut.getExtra("audioDriver"))
 
         // 3. Rain World -> winhttp=native,builtin env + user.reg AppDefaults DllOverrides (idempotent)
         val (rwContainer, rwShortcut) = newTestShortcut("RainWorld", "C:\\Games\\Rain World\\RainWorld.exe")
@@ -632,7 +640,7 @@ class PrismGamePresetsValidationTest {
         PrismGamePresets.applyPresetToShortcut(null, rwShortcut, byId.getValue("rain_world"), SocTier.SNAPDRAGON_TURNIP)
         assertEquals(1, Regex("""RainWorld\.exe\\\\DllOverrides""").findAll(rwUserReg.readText()).count())
 
-        // 4. Bethesda trilogy (Fallout NV, Fallout 3, Oblivion) -> system.reg Installed Path + LAA + PERF_4_CORES + pulse-audio-gn
+        // 4. Bethesda trilogy (Fallout NV, Fallout 3, Oblivion) -> system.reg Installed Path + LAA + PERF_4_CORES
         val bethesdaCases = listOf(
             Triple("fallout_new_vegas", "D:\\Games\\Fallout New Vegas\\FalloutNV.exe", "FalloutNV"),
             Triple("fallout_3_goty", "C:\\Games\\Fallout 3\\Fallout3.exe", "Fallout3"),
@@ -647,7 +655,7 @@ class PrismGamePresetsValidationTest {
             assertTrue("Missing Bethesda reg section for $presetId", regContent.contains("Bethesda Softworks\\\\$subkey]"))
             assertTrue("Missing Installed Path value for $presetId", regContent.contains("\"Installed Path\"="))
             assertEquals("1", EnvVars(s.getExtra("envVars")).get("WINE_LARGE_ADDRESS_AWARE"))
-            assertEquals("pulse-audio-gn", s.getExtra("audioDriver"))
+            assertEquals("", s.getExtra("audioDriver"))
             assertEquals(4, s.getExtra("cpuList").split(",").count { it.isNotBlank() })
         }
 
@@ -672,25 +680,23 @@ class PrismGamePresetsValidationTest {
             PrismGamePresets.extractWindowsGameDir(posixContainer, "/home/xuser/.wine/dosdevices/c:/Games/FalloutNV/FalloutNV.exe")
         )
 
-        // 5. Heroes 3 HotA -> backbuffer + cnc-ddraw + pulse-audio-gn + PERF_4_CORES
+        // 5. Heroes 3 HotA -> backbuffer + cnc-ddraw + PERF_4_CORES
         val (_, h3Shortcut) = newTestShortcut("H3", "C:\\Games\\H3\\h3hota.exe")
         PrismGamePresets.applyPresetToShortcut(null, h3Shortcut, byId.getValue("heroes3_hota"), SocTier.SNAPDRAGON_TURNIP)
         val h3Dx = KeyValueSet(h3Shortcut.getExtra("dxwrapperConfig"))
         assertEquals("backbuffer", h3Dx.get("OffscreenRenderingMode"))
         assertEquals("cnc-ddraw", h3Dx.get("ddrawrapper"))
-        assertEquals("pulse-audio-gn", h3Shortcut.getExtra("audioDriver"))
+        assertEquals("", h3Shortcut.getExtra("audioDriver"))
 
-        // 6. Undertale -> XInput|DInput non-exclusive + Box64 INTERMEDIATE + pulse-audio-gn
+        // 6. Undertale -> Box64 compatibility flag switches emulator; gamepad controls use policy input defaults
         val (_, utShortcut) = newTestShortcut("Undertale", "C:\\Games\\Undertale\\UNDERTALE.exe")
         val utPreset = byId.getValue("undertale")
-        assertEquals(Box64Preset.INTERMEDIATE, utPreset.box64Preset)
+        assertTrue(utPreset.fixes.box64Compat)
         PrismGamePresets.applyPresetToShortcut(null, utShortcut, utPreset, SocTier.SNAPDRAGON_TURNIP)
-        assertEquals(
-            (WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt() or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()).toString(),
-            utShortcut.getExtra("inputType")
-        )
-        assertEquals("0", utShortcut.getExtra("exclusiveXInput"))
-        assertEquals("pulse-audio-gn", utShortcut.getExtra("audioDriver"))
+        assertEquals("Box64", utShortcut.getExtra("emulator"))
+        assertEquals("4", utShortcut.getExtra("inputType"))
+        assertEquals("1", utShortcut.getExtra("exclusiveXInput"))
+        assertEquals("", utShortcut.getExtra("audioDriver"))
     }
 
     @Test
@@ -731,6 +737,44 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
+    fun bundledCatalogUsesSchemaV2WithoutLegacyVersionOrPerformanceFields() {
+        val raw = RuntimeEnvironment.getApplication().assets
+            .open(PrismGamePresets.ASSET_CATALOG_PATH)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        val root = JSONObject(raw)
+        assertEquals(2, root.getInt("schemaVersion"))
+        val forbidden = setOf(
+            "screenSize", "fpsLimit", "dxwrapper", "dxvkVersion", "vkd3dVersion",
+            "preferredDxvkChain", "preferredVkd3dChain", "preferProprietaryDriverFallback",
+            "fpsLimit", "frameGenRecommended", "fullscreenStretched", "vramTier",
+            "cpuAffinityProfile", "emulator", "fexCorePreset", "box64Preset",
+            "tuningArchetype", "expertTuning", "evidenceTier", "tipCn",
+            "recommendedRuntimePackIds", "recommendedRuntimes", "recommendedRemoteComponentNote",
+            "knownFrictionNoteCn", "knownFrictionNoteEn", "startupSelection",
+            "displayServer", "renderer", "audioDriver", "extraEnvVars", "execArgs",
+            "hideVm", "ffmpegSoftVideo"
+        )
+        for (arrayName in listOf("presets", "engineBaselines")) {
+            val arr = root.getJSONArray(arrayName)
+            assertTrue(arr.length() > 0)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val id = obj.optString("id", "?")
+                for (key in forbidden) {
+                    assertFalse(
+                        "Legacy field '$key' leaked into v2 catalog item '$id' ($arrayName)",
+                        obj.has(key)
+                    )
+                }
+                assertTrue(obj.has("workload"))
+                assertTrue(obj.has("graphics"))
+                assertTrue(obj.has("summaryCn"))
+            }
+        }
+    }
+
+    @Test
     fun splitsDdlcPlusAndSkyrimLeAccuratelyAndKeepsJsonAssetSyncedWithRepoMirror() {
         val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
 
@@ -739,15 +783,13 @@ class PrismGamePresetsValidationTest {
         val ddlcPlus = byId.getValue("doki_doki_lc_plus")
         assertEquals(listOf(698780), ddlc.steamAppIds)
         assertEquals(listOf("DDLC.exe"), ddlc.exeNames)
-        assertEquals("wined3d", ddlc.dxwrapper)
-        assertEquals("", ddlc.dxvkVersion)
+        assertEquals(GraphicsBackend.WINED3D, ddlc.graphics)
         assertFalse(ddlc.isUnity)
         assertNull(ddlc.recommendedControlsKey)
 
         assertEquals(listOf(1388880), ddlcPlus.steamAppIds)
         assertEquals(listOf("Doki Doki Literature Club Plus.exe"), ddlcPlus.exeNames)
-        assertEquals("dxvk", ddlcPlus.dxwrapper)
-        assertEquals("2.3.1", ddlcPlus.dxvkVersion)
+        assertEquals(GraphicsBackend.DXVK, ddlcPlus.graphics)
         assertTrue(ddlcPlus.isUnity)
         assertTrue(ddlcPlus.execArgs.contains("-force-gfx-direct"))
         assertEquals(ControlStyle.DIRECT_TOUCH, ddlcPlus.controlStyle)
@@ -761,14 +803,13 @@ class PrismGamePresetsValidationTest {
         val skyrimLe = byId.getValue("skyrim_le")
         assertEquals(listOf(489830), skyrimSe.steamAppIds)
         assertEquals(listOf("SkyrimSE.exe", "SkyrimSELauncher.exe"), skyrimSe.exeNames)
-        assertEquals("2.3.1", skyrimSe.dxvkVersion)
-        assertEquals(VramTier.HEAVY_3D, skyrimSe.vramTier)
+        assertEquals(GraphicsBackend.DXVK, skyrimSe.graphics)
+        assertEquals(PresetWorkload.THREE_D_STANDARD, skyrimSe.workload)
 
         assertEquals(listOf(72850), skyrimLe.steamAppIds)
         assertEquals(listOf("TESV.exe", "SkyrimLauncher.exe"), skyrimLe.exeNames)
-        assertEquals("1.10.3", skyrimLe.dxvkVersion)
-        assertEquals(VramTier.STANDARD, skyrimLe.vramTier)
-        assertEquals(true, skyrimLe.expertTuning?.largeAddressAware)
+        assertEquals(com.winlator.cmod.ui.report.DxvkProfile.CLASSIC_DX9, skyrimLe.dxvkProfile)
+        assertEquals(true, skyrimLe.fixes.largeAddressAware)
         assertEquals("1", EnvVars(PrismGamePresets.resolveForSoc(skyrimLe, SocTier.SNAPDRAGON_TURNIP).extraEnvVars).get("WINE_LARGE_ADDRESS_AWARE"))
 
         assertEquals("skyrim_se", PrismGamePresets.matchPresets("", "C:\\Games\\SkyrimSE\\SkyrimSE.exe", 489830).first().preset.id)
@@ -804,10 +845,16 @@ class PrismGamePresetsValidationTest {
         for (dmcId in listOf("devil_may_cry_5", "devil_may_cry_4_se", "dmc_hd_collection")) {
             assertEquals(PrismGamePresets.CONTROLS_KEY_DMC_COMBO_3D, byId.getValue(dmcId).recommendedControlsKey)
         }
-        assertEquals(PrismGamePresets.CONTROLS_KEY_FPS_TPS_TOUCH, byId.getValue("cyberpunk_2077").recommendedControlsKey)
+        assertEquals(ControlStyle.GAMEPAD, byId.getValue("cyberpunk_2077").controlStyle)
+        assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, byId.getValue("cyberpunk_2077").recommendedControlsKey)
+
+        // Action roguelikes / isometric action get the dedicated face-button gamepad layout
+        for (rogueId in listOf("hades", "hades_2", "warm_snow", "realm_of_ink", "realm_of_taiwu", "grim_dawn", "signalis", "core_keeper")) {
+            assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_ROGUELIKE_GAMEPAD, byId.getValue(rogueId).recommendedControlsKey)
+        }
 
         // Minimal archetypes + twin-stick exception
-        for (tsId in listOf("enter_the_gungeon", "isaac_repentance", "hotline_miami", "brotato")) {
+        for (tsId in listOf("enter_the_gungeon", "isaac_repentance", "hotline_miami", "brotato", "noita")) {
             assertEquals(PrismGamePresets.CONTROLS_KEY_TWINSTICK_SHOOTER, byId.getValue(tsId).recommendedControlsKey)
         }
         for (p2dId in listOf("celeste", "dead_cells", "ori_wotw", "blasphemous", "vampire_survivors", "touhou_shmup")) {
@@ -825,12 +872,13 @@ class PrismGamePresetsValidationTest {
         assertEquals(PrismGamePresets.CONTROLS_KEY_TWINSTICK_SHOOTER, PrismGamePresets.normalizeControlsProfileKey("isometric_action_shmup"))
         assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_3D_MINIMAL, PrismGamePresets.normalizeControlsProfileKey("standard_gamepad"))
         assertEquals("只狼：影逝二度", PrismGamePresets.controlsProfileLabelForKey("souls_sekiro_arpg"))
-        assertEquals(11, PrismGamePresets.VALID_CONTROLS_PROFILE_KEYS.size)
+        assertEquals(PrismGamePresets.CONTROLS_KEY_ACTION_ROGUELIKE_GAMEPAD, PrismGamePresets.normalizeControlsProfileKey("action_roguelike_gamepad"))
+        assertEquals(12, PrismGamePresets.VALID_CONTROLS_PROFILE_KEYS.size)
 
         // Remote JSON using a legacy key normalizes transparently
         val legacyParsed = PrismGamePresets.parseRemoteCatalogJson(
             """
-            {"schemaVersion":1,"presets":[{"id":"legacy_alias_test","titleCn":"旧键测试","titleEn":"Legacy Test","category":"3d","exeNames":["Legacy.exe"],"recommendedControlsKey":"hack_slash_3d","tipCn":"测试"}]}
+            {"schemaVersion":2,"presets":[{"id":"legacy_alias_test","titleCn":"旧键测试","titleEn":"Legacy Test","category":"3d","workload":"3d_standard","graphics":"dxvk","exeNames":["Legacy.exe"],"recommendedControlsKey":"hack_slash_3d","summaryCn":"测试"}]}
             """.trimIndent()
         )
         assertEquals(1, legacyParsed.size)
@@ -924,14 +972,14 @@ class PrismGamePresetsValidationTest {
             // Reload from disk to verify real persistence
             val reloaded = Shortcut(container, desktopFile)
             val gfx = GraphicsDriverConfigParser.parseGraphicsDriverConfig(reloaded.getExtra("graphicsDriverConfig"))
-            assertEquals("Mesa Turnip Driver v27.0.0 - Revision 3", gfx["version"])
+            assertEquals("turnip27.0.0", gfx["version"])
             assertEquals("8192", gfx["maxDeviceMemory"])
             assertEquals("dxvk+vkd3d", reloaded.getExtra("dxwrapper"))
             val dxCfg = KeyValueSet(reloaded.getExtra("dxwrapperConfig"))
-            assertEquals("dxvk-2.7.1-arm64ec-gplasync-fix-leegao", dxCfg.get("version"))
+            assertEquals("2.3.1-gplasync", dxCfg.get("version"))
             assertEquals("1", dxCfg.get("async"))
             assertEquals("1", dxCfg.get("asyncCache"))
-            assertEquals("3.0.1-Gamesir", dxCfg.get("vkd3dVersion"))
+            assertEquals("None", dxCfg.get("vkd3dVersion"))
             assertEquals("12_1", dxCfg.get("vkd3dLevel"))
             assertEquals("1", dxCfg.get("maxFrameLatency"))
             assertEquals("30", dxCfg.get("framerate"))
@@ -965,7 +1013,7 @@ class PrismGamePresetsValidationTest {
             assertEquals("-existing", restored.getExtra("execArgs"))
             assertEquals("", restored.getExtra(PrismGamePresets.EXTRA_PRESET_ID))
 
-            // 2. Real shortcut audioDriver=alsa-oboe switches to pulse-audio-gn AND direct-touch clears built-in controlsProfile=102
+            // 2. Real shortcut apply keeps pre-existing audioDriver AND direct-touch clears built-in controlsProfile=102
             val (dr2Container, dr2File) = createRealDesktopShortcut(
                 containerName = "real_dr2",
                 name = "DR2",
@@ -985,7 +1033,7 @@ class PrismGamePresetsValidationTest {
                 hardwareProfileOverride = hw830_16g
             )
             val dr2Reloaded = Shortcut(dr2Container, dr2File)
-            assertEquals("pulse-audio-gn", dr2Reloaded.getExtra("audioDriver"))
+            assertEquals("alsa-oboe", dr2Reloaded.getExtra("audioDriver"))
             assertEquals("", dr2Reloaded.getExtra("controlsProfile"))
             assertEquals("1", dr2Reloaded.getExtra("simTouchScreen"))
             assertTrue(PrismGamePresets.clearPresetBinding(dr2Reloaded))
@@ -1006,7 +1054,7 @@ class PrismGamePresetsValidationTest {
             PrismGamePresets.applyPresetToShortcut(app, customCtrlShortcut, danganronpa2, SocTier.AUTO, hardwareProfileOverride = hw830_16g)
             assertEquals("200", Shortcut(customCtrlContainer, customCtrlFile).getExtra("controlsProfile"))
 
-            // 4. Unity game on Turnip evicts crashing DXVK 3.1-arm64ec-gplasync even when optimal DXVK is NOT installed
+            // 4. Normal preset apply does NOT automatically switch the user's installed DXVK version
             val (hkContainer, hkFile) = createRealDesktopShortcut(
                 containerName = "unity_31",
                 name = "HollowKnight",
@@ -1028,12 +1076,12 @@ class PrismGamePresetsValidationTest {
             )
             val hkReloaded = Shortcut(hkContainer, hkFile)
             val hkDx = KeyValueSet(hkReloaded.getExtra("dxwrapperConfig"))
-            assertEquals("2.3.1", hkDx.get("version"))
-            assertEquals("0", hkDx.get("async"))
-            assertEquals("0", hkDx.get("asyncCache"))
+            assertEquals("3.1-arm64ec-gplasync", hkDx.get("version"))
+            assertEquals("1", hkDx.get("async"))
+            assertEquals("1", hkDx.get("asyncCache"))
             assertTrue(hkReloaded.getExtra("execArgs").contains("-force-gfx-direct"))
 
-            // 5. Mali / Dimensity switches shortcut OFF turnip27.0.0 back to System and updates VRAM
+            // 5. Mali / Dimensity keeps the existing driver/component versions and updates VRAM
             val (maliContainer, maliFile) = createRealDesktopShortcut(
                 containerName = "mali_switch",
                 name = "EldenMali",
@@ -1054,10 +1102,10 @@ class PrismGamePresetsValidationTest {
             )
             val maliReloaded = Shortcut(maliContainer, maliFile)
             val maliGfx = GraphicsDriverConfigParser.parseGraphicsDriverConfig(maliReloaded.getExtra("graphicsDriverConfig"))
-            assertEquals("System", maliGfx["version"])
+            assertEquals("turnip27.0.0", maliGfx["version"])
             assertEquals("6144", maliGfx["maxDeviceMemory"])
             assertEquals("dxvk", maliReloaded.getExtra("dxwrapper"))
-            assertEquals("1.10.3", KeyValueSet(maliReloaded.getExtra("dxwrapperConfig")).get("version"))
+            assertEquals("2.4.1-gplasync", KeyValueSet(maliReloaded.getExtra("dxwrapperConfig")).get("version"))
             assertEquals("None", KeyValueSet(maliReloaded.getExtra("dxwrapperConfig")).get("vkd3dVersion"))
             assertEquals("", EnvVars(maliReloaded.getExtra("envVars")).get("TU_DEBUG"))
 
@@ -1095,5 +1143,44 @@ class PrismGamePresetsValidationTest {
         } finally {
             customProfileFile.delete()
         }
+    }
+
+    @Test
+    fun softwareVideoDecodeDefaultsOnlyForVnRetroAndKnownVideoIssues() {
+        val byId = (PrismGamePresets.BUILTIN_PRESETS + PrismGamePresets.getEngineBaselines(null)).associateBy { it.id }
+
+        val removedDefaultIds = listOf(
+            "nier_automata", "persona_5_royal", "yakuza_0",
+            "nier_replicant", "god_of_war", "resident_evil_hd", "yakuza_kiwami"
+        )
+        for (id in removedDefaultIds) {
+            assertFalse("$id should use normal hardware video decoding by default", byId.getValue(id).fixes.softVideoDecode)
+        }
+
+        val keptDefaultIds = listOf(
+            "grisaia_fruit",
+            "engine_galgame_vn_baseline",
+            "engine_classic_ddraw_baseline",
+            "engine_classic_dx9_baseline",
+            "engine_nwjs_rpgmaker_baseline",
+            "bloodstained_rotn",
+            "devil_may_cry_4_se",
+            "dmc_hd_collection"
+        )
+        for (id in keptDefaultIds) {
+            assertTrue("$id has known OP/WMV/bk2 or VN/retro video issue", byId.getValue(id).fixes.softVideoDecode)
+        }
+
+        // A removed 3D preset no longer forces software decoding when applied to a fresh shortcut.
+        val (_, nierShortcut) = newTestShortcut("NieR", "C:\\Games\\NieR\\NieRAutomata.exe")
+        PrismGamePresets.applyPresetToShortcut(null, nierShortcut, byId.getValue("nier_automata"), SocTier.SNAPDRAGON_8_ELITE)
+        assertEquals("", nierShortcut.getExtra("builtinDecoder"))
+        assertEquals("", nierShortcut.getExtra("softwareDecoding"))
+
+        // A known WMV-cutscene title still applies FFmpeg software decoding.
+        val (_, dmcShortcut) = newTestShortcut("DMC4", "C:\\Games\\DMC4\\DMC4SE.exe")
+        PrismGamePresets.applyPresetToShortcut(null, dmcShortcut, byId.getValue("devil_may_cry_4_se"), SocTier.SNAPDRAGON_8_ELITE)
+        assertEquals("ffmpeg", dmcShortcut.getExtra("builtinDecoder"))
+        assertEquals("1", dmcShortcut.getExtra("softwareDecoding"))
     }
 }

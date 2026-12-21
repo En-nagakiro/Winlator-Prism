@@ -49,7 +49,7 @@
     <string name="prism_adv_hint_bcn_cache">Caches decoded textures to cut scene-load stutter.</string>
 
     <!-- Compatibility -->
-    <string name="prism_adv_hint_dxvk_ver">2.3.1 is well-balanced; try 1.10.3 for older GPUs or games.</string>
+    <string name="prism_adv_hint_dxvk_ver">3.2.1 is the modern default; use 2.3.1 or 1.10.3 for older GPUs or games.</string>
     <string name="prism_adv_hint_vkd3d_ver">DirectX 12 translation; unused by DX9–11 titles.</string>
     <string name="prism_adv_hint_vkd3d_level">12_1 works for almost all DX12 titles.</string>
     <string name="prism_adv_hint_max_latency">Lowers input lag; disable if frame pacing stutters.</string>
@@ -161,7 +161,8 @@
     <string name="prism_wc_bundle_includes">Includes</string>
 
     <!-- Controls Panel Redesign -->
-    <string name="prism_ctrl_section_touch">Direct Touch &amp; Pointer</string>
+    <string name="prism_ctrl_section_touch">Direct Touch</string>
+    <string name="prism_ctrl_section_pointer">Pointer &amp; Mouse</string>
     <string name="prism_ctrl_preview_label">Live Preview</string>
     <string name="prism_ctrl_preview_idle_tag">Idle Dim</string>
     <string name="prism_ctrl_element_count">%1$d controls</string>
@@ -175,6 +176,7 @@
     <string name="prism_ctrl_connected_badge">Connected</string>
     <string name="prism_ctrl_saved_badge">Saved</string>
     <string name="prism_ctrl_blocked_badge">Blocked</string>
+    <string name="prism_ctrl_blocked_sub">Blocked — input from this controller is ignored</string>
     <string name="prism_ctrl_show_blocked">Show blocked devices</string>
     <string name="prism_ctrl_block_device">Block device</string>
     <string name="prism_ctrl_unblock_device">Unblock device</string>
@@ -218,12 +220,52 @@
     <string name="prism_container_delete_confirm">Delete container \"%1$s\" and all its files? This cannot be undone.</string>
     <string name="prism_settings_hw_eyebrow">DEVICE HARDWARE &amp; ENGINE</string>
     <string name="prism_settings_hw_probing">Probing GPU driver…</string>
-    <string name="prism_settings_hw_turnip">Turnip · %1$s</string>
-    <string name="prism_settings_hw_system">System Wrapper</string>
     <string name="prism_settings_hw_components">Components</string>
     <string name="prism_settings_hw_labs">Labs</string>
+    <string name="prism_settings_hw_session_guard_on">Session guard active</string>
+    <string name="prism_settings_hw_session_guard_off">Session guard unavailable</string>
+    <string name="prism_soc_snapdragon_8_gen_2">Snapdragon 8 Gen 2</string>
+    <string name="prism_soc_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="prism_soc_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="prism_soc_snapdragon_8_elite_gen_5">Snapdragon 8 Elite Gen 5</string>
+    <string name="prism_soc_snapdragon_8s_gen_4">Snapdragon 8s Gen 4</string>
+    <string name="prism_soc_snapdragon_8_gen_1">Snapdragon 8 Gen 1</string>
+    <string name="prism_soc_snapdragon_8_plus_gen_1">Snapdragon 8+ Gen 1</string>
+    <string name="prism_soc_snapdragon_888">Snapdragon 888</string>
+    <string name="prism_soc_snapdragon_865">Snapdragon 865</string>
+    <string name="prism_soc_snapdragon_855">Snapdragon 855</string>
+    <string name="prism_soc_snapdragon_778g">Snapdragon 778G</string>
+    <string name="prism_soc_snapdragon_695">Snapdragon 695</string>
+    <string name="prism_soc_dimensity_9000">Dimensity 9000</string>
+    <string name="prism_soc_dimensity_9200">Dimensity 9200</string>
+    <string name="prism_soc_dimensity_9300">Dimensity 9300</string>
+    <string name="prism_soc_dimensity_9400">Dimensity 9400</string>
+    <string name="prism_soc_snapdragon_8_elite_gen_6">Snapdragon 8 Elite Gen 6</string>
+    <string name="prism_soc_snapdragon_8_elite_extreme_gen_6">Snapdragon 8 Elite Extreme Gen 6</string>
+    <string name="prism_soc_snapdragon_8s_gen_3">Snapdragon 8s Gen 3</string>
+    <string name="prism_soc_snapdragon_7_plus_gen_3">Snapdragon 7+ Gen 3</string>
+    <string name="prism_soc_snapdragon_7_plus_gen_2">Snapdragon 7+ Gen 2</string>
+    <string name="prism_soc_dimensity_9500">Dimensity 9500</string>
+    <string name="prism_soc_dimensity_9600m">Dimensity 9600M</string>
+    <string name="prism_soc_dimensity_9600_pro">Dimensity 9600 Pro</string>
+    <string name="prism_soc_exynos_2600">Exynos 2600</string>
+    <string name="prism_soc_tensor_g6">Tensor G6</string>
     <string name="prism_shortcut_preset_entry_title">Game Presets</string>
     <string name="prism_shortcut_preset_entry_sub">Matches this game and adapts settings to your SoC</string>
+    <string name="prism_shortcut_section_basic">Basics &amp; Controls</string>
+    <string name="prism_shortcut_section_display">Display &amp; Performance</string>
+    <string name="prism_shortcut_section_language">Language &amp; Stores</string>
+    <string name="prism_shortcut_section_compat">Compatibility</string>
+    <string name="prism_shortcut_section_saves">Save Backups</string>
+    <string name="prism_settings_hint_game_saves_all">Automatically backs up saves when any shortcut exits; no need to enable each game.</string>
+    <string name="prism_expert_section_requires_expert">Enable Expert Mode to adjust startup, CPU, codecs, and DLL overrides.</string>
+    <string name="prism_expert_cat_general">Basics</string>
+    <string name="prism_expert_cat_video">Display &amp; Drivers</string>
+    <string name="prism_expert_cat_compatibility">Compatibility &amp; Translation</string>
+    <string name="prism_expert_cat_input">Input &amp; Controllers</string>
+    <string name="prism_expert_cat_storage">Drive Mapping</string>
+    <string name="prism_expert_cat_environment">Environment Variables</string>
+    <string name="prism_expert_cat_advanced">Advanced Options</string>
     <string name="prism_lib_console_stage">Stage View</string>
 
     <!-- Library, Detail, Launch, Sidebar & Report -->

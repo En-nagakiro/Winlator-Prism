@@ -24,7 +24,6 @@ enum class InstallItemKind {
 
 data class QuickInstallPlan(
     val driverSpec: DriverSpec? = null,
-    val driverFallbacks: List<DriverSpec> = emptyList(),
     val dxvkPreferred: List<String> = emptyList(),
     val vkd3dPreferred: List<String> = emptyList()
 ) {
@@ -91,7 +90,6 @@ object PrismComponentQuickInstaller {
         val gpuFamily = resolved.hardwareProfile.gpuFamily
 
         val driverSpec: DriverSpec?
-        val driverFallbacks: List<DriverSpec>
         if (!resolved.driverResolution.isOptimalInstalled &&
             resolved.driverResolution.missingDownloadHint.isNotBlank()
         ) {
@@ -103,10 +101,8 @@ object PrismComponentQuickInstaller {
                     ContentsManager.normalizeDriverMatchKey(it.idOrToken) == hintNorm
             } ?: downloadablePreferred.firstOrNull()
             driverSpec = matchedPrimary
-            driverFallbacks = downloadablePreferred.filter { it != matchedPrimary }
         } else {
             driverSpec = null
-            driverFallbacks = emptyList()
         }
 
         val dxvkRes = resolved.dxvkResolution
@@ -122,7 +118,7 @@ object PrismComponentQuickInstaller {
                 } else if (restrictLegacy) {
                     addAll(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_LEGACY_VULKAN))
                 } else {
-                    resolved.preset.preferredDxvkChain.forEach { cand ->
+                    PrismGamePresets.dxvkChainForPreset(resolved.preset).forEach { cand ->
                         val trimmed = cand.trim()
                         if (trimmed.isNotEmpty() && (!block31 || !DXVK_31_SERIES_REGEX.containsMatchIn(trimmed))) {
                             add(trimmed)
@@ -138,7 +134,7 @@ object PrismComponentQuickInstaller {
         val vkd3dPreferred = if (vkd3dRes != null && !vkd3dRes.isOptimalInstalled && vkd3dRes.missingDownloadHint.isNotBlank()) {
             buildList {
                 add(vkd3dRes.missingDownloadHint.trim())
-                resolved.preset.preferredVkd3dChain.forEach { cand ->
+                PrismGamePresets.vkd3dChainForPreset(resolved.preset).forEach { cand ->
                     val trimmed = cand.trim()
                     if (trimmed.isNotEmpty() && !trimmed.equals("None", ignoreCase = true)) {
                         add(trimmed)
@@ -151,7 +147,6 @@ object PrismComponentQuickInstaller {
 
         return QuickInstallPlan(
             driverSpec = driverSpec,
-            driverFallbacks = driverFallbacks,
             dxvkPreferred = dxvkPreferred,
             vkd3dPreferred = vkd3dPreferred
         )
@@ -319,11 +314,10 @@ object PrismComponentQuickInstaller {
         if (plan.driverSpec != null) {
             if (isCancelled() || Thread.currentThread().isInterrupted) return BatchInstallResult(outcomes)
             stepIndex++
-            val specsToTry = listOf(plan.driverSpec) + plan.driverFallbacks
             outcomes.add(
-                installDriverWithFallbacks(
+                installRequestedDriver(
                     appContext = appContext,
-                    specs = specsToTry,
+                    spec = plan.driverSpec,
                     itemIndex = stepIndex,
                     itemCount = total,
                     onProgress = onProgress,
@@ -405,9 +399,9 @@ object PrismComponentQuickInstaller {
         spec: DriverSpec,
         onProgress: (InstallProgress) -> Unit = {},
         isCancelled: () -> Boolean = { false }
-    ): ItemInstallOutcome = installDriverWithFallbacks(
+    ): ItemInstallOutcome = installRequestedDriver(
         appContext = context.applicationContext,
-        specs = listOf(spec),
+        spec = spec,
         itemIndex = 1,
         itemCount = 1,
         onProgress = onProgress,
@@ -428,13 +422,15 @@ object PrismComponentQuickInstaller {
             .filter { it.isNotEmpty() }
             .toSet()
         if (targets.isEmpty()) return null
-        val reqOneUi = hasVariantToken(spec.idOrToken + " " + spec.assetFileHint, "oneui")
-        val reqPatched = hasVariantToken(spec.idOrToken + " " + spec.assetFileHint, "patched") ||
-            hasVariantToken(spec.idOrToken + " " + spec.assetFileHint, "patch")
+        val specText = spec.idOrToken + " " + spec.assetFileHint
+        val reqOneUi = hasVariantToken(specText, "oneui")
+        val reqPatched = hasVariantToken(specText, "patched") || hasVariantToken(specText, "patch")
+        val reqUnified = hasVariantToken(specText, "unified")
         for (driverId in installedDrivers) {
             val candOneUi = hasVariantToken(driverId, "oneui")
             val candPatched = hasVariantToken(driverId, "patched") || hasVariantToken(driverId, "patch")
-            if (reqOneUi != candOneUi || reqPatched != candPatched) continue
+            val candUnified = hasVariantToken(driverId, "unified")
+            if (reqOneUi != candOneUi || reqPatched != candPatched || reqUnified != candUnified) continue
             val norm = ContentsManager.normalizeDriverMatchKey(driverId)
             if (norm in targets || targets.any { norm.contains(it) }) {
                 return driverId
@@ -443,15 +439,15 @@ object PrismComponentQuickInstaller {
         return null
     }
 
-    private fun installDriverWithFallbacks(
+    private fun installRequestedDriver(
         appContext: Context,
-        specs: List<DriverSpec>,
+        spec: DriverSpec,
         itemIndex: Int,
         itemCount: Int,
         onProgress: (InstallProgress) -> Unit,
         isCancelled: () -> Boolean
     ): ItemInstallOutcome {
-        val primaryLabel = specs.firstOrNull()?.displayName ?: "Driver"
+        val primaryLabel = spec.displayName
         if (isCancelled() || Thread.currentThread().isInterrupted) {
             return ItemInstallOutcome(
                 kind = InstallItemKind.DRIVER,
@@ -462,16 +458,15 @@ object PrismComponentQuickInstaller {
 
         val adrenoMgr = AdrenotoolsManager(appContext)
         val installedLocal = runCatching { adrenoMgr.enumarateInstalledDrivers().toList() }.getOrDefault(emptyList())
-        for (spec in specs) {
-            val already = findLocalInstalledDriverMatch(installedLocal, spec)
-            if (already != null) {
-                return ItemInstallOutcome(
-                    kind = InstallItemKind.DRIVER,
-                    requestedLabel = spec.displayName,
-                    installedId = already,
-                    alreadyInstalled = true
-                )
-            }
+        // Only reuse the exact requested package. Never let a lower-priority fallback (e.g. R6) satisfy an R4 click.
+        val already = findLocalInstalledDriverMatch(installedLocal, spec)
+        if (already != null) {
+            return ItemInstallOutcome(
+                kind = InstallItemKind.DRIVER,
+                requestedLabel = primaryLabel,
+                installedId = already,
+                alreadyInstalled = true
+            )
         }
 
         onProgress(
@@ -493,33 +488,21 @@ object PrismComponentQuickInstaller {
             )
         }
 
-        var matchedSpec: DriverSpec? = null
-        var matchedEntry: RemoteDriverCatalog.Entry? = null
-        for (spec in specs) {
-            val hint = spec.assetFileHint.ifBlank { spec.idOrToken }
-            val hit = matchRemoteDriverAsset(entries, hint, spec.repoHint)
-            if (hit != null) {
-                matchedSpec = spec
-                matchedEntry = hit
-                break
-            }
-        }
-
-        if (matchedEntry == null || matchedSpec == null) {
-            return ItemInstallOutcome(
+        val hint = spec.assetFileHint.ifBlank { spec.idOrToken }
+        val matchedEntry = matchRemoteDriverAsset(entries, hint, spec.repoHint)
+            ?: return ItemInstallOutcome(
                 kind = InstallItemKind.DRIVER,
                 requestedLabel = primaryLabel,
                 error = "Driver package not found in remote catalog: $primaryLabel"
             )
-        }
 
         val contentsManager = ContentsManager(appContext)
         val recordedId = contentsManager.getRecordedDriverForRemoteUrl(matchedEntry.url)
-        val alreadyByUrl = findLocalInstalledDriverMatch(installedLocal, matchedSpec, recordedId)
+        val alreadyByUrl = findLocalInstalledDriverMatch(installedLocal, spec, recordedId)
         if (alreadyByUrl != null) {
             return ItemInstallOutcome(
                 kind = InstallItemKind.DRIVER,
-                requestedLabel = matchedSpec.displayName,
+                requestedLabel = primaryLabel,
                 installedId = alreadyByUrl,
                 alreadyInstalled = true
             )
@@ -528,12 +511,12 @@ object PrismComponentQuickInstaller {
         if (isCancelled() || Thread.currentThread().isInterrupted) {
             return ItemInstallOutcome(
                 kind = InstallItemKind.DRIVER,
-                requestedLabel = matchedSpec.displayName,
+                requestedLabel = primaryLabel,
                 error = "Cancelled"
             )
         }
 
-        val label = matchedSpec.displayName
+        val label = spec.displayName
         val tmpFile = File(appContext.cacheDir, "prism-quick-driver-${System.nanoTime()}.zip")
         return try {
             val downloaded = Downloader.downloadFile(matchedEntry.url, tmpFile) { pct ->
@@ -560,6 +543,13 @@ object PrismComponentQuickInstaller {
                     kind = InstallItemKind.DRIVER,
                     requestedLabel = label,
                     error = "Failed to install driver archive: $label"
+                )
+            } else if (findLocalInstalledDriverMatch(listOf(installedId), spec) == null) {
+                runCatching { adrenoMgr.removeDriver(installedId) }
+                ItemInstallOutcome(
+                    kind = InstallItemKind.DRIVER,
+                    requestedLabel = label,
+                    error = "Installed driver mismatch: expected $label, got $installedId"
                 )
             } else {
                 contentsManager.recordRemoteDriverInstall(matchedEntry.url, installedId)
@@ -612,12 +602,16 @@ object PrismComponentQuickInstaller {
             )
         }
 
-        val remote = matchRemoteContentProfileChain(remoteProfiles, type, preferredVersions)
-            ?: return ItemInstallOutcome(
-                kind = kind,
-                requestedLabel = primaryLabel,
-                error = "Component not found in remote catalog: $primaryLabel"
-            )
+        val requestedVersion = preferredVersions.firstOrNull()?.trim().orEmpty()
+        val remote = if (requestedVersion.isEmpty()) {
+            null
+        } else {
+            matchRemoteContentProfile(remoteProfiles, type, requestedVersion)
+        } ?: return ItemInstallOutcome(
+            kind = kind,
+            requestedLabel = primaryLabel,
+            error = "Component not found in remote catalog: $primaryLabel"
+        )
 
         val label = "$labelPrefix ${remote.verName}"
         val manager = ContentsManager(appContext)

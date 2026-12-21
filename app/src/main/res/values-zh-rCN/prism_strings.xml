@@ -293,14 +293,19 @@
     <string name="prism_wc_launch_first">请先运行一次该容器以初始化 Wine 环境，再安装运行库组件。</string>
 
     <!-- Prism Streamlined 4-Layer Settings & Hints -->
-    <string name="prism_settings_experience">游戏库与操控</string>
+    <string name="prism_settings_section_appearance_launch">外观与启动</string>
+    <string name="prism_settings_section_components_storage">组件与存储</string>
+    <string name="prism_settings_experience">游戏库与商店</string>
+    <string name="prism_settings_section_display_performance">显示与性能</string>
+    <string name="prism_settings_expert_logs_section">专家模式与日志</string>
+    <string name="prism_settings_section_system_behavior">系统行为与兼容</string>
     <string name="prism_advanced_section_title">进阶与维护</string>
     <string name="prism_settings_advanced_expand">展开进阶与系统维护</string>
     <string name="prism_settings_advanced_collapse">收起进阶与系统维护</string>
-    <string name="prism_settings_advanced_sub">专家模式 · 路径 · 日志 · 实验项 · ImageFS</string>
-    <string name="prism_expert_settings_title">高级设置（专家区）</string>
-    <string name="prism_expert_container_sub">渲染 · 驱动 · DX 翻译 · 转译器 · 音频 · CPU · 环境变量</string>
-    <string name="prism_expert_game_sub">容器 · 驱动与渲染 · DXVK · 转译器 · 音频 · CPU · DLL 覆写</string>
+    <string name="prism_settings_advanced_sub">专家模式 · 路径 · 日志 · 系统行为 · ImageFS</string>
+    <string name="prism_expert_settings_title">高级设置</string>
+    <string name="prism_expert_container_sub">画面与驱动 · 转译器 · 音频 · CPU · 环境变量 · 高级选项</string>
+    <string name="prism_expert_game_sub">环境 · 画面与驱动 · 转译器 · 音频 · CPU · 环境变量 · 启动参数</string>
     <string name="prism_hint_container_runtime">多数游戏保持默认。</string>
     <string name="prism_hint_container_driver">骁龙优先 Turnip，花屏或黑屏时换系统驱动。</string>
     <string name="prism_hint_container_touch">点哪按哪，局内侧边栏可随时切换。</string>

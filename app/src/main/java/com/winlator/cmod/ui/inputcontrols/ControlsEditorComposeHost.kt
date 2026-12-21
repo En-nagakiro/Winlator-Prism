@@ -401,7 +401,7 @@ private fun ElementFields(
         else -> emptyList()
     }
     bindingLabels.forEachIndexed { index, label ->
-        key(type, index) { BindingField(stringResource(label), element, index, save) }
+        key(type, index) { BindingField(stringResource(label), element, index, revision, save) }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(uiStr(R.string.ui_move_mouse_cursor_while_dragging), modifier = Modifier.weight(1f))
@@ -466,7 +466,9 @@ private fun RatioSlider(
 }
 
 @Composable
-private fun BindingField(label: String, element: ControlElement, index: Int, save: () -> Unit) {
+private fun BindingField(label: String, element: ControlElement, index: Int, revision: Int, save: () -> Unit) {
+    // Read the editor revision so binding changes recompose this field instead of leaving a stale choice label.
+    @Suppress("UNUSED_VARIABLE") val update = revision
     val current = element.getBindingAt(index)
     var family by remember(element, index) {
         mutableIntStateOf(if (current.isMouse) 1 else if (current.isGamepad) 2 else 0)

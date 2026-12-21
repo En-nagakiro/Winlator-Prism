@@ -2,7 +2,7 @@
   "id": 103,
   "profileKey": "fps_tps_touch",
   "layoutVersion": 2,
-  "builtinVersion": 4,
+  "builtinVersion": 5,
   "userModified": false,
   "drawerToggleX": 0.5,
   "drawerToggleY": 0.068,
@@ -85,7 +85,7 @@
       "y": 0.61,
       "anchor": "right",
       "tier": "secondary",
-      "toggleSwitch": true,
+      "toggleSwitch": false,
       "text": "镜",
       "iconId": 0,
       "subText": "RMB"
@@ -119,33 +119,14 @@
         "NONE"
       ],
       "scale": 0.78,
-      "x": 0.422,
+      "x": 0.36,
       "y": 0.842,
       "anchor": "center",
       "tier": "utility",
       "toggleSwitch": false,
-      "text": "换",
+      "text": "装",
       "iconId": 0,
       "subText": "R"
-    },
-    {
-      "type": "BUTTON",
-      "shape": "CIRCLE",
-      "bindings": [
-        "KEY_C",
-        "NONE",
-        "NONE",
-        "NONE"
-      ],
-      "scale": 0.78,
-      "x": 0.5,
-      "y": 0.842,
-      "anchor": "center",
-      "tier": "utility",
-      "toggleSwitch": true,
-      "text": "蹲",
-      "iconId": 0,
-      "subText": "C"
     },
     {
       "type": "BUTTON",
@@ -157,7 +138,7 @@
         "NONE"
       ],
       "scale": 0.78,
-      "x": 0.578,
+      "x": 0.4533,
       "y": 0.842,
       "anchor": "center",
       "tier": "utility",
@@ -165,6 +146,44 @@
       "text": "互",
       "iconId": 0,
       "subText": "E"
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_CTRL_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.5467,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "蹲",
+      "iconId": 0,
+      "subText": "Ctrl"
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_SHIFT_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.64,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "跑",
+      "iconId": 0,
+      "subText": "Shift"
     },
     {
       "type": "BUTTON",
@@ -243,7 +262,7 @@
       "toggleSwitch": false,
       "text": "菜",
       "iconId": 0,
-      "subText": "ESC",
+      "subText": "Esc",
       "inDrawer": true
     }
   ]

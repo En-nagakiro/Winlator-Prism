@@ -38,17 +38,10 @@ internal fun ShortcutRuntimeSectionV2(
     val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
-            val shown = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
-            SettingChoice(
-                uiStr(R.string.dxwrapper),
-                shown,
-                wrapperEntries,
-                hint = uiStr(R.string.prism_hint_game_dx)
-            ) { s.wrapper = StringUtils.parseIdentifier(it); s.extra("dxwrapper", s.wrapper) }
             if (s.wrapper.contains("dxvk", true)) {
+                var hasContent = false
                 catalog?.let { c ->
                     val dxvkCatalog = filterDxvkForVkd3d(c.dxvk, s.vkd3dVersion)
-                    SettingsDivider()
                     SettingInstallChoice(
                         uiStr(R.string.dxvk_version),
                         s.dxvkVersion,
@@ -58,6 +51,7 @@ internal fun ShortcutRuntimeSectionV2(
                         { v -> installRuntime("DXVK", v) { installed -> s.selectDxvkVersion(installed) } },
                         hint = uiStr(R.string.prism_adv_hint_dxvk_ver)
                     ) { s.selectDxvkVersion(it) }
+                    hasContent = true
                     SettingsDivider()
                     SettingInstallChoice(
                         uiStr(R.string.vkd3d_version),
@@ -82,30 +76,24 @@ internal fun ShortcutRuntimeSectionV2(
                             c.dxvk.all.firstOrNull { candidate -> isDxvkCompatibleWithVkd3d(candidate) && candidate in c.dxvk.installed }?.let(s::selectDxvkVersion)
                         }
                     }
+                    if (expertMode) {
+                        SettingsDivider()
+                        SettingChoice(
+                            uiStr(R.string.vkd3d_feature_level),
+                            s.vkd3dLevel,
+                            listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1"),
+                            hint = uiStr(R.string.prism_adv_hint_vkd3d_level)
+                        ) { s.vkd3dLevel = it; s.wrapperValue("vkd3dLevel", it) }
+                    }
                 }
                 if (expertMode) {
-                    SettingsDivider()
-                    SettingChoice(
-                        uiStr(R.string.vkd3d_feature_level),
-                        s.vkd3dLevel,
-                        listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1"),
-                        hint = uiStr(R.string.prism_adv_hint_vkd3d_level)
-                    ) { s.vkd3dLevel = it; s.wrapperValue("vkd3dLevel", it) }
-                }
-                SettingsDivider()
-                PrismFrameRateSelector(
-                    currentFrameRate = s.frameRate,
-                    hint = uiStr(R.string.prism_hint_frame_rate_cap)
-                ) { picked ->
-                    s.updateFrameRate(picked)
-                }
-                if (expertMode) {
-                    SettingsDivider()
+                    if (hasContent) SettingsDivider()
                     SettingToggle(
                         uiStr(R.string.ui_max_frame_latency),
                         s.maxFrameLatency,
                         hint = uiStr(R.string.prism_adv_hint_max_latency)
                     ) { s.maxFrameLatency = it; s.wrapperValue("maxFrameLatency", if (it) "1" else "0") }
+                    hasContent = true
                     val asyncMode = dxvkAsyncMode(s.dxvkVersion)
                     if (asyncMode != DxvkAsyncMode.NONE) {
                         SettingsDivider()
@@ -124,10 +112,9 @@ internal fun ShortcutRuntimeSectionV2(
                         ) { s.asyncCache = it; s.wrapperValue("asyncCache", if (it) "1" else "0") }
                     }
                 }
-                SettingsDivider()
+                if (hasContent) SettingsDivider()
                 DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw)) { s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it) }
             } else if (expertMode) {
-                SettingsDivider()
                 SettingToggle(
                     uiStr(R.string.ui_csmt),
                     s.csmt,

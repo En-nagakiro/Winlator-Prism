@@ -30,6 +30,10 @@ class PrismHardwareTuningTest {
         assertEquals(GpuFamily.ADRENO_85X, a850.gpuFamily)
         assertFalse(a850.needsTurnipSysmem)
 
+        val a845 = PrismHardwareTuning.classifyHardware("Adreno (TM) 845", "Xiaomi", 16384L, freqs8)
+        assertEquals(GpuFamily.ADRENO_845, a845.gpuFamily)
+        assertFalse(a845.needsTurnipSysmem)
+
         val a840 = PrismHardwareTuning.classifyHardware("Adreno (TM) 840", "OnePlus", 16384L, freqs8)
         assertEquals(GpuFamily.ADRENO_84X, a840.gpuFamily)
         assertFalse(a840.needsTurnipSysmem)
@@ -75,7 +79,14 @@ class PrismHardwareTuningTest {
 
         val a732 = PrismHardwareTuning.classifyHardware("Adreno (TM) 732", "Motorola", 8192L, freqs8)
         assertEquals(GpuFamily.ADRENO_710_720_732, a732.gpuFamily)
-        assertFalse(a732.needsTurnipSysmem)
+        assertTrue(a732.needsTurnipSysmem)
+
+        // Early boot SoC-only fallback for Gen 6 flagships and cross-vendor flagships
+        assertEquals(GpuFamily.ADRENO_845, PrismHardwareTuning.classifyHardware("", "Qualcomm", 16384L, freqs8, "SM8950").gpuFamily)
+        assertEquals(GpuFamily.ADRENO_85X, PrismHardwareTuning.classifyHardware("", "Qualcomm", 16384L, freqs8, "SM8975").gpuFamily)
+        assertEquals(GpuFamily.ADRENO_83X, PrismHardwareTuning.classifyHardware("", "Qualcomm", 12288L, freqs8, "SM8850").gpuFamily)
+        assertEquals(GpuFamily.XCLIPSE_RDNA, PrismHardwareTuning.classifyHardware("", "samsung", 12288L, freqs8, "s5e9965").gpuFamily)
+        assertEquals(GpuFamily.MALI_IMMORTALIS, PrismHardwareTuning.classifyHardware("", "MediaTek", 12288L, freqs8, "MT6995").gpuFamily)
 
         val a650 = PrismHardwareTuning.classifyHardware("Adreno (TM) 650", "Sony", 8192L, freqs8)
         assertEquals(GpuFamily.ADRENO_6XX, a650.gpuFamily)
@@ -98,6 +109,31 @@ class PrismHardwareTuningTest {
         val generic = PrismHardwareTuning.classifyHardware("PowerVR BXM-8-256", "Unknown", 6144L, freqs8)
         assertEquals(GpuFamily.GENERIC_LOW_END, generic.gpuFamily)
         assertFalse(generic.needsTurnipSysmem)
+    }
+
+    @Test
+    fun chipFamilyDriverPrioritiesAreDifferentiatedInsteadOfOneSizeFitsAll() {
+        // 8 Elite Gen 6 (850 / 845): Rutabaga first, then R4 Unified; no 7xx-only plain R4 or unverified Gen8 build.
+        for (family in listOf(GpuFamily.ADRENO_85X, GpuFamily.ADRENO_845)) {
+            val ids = PrismHardwareTuning.preferredDriversFor(family).map { it.idOrToken }
+            assertEquals("Turnip-Rutabaga-v3", ids.first())
+            assertTrue("Turnip_v27.0.0-R4-Unified" in ids)
+            assertFalse("Turnip_v27.0.0-R4" in ids)
+        }
+        // Adreno 840 / 830 / 829 / 825: Gen8 V41 builds first.
+        for (family in listOf(GpuFamily.ADRENO_84X, GpuFamily.ADRENO_83X, GpuFamily.ADRENO_825)) {
+            val ids = PrismHardwareTuning.preferredDriversFor(family).map { it.idOrToken }
+            assertEquals("Turnip_Gen8_V41_patched", ids.first())
+            assertTrue("Turnip_Gen8_V41" in ids)
+            assertTrue(ids.indexOf("Turnip_Gen8_V41") < ids.indexOf("Turnip_v27.0.0-R4"))
+        }
+        // Adreno 7xx uses plain R4 first; A7xx gen1 patch is secondary; OneUI variant stays separated.
+        assertEquals("Turnip_v27.0.0-R4", PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_7XX_FLAGSHIP).first().idOrToken)
+        assertEquals("Turnip_v27.0.0-R4-Oneui", PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_740_SAMSUNG_ONEUI).first().idOrToken)
+        // Adreno 6xx starts from R4 Unified; low/unstable families default to System first.
+        assertEquals("Turnip_v27.0.0-R4-Unified", PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_6XX).first().idOrToken)
+        assertEquals("System", PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_710_720_732).first().idOrToken)
+        assertEquals("System", PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_810_812).first().idOrToken)
     }
 
     @Test
@@ -141,18 +177,21 @@ class PrismHardwareTuningTest {
         assertTrue(a850Installed.isOptimalInstalled)
         assertEquals("", a850Installed.missingDownloadHint)
 
-        // Adreno 830 / 840 / 825 match flexible formatting ("Turnip v27.0.0-R4", "v27.0.0-R4").
+        // Adreno 830 / 840 still match flexible fallback formatting ("Turnip v27.0.0-R4", "v27.0.0-R4"),
+        // select the installed fallback for display/apply, and keep offering the top Gen8 V41 preference.
         val a830Flexible = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Turnip v27.0.0-R4")
         )
         assertEquals("Turnip v27.0.0-R4", a830Flexible.selectedVersion)
-        assertTrue(a830Flexible.isOptimalInstalled)
+        assertFalse(a830Flexible.isOptimalInstalled)
+        assertEquals("Turnip_Gen8_V41_patched.zip", a830Flexible.missingDownloadHint)
 
         val a840Short = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_84X, listOf("v27.0.0-R4")
         )
         assertEquals("v27.0.0-R4", a840Short.selectedVersion)
-        assertTrue(a840Short.isOptimalInstalled)
+        assertFalse(a840Short.isOptimalInstalled)
+        assertEquals("Turnip_Gen8_V41_patched.zip", a840Short.missingDownloadHint)
 
         // Bundled generic "turnip27.0.0" MUST NOT falsely satisfy Turnip_v27.0.0-R4 optimal check.
         val a830OnlyBundled = PrismHardwareTuning.resolveInstalledDriver(
@@ -161,7 +200,7 @@ class PrismHardwareTuningTest {
         assertEquals(PrismHardwareTuning.BUNDLED_TURNIP_DRIVER, a830OnlyBundled.selectedVersion)
         assertFalse(a830OnlyBundled.isOptimalInstalled)
 
-        // Samsung OneUI A740 MUST NOT match non-OneUI Turnip_v26.3.0-R6, and DOES match OneUI variant!
+        // Samsung OneUI A740 MUST NOT match a non-OneUI package, and DOES match the OneUI variant!
         val samsungWrongVariant = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Turnip_v26.3.0-R6")
         )
@@ -445,7 +484,7 @@ class PrismHardwareTuningTest {
             PrismHardwareTuning.isBundledRulesLoadedFromJson()
         )
         val rules = PrismHardwareTuning.loadRules(null)
-        assertEquals(1, rules.schemaVersion)
+        assertEquals(2, rules.schemaVersion)
         assertEquals(GpuFamily.entries.toSet(), rules.preferredDrivers.keys)
         assertEquals(GpuFamily.entries.toSet(), rules.alternativeDrivers.keys)
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11).isNotEmpty())
@@ -486,8 +525,8 @@ class PrismHardwareTuningTest {
             cacheFile.writeText("{corrupt_json")
             PrismHardwareTuning.resetRulesCacheForTest()
             val fallback = PrismHardwareTuning.loadRules(app)
-            assertEquals(1, fallback.schemaVersion)
-            assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", fallback.dxvkChains[PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11]?.first())
+            assertEquals(2, fallback.schemaVersion)
+            assertEquals("3.2.1-arm64ec", fallback.dxvkChains[PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11]?.first())
         } finally {
             cacheFile.delete()
             PrismHardwareTuning.resetRulesCacheForTest()
@@ -508,25 +547,79 @@ class PrismHardwareTuningTest {
     }
 
     @Test
+    fun staleOrOlderSchemaRemoteRulesCannotOverrideBundledPerChipDriverOrder() {
+        val app = RuntimeEnvironment.getApplication()
+        val cacheFile = File(app.filesDir, PrismHardwareTuning.CACHE_HARDWARE_RULES_FILENAME)
+        try {
+            // Old OTA rules (schemaVersion 1) ranked Turnip_v26.3.0-R6 first for Adreno 7xx; they must be ignored.
+            cacheFile.writeText(
+                """
+                {
+                  "schemaVersion": 1,
+                  "updatedAt": "2026-12-17",
+                  "preferredDrivers": {
+                    "ADRENO_7XX_FLAGSHIP": [
+                      {"idOrToken":"Turnip_v26.3.0-R6","displayName":"Turnip v26.3.0-R6","assetFileHint":"Turnip_v26.3.0-R6.zip","repoHint":"StevenMXZ/freedreno_turnip-CI"}
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+            PrismHardwareTuning.resetRulesCacheForTest()
+            val bundled = PrismHardwareTuning.loadRules(app)
+            assertEquals(2, bundled.schemaVersion)
+            assertEquals("Turnip_v27.0.0-R4", bundled.preferredDrivers[GpuFamily.ADRENO_7XX_FLAGSHIP]?.first()?.idOrToken)
+            assertEquals("Turnip-Rutabaga-v3", bundled.preferredDrivers[GpuFamily.ADRENO_845]?.first()?.idOrToken)
+
+            // Snapdragon 8 Gen 2 (Adreno 740, non-Samsung) resolves to the 7xx flagship list -> R4 first, not R6.
+            val eightGen2 = PrismHardwareTuning.classifyHardware("Adreno (TM) 740", "Xiaomi", 12288L, intArrayOf(), "SM8550")
+            assertEquals(GpuFamily.ADRENO_7XX_FLAGSHIP, eightGen2.gpuFamily)
+            assertEquals("Turnip_v27.0.0-R4", PrismHardwareTuning.preferredDriversFor(eightGen2.gpuFamily).first().idOrToken)
+
+            // Same schema version but older updatedAt is also rejected.
+            cacheFile.writeText(
+                """{"schemaVersion":2,"updatedAt":"2026-12-17","preferredDrivers":{"ADRENO_7XX_FLAGSHIP":[{"idOrToken":"Turnip_v26.3.0-R6","displayName":"Turnip v26.3.0-R6","assetFileHint":"Turnip_v26.3.0-R6.zip","repoHint":"StevenMXZ/freedreno_turnip-CI"}]}}"""
+            )
+            PrismHardwareTuning.resetRulesCacheForTest()
+            val ignoredOlder = PrismHardwareTuning.loadRules(app)
+            assertEquals("Turnip_v27.0.0-R4", ignoredOlder.preferredDrivers[GpuFamily.ADRENO_7XX_FLAGSHIP]?.first()?.idOrToken)
+
+            // Same schema version with a newer updatedAt is accepted as an OTA override.
+            cacheFile.writeText(
+                """{"schemaVersion":2,"updatedAt":"2026-12-21","preferredDrivers":{"ADRENO_7XX_FLAGSHIP":[{"idOrToken":"Turnip_v26.3.0-R6","displayName":"Turnip v26.3.0-R6","assetFileHint":"Turnip_v26.3.0-R6.zip","repoHint":"StevenMXZ/freedreno_turnip-CI"}]}}"""
+            )
+            PrismHardwareTuning.resetRulesCacheForTest()
+            val acceptedNewer = PrismHardwareTuning.loadRules(app)
+            assertEquals("Turnip_v26.3.0-R6", acceptedNewer.preferredDrivers[GpuFamily.ADRENO_7XX_FLAGSHIP]?.first()?.idOrToken)
+        } finally {
+            cacheFile.delete()
+            PrismHardwareTuning.resetRulesCacheForTest()
+        }
+    }
+
+    @Test
     fun matchesRevisionDriverNamesUrlMappedDriversAndPrefixedWcpComponents() {
         // 1. Offline/manual Revision/Rev formatted driver names match R-suffixed Turnip specs.
         val rev4A830 = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_83X, listOf("turnip27.0.0", "Mesa Turnip Driver v27.0.0 - Revision 4")
         )
         assertEquals("Mesa Turnip Driver v27.0.0 - Revision 4", rev4A830.selectedVersion)
-        assertTrue(rev4A830.isOptimalInstalled)
+        assertFalse(rev4A830.isOptimalInstalled)
+        assertEquals("Turnip_Gen8_V41_patched.zip", rev4A830.missingDownloadHint)
 
-        val rev6OneUi = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI")
+        val rev4OneUi = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v27.0.0 - Revision 4 OneUI")
         )
-        assertEquals("Mesa Turnip Driver v26.3.0 - Revision 6 OneUI", rev6OneUi.selectedVersion)
-        assertTrue(rev6OneUi.isOptimalInstalled)
+        assertEquals("Mesa Turnip Driver v27.0.0 - Revision 4 OneUI", rev4OneUi.selectedVersion)
+        assertTrue(rev4OneUi.isOptimalInstalled)
+        assertEquals("", rev4OneUi.missingDownloadHint)
 
-        val rev6OneUiReordered = PrismHardwareTuning.resolveInstalledDriver(
-            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v26.3.0 OneUI - Revision 6")
+        val rev4OneUiReordered = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_740_SAMSUNG_ONEUI, listOf("Mesa Turnip Driver v27.0.0 OneUI - Revision 4")
         )
-        assertEquals("Mesa Turnip Driver v26.3.0 OneUI - Revision 6", rev6OneUiReordered.selectedVersion)
-        assertTrue(rev6OneUiReordered.isOptimalInstalled)
+        assertEquals("Mesa Turnip Driver v27.0.0 OneUI - Revision 4", rev4OneUiReordered.selectedVersion)
+        assertTrue(rev4OneUiReordered.isOptimalInstalled)
+        assertEquals("", rev4OneUiReordered.missingDownloadHint)
 
         // 2. Strict variant isolation: OneUI, Patched, Sync, and bounded Revision digits (R4 != R40).
         val syncMismatch = PrismHardwareTuning.resolveInstalledDriver(
@@ -548,7 +641,7 @@ class PrismHardwareTuningTest {
         val app = RuntimeEnvironment.getApplication()
         val opaqueId = "custom_turnip_local_test_${System.nanoTime()}"
         val driverDir = File(app.filesDir, "contents/adrenotools/$opaqueId")
-        val remoteUrl = "https://github.com/StevenMXZ/freedreno_turnip-CI/releases/download/2026/Turnip_v27.0.0-R4.zip"
+        val remoteUrl = "https://github.com/StevenMXZ/freedreno_turnip-CI/releases/download/2026/Turnip_Gen8_V41_patched.zip"
         val contentsManager = ContentsManager(app)
         try {
             assertTrue(driverDir.mkdirs())

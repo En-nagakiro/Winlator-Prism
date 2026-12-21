@@ -2,6 +2,7 @@ package com.winlator.cmod.steam
 
 import java.io.File
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -28,6 +29,10 @@ class SteamLibraryCacheTest {
         assertNull(cache.read(101))
     }
     @Test fun malformedCacheFallsBackAndMetadataExpiresWithoutHidingTheList() {
+        Assume.assumeFalse(
+            "File.renameTo replaces existing targets only on POSIX/Android filesystems",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        )
         val root = temporary.newFolder()
         File(root, "100.json").writeText("truncated {")
         val cache = SteamLibraryCache(root)

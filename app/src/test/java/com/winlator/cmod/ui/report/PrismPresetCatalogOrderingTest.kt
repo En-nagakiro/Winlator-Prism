@@ -17,7 +17,7 @@ class PrismPresetCatalogOrderingTest {
         titleEn = id,
         category = category,
         exeNames = listOf("$id.exe"),
-        tipCn = tip
+        summaryCn = tip
     )
 
     @Test
@@ -124,7 +124,7 @@ class PrismPresetCatalogOrderingTest {
             selectedCategory = null
         )
         assertEquals("sekiro", refreshed.first().id)
-        assertEquals("fresh", refreshed.first().tipCn)
+        assertEquals("fresh", refreshed.first().summaryCn)
 
         // Matched preset absent from filtered (e.g., cached remote match) still pins safely at index 0
         val absent = orderCatalogForDisplay(

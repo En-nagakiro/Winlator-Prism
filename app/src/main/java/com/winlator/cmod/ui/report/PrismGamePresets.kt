@@ -60,6 +60,18 @@ enum class SocTier(val id: String) {
     }
 }
 
+enum class DriverMode(val id: String) {
+    AUTO("auto"),
+    TURNIP("turnip"),
+    SYSTEM("system");
+
+    companion object {
+        @JvmStatic
+        fun fromId(id: String?): DriverMode =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: AUTO
+    }
+}
+
 enum class ControlStyle(val id: String) {
     DIRECT_TOUCH("touch"),
     GAMEPAD("gamepad"),
@@ -72,36 +84,53 @@ enum class ControlStyle(val id: String) {
     }
 }
 
-enum class TuningArchetype(val id: String, val labelCn: String) {
-    PARRY_ACTION_2D("parry_action_2d", "2D 弹反动作"),
-    METROIDVANIA_PLATFORMER_2D("metroidvania_2d", "2D 类银河 / 平台跳跃"),
-    PARRY_SOULSLIKE_3D("parry_soulslike_3d", "3D 魂系弹反动作"),
-    STYLISH_ACTION_3D("stylish_action_3d", "3D 动作连招 / 开放世界"),
-    FPS_TPS_LOW_LATENCY("fps_tps_low_latency", "第一 / 第三人称射击"),
-    ISOMETRIC_ACTION_SHMUP("isometric_action_shmup", "俯视角动作 / 肉鸽弹幕"),
-    JRPG_CLASSIC_GAMEPAD("jrpg_classic_gamepad", "回合制 JRPG / 经典手柄"),
-    UNITY_SIM_STRATEGY("unity_sim_strategy", "Unity 模拟 / 策略"),
-    MODERN_DX_STRATEGY("modern_dx_strategy", "现代策略 / 建造模拟"),
-    RETRO_DDRAW_OPENGL("retro_ddraw_opengl", "复古 DDraw / OpenGL"),
-    VISUAL_NOVEL_GALGAME("visual_novel_galgame", "视觉小说 / Galgame");
+enum class PresetWorkload(val id: String, val labelCn: String) {
+    TWO_D("2d", "2D"),
+    THREE_D_STANDARD("3d_standard", "3D 标准"),
+    THREE_D_HEAVY("3d_heavy", "3D 重载"),
+    THREE_D_ULTRA("3d_ultra", "3D 超重");
 
     companion object {
         @JvmStatic
-        fun fromId(id: String?): TuningArchetype? =
+        fun fromId(id: String?): PresetWorkload? =
             entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
     }
 }
 
-enum class EvidenceTier(val id: String) {
-    VERIFIED_COMMUNITY("verified_community"),
-    ENGINE_BASELINE("engine_baseline");
+enum class GraphicsBackend(val id: String, val configValue: String) {
+    DXVK("dxvk", "dxvk"),
+    DXVK_VKD3D("dxvk_vkd3d", "dxvk+vkd3d"),
+    WINED3D("wined3d", "wined3d");
 
     companion object {
         @JvmStatic
-        fun fromId(id: String?): EvidenceTier =
-            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: ENGINE_BASELINE
+        fun fromId(id: String?): GraphicsBackend? =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
     }
 }
+
+enum class DxvkProfile(val id: String) {
+    MODERN("modern"),
+    CLASSIC_DX9("classic_dx9");
+
+    companion object {
+        @JvmStatic
+        fun fromId(id: String?): DxvkProfile? =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
+    }
+}
+
+data class PresetFixes(
+    val hideHypervisor: Boolean = false,
+    val largeAddressAware: Boolean = false,
+    val softVideoDecode: Boolean = false,
+    val openglOverride: String = "",
+    val dllOverrides: String = "",
+    val unityMonoHacks: Boolean = false,
+    val midiSoundFont: String = "",
+    val wined3dOffscreenMode: String = "",
+    val box64Compat: Boolean = false
+)
 
 /**
  * Verified per-game / per-archetype expert tuning overrides.
@@ -153,45 +182,35 @@ data class PrismGamePreset(
     val exeNames: List<String> = emptyList(),
     val steamAppIds: List<Int> = emptyList(),
     val exeSteamAppIds: Map<String, Int> = emptyMap(),
-    val screenSize: String = "1280x720",
-    val displayServer: String = "native",
-    val renderer: String = "Vulkan",
-    val dxwrapper: String = "dxvk",
-    val dxvkVersion: String = "2.3.1",
-    val vkd3dVersion: String = "None",
+    val workload: PresetWorkload = PresetWorkload.TWO_D,
+    val engine: String = "unknown",
+    val graphics: GraphicsBackend = GraphicsBackend.DXVK,
+    val dxvkProfile: DxvkProfile = DxvkProfile.MODERN,
     val ddrawWrapper: String = "none",
-    val fpsLimit: Int = 60,
     val controlStyle: ControlStyle = ControlStyle.GAMEPAD,
-    val emulator: String = "FEXCore",
-    val fexCorePreset: String = FEXCorePreset.INTERMEDIATE,
-    val box64Preset: String = Box64Preset.COMPATIBILITY,
-    val locale: String = "",
-    val ffmpegSoftVideo: Boolean = false,
-    val frameGenRecommended: Boolean = false,
-    val fullscreenStretched: Boolean = false,
-    val audioDriver: String = "alsa-oboe",
-    val execArgs: String = "",
-    val hideVm: Boolean = false,
-    val isUnity: Boolean = false,
-    val extraEnvVars: String = "",
-    val winComponents: String = "",
-    val startupSelection: Byte? = null,
-    val recommendedRuntimes: List<String> = emptyList(),
-    val tuningArchetype: TuningArchetype = TuningArchetype.MODERN_DX_STRATEGY,
-    val expertTuning: ExpertTuningSpec? = null,
     val recommendedControlsKey: String? = null,
-    val recommendedRuntimePackIds: List<String> = emptyList(),
-    val recommendedRemoteComponentNote: String = "",
-    val tipCn: String,
-    val evidenceTier: EvidenceTier = EvidenceTier.ENGINE_BASELINE,
-    val knownFrictionNoteCn: String = "",
-    val knownFrictionNoteEn: String = "",
-    val vramTier: VramTier = VramTier.STANDARD,
-    val cpuAffinityProfile: CpuAffinityProfile = CpuAffinityProfile.ALL_CORES,
-    val preferredDxvkChain: List<String> = emptyList(),
-    val preferredVkd3dChain: List<String> = emptyList(),
-    val preferProprietaryDriverFallback: Boolean = false
+    val runtimePacks: List<String> = emptyList(),
+    val launchArgs: List<String> = emptyList(),
+    val winComponents: String = "",
+    val locale: String = "",
+    val fixes: PresetFixes = PresetFixes(),
+    val summaryCn: String,
+    val summaryEn: String = "",
+    val knownIssuesCn: String = "",
+    val knownIssuesEn: String = ""
 ) {
+    val isUnity: Boolean
+        get() = engine.equals("unity", ignoreCase = true)
+
+    val execArgs: String
+        get() = launchArgs.joinToString(" ")
+
+    fun summary(isZh: Boolean): String =
+        if (isZh) summaryCn.ifBlank { summaryEn } else summaryEn.ifBlank { summaryCn }
+
+    fun knownIssues(isZh: Boolean): String =
+        if (isZh) knownIssuesCn.ifBlank { knownIssuesEn } else knownIssuesEn.ifBlank { knownIssuesCn }
+
     fun resolveSteamAppIdForExe(exeName: String): Int? {
         if (exeName.isBlank()) return null
         for ((key, appId) in exeSteamAppIds) {
@@ -242,13 +261,9 @@ data class ResolvedPreset(
     val resolvedMaxDeviceMemoryMb: Int = 0,
     val resolvedCpuList: String = "",
     val resolvedCpuListWoW64: String = "",
-    val resolvedCompilerThreads: Int = 0,
-    val evidenceTier: EvidenceTier = preset.evidenceTier,
-    val knownFrictionNote: String = preset.knownFrictionNoteCn
+    val resolvedCompilerThreads: Int = 0
 ) {
-    fun knownFrictionNote(isZh: Boolean): String =
-        if (isZh) preset.knownFrictionNoteCn.ifBlank { preset.knownFrictionNoteEn }
-        else preset.knownFrictionNoteEn.ifBlank { preset.knownFrictionNoteCn }
+    fun knownFrictionNote(isZh: Boolean): String = preset.knownIssues(isZh)
 
     fun hasMissingOptimalComponent(): Boolean =
         !driverResolution.isOptimalInstalled ||
@@ -262,10 +277,9 @@ data class ResolvedPreset(
                 else "WineD3D"
             }
             payload.dxwrapper.contains("vkd3d", ignoreCase = true) && !vkd3dVersion.equals("None", ignoreCase = true) ->
-                "DXVK $dxvkVersion + VKD3D $vkd3dVersion"
+                "DXVK + VKD3D"
             else -> {
-                val base = if (dxvkVersion.isNotBlank()) "DXVK $dxvkVersion" else "DXVK"
-                if (!ddrawWrapper.equals("none", ignoreCase = true)) "$base + ${ddrawWrapper.uppercase(Locale.ROOT)}" else base
+                if (!ddrawWrapper.equals("none", ignoreCase = true)) "DXVK + ${ddrawWrapper.uppercase(Locale.ROOT)}" else "DXVK"
             }
         }
     }
@@ -277,7 +291,6 @@ data class ResolvedPreset(
         val parts = ArrayList<String>()
         val t = effectiveExpertTuning
         if (t.dxvkMaxFrameLatency == true) parts.add("帧队列延迟=1")
-        if (dxvkResolution?.supportsAsync == true) parts.add("GPLAsync 着色器缓存")
         if (t.vkd3dConfigOverrides.contains("nodxr")) parts.add("VKD3D 禁光追")
         if (t.frameGenMode == "off") parts.add("禁用补帧")
         if (t.largeAddressAware) parts.add("32位 4GB 大内存")
@@ -299,10 +312,11 @@ data class ResolvedPreset(
         if (execArgs.contains("--rendering-driver", ignoreCase = true)) parts.add("Godot OpenGL3")
         if (execArgs.contains("--in-process-gpu", ignoreCase = true)) parts.add("NW.js 无沙箱")
         if (execArgs.contains("-dx11", ignoreCase = true)) parts.add("强制 DX11")
-        if (preset.hideVm) parts.add("隐藏虚拟化标识")
+        if (preset.fixes.hideHypervisor) parts.add("隐藏虚拟化标识")
         if (t.largeAddressAware) parts.add("32位 4GB 大内存")
         if (t.vkd3dConfigOverrides.contains("nodxr")) parts.add("VKD3D 禁光追")
-        if (preset.ffmpegSoftVideo) parts.add("FFmpeg 视频软解")
+        if (preset.fixes.softVideoDecode) parts.add("FFmpeg 视频软解")
+        if (preset.fixes.box64Compat) parts.add("Box64 兼容模式")
         if (!ddrawWrapper.equals("none", ignoreCase = true)) parts.add(ddrawWrapper.uppercase(Locale.ROOT))
         if (!t.midiSoundFont.isNullOrBlank()) parts.add("MIDI 音源")
         return parts.joinToString(" · ")
@@ -345,6 +359,7 @@ object PrismGamePresets {
     const val CONTROLS_KEY_ACTION_3D_MINIMAL = "action_3d_minimal"
     const val CONTROLS_KEY_PLATFORM_2D_MINIMAL = "platform_2d_minimal"
     const val CONTROLS_KEY_TWINSTICK_SHOOTER = "twinstick_shooter"
+    const val CONTROLS_KEY_ACTION_ROGUELIKE_GAMEPAD = "action_roguelike_gamepad"
     const val CONTROLS_KEY_TOUCH_ASSIST_MINIMAL = "touch_assist_minimal"
 
     // Legacy v2 constant aliases retained for source compatibility
@@ -367,6 +382,7 @@ object PrismGamePresets {
         CONTROLS_KEY_ACTION_3D_MINIMAL to "通用 3D 动作",
         CONTROLS_KEY_PLATFORM_2D_MINIMAL to "通用 2D 平台动作",
         CONTROLS_KEY_TWINSTICK_SHOOTER to "双摇杆射击 / 弹幕",
+        CONTROLS_KEY_ACTION_ROGUELIKE_GAMEPAD to "动作肉鸽 / 俯视动作",
         CONTROLS_KEY_TOUCH_ASSIST_MINIMAL to "极简触屏辅助键"
     )
 
@@ -454,9 +470,10 @@ object PrismGamePresets {
     const val ASSET_CATALOG_PATH = "prism_catalog/prism_game_presets.json"
     const val DEFAULT_REMOTE_CATALOG_URL =
         "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-v6-presets/presets/prism_game_presets.json"
-    const val CACHE_FILENAME = "prism_v6_presets_cache.json"
+    const val CACHE_FILENAME = "prism_v6_presets_cache_v2.json"
+    const val SCHEMA_VERSION = 2
     private const val SAFE_DXWRAPPER_CONFIG_SEED =
-        "version=2.3.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
+        "version=3.2.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
     private const val SAFE_GFX_CONFIG_SEED =
         "vulkanVersion=1.3;version=;blacklistedExtensions=;maxDeviceMemory=0;presentMode=mailbox;syncFrame=0;disablePresentWait=0;resourceType=auto;bcnEmulation=auto;bcnEmulationType=compute;bcnEmulationCache=0;gpuName=Device"
 
@@ -651,8 +668,8 @@ object PrismGamePresets {
     /**
      * Pure SoC classification from GPU renderer / SoC model strings.
      * - Adreno 810 / 812 (slow mid/low Gen 8) -> GENERIC_LOW_END (never lumped into flagship 8 Elite)
-     * - Adreno 825 / 829 / 830 / 840 / 845 / 850 / SM8750 / SM8735 / SM8850 / 8 Elite / 8s Gen 4 -> SNAPDRAGON_8_ELITE
-     * - Samsung Exynos / AMD RDNA Xclipse (920/940/950) -> XCLIPSE_RDNA (Vulkan 1.3 System + DXVK 2.3.1)
+     * - Adreno 825 / 829 / 830 / 840 / 845 / 850 / SM8750 / SM8735 / SM8850 / SM8950 / SM8975 / 8 Elite / 8s Gen 4 -> SNAPDRAGON_8_ELITE
+     * - Samsung Exynos / AMD RDNA Xclipse (920/940/950) -> XCLIPSE_RDNA (Vulkan 1.3 System + DXVK 3.2.1)
      * - Mali / Immortalis / Dimensity / Kirin Maleoon -> MALI_DIMENSITY
      * - Adreno 6xx / 7xx -> SNAPDRAGON_TURNIP
      * - Older Adreno / PowerVR / unknown -> GENERIC_LOW_END
@@ -681,6 +698,8 @@ object PrismGamePresets {
             combined.contains("sm8750") ||
             combined.contains("sm8735") ||
             combined.contains("sm8850") ||
+            combined.contains("sm8950") ||
+            combined.contains("sm8975") ||
             combined.contains("8 elite") ||
             combined.contains("8s gen 4") ||
             combined.contains("adreno 830") ||
@@ -731,110 +750,86 @@ object PrismGamePresets {
         return SocTier.GENERIC_LOW_END
     }
 
-    @JvmStatic
-    fun resolveEffectiveExpertTuning(preset: PrismGamePreset): ExpertTuningSpec {
-        val base = archetypeBaselineTuning(preset)
-        val over = preset.expertTuning ?: return base
-        return ExpertTuningSpec(
-            fexEnvOverrides = LinkedHashMap<String, String>(base.fexEnvOverrides).apply { putAll(over.fexEnvOverrides) },
-            box64EnvOverrides = LinkedHashMap<String, String>(base.box64EnvOverrides).apply { putAll(over.box64EnvOverrides) },
-            dxvkMaxFrameLatency = over.dxvkMaxFrameLatency ?: base.dxvkMaxFrameLatency,
-            dxvkConfigOverrides = LinkedHashMap<String, String>(base.dxvkConfigOverrides).apply { putAll(over.dxvkConfigOverrides) },
-            vkd3dLevel = over.vkd3dLevel ?: base.vkd3dLevel,
-            vkd3dConfigOverrides = LinkedHashSet<String>(base.vkd3dConfigOverrides).apply { addAll(over.vkd3dConfigOverrides) },
-            wined3dCsmt = over.wined3dCsmt ?: base.wined3dCsmt,
-            wined3dStrictShaderMath = over.wined3dStrictShaderMath ?: base.wined3dStrictShaderMath,
-            wined3dRenderer = over.wined3dRenderer ?: base.wined3dRenderer,
-            wined3dOffscreenMode = over.wined3dOffscreenMode ?: base.wined3dOffscreenMode,
-            wined3dVideoMemoryMb = over.wined3dVideoMemoryMb ?: base.wined3dVideoMemoryMb,
-            maxDeviceMemoryMb = over.maxDeviceMemoryMb ?: base.maxDeviceMemoryMb,
-            rendererPresentMode = over.rendererPresentMode ?: base.rendererPresentMode,
-            rendererFilterMode = over.rendererFilterMode ?: base.rendererFilterMode,
-            frameGenMode = over.frameGenMode ?: base.frameGenMode,
-            audioDriverOverride = over.audioDriverOverride ?: base.audioDriverOverride,
-            midiSoundFont = over.midiSoundFont ?: base.midiSoundFont,
-            syncCpuTopology = over.syncCpuTopology ?: base.syncCpuTopology,
-            inputTypeMask = over.inputTypeMask ?: base.inputTypeMask,
-            exclusiveXInput = over.exclusiveXInput ?: base.exclusiveXInput,
-            hideCursor = over.hideCursor ?: base.hideCursor,
-            largeAddressAware = over.largeAddressAware || base.largeAddressAware
+    private data class WorkloadPolicy(
+        val screenSize: String,
+        val fpsLimit: Int,
+        val vramTier: VramTier,
+        val cpuAffinityProfile: CpuAffinityProfile
+    )
+
+    private fun isLowOrMaliDevice(
+        effectiveTier: SocTier,
+        hardwareProfile: HardwareProfile
+    ): Boolean = effectiveTier == SocTier.MALI_DIMENSITY ||
+        effectiveTier == SocTier.GENERIC_LOW_END ||
+        hardwareProfile.gpuFamily == GpuFamily.MALI_IMMORTALIS ||
+        hardwareProfile.gpuFamily == GpuFamily.GENERIC_LOW_END
+
+    private fun buildWorkloadPolicy(
+        preset: PrismGamePreset,
+        effectiveTier: SocTier,
+        hardwareProfile: HardwareProfile
+    ): WorkloadPolicy {
+        val lowOrMali = isLowOrMaliDevice(effectiveTier, hardwareProfile)
+        val (screenSize, fpsLimit) = when (preset.workload) {
+            PresetWorkload.TWO_D -> "1280x720" to 60
+            PresetWorkload.THREE_D_STANDARD ->
+                if (lowOrMali) "960x544" to 30 else "1280x720" to 60
+            PresetWorkload.THREE_D_HEAVY ->
+                if (lowOrMali) "960x544" to 30 else "1280x720" to 30
+            PresetWorkload.THREE_D_ULTRA -> "960x544" to 30
+        }
+        val vramTier = when (preset.workload) {
+            PresetWorkload.TWO_D -> VramTier.LIGHT
+            PresetWorkload.THREE_D_STANDARD -> VramTier.STANDARD
+            PresetWorkload.THREE_D_HEAVY -> VramTier.HEAVY_3D
+            PresetWorkload.THREE_D_ULTRA -> VramTier.ULTRA_3A
+        }
+        val cpuAffinity = when {
+            preset.fixes.largeAddressAware || preset.fixes.box64Compat -> CpuAffinityProfile.PERF_4_CORES
+            preset.workload == PresetWorkload.TWO_D && preset.graphics == GraphicsBackend.WINED3D ->
+                CpuAffinityProfile.ALL_CORES
+            else -> CpuAffinityProfile.BIG_MID_CORES
+        }
+        return WorkloadPolicy(
+            screenSize = screenSize,
+            fpsLimit = fpsLimit,
+            vramTier = vramTier,
+            cpuAffinityProfile = cpuAffinity
         )
     }
 
-    private fun archetypeBaselineTuning(preset: PrismGamePreset): ExpertTuningSpec {
-        val isWineD3d = preset.dxwrapper.equals("wined3d", ignoreCase = true)
-        val isDx12 = preset.dxwrapper.contains("vkd3d", ignoreCase = true) && !preset.vkd3dVersion.equals("None", ignoreCase = true)
-        val presentByFps = if (preset.fpsLimit in 1..30) "fifo" else "mailbox"
-        val defaultVkd3dCfg = if (isDx12) setOf("nodxr") else emptySet()
-        val defaultVkd3dLevel = if (isDx12) "12_1" else null
-
-        return when (preset.tuningArchetype) {
-            TuningArchetype.PARRY_ACTION_2D -> ExpertTuningSpec(
-                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
-                rendererPresentMode = presentByFps,
-                frameGenMode = "off"
-            )
-            TuningArchetype.METROIDVANIA_PLATFORMER_2D -> ExpertTuningSpec(
-                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
-                vkd3dLevel = defaultVkd3dLevel,
-                vkd3dConfigOverrides = defaultVkd3dCfg,
-                rendererPresentMode = presentByFps,
-                frameGenMode = "off"
-            )
-            TuningArchetype.PARRY_SOULSLIKE_3D -> ExpertTuningSpec(
-                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
-                vkd3dLevel = defaultVkd3dLevel,
-                vkd3dConfigOverrides = defaultVkd3dCfg,
-                rendererPresentMode = presentByFps,
-                frameGenMode = "off"
-            )
-            TuningArchetype.STYLISH_ACTION_3D -> ExpertTuningSpec(
-                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
-                vkd3dLevel = defaultVkd3dLevel,
-                vkd3dConfigOverrides = defaultVkd3dCfg,
-                rendererPresentMode = presentByFps,
-                frameGenMode = "off"
-            )
-            TuningArchetype.FPS_TPS_LOW_LATENCY -> ExpertTuningSpec(
-                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
-                vkd3dLevel = defaultVkd3dLevel,
-                vkd3dConfigOverrides = defaultVkd3dCfg,
-                rendererPresentMode = presentByFps,
-                frameGenMode = "off",
-                hideCursor = true
-            )
-            TuningArchetype.ISOMETRIC_ACTION_SHMUP -> ExpertTuningSpec(
-                dxvkMaxFrameLatency = if (!isWineD3d) true else null,
-                wined3dCsmt = if (isWineD3d) true else null,
-                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
-                wined3dRenderer = if (isWineD3d) "gl" else null,
-                rendererPresentMode = if (!isWineD3d) presentByFps else null,
-                frameGenMode = "off"
-            )
-            TuningArchetype.JRPG_CLASSIC_GAMEPAD -> ExpertTuningSpec(
-                wined3dCsmt = if (isWineD3d) true else null,
-                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
-                wined3dRenderer = if (isWineD3d) "gl" else null
-            )
-            TuningArchetype.UNITY_SIM_STRATEGY -> ExpertTuningSpec()
-            TuningArchetype.MODERN_DX_STRATEGY -> ExpertTuningSpec()
-            TuningArchetype.RETRO_DDRAW_OPENGL -> ExpertTuningSpec(
-                wined3dCsmt = if (isWineD3d) true else null,
-                wined3dStrictShaderMath = if (isWineD3d) true else null,
-                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
-                wined3dRenderer = if (isWineD3d) "gl" else null
-            )
-            TuningArchetype.VISUAL_NOVEL_GALGAME -> ExpertTuningSpec(
-                wined3dCsmt = if (isWineD3d) true else null,
-                wined3dStrictShaderMath = if (isWineD3d) true else null,
-                wined3dOffscreenMode = if (isWineD3d) "fbo" else null,
-                wined3dRenderer = if (isWineD3d) "gl" else null
-            )
-        }
+    private fun buildPolicyExpertTuning(
+        preset: PrismGamePreset,
+        policy: WorkloadPolicy
+    ): ExpertTuningSpec {
+        val isWineD3d = preset.graphics == GraphicsBackend.WINED3D
+        val isDx12 = preset.graphics == GraphicsBackend.DXVK_VKD3D
+        val fixes = preset.fixes
+        val presentByFps = if (policy.fpsLimit in 1..30) "fifo" else "mailbox"
+        return ExpertTuningSpec(
+            fexEnvOverrides = if (fixes.unityMonoHacks) mapOf("FEX_MONOHACKS" to "1") else emptyMap(),
+            dxvkMaxFrameLatency = if (!isWineD3d) true else null,
+            vkd3dLevel = if (isDx12) "12_1" else null,
+            vkd3dConfigOverrides = if (isDx12) setOf("nodxr") else emptySet(),
+            wined3dCsmt = if (isWineD3d) true else null,
+            wined3dStrictShaderMath = if (isWineD3d) true else null,
+            wined3dRenderer = if (isWineD3d) "gl" else null,
+            wined3dOffscreenMode = if (isWineD3d) fixes.wined3dOffscreenMode.ifBlank { "fbo" } else null,
+            rendererPresentMode = if (!isWineD3d) presentByFps else null,
+            frameGenMode = "off",
+            midiSoundFont = fixes.midiSoundFont.takeIf { it.isNotBlank() },
+            syncCpuTopology = true,
+            inputTypeMask = if (preset.controlStyle == ControlStyle.GAMEPAD) 4 else null,
+            exclusiveXInput = if (preset.controlStyle == ControlStyle.GAMEPAD) true else null,
+            hideCursor = if (preset.controlStyle == ControlStyle.RELATIVE_MOUSE) true else null,
+            largeAddressAware = fixes.largeAddressAware
+        )
     }
 
     private fun socTierForGpuFamily(family: GpuFamily): SocTier = when (family) {
         GpuFamily.ADRENO_85X,
+        GpuFamily.ADRENO_845,
         GpuFamily.ADRENO_84X,
         GpuFamily.ADRENO_83X,
         GpuFamily.ADRENO_825 -> SocTier.SNAPDRAGON_8_ELITE
@@ -957,42 +952,64 @@ object PrismGamePresets {
         return effectiveTier to syntheticHardwareProfileForTier(effectiveTier)
     }
 
-    private fun defaultDxvkChainForPreset(preset: PrismGamePreset): List<String> {
-        if (preset.dxwrapper.equals("wined3d", ignoreCase = true)) return emptyList()
-        if (preset.preferredDxvkChain.isNotEmpty()) return preset.preferredDxvkChain
+    internal fun dxvkChainForPreset(preset: PrismGamePreset): List<String> {
+        if (preset.graphics == GraphicsBackend.WINED3D) return emptyList()
         val chainKey = when {
+            preset.dxvkProfile == DxvkProfile.CLASSIC_DX9 -> PrismHardwareTuning.DXVK_CHAIN_CLASSIC_DX9
             preset.isUnity -> PrismHardwareTuning.DXVK_CHAIN_UNITY_DX11
-            preset.dxvkVersion == "1.10.3" -> PrismHardwareTuning.DXVK_CHAIN_CLASSIC_DX9
             else -> PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11
         }
         return PrismHardwareTuning.getDxvkChain(chainKey)
     }
 
-    private fun defaultVkd3dChainForPreset(preset: PrismGamePreset): List<String> {
-        if (!preset.dxwrapper.contains("vkd3d", ignoreCase = true) || preset.vkd3dVersion.equals("None", ignoreCase = true)) {
-            return emptyList()
-        }
-        return preset.preferredVkd3dChain.ifEmpty {
-            PrismHardwareTuning.getVkd3dChain(PrismHardwareTuning.VKD3D_CHAIN_MODERN)
-        }
+    internal fun vkd3dChainForPreset(preset: PrismGamePreset): List<String> {
+        if (preset.graphics != GraphicsBackend.DXVK_VKD3D) return emptyList()
+        return PrismHardwareTuning.getVkd3dChain(PrismHardwareTuning.VKD3D_CHAIN_MODERN)
     }
 
     private fun buildHardwareAdaptationNote(hw: HardwareProfile, effectiveTier: SocTier): String = when (hw.gpuFamily) {
-        GpuFamily.ADRENO_85X -> "已针对 Adreno 850 优先匹配 Turnip Rutabaga / v27 R3（保留 GMEM）与高吞吐 DXVK。"
-        GpuFamily.ADRENO_84X -> "已针对 Adreno 840 优先匹配 Turnip v27 R3 / Gen8 V39（保留 GMEM，不强开 sysmem）。"
-        GpuFamily.ADRENO_83X -> "已针对 Adreno 830 优先匹配 Turnip v27 R3 / Gen8 V39 并启用 sysmem；若个别 3D 异常可试高通 v891.17。"
-        GpuFamily.ADRENO_825 -> "已针对骁龙 8s Gen 4 / Adreno 825 优先匹配 Turnip v27 R3（保留 GMEM）。"
-        GpuFamily.ADRENO_740_SAMSUNG_ONEUI -> "已针对三星 OneUI Adreno 740 匹配专用 OneUI Turnip 驱动，避免显示异常。"
-        GpuFamily.ADRENO_7XX_FLAGSHIP -> "已针对骁龙 Adreno 7xx 旗舰优先匹配 Turnip v26.3.0-R6 / Stable V2 与推荐 DXVK。"
-        GpuFamily.ADRENO_6XX -> "已针对 Adreno 6xx 优先匹配 Turnip v26.3.0-R6 并限定 DXVK Sarek / 3.1-a6xx 兼容链。"
-        GpuFamily.ADRENO_810_812, GpuFamily.ADRENO_710_720_732 -> "该 Adreno 型号默认使用系统 Vulkan 驱动保稳；如需尝试 Turnip 请注意启用 sysmem。"
-        GpuFamily.XCLIPSE_RDNA -> "已针对三星 Exynos / Xclipse RDNA 启用系统 Vulkan 1.3 驱动与推荐 DXVK。"
-        GpuFamily.MALI_IMMORTALIS -> "已针对天玑 / Mali 自动切换系统驱动与 DXVK Sarek / 1.10.3，并关闭补帧与 VKD3D 防闪退。"
+        GpuFamily.ADRENO_85X,
+        GpuFamily.ADRENO_845,
+        GpuFamily.ADRENO_84X,
+        GpuFamily.ADRENO_83X,
+        GpuFamily.ADRENO_825 -> "已按本机骁龙旗舰档策略应用兼容配置。"
+        GpuFamily.ADRENO_740_SAMSUNG_ONEUI,
+        GpuFamily.ADRENO_7XX_FLAGSHIP,
+        GpuFamily.ADRENO_6XX -> "已按本机骁龙中高端档策略应用兼容配置。"
+        GpuFamily.ADRENO_810_812,
+        GpuFamily.ADRENO_710_720_732 -> "已按本机中低端 Adreno 策略应用兼容配置。"
+        GpuFamily.XCLIPSE_RDNA -> "已按本机 Exynos / Xclipse 策略应用兼容配置。"
+        GpuFamily.MALI_IMMORTALIS -> "已按本机天玑 / Mali 安全档应用兼容配置。"
         GpuFamily.GENERIC_LOW_END -> if (effectiveTier == SocTier.MALI_DIMENSITY) {
-            "已针对天玑 / Mali 自动切换系统驱动与 DXVK 1.10.3，并关闭补帧防闪退。"
+            "已按本机天玑 / Mali 安全档应用兼容配置。"
         } else {
-            "已按通用兼容档降级分辨率与 DXVK 1.10.3，优先保证稳态运行。"
+            "已按通用安全档应用兼容配置。"
         }
+    }
+
+    private fun systemDriverResolution(): ComponentResolution = ComponentResolution(
+        selectedVersion = PrismHardwareTuning.SYSTEM_DRIVER,
+        preferredVersion = PrismHardwareTuning.SYSTEM_DRIVER,
+        isOptimalInstalled = true,
+        supportsAsync = false,
+        missingDownloadHint = ""
+    )
+
+    private fun resolveDriverResolutionForMode(
+        context: Context?,
+        gpuFamily: GpuFamily,
+        driverMode: DriverMode,
+        installedDriversOverride: List<String>?
+    ): ComponentResolution {
+        if (driverMode == DriverMode.SYSTEM) return systemDriverResolution()
+        if (driverMode == DriverMode.TURNIP && !PrismHardwareTuning.isTurnipCapable(gpuFamily)) {
+            return systemDriverResolution()
+        }
+        return PrismHardwareTuning.resolveInstalledDriver(
+            context = context,
+            gpuFamily = gpuFamily,
+            installedDrivers = installedDriversOverride
+        )
     }
 
     @JvmStatic
@@ -1005,7 +1022,8 @@ object PrismGamePresets {
         hardwareProfileOverride: HardwareProfile? = null,
         installedDriversOverride: List<String>? = null,
         installedDxvkOverride: List<String>? = null,
-        installedVkd3dOverride: List<String>? = null
+        installedVkd3dOverride: List<String>? = null,
+        driverMode: DriverMode = DriverMode.AUTO
     ): ResolvedPreset {
         val (effective, hardwareProfile) = resolveEffectiveHardwareProfile(
             requestedTier = requestedTier,
@@ -1014,59 +1032,38 @@ object PrismGamePresets {
             hardwareProfileOverride = hardwareProfileOverride
         )
 
-        val isWineD3dBase = preset.dxwrapper.equals("wined3d", ignoreCase = true)
-        var screenSize = preset.screenSize
-        var dxwrapper = preset.dxwrapper
-        var fpsLimit = preset.fpsLimit
-
-        val rawExpert = resolveEffectiveExpertTuning(preset)
-        var frameGen = when (rawExpert.frameGenMode) {
-            "off" -> false
-            "on" -> true
-            else -> preset.frameGenRecommended
+        val isLowOrMali = isLowOrMaliDevice(effective, hardwareProfile)
+        val policy = buildWorkloadPolicy(preset, effective, hardwareProfile)
+        val isWineD3dBase = preset.graphics == GraphicsBackend.WINED3D
+        val screenSize = policy.screenSize
+        val fpsLimit = policy.fpsLimit
+        var dxwrapper = preset.graphics.configValue
+        if (isLowOrMali && !isWineD3dBase) {
+            dxwrapper = "dxvk"
         }
+        val frameGen = false
+        val rawExpert = buildPolicyExpertTuning(preset, policy)
 
-        // 1. Hardware-aware Vulkan driver resolution
-        val driverResolution = PrismHardwareTuning.resolveInstalledDriver(
+        // 1. Driver recommendation / display resolution (never auto-switches the shortcut's driver version on preset apply)
+        val driverResolution = resolveDriverResolutionForMode(
             context = context,
             gpuFamily = hardwareProfile.gpuFamily,
-            installedDrivers = installedDriversOverride
+            driverMode = driverMode,
+            installedDriversOverride = installedDriversOverride
         )
         val driverVersion = driverResolution.selectedVersion
 
-        // 2. Tier-level safety adjustments (Mali / low-end downgrade DX12/resolution/FrameGen; Xclipse disables FrameGen)
-        val isLowOrMali = effective == SocTier.MALI_DIMENSITY ||
-            effective == SocTier.GENERIC_LOW_END ||
-            hardwareProfile.gpuFamily == GpuFamily.MALI_IMMORTALIS ||
-            hardwareProfile.gpuFamily == GpuFamily.GENERIC_LOW_END
-        when {
-            isLowOrMali -> {
-                frameGen = false
-                if (!isWineD3dBase) {
-                    dxwrapper = "dxvk"
-                }
-                if (preset.category == PresetCategory.POPULAR_3D_STEAM) {
-                    screenSize = "960x544"
-                    fpsLimit = if (effective == SocTier.GENERIC_LOW_END) 30
-                    else minOf(if (fpsLimit == 0) 30 else fpsLimit, 30)
-                }
-            }
-            effective == SocTier.XCLIPSE_RDNA || hardwareProfile.gpuFamily == GpuFamily.XCLIPSE_RDNA -> {
-                frameGen = false
-            }
-        }
-
-        // 3. Hardware-aware DXVK & VKD3D resolution (auto-selects installed gplasync/Sarek/VKD3D; blocks DXVK 3.1.* on Unity+Turnip)
+        // 2. Hardware-aware DXVK & VKD3D resolution (auto-selects installed gplasync/Sarek/VKD3D; blocks DXVK 3.1.* on Unity+Turnip)
         val dxvkResolution: ComponentResolution?
         val dxvkVersion: String
         if (isWineD3dBase) {
             dxvkResolution = null
             dxvkVersion = ""
         } else {
-            val bundledDxvkFallback = preset.dxvkVersion.ifBlank { "2.3.1" }
+            val bundledDxvkFallback = if (preset.dxvkProfile == DxvkProfile.CLASSIC_DX9) "1.10.3" else "3.2.1"
             dxvkResolution = PrismHardwareTuning.resolveInstalledDxvk(
                 context = context,
-                preferredChain = defaultDxvkChainForPreset(preset),
+                preferredChain = dxvkChainForPreset(preset),
                 gpuFamily = hardwareProfile.gpuFamily,
                 isUnity = preset.isUnity,
                 bundledFallback = bundledDxvkFallback,
@@ -1075,16 +1072,14 @@ object PrismGamePresets {
             dxvkVersion = dxvkResolution.selectedVersion
         }
 
-        val wantsVkd3d = !isLowOrMali &&
-            dxwrapper.contains("vkd3d", ignoreCase = true) &&
-            !preset.vkd3dVersion.equals("None", ignoreCase = true)
+        val wantsVkd3d = !isLowOrMali && preset.graphics == GraphicsBackend.DXVK_VKD3D
         val vkd3dResolution: ComponentResolution?
         val vkd3dVersion: String
         if (wantsVkd3d) {
             vkd3dResolution = PrismHardwareTuning.resolveInstalledVkd3d(
                 context = context,
-                preferredChain = defaultVkd3dChainForPreset(preset),
-                bundledFallback = preset.vkd3dVersion.ifBlank { "2.14.1" },
+                preferredChain = vkd3dChainForPreset(preset),
+                bundledFallback = "2.14.1",
                 installedVkd3d = installedVkd3dOverride
             )
             vkd3dVersion = vkd3dResolution.selectedVersion
@@ -1093,22 +1088,23 @@ object PrismGamePresets {
             vkd3dVersion = "None"
         }
 
-        // 4. Dynamic VRAM cap, CPU affinity, and DXVK shader compiler thread scaling
+        // 3. Dynamic VRAM cap, CPU affinity, and DXVK shader compiler thread scaling
         val isFinalWineD3d = dxwrapper.equals("wined3d", ignoreCase = true)
         val isFinalDx12 = dxwrapper.contains("vkd3d", ignoreCase = true) && !vkd3dVersion.equals("None", ignoreCase = true)
-        val isBox64 = preset.emulator.equals("Box64", ignoreCase = true)
+        val isBox64 = preset.fixes.box64Compat
+        val emulator = if (isBox64) "Box64" else "FEXCore"
 
         val resolvedMaxDeviceMemoryMb = if (isFinalWineD3d) {
             0
         } else {
             rawExpert.maxDeviceMemoryMb ?: PrismHardwareTuning.resolveMaxDeviceMemoryMb(
                 hardwareProfile.totalRamMb,
-                preset.vramTier
+                policy.vramTier
             )
         }
         val (resolvedCpuList, resolvedCpuListWoW64) = PrismHardwareTuning.resolveCpuAffinity(
             hardwareProfile.coreMaxFreqKhz,
-            preset.cpuAffinityProfile
+            policy.cpuAffinityProfile
         )
         val capCompilerThreads = rawExpert.dxvkConfigOverrides["dxvk.numCompilerThreads"]?.toIntOrNull()
         val resolvedCompilerThreads = if (isFinalWineD3d) {
@@ -1117,7 +1113,7 @@ object PrismGamePresets {
             PrismHardwareTuning.resolveCompilerThreads(hardwareProfile.perfCoreCount, capCompilerThreads)
         }
 
-        // Sanitize expert tuning against final resolved wrapper & emulator (zero placebo flags)
+        // Sanitize generated policy tuning against final resolved wrapper & emulator
         val sanitizedFexOverrides = if (isBox64) {
             emptyMap()
         } else {
@@ -1149,14 +1145,9 @@ object PrismGamePresets {
             }
         )
 
-        val combinedEnv = EnvVars(preset.extraEnvVars).apply {
-            // Strip placebo / redundant flags even if supplied by external remote catalog JSON
-            if (get("WINEDEBUG").equals("-all", ignoreCase = true)) remove("WINEDEBUG")
-            if (get("FEX_DYNAMICL1CACHE").trim() == "0") remove("FEX_DYNAMICL1CACHE")
-            remove("FEX_VOLATILEMETADATA")
-
+        val combinedEnv = EnvVars().apply {
             if (!isBox64) {
-                if (preset.hideVm) put("FEX_HIDEHYPERVISORBIT", "1")
+                if (preset.fixes.hideHypervisor) put("FEX_HIDEHYPERVISORBIT", "1")
                 for ((k, v) in finalExpert.fexEnvOverrides) {
                     if (k.startsWith("FEX_") && v.isNotBlank()) put(k, v)
                 }
@@ -1165,7 +1156,12 @@ object PrismGamePresets {
                     if (k.startsWith("BOX64_") && v.isNotBlank()) put(k, v)
                 }
             }
-
+            if (preset.fixes.openglOverride.isNotBlank()) {
+                put("MESA_GL_VERSION_OVERRIDE", preset.fixes.openglOverride.trim())
+            }
+            if (preset.fixes.dllOverrides.isNotBlank()) {
+                put("WINEDLLOVERRIDES", preset.fixes.dllOverrides.trim())
+            }
             if (finalExpert.dxvkConfigOverrides.isNotEmpty()) {
                 val dxvkStr = finalExpert.dxvkConfigOverrides.entries.joinToString(";") { "${it.key}=${it.value}" }
                 PrismConfigCode.putMergedEnvVar(this, "DXVK_CONFIG", dxvkStr)
@@ -1176,8 +1172,7 @@ object PrismGamePresets {
             if (finalExpert.largeAddressAware) {
                 put("WINE_LARGE_ADDRESS_AWARE", "1")
             }
-            // Inject TU_DEBUG=sysmem ONLY on Adreno GPUs whose Turnip GMEM path is broken (830/83x/829, 810/812, 710/720/722)
-            // AND only when running Turnip (NEVER on Adreno 840/850/825/740/750 or proprietary Qualcomm/System drivers).
+            // Inject TU_DEBUG=sysmem ONLY on Adreno GPUs whose Turnip GMEM path is broken AND only when running Turnip.
             val shouldEmitSysmem = hardwareProfile.needsTurnipSysmem &&
                 PrismHardwareTuning.isTurnipDriverName(driverVersion)
             if (shouldEmitSysmem && !has("TU_DEBUG")) {
@@ -1192,15 +1187,12 @@ object PrismGamePresets {
             }
         }.toString()
 
-        val shouldApplyFrameGenEnabled = finalExpert.frameGenMode != null || frameGen ||
-            effective in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END, SocTier.XCLIPSE_RDNA)
-
         val payload = PrismConfigPayload(
             version = 2,
             label = preset.titleCn.take(48),
             screenSize = screenSize,
             displayServer = "native",
-            renderer = preset.renderer,
+            renderer = "Vulkan",
             presentMode = finalExpert.rendererPresentMode ?: "fifo",
             filterMode = finalExpert.rendererFilterMode ?: -1,
             graphicsDriver = "",
@@ -1210,20 +1202,20 @@ object PrismGamePresets {
             frameGenMultiplier = 2,
             frameGenTargetRate = -1,
             frameGenFlowScale = 70,
-            emulator = preset.emulator,
-            fexCorePreset = if (isBox64) "" else preset.fexCorePreset,
-            box64Preset = if (isBox64) preset.box64Preset else "",
-            fullscreenStretched = preset.fullscreenStretched,
-            audioDriver = finalExpert.audioDriverOverride ?: "",
+            emulator = emulator,
+            fexCorePreset = if (isBox64) "" else FEXCorePreset.INTERMEDIATE,
+            box64Preset = if (isBox64) Box64Preset.COMPATIBILITY else "",
+            fullscreenStretched = false,
+            audioDriver = "",
             safeEnvVars = safeEnvForPayload,
             controlsProfileKey = preset.recommendedControlsKey.orEmpty(),
             applyGraphicsDriver = false,
             applyPresentMode = finalExpert.rendererPresentMode != null,
             applyFilterMode = finalExpert.rendererFilterMode != null,
-            applyFrameGenEnabled = shouldApplyFrameGenEnabled,
+            applyFrameGenEnabled = true,
             applyFrameGenParams = false,
             applyFullscreenStretched = false,
-            applyAudioDriver = finalExpert.audioDriverOverride != null
+            applyAudioDriver = false
         )
 
         return ResolvedPreset(
@@ -1248,9 +1240,7 @@ object PrismGamePresets {
             resolvedMaxDeviceMemoryMb = resolvedMaxDeviceMemoryMb,
             resolvedCpuList = resolvedCpuList,
             resolvedCpuListWoW64 = resolvedCpuListWoW64,
-            resolvedCompilerThreads = resolvedCompilerThreads,
-            evidenceTier = preset.evidenceTier,
-            knownFrictionNote = preset.knownFrictionNoteCn
+            resolvedCompilerThreads = resolvedCompilerThreads
         )
     }
 
@@ -1260,15 +1250,11 @@ object PrismGamePresets {
         forceOptimalDriver: Boolean,
         explicitInstalledDriver: String
     ): Boolean {
+        // Only an explicit component download/try action (which passes the installed driver id) may apply a driver version.
+        // Normal preset application never switches the user's Vulkan driver version.
+        if (explicitInstalledDriver.isEmpty()) return false
         val targetVersion = explicitInstalledDriver.ifEmpty { resolved.driverVersion.trim() }
-        if (targetVersion.isEmpty()) return false
-        val isOptimalInstalled = explicitInstalledDriver.isNotEmpty() || resolved.driverResolution.isOptimalInstalled
-        return explicitInstalledDriver.isNotEmpty() ||
-            (forceOptimalDriver && isOptimalInstalled) ||
-            currentVersion.isEmpty() ||
-            !PrismHardwareTuning.isTurnipCapable(resolved.hardwareProfile.gpuFamily) ||
-            currentVersion.equals("System", ignoreCase = true) ||
-            (isOptimalInstalled && !PrismHardwareTuning.isProprietaryDriverVersion(currentVersion))
+        return targetVersion.isNotEmpty()
     }
 
     private fun hasExplicitTuRenderMode(env: EnvVars): Boolean {
@@ -1289,7 +1275,7 @@ object PrismGamePresets {
         if (trimmed.isEmpty() || trimmed == "0") return true
         if (prevAppliedCtrl.isNotEmpty() && trimmed == prevAppliedCtrl) return true
         val id = trimmed.toIntOrNull() ?: return false
-        if (id in 1..2 || id in 101..111) return true
+        if (id in 1..2 || id in 101..112) return true
         if (context != null) {
             val profile = runCatching {
                 InputControlsManager(context.applicationContext).getProfile(id)
@@ -1686,15 +1672,6 @@ object PrismGamePresets {
 
         // 2. Apply shared PrismConfigPayload fields without clobbering user driver/filter/LSFG/HUD (single save at end)
         PrismConfigCode.applyToShortcut(shortcut, payloadToApply, save = false)
-        if (expert.audioDriverOverride == null && preset.audioDriver.isNotBlank()) {
-            val containerAudio = shortcut.container?.audioDriver.orEmpty().trim()
-            val canApplyPresetAudio = preExistingShortcutAudio.isEmpty() ||
-                preExistingShortcutAudio.equals(Container.DEFAULT_AUDIO_DRIVER, ignoreCase = true) ||
-                (containerAudio.isNotEmpty() && preExistingShortcutAudio.equals(containerAudio, ignoreCase = true))
-            if (canApplyPresetAudio) {
-                shortcut.putExtra("audioDriver", preset.audioDriver)
-            }
-        }
 
         // 3. Apply DX wrapper config (complete WineD3D seed, optimal installed DXVK + async/asyncCache, maxFrameLatency, VKD3D level, DDraw)
         val rawDx = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig ?: "").orEmpty()
@@ -1702,31 +1679,16 @@ object PrismGamePresets {
         seedMissingDxWrapperKeys(dxCfg)
 
         val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
-        val existingDxvkVersion = dxCfg.get("version").trim()
         val explicitInstalledDxvk = installedDxvkVersionOverride?.trim().orEmpty()
         val effectiveDxvkVersion = if (!isWineD3d && explicitInstalledDxvk.isNotEmpty()) {
             explicitInstalledDxvk
         } else {
             resolved.dxvkVersion.trim()
         }
-        val effectiveDxvkOptimal = explicitInstalledDxvk.isNotEmpty() || (resolved.dxvkResolution?.isOptimalInstalled == true)
-        val effectiveDxvkSupportsAsync = if (explicitInstalledDxvk.isNotEmpty()) {
-            PrismHardwareTuning.supportsAsyncDxvkVersion(explicitInstalledDxvk)
-        } else {
-            resolved.dxvkResolution?.supportsAsync == true
-        }
-        val isUnityWithBlockedDxvk31 = preset.isUnity &&
-            PrismHardwareTuning.isTurnipCapable(resolved.hardwareProfile.gpuFamily) &&
-            PrismHardwareTuning.isDxvk31Series(existingDxvkVersion)
-        val keepUserAsyncDxvk = !forceOptimalDriver &&
-            !effectiveDxvkOptimal &&
-            !isWineD3d &&
-            resolved.effectiveSocTier !in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END) &&
-            isCustomAsyncDxvkVersion(existingDxvkVersion) &&
-            !isUnityWithBlockedDxvk31
-        if (!isWineD3d && effectiveDxvkVersion.isNotEmpty() && !keepUserAsyncDxvk) {
+        val shouldApplyDxvkVersion = !isWineD3d && explicitInstalledDxvk.isNotEmpty()
+        if (shouldApplyDxvkVersion && effectiveDxvkVersion.isNotEmpty()) {
             dxCfg.put("version", effectiveDxvkVersion)
-            val asyncFlag = if (effectiveDxvkSupportsAsync) "1" else "0"
+            val asyncFlag = if (PrismHardwareTuning.supportsAsyncDxvkVersion(effectiveDxvkVersion)) "1" else "0"
             dxCfg.put("async", asyncFlag)
             dxCfg.put("asyncCache", asyncFlag)
         }
@@ -1741,8 +1703,16 @@ object PrismGamePresets {
         } else {
             resolved.vkd3dVersion
         }
-        dxCfg.put("vkd3dVersion", effectiveVkd3dVersion)
-        if (!effectiveVkd3dVersion.equals("None", ignoreCase = true)) {
+        val shouldApplyVkd3dVersion = !isWineD3d && explicitInstalledVkd3d.isNotEmpty()
+        if (shouldApplyVkd3dVersion) {
+            dxCfg.put("vkd3dVersion", effectiveVkd3dVersion)
+        }
+        val finalVkd3dVersion = if (shouldApplyVkd3dVersion) {
+            effectiveVkd3dVersion
+        } else {
+            dxCfg.get("vkd3dVersion").ifBlank { "None" }
+        }
+        if (!isWineD3d && !finalVkd3dVersion.equals("None", ignoreCase = true)) {
             dxCfg.put("vkd3dLevel", resolved.vkd3dLevel)
         }
         dxCfg.put("ddrawrapper", resolved.ddrawWrapper)
@@ -1825,15 +1795,12 @@ object PrismGamePresets {
         if (preset.locale.isNotBlank()) {
             shortcut.putExtra("lc_all", preset.locale)
         }
-        if (preset.ffmpegSoftVideo) {
+        if (preset.fixes.softVideoDecode) {
             shortcut.putExtra("builtinDecoder", "ffmpeg")
             shortcut.putExtra("softwareDecoding", "1")
         }
         if (preset.winComponents.isNotBlank()) {
             shortcut.putExtra("wincomponents", preset.winComponents)
-        }
-        if (preset.startupSelection != null) {
-            shortcut.putExtra("startupSelection", preset.startupSelection.toString())
         }
         if (preset.category == PresetCategory.GALGAME_VN || preset.category == PresetCategory.RETRO_STRATEGY) {
             shortcut.putExtra("autoProxyDlls", "1")
@@ -1878,9 +1845,9 @@ object PrismGamePresets {
         }
         return resolved.copy(
             payload = payloadToApply,
-            driverVersion = effectiveDriverVersion.ifEmpty { resolved.driverVersion },
-            dxvkVersion = effectiveDxvkVersion.ifEmpty { resolved.dxvkVersion },
-            vkd3dVersion = effectiveVkd3dVersion
+            driverVersion = finalDriverVersion.ifEmpty { resolved.driverVersion },
+            dxvkVersion = dxCfg.get("version").trim().ifEmpty { resolved.dxvkVersion },
+            vkd3dVersion = finalVkd3dVersion
         )
     }
 
@@ -1943,40 +1910,22 @@ object PrismGamePresets {
         )
 
         PrismConfigCode.applyToContainer(container, payloadToApply, save = false)
-        if (expert.audioDriverOverride == null && preset.audioDriver.isNotBlank()) {
-            container.setAudioDriver(preset.audioDriver)
-        }
 
         val rawDx = container.dxWrapperConfig.orEmpty()
         val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
         seedMissingDxWrapperKeys(dxCfg)
 
         val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
-        val existingDxvkVersion = dxCfg.get("version").trim()
         val explicitInstalledDxvk = installedDxvkVersionOverride?.trim().orEmpty()
         val effectiveDxvkVersion = if (!isWineD3d && explicitInstalledDxvk.isNotEmpty()) {
             explicitInstalledDxvk
         } else {
             resolved.dxvkVersion.trim()
         }
-        val effectiveDxvkOptimal = explicitInstalledDxvk.isNotEmpty() || (resolved.dxvkResolution?.isOptimalInstalled == true)
-        val effectiveDxvkSupportsAsync = if (explicitInstalledDxvk.isNotEmpty()) {
-            PrismHardwareTuning.supportsAsyncDxvkVersion(explicitInstalledDxvk)
-        } else {
-            resolved.dxvkResolution?.supportsAsync == true
-        }
-        val isUnityWithBlockedDxvk31 = preset.isUnity &&
-            PrismHardwareTuning.isTurnipCapable(resolved.hardwareProfile.gpuFamily) &&
-            PrismHardwareTuning.isDxvk31Series(existingDxvkVersion)
-        val keepUserAsyncDxvk = !forceOptimalDriver &&
-            !effectiveDxvkOptimal &&
-            !isWineD3d &&
-            resolved.effectiveSocTier !in setOf(SocTier.MALI_DIMENSITY, SocTier.GENERIC_LOW_END) &&
-            isCustomAsyncDxvkVersion(existingDxvkVersion) &&
-            !isUnityWithBlockedDxvk31
-        if (!isWineD3d && effectiveDxvkVersion.isNotEmpty() && !keepUserAsyncDxvk) {
+        val shouldApplyDxvkVersion = !isWineD3d && explicitInstalledDxvk.isNotEmpty()
+        if (shouldApplyDxvkVersion && effectiveDxvkVersion.isNotEmpty()) {
             dxCfg.put("version", effectiveDxvkVersion)
-            val asyncFlag = if (effectiveDxvkSupportsAsync) "1" else "0"
+            val asyncFlag = if (PrismHardwareTuning.supportsAsyncDxvkVersion(effectiveDxvkVersion)) "1" else "0"
             dxCfg.put("async", asyncFlag)
             dxCfg.put("asyncCache", asyncFlag)
         }
@@ -1991,8 +1940,16 @@ object PrismGamePresets {
         } else {
             resolved.vkd3dVersion
         }
-        dxCfg.put("vkd3dVersion", effectiveVkd3dVersion)
-        if (!effectiveVkd3dVersion.equals("None", ignoreCase = true)) {
+        val shouldApplyVkd3dVersion = !isWineD3d && explicitInstalledVkd3d.isNotEmpty()
+        if (shouldApplyVkd3dVersion) {
+            dxCfg.put("vkd3dVersion", effectiveVkd3dVersion)
+        }
+        val finalVkd3dVersion = if (shouldApplyVkd3dVersion) {
+            effectiveVkd3dVersion
+        } else {
+            dxCfg.get("vkd3dVersion").ifBlank { "None" }
+        }
+        if (!isWineD3d && !finalVkd3dVersion.equals("None", ignoreCase = true)) {
             dxCfg.put("vkd3dLevel", resolved.vkd3dLevel)
         }
         dxCfg.put("ddrawrapper", resolved.ddrawWrapper)
@@ -2051,15 +2008,12 @@ object PrismGamePresets {
         if (preset.locale.isNotBlank()) {
             container.setLC_ALL(preset.locale)
         }
-        if (preset.ffmpegSoftVideo) {
+        if (preset.fixes.softVideoDecode) {
             container.setBuiltinDecoder("ffmpeg")
             container.setSoftwareDecoding(true)
         }
         if (preset.winComponents.isNotBlank()) {
             container.setWinComponents(preset.winComponents)
-        }
-        if (preset.startupSelection != null) {
-            container.setStartupSelection(preset.startupSelection)
         }
         if (resolved.extraEnvVars.isNotBlank()) {
             val env = EnvVars(container.envVars)
@@ -2081,9 +2035,9 @@ object PrismGamePresets {
         container.saveData()
         return resolved.copy(
             payload = payloadToApply,
-            driverVersion = effectiveDriverVersion.ifEmpty { resolved.driverVersion },
-            dxvkVersion = effectiveDxvkVersion.ifEmpty { resolved.dxvkVersion },
-            vkd3dVersion = effectiveVkd3dVersion
+            driverVersion = finalDriverVersion.ifEmpty { resolved.driverVersion },
+            dxvkVersion = dxCfg.get("version").trim().ifEmpty { resolved.dxvkVersion },
+            vkd3dVersion = finalVkd3dVersion
         )
     }
 
@@ -2360,7 +2314,8 @@ object PrismGamePresets {
             (qAppId != null && qAppId in p.steamAppIds) ||
                 p.titleCn.lowercase(Locale.ROOT).contains(qLower) ||
                 p.titleEn.lowercase(Locale.ROOT).contains(qLower) ||
-                p.tipCn.lowercase(Locale.ROOT).contains(qLower) ||
+                p.summaryCn.lowercase(Locale.ROOT).contains(qLower) ||
+                p.summaryEn.lowercase(Locale.ROOT).contains(qLower) ||
                 p.aliases.any { it.lowercase(Locale.ROOT).contains(qLower) || (qNorm.length >= 2 && normalizeKey(it).contains(qNorm)) } ||
                 p.searchKeywords.any { it.lowercase(Locale.ROOT).contains(qLower) || (qNorm.length >= 2 && normalizeKey(it).contains(qNorm)) } ||
                 p.exeNames.any { it.lowercase(Locale.ROOT).contains(qLower) } ||
@@ -2369,40 +2324,28 @@ object PrismGamePresets {
     }
 
     /**
-     * Parses a bundled or remote JSON preset catalog (either a top-level JSON array or `{"schemaVersion":1,"presets":[...]}`).
-     * Parses every [PrismGamePreset] and nested [ExpertTuningSpec] field losslessly; malformed individual items are skipped gracefully.
+     * Parses a bundled or remote v2 preset catalog (`{"schemaVersion":2,"presets":[...]}`).
+     * Unknown schema versions and malformed individual items are rejected cleanly.
      */
     @JvmStatic
     fun parseRemoteCatalogJson(jsonText: String?): List<PrismGamePreset> {
-        if (jsonText.isNullOrBlank()) return emptyList()
-        val trimmed = jsonText.trim()
-        val array = runCatching {
-            if (trimmed.startsWith("[")) {
-                JSONArray(trimmed)
-            } else {
-                val root = JSONObject(trimmed)
-                if (root.has("schemaVersion") && root.optInt("schemaVersion", 0) < 1) {
-                    return emptyList()
-                }
-                root.optJSONArray("presets")
-            }
-        }.getOrNull() ?: return emptyList()
+        val root = parseCatalogRoot(jsonText) ?: return emptyList()
+        val array = root.optJSONArray("presets") ?: return emptyList()
         return parsePresetArray(array)
     }
 
     @JvmStatic
     fun parseEngineBaselinesJson(jsonText: String?): List<PrismGamePreset> {
-        if (jsonText.isNullOrBlank()) return emptyList()
-        val trimmed = jsonText.trim()
-        if (!trimmed.startsWith("{")) return emptyList()
-        val array = runCatching {
-            val root = JSONObject(trimmed)
-            if (root.has("schemaVersion") && root.optInt("schemaVersion", 0) < 1) {
-                return emptyList()
-            }
-            root.optJSONArray("engineBaselines")
-        }.getOrNull() ?: return emptyList()
+        val root = parseCatalogRoot(jsonText) ?: return emptyList()
+        val array = root.optJSONArray("engineBaselines") ?: return emptyList()
         return parsePresetArray(array)
+    }
+
+    private fun parseCatalogRoot(jsonText: String?): JSONObject? {
+        if (jsonText.isNullOrBlank()) return null
+        val root = runCatching { JSONObject(jsonText.trim()) }.getOrNull() ?: return null
+        if (root.optInt("schemaVersion", -1) != SCHEMA_VERSION) return null
+        return root
     }
 
     private fun parsePresetArray(array: JSONArray): List<PrismGamePreset> {
@@ -2412,17 +2355,47 @@ object PrismGamePresets {
             val id = optSafeString(obj, "id").trim()
             val titleCn = optSafeString(obj, "titleCn").trim()
             val titleEn = optSafeString(obj, "titleEn").trim().ifEmpty { titleCn }
-            val tipCn = optSafeString(obj, "tipCn").trim()
-            val category = PresetCategory.fromId(optSafeString(obj, "category")) ?: PresetCategory.INDIE_LIGHT
-            if (id.isEmpty() || titleCn.isEmpty() || tipCn.isEmpty()) continue
+            val summaryCn = optSafeString(obj, "summaryCn").trim()
+            val category = PresetCategory.fromId(optSafeString(obj, "category")) ?: continue
+            val workload = PresetWorkload.fromId(optSafeString(obj, "workload")) ?: continue
+            val graphics = GraphicsBackend.fromId(optSafeString(obj, "graphics")) ?: continue
+            if (id.isEmpty() || titleCn.isEmpty() || summaryCn.isEmpty()) continue
 
-            val dxwrapper = optSafeString(obj, "dxwrapper", "dxvk").ifBlank { "dxvk" }
-            val defaultDxvk = if (dxwrapper.equals("wined3d", ignoreCase = true)) "" else "2.3.1"
-            val dxvkVersion = if (obj.has("dxvkVersion") && !obj.isNull("dxvkVersion")) {
-                obj.optString("dxvkVersion", defaultDxvk)
-            } else {
-                defaultDxvk
-            }
+            val dxvkProfileRaw = optSafeString(obj, "dxvkProfile").trim()
+            val dxvkProfile = if (dxvkProfileRaw.isEmpty()) DxvkProfile.MODERN
+            else DxvkProfile.fromId(dxvkProfileRaw) ?: continue
+
+            val controlStyleRaw = optSafeString(obj, "controlStyle", "gamepad").trim()
+            val controlStyle = ControlStyle.entries.firstOrNull {
+                it.id.equals(controlStyleRaw, ignoreCase = true)
+            } ?: continue
+
+            val ddrawWrapper = optSafeString(obj, "ddrawWrapper", "none").trim().ifEmpty { "none" }
+            if (ddrawWrapper !in setOf("none", "cnc-ddraw", "d7vk", "dd7to9", "nglide")) continue
+
+            val rawControlsKey = optSafeString(obj, "recommendedControlsKey").trim()
+            val controlsKey = if (rawControlsKey.isEmpty()) null
+            else normalizeControlsProfileKey(rawControlsKey) ?: continue
+
+            val fixesObj = obj.optJSONObject("fixes")
+            fun fixString(key: String): String =
+                if (fixesObj != null && fixesObj.has(key) && !fixesObj.isNull(key)) {
+                    fixesObj.optString(key, "").trim()
+                } else ""
+            fun fixBool(key: String): Boolean =
+                fixesObj?.optBoolean(key, false) ?: false
+
+            val fixes = PresetFixes(
+                hideHypervisor = fixBool("hideHypervisor"),
+                largeAddressAware = fixBool("largeAddressAware"),
+                softVideoDecode = fixBool("softVideoDecode"),
+                openglOverride = fixString("openglOverride"),
+                dllOverrides = fixString("dllOverrides"),
+                unityMonoHacks = fixBool("unityMonoHacks"),
+                midiSoundFont = fixString("midiSoundFont"),
+                wined3dOffscreenMode = fixString("wined3dOffscreenMode"),
+                box64Compat = fixBool("box64Compat")
+            )
 
             result.add(
                 PrismGamePreset(
@@ -2435,136 +2408,33 @@ object PrismGamePresets {
                     exeNames = readStringList(obj.optJSONArray("exeNames")),
                     steamAppIds = readIntList(obj.optJSONArray("steamAppIds")),
                     exeSteamAppIds = readStringIntMap(obj.optJSONObject("exeSteamAppIds")),
-                    screenSize = optSafeString(obj, "screenSize", "1280x720")
-                        .takeIf { it.matches(Regex("""\d{3,4}x\d{3,4}""")) } ?: "1280x720",
-                    displayServer = "native",
-                    renderer = when (optSafeString(obj, "renderer", "Vulkan")) {
-                        "DisplayX" -> "DisplayX"
-                        "EGL" -> "EGL"
-                        else -> "Vulkan"
-                    },
-                    dxwrapper = dxwrapper,
-                    dxvkVersion = dxvkVersion,
-                    vkd3dVersion = optSafeString(obj, "vkd3dVersion", "None").ifBlank { "None" },
-                    ddrawWrapper = optSafeString(obj, "ddrawWrapper", "none").ifBlank { "none" },
-                    fpsLimit = obj.optInt("fpsLimit", 60).coerceIn(0, 120),
-                    controlStyle = ControlStyle.fromId(optSafeString(obj, "controlStyle", "gamepad")),
-                    emulator = if (optSafeString(obj, "emulator", "FEXCore").equals("Box64", true)) "Box64" else "FEXCore",
-                    fexCorePreset = optSafeString(obj, "fexCorePreset", FEXCorePreset.INTERMEDIATE)
-                        .ifBlank { FEXCorePreset.INTERMEDIATE },
-                    box64Preset = optSafeString(obj, "box64Preset", Box64Preset.COMPATIBILITY)
-                        .ifBlank { Box64Preset.COMPATIBILITY },
-                    locale = optSafeString(obj, "locale", ""),
-                    ffmpegSoftVideo = obj.optBoolean("ffmpegSoftVideo", false),
-                    frameGenRecommended = obj.optBoolean("frameGenRecommended", false),
-                    fullscreenStretched = obj.optBoolean("fullscreenStretched", false),
-                    audioDriver = optSafeString(obj, "audioDriver", "alsa-oboe").ifBlank { "alsa-oboe" },
-                    execArgs = optSafeString(obj, "execArgs", ""),
-                    hideVm = obj.optBoolean("hideVm", false),
-                    isUnity = obj.optBoolean("isUnity", false),
-                    extraEnvVars = optSafeString(obj, "extraEnvVars", ""),
-                    winComponents = optSafeString(obj, "winComponents", ""),
-                    startupSelection = optNullableInt(obj, "startupSelection")?.toByte(),
-                    recommendedRuntimes = readStringList(obj.optJSONArray("recommendedRuntimes")),
-                    tuningArchetype = TuningArchetype.fromId(optSafeString(obj, "tuningArchetype"))
-                        ?: TuningArchetype.MODERN_DX_STRATEGY,
-                    expertTuning = parseExpertTuningSpec(obj.optJSONObject("expertTuning")),
-                    recommendedControlsKey = normalizeControlsProfileKey(optSafeString(obj, "recommendedControlsKey")),
-                    recommendedRuntimePackIds = readStringList(obj.optJSONArray("recommendedRuntimePackIds"))
+                    workload = workload,
+                    engine = optSafeString(obj, "engine", "unknown").trim().lowercase(Locale.ROOT)
+                        .ifEmpty { "unknown" },
+                    graphics = graphics,
+                    dxvkProfile = dxvkProfile,
+                    ddrawWrapper = ddrawWrapper,
+                    controlStyle = controlStyle,
+                    recommendedControlsKey = controlsKey,
+                    runtimePacks = readStringList(obj.optJSONArray("runtimePacks"))
                         .filter { it in VALID_RUNTIME_PACK_IDS },
-                    recommendedRemoteComponentNote = optSafeString(obj, "recommendedRemoteComponentNote").trim(),
-                    tipCn = tipCn,
-                    evidenceTier = EvidenceTier.fromId(optSafeString(obj, "evidenceTier")),
-                    knownFrictionNoteCn = optSafeString(obj, "knownFrictionNoteCn").trim(),
-                    knownFrictionNoteEn = optSafeString(obj, "knownFrictionNoteEn").trim(),
-                    vramTier = VramTier.entries.firstOrNull {
-                        it.name.equals(optSafeString(obj, "vramTier").trim(), ignoreCase = true)
-                    } ?: VramTier.STANDARD,
-                    cpuAffinityProfile = CpuAffinityProfile.entries.firstOrNull {
-                        it.name.equals(optSafeString(obj, "cpuAffinityProfile").trim(), ignoreCase = true)
-                    } ?: CpuAffinityProfile.ALL_CORES,
-                    preferredDxvkChain = readStringList(obj.optJSONArray("preferredDxvkChain")),
-                    preferredVkd3dChain = readStringList(obj.optJSONArray("preferredVkd3dChain")),
-                    preferProprietaryDriverFallback = obj.optBoolean("preferProprietaryDriverFallback", false)
+                    launchArgs = readStringList(obj.optJSONArray("launchArgs")),
+                    winComponents = optSafeString(obj, "winComponents").trim(),
+                    locale = optSafeString(obj, "locale").trim(),
+                    fixes = fixes,
+                    summaryCn = summaryCn,
+                    summaryEn = optSafeString(obj, "summaryEn").trim(),
+                    knownIssuesCn = optSafeString(obj, "knownIssuesCn").trim(),
+                    knownIssuesEn = optSafeString(obj, "knownIssuesEn").trim()
                 )
             )
         }
         return result
     }
 
-    private fun parseExpertTuningSpec(obj: JSONObject?): ExpertTuningSpec? {
-        if (obj == null) return null
-        return ExpertTuningSpec(
-            fexEnvOverrides = readStringMap(obj.optJSONObject("fexEnvOverrides")),
-            box64EnvOverrides = readStringMap(obj.optJSONObject("box64EnvOverrides")),
-            dxvkMaxFrameLatency = optNullableBoolean(obj, "dxvkMaxFrameLatency"),
-            dxvkConfigOverrides = readStringMap(obj.optJSONObject("dxvkConfigOverrides")),
-            vkd3dLevel = optNullableString(obj, "vkd3dLevel"),
-            vkd3dConfigOverrides = readStringList(obj.optJSONArray("vkd3dConfigOverrides")).toSet(),
-            wined3dCsmt = optNullableBoolean(obj, "wined3dCsmt"),
-            wined3dStrictShaderMath = optNullableBoolean(obj, "wined3dStrictShaderMath"),
-            wined3dRenderer = optNullableString(obj, "wined3dRenderer"),
-            wined3dOffscreenMode = optNullableString(obj, "wined3dOffscreenMode"),
-            wined3dVideoMemoryMb = optNullableInt(obj, "wined3dVideoMemoryMb"),
-            maxDeviceMemoryMb = optNullableInt(obj, "maxDeviceMemoryMb"),
-            rendererPresentMode = optNullableString(obj, "rendererPresentMode"),
-            rendererFilterMode = optNullableInt(obj, "rendererFilterMode"),
-            frameGenMode = optNullableString(obj, "frameGenMode"),
-            audioDriverOverride = optNullableString(obj, "audioDriverOverride"),
-            midiSoundFont = optNullableString(obj, "midiSoundFont"),
-            syncCpuTopology = optNullableBoolean(obj, "syncCpuTopology"),
-            inputTypeMask = optNullableInt(obj, "inputTypeMask"),
-            exclusiveXInput = optNullableBoolean(obj, "exclusiveXInput"),
-            hideCursor = optNullableBoolean(obj, "hideCursor"),
-            largeAddressAware = obj.optBoolean("largeAddressAware", false)
-        )
-    }
-
     private fun optSafeString(obj: JSONObject, key: String, fallback: String = ""): String {
         if (!obj.has(key) || obj.isNull(key)) return fallback
         return obj.optString(key, fallback)
-    }
-
-    private fun optNullableString(obj: JSONObject, key: String): String? {
-        if (!obj.has(key) || obj.isNull(key)) return null
-        return obj.optString(key, "").trim().takeIf { it.isNotEmpty() }
-    }
-
-    private fun optNullableBoolean(obj: JSONObject, key: String): Boolean? {
-        if (!obj.has(key) || obj.isNull(key)) return null
-        val v = obj.opt(key)
-        return when (v) {
-            is Boolean -> v
-            is String -> when (v.trim().lowercase(Locale.ROOT)) {
-                "true", "1" -> true
-                "false", "0" -> false
-                else -> null
-            }
-            else -> null
-        }
-    }
-
-    private fun optNullableInt(obj: JSONObject, key: String): Int? {
-        if (!obj.has(key) || obj.isNull(key)) return null
-        val v = obj.opt(key)
-        return when (v) {
-            is Number -> v.toInt()
-            is String -> v.trim().toIntOrNull()
-            else -> null
-        }
-    }
-
-    private fun readStringMap(obj: JSONObject?): Map<String, String> {
-        if (obj == null) return emptyMap()
-        val map = LinkedHashMap<String, String>(obj.length())
-        val iter = obj.keys()
-        while (iter.hasNext()) {
-            val k = iter.next().trim()
-            if (k.isEmpty() || obj.isNull(k)) continue
-            val v = obj.optString(k, "").trim()
-            if (v.isNotEmpty()) map[k] = v
-        }
-        return map
     }
 
     private fun readStringIntMap(obj: JSONObject?): Map<String, Int> {

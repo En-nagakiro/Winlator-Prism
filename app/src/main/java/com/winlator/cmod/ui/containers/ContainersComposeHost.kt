@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -547,9 +548,12 @@ private fun ContainerCard(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (activeSession) tokens.statusGreen
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                .then(
+                                    if (activeSession) {
+                                        Modifier.background(tokens.statusGreen)
+                                    } else {
+                                        Modifier.border(1.5.dp, tokens.statusGreen, CircleShape)
+                                    }
                                 )
                         )
                         Text(

@@ -67,18 +67,6 @@ internal fun ContainerGeneralSectionV2(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
-            SettingText(uiStr(R.string.name), s.name) { s.name = it }
-            SettingsDivider()
-            SettingWineRuntimeChoice(
-                uiStr(R.string.ui_wine_proton),
-                s.runtime,
-                runtimes,
-                installing,
-                installWine,
-                hint = uiStr(R.string.prism_hint_container_runtime)
-            ) { s.runtime = it }
-        }
-        SettingsCard {
             AudioDriverOptions(
                 s.audio,
                 audioEntries,
@@ -131,12 +119,6 @@ internal fun ContainerGeneralSectionV2(
                 s.fullscreen,
                 hint = uiStr(R.string.prism_hint_game_stretch)
             ) { s.fullscreen = it }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.prism_touch_direct_toggle),
-                s.simulatedTouch,
-                hint = uiStr(R.string.prism_hint_container_touch)
-            ) { s.simulatedTouch = it }
         }
         SettingsCard {
             SettingChoice(uiStr(R.string.ui_desktop_theme), s.desktopTheme, listOf("Dark", "Light")) { s.desktopTheme = it }

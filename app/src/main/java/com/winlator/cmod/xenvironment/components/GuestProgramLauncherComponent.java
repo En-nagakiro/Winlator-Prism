@@ -705,6 +705,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
         if (gpuRenderer == null) return false;
         GpuFamily family = PrismHardwareTuning.classifyGpuFamily(gpuRenderer);
         return family == GpuFamily.ADRENO_85X
+                || family == GpuFamily.ADRENO_845
                 || family == GpuFamily.ADRENO_84X
                 || family == GpuFamily.ADRENO_83X
                 || family == GpuFamily.ADRENO_825

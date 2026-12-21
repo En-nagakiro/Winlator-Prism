@@ -9,29 +9,51 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Gamepad
+import androidx.compose.material.icons.outlined.Monitor
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.expertCategoryLabel
 import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.WineRuntimeOption
-import com.winlator.cmod.ui.uiOptionLabel
 import com.winlator.cmod.ui.uiStr
 
-private val containerCategoriesV2 = listOf("General", "Video", "Compatibility", "Input", "Storage", "Environment", "Advanced")
+private data class ContainerCategoryItemV2(val id: String, val icon: ImageVector)
+
+private val containerCategoriesV2 = listOf(
+    ContainerCategoryItemV2("General", Icons.Outlined.Settings),
+    ContainerCategoryItemV2("Video", Icons.Outlined.Monitor),
+    ContainerCategoryItemV2("Compatibility", Icons.Outlined.Tune),
+    ContainerCategoryItemV2("Input", Icons.Outlined.Gamepad),
+    ContainerCategoryItemV2("Storage", Icons.Outlined.Storage),
+    ContainerCategoryItemV2("Environment", Icons.Outlined.Terminal),
+    ContainerCategoryItemV2("Advanced", Icons.Outlined.Extension)
+)
 
 @Suppress("LongParameterList")
 @Composable
@@ -86,7 +108,9 @@ internal fun ContainerExpertPaneV2(
                         )
                     }
                     items(containerCategoriesV2) { item ->
-                        ContainerNavItemV2(item, category == item, pill = false) { onCategorySelected(item) }
+                        ContainerNavItemV2(item.id, item.icon, category == item.id, pill = false) {
+                            onCategorySelected(item.id)
+                        }
                     }
                 }
             }
@@ -112,7 +136,9 @@ internal fun ContainerExpertPaneV2(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(containerCategoriesV2) { item ->
-                    ContainerNavItemV2(item, category == item, pill = true) { onCategorySelected(item) }
+                    ContainerNavItemV2(item.id, item.icon, category == item.id, pill = true) {
+                        onCategorySelected(item.id)
+                    }
                 }
             }
             LazyColumn(
@@ -133,9 +159,16 @@ internal fun ContainerExpertPaneV2(
 }
 
 @Composable
-private fun ContainerNavItemV2(label: String, selected: Boolean, pill: Boolean = true, onClick: () -> Unit) {
+private fun ContainerNavItemV2(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    pill: Boolean = true,
+    onClick: () -> Unit
+) {
     Surface(
         onClick = onClick,
+        modifier = if (pill) Modifier else Modifier.fillMaxWidth().padding(vertical = 1.dp),
         shape = if (pill) CircleShape else RoundedCornerShape(12.dp),
         color = if (selected) {
             if (pill) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
@@ -147,15 +180,20 @@ private fun ContainerNavItemV2(label: String, selected: Boolean, pill: Boolean =
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
             )
         } else null,
-        modifier = if (pill) Modifier else Modifier.fillMaxWidth().padding(vertical = 1.dp)
+        contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Text(
-            uiOptionLabel(label),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (pill) 7.dp else 10.dp),
-            style = if (pill) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (pill) 7.dp else 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(icon, null, modifier = Modifier.size(15.dp))
+            Text(
+                expertCategoryLabel(label),
+                style = if (pill) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            )
+        }
     }
 }
 

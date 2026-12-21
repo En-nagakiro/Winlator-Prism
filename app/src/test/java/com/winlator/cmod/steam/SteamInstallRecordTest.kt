@@ -3,6 +3,7 @@ package com.winlator.cmod.steam
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -27,6 +28,10 @@ class SteamInstallRecordTest {
         assertEquals(listOf("17470.json"), File(files, "steam-library").list()!!.toList())
     }
     @Test fun replacingRecordLeavesCompleteJsonAndNoTemporaryFiles() {
+        Assume.assumeFalse(
+            "File.renameTo replaces existing targets only on POSIX/Android filesystems",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        )
         val files = temporary.newFolder()
         SteamInstallRecord.write(files, 1, JSONObject().put("build", 1))
         SteamInstallRecord.write(files, 1, JSONObject().put("build", 2))

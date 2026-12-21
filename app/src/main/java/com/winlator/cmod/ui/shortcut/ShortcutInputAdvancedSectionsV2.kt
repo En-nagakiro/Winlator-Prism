@@ -70,15 +70,8 @@ internal fun ShortcutInputSectionV2(
         com.winlator.cmod.ui.inputcontrols.PrismControllerHealthCard(
             xinputDisabledInTarget = s.exclusive && !s.xinput
         )
-        SettingsCard {
-            SettingMappedChoice(
-                uiStr(R.string.ui_controls_profile),
-                s.controlsProfile,
-                profiles,
-                hint = uiStr(R.string.prism_hint_game_controls)
-            ) { s.selectControlsProfile(it) }
-            if (expertMode) {
-                SettingsDivider()
+        if (expertMode) {
+            SettingsCard {
                 SettingToggle(
                     uiStr(R.string.ui_exclusive_input),
                     s.exclusive,
@@ -102,31 +95,19 @@ internal fun ShortcutInputSectionV2(
                     s.exclusive,
                     hint = uiStr(R.string.prism_adv_hint_dinput)
                 ) { s.dinput = it; if (s.exclusive && it && s.xinput) s.xinput = false; s.saveInput() }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_hide_cursor),
+                    s.hideCursor,
+                    hint = uiStr(R.string.prism_adv_hint_hide_cursor)
+                ) { s.hideCursor = it; s.extra("hideCursor", if (it) "1" else null) }
+                SettingsDivider()
+                SettingToggle(
+                    uiStr(R.string.ui_disable_mouse),
+                    s.disableMouse,
+                    hint = uiStr(R.string.prism_adv_hint_disable_mouse)
+                ) { s.disableMouse = it; s.extra("disableMouse", if (it) "1" else null) }
             }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_relative_mouse),
-                s.relativeMouse,
-                hint = uiStr(R.string.prism_adv_hint_rel_mouse)
-            ) { s.relativeMouse = it; s.extra("enableRelativeMouse", if (it) "1" else null) }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_hide_cursor),
-                s.hideCursor,
-                hint = uiStr(R.string.prism_adv_hint_hide_cursor)
-            ) { s.hideCursor = it; s.extra("hideCursor", if (it) "1" else null) }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_disable_mouse),
-                s.disableMouse,
-                hint = uiStr(R.string.prism_adv_hint_disable_mouse)
-            ) { s.disableMouse = it; s.extra("disableMouse", if (it) "1" else null) }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_simulated_touchscreen),
-                s.simulatedTouch,
-                hint = uiStr(R.string.prism_hint_container_touch)
-            ) { s.simulatedTouch = it; s.extra("simTouchScreen", if (it) "1" else "0") }
         }
     }
 }
@@ -146,12 +127,6 @@ internal fun ShortcutEnvironmentSectionV2(s: ShortcutEditorStateV2) {
 internal fun ShortcutAdvancedSectionV2(s: ShortcutEditorStateV2) {
     val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard {
-            com.winlator.cmod.components.WindowsComponentsEntry(
-                container = s.container,
-                hint = uiStr(R.string.prism_hint_runtimes_entry)
-            )
-        }
         ExecArgumentsEditorV2(s.execArgs) {
             s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
         }
@@ -206,7 +181,8 @@ internal fun ShortcutAdvancedSectionV2(s: ShortcutEditorStateV2) {
                 s.builtinDecoder,
                 s.softwareDecoding,
                 { s.builtinDecoder = it; s.extra("builtinDecoder", it) },
-                { s.softwareDecoding = it; s.extra("softwareDecoding", if (it) "1" else "0") }
+                { s.softwareDecoding = it; s.extra("softwareDecoding", if (it) "1" else "0") },
+                showSoftwareToggle = false
             )
             SettingsCard {
                 var legacyDllsExpanded by remember { mutableStateOf(false) }

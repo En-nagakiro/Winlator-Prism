@@ -20,12 +20,13 @@
     <string name="storage_containers">容器</string>
     <string name="storage_downloads">下载与安装包</string>
     <string name="storage_cache">缓存</string>
+    <string name="storage_component_cache">组件安装包缓存</string>
     <string name="storage_backups">存档备份</string>
     <string name="storage_logs">日志</string>
     <string name="storage_system">应用与核心运行库</string>
     <string name="storage_other">其他应用数据</string>
     <string name="storage_games_help">已登记的 Steam、GOG 与 itch.io 游戏目录。卸载将移除对应游戏的全部文件。</string>
-    <string name="storage_cache_help">清理临时文件与封面缓存，不会影响游戏、组件和存档备份。缓存文件后续可自动重建或重新下载。</string>
+    <string name="storage_cache_help">清理临时文件、封面缓存与已下载的组件安装包，不会影响游戏、已安装组件和存档备份。缓存文件后续可自动重建或重新下载。</string>
     <string name="storage_containers_help">容器内的 Wine 前缀与本地安装文件；游戏平台下载的游戏会单独统计在“游戏”分类中。</string>
     <string name="storage_system_help">Winlator Prism 本体、原生动态库及基础运行环境，应用正常运行所必需。</string>
     <string name="storage_other_help">账号数据、设置项、游戏库元数据及其他持久化配置。</string>

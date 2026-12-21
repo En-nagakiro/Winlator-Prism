@@ -4,6 +4,7 @@ import org.apache.commons.compress.archivers.tar.*
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +28,10 @@ class StorageBackupTest {
         out.toByteArray()
     }
     @Test fun preservesComponentBytesExecutablePermissionsAndRelativeLinks() {
+        Assume.assumeFalse(
+            "POSIX executable permissions are not supported by Windows filesystems",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        )
         val source = Files.createTempDirectory("ludashi-backup").toFile()
         val stage = Files.createTempDirectory("ludashi-restore").toFile()
         try {

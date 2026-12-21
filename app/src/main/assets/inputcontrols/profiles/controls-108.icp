@@ -2,7 +2,7 @@
   "id": 108,
   "profileKey": "twinstick_shooter",
   "layoutVersion": 2,
-  "builtinVersion": 4,
+  "builtinVersion": 5,
   "userModified": false,
   "drawerToggleX": 0.5,
   "drawerToggleY": 0.068,
@@ -55,18 +55,18 @@
       "type": "BUTTON",
       "shape": "CIRCLE",
       "bindings": [
-        "GAMEPAD_BUTTON_R2",
+        "GAMEPAD_BUTTON_L2",
         "NONE",
         "NONE",
         "NONE"
       ],
       "scale": 0.95,
-      "x": 0.93,
-      "y": 0.39,
+      "x": 0.685,
+      "y": 0.38,
       "anchor": "right",
       "tier": "secondary",
       "toggleSwitch": false,
-      "text": "RT",
+      "text": "LT",
       "iconId": 0
     },
     {
@@ -79,12 +79,48 @@
         "NONE"
       ],
       "scale": 0.95,
-      "x": 0.835,
-      "y": 0.41,
+      "x": 0.77,
+      "y": 0.38,
       "anchor": "right",
       "tier": "secondary",
       "toggleSwitch": false,
       "text": "LB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.855,
+      "y": 0.38,
+      "anchor": "right",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "RB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.94,
+      "y": 0.38,
+      "anchor": "right",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "RT",
       "iconId": 0
     },
     {
@@ -96,11 +132,11 @@
         "NONE",
         "NONE"
       ],
-      "scale": 0.78,
-      "x": 0.46,
+      "scale": 1.0,
+      "x": 0.365,
       "y": 0.842,
       "anchor": "center",
-      "tier": "utility",
+      "tier": "secondary",
       "toggleSwitch": false,
       "text": "A",
       "iconId": 0
@@ -114,13 +150,49 @@
         "NONE",
         "NONE"
       ],
-      "scale": 0.78,
-      "x": 0.54,
+      "scale": 1.0,
+      "x": 0.455,
       "y": 0.842,
       "anchor": "center",
-      "tier": "utility",
+      "tier": "secondary",
       "toggleSwitch": false,
       "text": "B",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_X",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.0,
+      "x": 0.545,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "X",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_Y",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.0,
+      "x": 0.635,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "Y",
       "iconId": 0
     },
     {
@@ -139,6 +211,44 @@
       "tier": "utility",
       "toggleSwitch": false,
       "text": "",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L3",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.215,
+      "y": 0.225,
+      "anchor": "left",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "L3",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R3",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.305,
+      "y": 0.225,
+      "anchor": "left",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "R3",
       "iconId": 0,
       "inDrawer": true
     },

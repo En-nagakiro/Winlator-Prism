@@ -29,7 +29,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,8 +67,7 @@ import java.io.File
 @Composable
 internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () -> Unit) {
     val context = fragment.requireContext()
-    var stateReloadVersion by remember { mutableIntStateOf(0) }
-    val state = remember(shortcut.file.path, stateReloadVersion) {
+    val state = remember(shortcut.file.path) {
         OpenGLDriverDefaults.initialize(context, shortcut.container)
         OpenGLDriverDefaults.migrateAutomaticMesaOverride(shortcut)
         ShortcutEditorStateV2(shortcut)
@@ -113,15 +111,15 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     val localeConfig = androidx.compose.ui.platform.LocalConfiguration.current
     val fexPresets = remember(localeConfig) { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember(localeConfig) { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
-    val profiles = remember(stateReloadVersion) {
+    val profiles = remember {
         linkedMapOf("0" to "None").apply {
             InputControlsManager(context).getProfiles(true).forEach { put(it.id.toString(), it.name) }
         }
     }
-    val initialCatalog = remember(state.arm64, state.revision, stateReloadVersion) {
+    val initialCatalog = remember(state.arm64, state.revision) {
         buildLocalSettingsCatalog(context, state.arm64)
     }
-    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision, stateReloadVersion) {
+    val baseCatalog by produceState(initialValue = initialCatalog, state.arm64, state.revision) {
         value = initialCatalog
         value = loadSettingsCatalog(context, state.arm64)
     }
@@ -290,17 +288,12 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                         s = state,
                         screenEntries = screenEntries,
                         profiles = profiles,
+                        containers = containers,
+                        environmentLabel = ::environmentLabel,
+                        changeContainer = ::changeContainer,
+                        createContainer = ::createContainer,
+                        enterContainer = ::enterContainer,
                         context = context,
-                        onOpenPresets = {
-                            val hostActivity = fragment.activity ?: return@PrismShortcutPrimaryBodyV2
-                            com.winlator.cmod.ui.report.PrismPresetCatalogHost.showForShortcut(
-                                hostActivity,
-                                shortcut
-                            ) {
-                                stateReloadVersion++
-                                if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
-                            }
-                        },
                         onOpenExpert = { showExpertSettings = true }
                     )
                 }

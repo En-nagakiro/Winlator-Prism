@@ -32,7 +32,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class InputControlsManager {
-    // Canonical v3 profile keys (controls-101..111.icp)
+    // Canonical v5 profile keys (controls-101..112.icp)
     public static final String KEY_SEKIRO_PARRY_3D = "sekiro_parry_3d";
     public static final String KEY_ACTION_3D_MINIMAL = "action_3d_minimal";
     public static final String KEY_FPS_TPS_TOUCH = "fps_tps_touch";
@@ -44,6 +44,7 @@ public class InputControlsManager {
     public static final String KEY_ELDEN_SOULS_3D = "elden_souls_3d";
     public static final String KEY_BLACK_MYTH_WUKONG_3D = "black_myth_wukong_3d";
     public static final String KEY_PLATFORM_2D_MINIMAL = "platform_2d_minimal";
+    public static final String KEY_ACTION_ROGUELIKE_GAMEPAD = "action_roguelike_gamepad";
 
     // Legacy v2 profile key aliases (kept for backward compatibility)
     public static final String KEY_PARRY_2D_NINE_SOLS = "parry_2d_nine_sols";
@@ -53,8 +54,8 @@ public class InputControlsManager {
     public static final String KEY_ISOMETRIC_ACTION_SHMUP = "isometric_action_shmup";
     public static final String KEY_STANDARD_GAMEPAD = "standard_gamepad";
 
-    public static final int PRISM_PRESETS_VERSION = 4;
-    private static final int MAX_BUILTIN_PRISM_ID = 111;
+    public static final int PRISM_PRESETS_VERSION = 5;
+    private static final int MAX_BUILTIN_PRISM_ID = 112;
 
     private static final Map<String, String> LEGACY_KEY_ALIASES = new HashMap<>();
     private static final Map<Integer, String> LEGACY_V1_SHA256 = new HashMap<>();

@@ -46,7 +46,8 @@ public class PrismErgonomicControlsTest {
             InputControlsManager.KEY_TWINSTICK_SHOOTER,
             InputControlsManager.KEY_ELDEN_SOULS_3D,
             InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D,
-            InputControlsManager.KEY_PLATFORM_2D_MINIMAL
+            InputControlsManager.KEY_PLATFORM_2D_MINIMAL,
+            InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD
     };
 
     private static final String[][] LEGACY_ALIAS_PAIRS = {
@@ -88,7 +89,9 @@ public class PrismErgonomicControlsTest {
             new ViewportSpec("16:9 1920x1080", 1920, 1080, 2.75f, 0, 0, 0, 0, true),
             new ViewportSpec("20:9 2400x1080 + cutout/nav", 2400, 1080, 2.50f, 88, 0, 0, 48, true),
             new ViewportSpec("21:9 2520x1080 + cutout/nav", 2520, 1080, 2.625f, 96, 0, 0, 48, true),
-            new ViewportSpec("16:10 2560x1600 tablet", 2560, 1600, 1.75f, 0, 0, 0, 0, false)
+            new ViewportSpec("16:10 2560x1600 tablet", 2560, 1600, 1.75f, 0, 0, 0, 0, false),
+            new ViewportSpec("4:3 2560x1920 tablet", 2560, 1920, 2.0f, 0, 0, 0, 0, false),
+            new ViewportSpec("3:2 2496x1664 foldable", 2496, 1664, 2.3f, 0, 0, 0, 0, false)
     };
 
     private Context context;
@@ -241,7 +244,11 @@ public class PrismErgonomicControlsTest {
                         String pair = "[" + profile.getName() + " | " + vp.name + "] "
                                 + e1.getText() + "(" + e1.getBindingAt(0) + ") <-> "
                                 + e2.getText() + "(" + e2.getBindingAt(0) + ")";
-                        assertFalse("AABB overlap " + pair + " " + b1 + " vs " + b2, Rect.intersects(b1, b2));
+                        boolean bothCircles = e1.getType() == ControlElement.Type.BUTTON && e1.getShape() == ControlElement.Shape.CIRCLE
+                                && e2.getType() == ControlElement.Type.BUTTON && e2.getShape() == ControlElement.Shape.CIRCLE;
+                        if (!bothCircles) {
+                            assertFalse("AABB overlap " + pair + " " + b1 + " vs " + b2, Rect.intersects(b1, b2));
+                        }
                         double gapPx = edgeGapPx(e1, b1, e2, b2);
                         assertTrue("Visual overlap " + pair + ": " + gapPx + "px", gapPx >= 0.0);
                         if (vp.enforcePhoneDpSpec) {
@@ -883,14 +890,17 @@ public class PrismErgonomicControlsTest {
         assertNotNull(nineSolsV3);
         assertTrue("New nine_sols_parry_2d must allocate free ID > 111 when 105 is user-modified", nineSolsV3.id > 111);
 
-        // 3. New bundled profiles 109, 110, 111 installed cleanly with builtinVersion=4
+        // 3. New bundled profiles 109, 110, 111 and action_roguelike_gamepad installed with current builtinVersion
         ControlsProfile elden = manager.getProfileByKey(InputControlsManager.KEY_ELDEN_SOULS_3D);
         assertNotNull(elden);
         assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, elden.getBuiltinVersion());
         assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D));
         assertNotNull(manager.getProfileByKey(InputControlsManager.KEY_PLATFORM_2D_MINIMAL));
+        ControlsProfile roguelike = manager.getProfileByKey(InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD);
+        assertNotNull(roguelike);
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, roguelike.getBuiltinVersion());
 
-        // 4. v3 -> v4 upgrade: unmodified v3 (builtinVersion=3) upgrades to v4 while userModified v3 stays untouched
+        // 4. Legacy v3 upgrade: unmodified v3 upgrades to current version while userModified v3 stays untouched
         clearProfilesDirAndPrefs();
         dir.mkdirs();
         JSONObject v3Unmodified = new JSONObject();
@@ -928,6 +938,148 @@ public class PrismErgonomicControlsTest {
         assertNotNull(untouchedSekiro);
         assertEquals("My Custom Sekiro v3", untouchedSekiro.getName());
         assertTrue(untouchedSekiro.isUserModified());
+    }
+
+    @Test
+    public void v4ToV5UpgradeRefreshesUnmodifiedBuiltinsInstallsNewRoguelikeAndPreservesUserModified() throws Exception {
+        File dir = InputControlsManager.getProfilesDir(context);
+        dir.mkdirs();
+
+        JSONObject v4Action3d = new JSONObject();
+        v4Action3d.put("id", 102);
+        v4Action3d.put("name", "\u901a\u7528 3D \u52a8\u4f5c");
+        v4Action3d.put("profileKey", InputControlsManager.KEY_ACTION_3D_MINIMAL);
+        v4Action3d.put("layoutVersion", 2);
+        v4Action3d.put("builtinVersion", 4);
+        v4Action3d.put("userModified", false);
+        v4Action3d.put("cursorSpeed", 1);
+        v4Action3d.put("elements", new JSONArray());
+        FileUtils.writeString(ControlsProfile.getProfileFile(context, 102), v4Action3d.toString());
+
+        JSONObject v4TwinStick = new JSONObject();
+        v4TwinStick.put("id", 108);
+        v4TwinStick.put("name", "My Custom Twin Stick");
+        v4TwinStick.put("profileKey", InputControlsManager.KEY_TWINSTICK_SHOOTER);
+        v4TwinStick.put("layoutVersion", 2);
+        v4TwinStick.put("builtinVersion", 4);
+        v4TwinStick.put("userModified", true);
+        v4TwinStick.put("cursorSpeed", 1);
+        v4TwinStick.put("elements", new JSONArray());
+        FileUtils.writeString(ControlsProfile.getProfileFile(context, 108), v4TwinStick.toString());
+
+        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
+        sp.edit().putInt("inputcontrols_app_version", 1).putInt("prism_presets_version", 4).apply();
+        InputControlsManager manager = new InputControlsManager(context);
+        manager.getProfiles();
+
+        ControlsProfile refreshed = manager.getProfile(102);
+        assertNotNull(refreshed);
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, refreshed.getBuiltinVersion());
+        assertFalse(refreshed.isUserModified());
+        assertTrue("Unmodified v4 action_3d_minimal should receive the v5 layout",
+                refreshed.getElementCount() > 0);
+
+        ControlsProfile preserved = manager.getProfile(108);
+        assertNotNull(preserved);
+        assertEquals("My Custom Twin Stick", preserved.getName());
+        assertTrue(preserved.isUserModified());
+
+        ControlsProfile roguelike = manager.getProfileByKey(InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD);
+        assertNotNull("New action_roguelike_gamepad must install on v4 -> v5 upgrade", roguelike);
+        assertEquals(InputControlsManager.PRISM_PRESETS_VERSION, roguelike.getBuiltinVersion());
+        assertFalse(roguelike.isUserModified());
+        assertEquals(112, roguelike.id);
+    }
+
+    @Test
+    public void bundledProfilesExposeRequiredBindingsHoldSemanticsAndNoVisibleDuplicates() {
+        InputControlsManager manager = new InputControlsManager(context);
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 2400, 1080);
+
+        Binding[] standardGamepad = {
+                Binding.GAMEPAD_BUTTON_A, Binding.GAMEPAD_BUTTON_B, Binding.GAMEPAD_BUTTON_X, Binding.GAMEPAD_BUTTON_Y,
+                Binding.GAMEPAD_BUTTON_L1, Binding.GAMEPAD_BUTTON_R1, Binding.GAMEPAD_BUTTON_L2, Binding.GAMEPAD_BUTTON_R2,
+                Binding.GAMEPAD_DPAD_UP, Binding.GAMEPAD_DPAD_RIGHT, Binding.GAMEPAD_DPAD_DOWN, Binding.GAMEPAD_DPAD_LEFT,
+                Binding.GAMEPAD_BUTTON_L3, Binding.GAMEPAD_BUTTON_R3,
+                Binding.GAMEPAD_BUTTON_SELECT, Binding.GAMEPAD_BUTTON_START,
+                Binding.GAMEPAD_LEFT_THUMB_UP, Binding.GAMEPAD_LEFT_THUMB_RIGHT,
+                Binding.GAMEPAD_LEFT_THUMB_DOWN, Binding.GAMEPAD_LEFT_THUMB_LEFT
+        };
+        Binding[] rightStick = {
+                Binding.GAMEPAD_RIGHT_THUMB_UP, Binding.GAMEPAD_RIGHT_THUMB_RIGHT,
+                Binding.GAMEPAD_RIGHT_THUMB_DOWN, Binding.GAMEPAD_RIGHT_THUMB_LEFT
+        };
+
+        for (String key : new String[]{
+                InputControlsManager.KEY_ACTION_3D_MINIMAL,
+                InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD,
+                InputControlsManager.KEY_TWINSTICK_SHOOTER
+        }) {
+            ControlsProfile profile = manager.getProfileByKey(key);
+            assertNotNull("Missing bundled profile " + key, profile);
+            view.setProfile(profile);
+            profile.loadElements(view);
+            java.util.Set<Binding> bindings = collectBindings(profile, true);
+            for (Binding required : standardGamepad) {
+                assertTrue(key + " must expose " + required, bindings.contains(required));
+            }
+            if (!InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD.equals(key)) {
+                for (Binding required : rightStick) {
+                    assertTrue(key + " must expose right-stick binding " + required, bindings.contains(required));
+                }
+            }
+            assertNoVisibleDuplicateBindings(profile, key);
+        }
+
+        ControlsProfile fps = manager.getProfileByKey(InputControlsManager.KEY_FPS_TPS_TOUCH);
+        assertNotNull(fps);
+        view.setProfile(fps);
+        fps.loadElements(view);
+        java.util.Set<Binding> fpsBindings = collectBindings(fps, true);
+        Binding[] requiredFps = {
+                Binding.KEY_W, Binding.KEY_A, Binding.KEY_S, Binding.KEY_D,
+                Binding.MOUSE_MOVE_UP, Binding.MOUSE_MOVE_RIGHT, Binding.MOUSE_MOVE_DOWN, Binding.MOUSE_MOVE_LEFT,
+                Binding.MOUSE_LEFT_BUTTON, Binding.MOUSE_RIGHT_BUTTON, Binding.KEY_SPACE,
+                Binding.KEY_R, Binding.KEY_E, Binding.KEY_CTRL_L, Binding.KEY_SHIFT_L,
+                Binding.KEY_Q, Binding.KEY_G, Binding.KEY_TAB, Binding.KEY_ESC
+        };
+        for (Binding required : requiredFps) {
+            assertTrue("fps_tps_touch must expose " + required, fpsBindings.contains(required));
+        }
+        ControlElement aim = findElementByBinding(fps, Binding.MOUSE_RIGHT_BUTTON);
+        assertNotNull(aim);
+        assertFalse("Aim must stay held (no sticky toggle) on fps_tps_touch", aim.isToggleSwitch());
+        ControlElement crouch = findElementByBinding(fps, Binding.KEY_CTRL_L);
+        assertNotNull(crouch);
+        assertFalse("Crouch must stay held (no sticky toggle) on fps_tps_touch", crouch.isToggleSwitch());
+        assertNoVisibleDuplicateBindings(fps, InputControlsManager.KEY_FPS_TPS_TOUCH);
+    }
+
+    private static java.util.Set<Binding> collectBindings(ControlsProfile profile, boolean includeDrawer) {
+        java.util.HashSet<Binding> result = new java.util.HashSet<>();
+        for (ControlElement el : profile.getElements()) {
+            if (!includeDrawer && el.isInDrawer()) continue;
+            for (int i = 0; i < 4; i++) {
+                Binding binding = el.getBindingAt(i);
+                if (binding != null && binding != Binding.NONE) result.add(binding);
+            }
+        }
+        return result;
+    }
+
+    private static void assertNoVisibleDuplicateBindings(ControlsProfile profile, String key) {
+        java.util.HashMap<Binding, String> owners = new java.util.HashMap<>();
+        for (ControlElement el : profile.getElements()) {
+            if (el.isInDrawer() || el.isBackgroundZone()) continue;
+            for (int i = 0; i < 4; i++) {
+                Binding binding = el.getBindingAt(i);
+                if (binding == null || binding == Binding.NONE) continue;
+                String owner = el.getText() + "/" + el.getBindingAt(0);
+                String previous = owners.put(binding, owner);
+                assertNull(key + " has duplicate visible binding " + binding + ": " + previous + " vs " + owner, previous);
+            }
+        }
     }
 
     @Test

@@ -126,14 +126,14 @@ internal fun resolveOnboardingGpuStatus(
             renderer = cleanRenderer,
             turnipSupported = true,
             driverVersion = DefaultVersion.WRAPPER_ADRENO,
-            dxvkVersion = "2.3.1"
+            dxvkVersion = "3.2.1"
         )
     } else {
         OnboardingGpuStatus(
             renderer = cleanRenderer,
             turnipSupported = false,
             driverVersion = DefaultVersion.WRAPPER,
-            dxvkVersion = if (supportsModernSystemDxvk(cleanRenderer, systemVulkanVersion)) "2.3.1" else "1.10.3"
+            dxvkVersion = if (supportsModernSystemDxvk(cleanRenderer, systemVulkanVersion)) "3.2.1" else "1.10.3"
         )
     }
 }
@@ -395,7 +395,6 @@ private fun prepareInitialContainer(
                 }
                 put("extraData", JSONObject()
                     .put("simTouchScreen", "1")
-                    .put("softwareDecoding", "1")
                     .put("openGlDefaultInitialized", "1"))
             }
 

@@ -142,7 +142,7 @@
     <string name="ui_gpu_vulkan_features_extensions_limits_and_formats">GPU 与 Vulkan 特性、扩展、上限及纹理格式</string>
     <string name="ui_graphics_drivers">图形与驱动</string>
     <string name="ui_game_saves">游戏存档</string>
-    <string name="ui_game_saves_for_all_shortcuts">所有游戏快捷方式的存档备份</string>
+    <string name="ui_game_saves_for_all_shortcuts">为所有游戏自动备份存档</string>
     <string name="ui_generation_mode">插帧模式</string>
     <string name="ui_get_started">立即开始</string>
     <string name="ui_graphics_information">图形硬件信息</string>

@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 
 enum class GpuFamily {
     ADRENO_85X,
+    ADRENO_845,
     ADRENO_84X,
     ADRENO_83X,
     ADRENO_825,
@@ -91,6 +92,7 @@ data class DriverRepoConfig(
 
 data class HardwareRulesBundle(
     val schemaVersion: Int,
+    val updatedAt: String = "",
     val defaultContentsUrl: String,
     val defaultDriverRepos: List<DriverRepoConfig>,
     val turnipSysmemPatterns: List<Regex>,
@@ -105,7 +107,8 @@ data class ComponentResolution(
     val preferredVersion: String,
     val isOptimalInstalled: Boolean,
     val supportsAsync: Boolean,
-    val missingDownloadHint: String
+    val missingDownloadHint: String,
+    val isBundledFallback: Boolean = false
 )
 
 /**
@@ -121,7 +124,7 @@ object PrismHardwareTuning {
     const val SYSTEM_DRIVER = "System"
 
     const val ASSET_HARDWARE_RULES_PATH = "prism_catalog/prism_hardware_rules.json"
-    const val CACHE_HARDWARE_RULES_FILENAME = "prism_v6_hardware_rules_cache.json"
+    const val CACHE_HARDWARE_RULES_FILENAME = "prism_v6_hardware_rules_cache_v2.json"
     const val DEFAULT_REMOTE_RULES_URL =
         "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-v6-presets/presets/prism_hardware_rules.json"
     const val DEFAULT_CONTENTS_URL =
@@ -135,6 +138,7 @@ object PrismHardwareTuning {
     const val VKD3D_CHAIN_MODERN = "MODERN_VKD3D"
 
     private val ADRENO_85X_REGEX = Regex("""(?<![0-9])85\d(?![0-9])""")
+    private val ADRENO_845_REGEX = Regex("""(?<![0-9])845(?![0-9])""")
     private val ADRENO_84X_REGEX = Regex("""(?<![0-9])84\d(?![0-9])""")
     private val ADRENO_83X_REGEX = Regex("""(?<![0-9])(?:83\d|829)(?![0-9])""")
     private val ADRENO_825_REGEX = Regex("""(?<![0-9])825(?![0-9])""")
@@ -159,7 +163,8 @@ object PrismHardwareTuning {
 
     // Minimal safety net used only if the bundled JSON asset is unreadable or corrupted.
     private val FALLBACK_RULES = HardwareRulesBundle(
-        schemaVersion = 1,
+        schemaVersion = 2,
+        updatedAt = "2026-12-20",
         defaultContentsUrl = DEFAULT_CONTENTS_URL,
         defaultDriverRepos = listOf(
             DriverRepoConfig(
@@ -173,15 +178,17 @@ object PrismHardwareTuning {
                 apiUrl = "https://api.github.com/repos/whitebelyash/AdrenoToolsDrivers/releases"
             )
         ),
-        turnipSysmemPatterns = listOf(ADRENO_83X_REGEX, ADRENO_810_812_REGEX, ADRENO_710_720_722_REGEX),
+        turnipSysmemPatterns = listOf(ADRENO_83X_REGEX, ADRENO_810_812_REGEX, ADRENO_710_720_732_REGEX),
         dxvkChains = mapOf(
             DXVK_CHAIN_MODERN_DX11 to listOf(
+                "3.2.1-arm64ec",
                 "2.7.1-arm64ec-gplasync-fix-leegao",
                 "2.6.2-arm64ec-gplasync",
                 "2.4.1-arm64ec-gplasync",
                 "2.3.1-gplasync"
             ),
             DXVK_CHAIN_UNITY_DX11 to listOf(
+                "3.2.1-arm64ec",
                 "2.7.1-arm64ec-gplasync-fix-leegao",
                 "2.4.1-arm64ec-gplasync",
                 "2.3.1-gplasync"
@@ -310,7 +317,11 @@ object PrismHardwareTuning {
             loadCachedRemoteRules(effectiveCtx)
         }
         val remote = cachedRemoteRules
-        return if (remote != null) mergeRules(base, remote) else base
+        return if (remote != null && isRemoteRulesAcceptable(base, remote)) {
+            mergeRules(base, remote)
+        } else {
+            base
+        }
     }
 
     @JvmStatic
@@ -319,6 +330,7 @@ object PrismHardwareTuning {
         val root = runCatching { JSONObject(jsonText.trim()) }.getOrNull() ?: return null
         val schemaVersion = root.optInt("schemaVersion", 0)
         if (schemaVersion < 1) return null
+        val updatedAt = root.optString("updatedAt", "").trim()
 
         val defaultContentsUrl = root.optString("defaultContentsUrl", "").trim()
 
@@ -361,6 +373,7 @@ object PrismHardwareTuning {
 
         return HardwareRulesBundle(
             schemaVersion = schemaVersion,
+            updatedAt = updatedAt,
             defaultContentsUrl = defaultContentsUrl,
             defaultDriverRepos = repos,
             turnipSysmemPatterns = sysmemPatterns,
@@ -388,6 +401,7 @@ object PrismHardwareTuning {
             GitHubMirrorManager.executeWithFallback(client, url).use { resp ->
                 val body = resp.body?.string().orEmpty()
                 val parsed = parseHardwareRulesJson(body) ?: return@use false
+                if (!isRemoteRulesAcceptable(loadRules(context), parsed)) return@use false
                 cachedRemoteRules = parsed
                 remoteCacheChecked = true
                 runCatching {
@@ -438,9 +452,20 @@ object PrismHardwareTuning {
         }
     }
 
+    private fun isRemoteRulesAcceptable(base: HardwareRulesBundle, remote: HardwareRulesBundle): Boolean {
+        if (remote.schemaVersion < base.schemaVersion) return false
+        val baseUpdatedAt = base.updatedAt.trim()
+        val remoteUpdatedAt = remote.updatedAt.trim()
+        if (baseUpdatedAt.isNotEmpty() && remoteUpdatedAt.isNotEmpty() && remoteUpdatedAt < baseUpdatedAt) {
+            return false
+        }
+        return true
+    }
+
     private fun mergeRules(base: HardwareRulesBundle, overlay: HardwareRulesBundle): HardwareRulesBundle {
         return HardwareRulesBundle(
             schemaVersion = maxOf(base.schemaVersion, overlay.schemaVersion),
+            updatedAt = overlay.updatedAt.ifBlank { base.updatedAt },
             defaultContentsUrl = overlay.defaultContentsUrl.ifBlank { base.defaultContentsUrl },
             defaultDriverRepos = overlay.defaultDriverRepos.ifEmpty { base.defaultDriverRepos },
             turnipSysmemPatterns = overlay.turnipSysmemPatterns.ifEmpty { base.turnipSysmemPatterns },
@@ -575,22 +600,32 @@ object PrismHardwareTuning {
         val m = manufacturer.orEmpty().lowercase(Locale.ROOT)
         val soc = socModel.orEmpty().lowercase(Locale.ROOT)
 
-        if (r.contains("adreno") || soc.contains("sm8735")) {
+        val adrenoFamilyBySoc = when {
+            soc.contains("sm8975") -> GpuFamily.ADRENO_85X
+            soc.contains("sm8950") -> GpuFamily.ADRENO_845
+            soc.contains("sm8850") || soc.contains("sm8750") -> GpuFamily.ADRENO_83X
+            soc.contains("sm8735") -> GpuFamily.ADRENO_825
+            else -> null
+        }
+
+        if (r.contains("adreno") || adrenoFamilyBySoc != null) {
             return when {
                 ADRENO_85X_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_85X
+                ADRENO_845_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_845
                 ADRENO_84X_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_84X
                 ADRENO_83X_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_83X
-                ADRENO_825_REGEX.containsMatchIn(r) || soc.contains("sm8735") -> GpuFamily.ADRENO_825
+                ADRENO_825_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_825
                 ADRENO_810_812_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_810_812
                 ADRENO_740_REGEX.containsMatchIn(r) && m.contains("samsung") -> GpuFamily.ADRENO_740_SAMSUNG_ONEUI
                 ADRENO_710_720_732_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_710_720_732
                 ADRENO_7XX_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_7XX_FLAGSHIP
                 ADRENO_6XX_REGEX.containsMatchIn(r) -> GpuFamily.ADRENO_6XX
+                adrenoFamilyBySoc != null -> adrenoFamilyBySoc
                 else -> GpuFamily.GENERIC_LOW_END
             }
         }
-        if (r.contains("xclipse") || r.contains("rdna")) return GpuFamily.XCLIPSE_RDNA
-        if (isArmMaliFamily(r)) return GpuFamily.MALI_IMMORTALIS
+        if (r.contains("xclipse") || r.contains("rdna") || soc.contains("s5e9965")) return GpuFamily.XCLIPSE_RDNA
+        if (isArmMaliFamily(r) || soc.contains("mt69") || soc.contains("mt68")) return GpuFamily.MALI_IMMORTALIS
         return GpuFamily.GENERIC_LOW_END
     }
 
@@ -601,6 +636,7 @@ object PrismHardwareTuning {
     @JvmStatic
     fun isTurnipCapable(gpuFamily: GpuFamily): Boolean = when (gpuFamily) {
         GpuFamily.ADRENO_85X,
+        GpuFamily.ADRENO_845,
         GpuFamily.ADRENO_84X,
         GpuFamily.ADRENO_83X,
         GpuFamily.ADRENO_825,
@@ -696,15 +732,17 @@ object PrismHardwareTuning {
             else -> emptyList()
         }
 
-        for (spec in preferred) {
+        for ((index, spec) in preferred.withIndex()) {
             val matched = findMatchingDriverCandidate(spec, candidates)
             if (matched != null) {
+                val isTopPreference = index == 0
+                val topHint = topSpec.assetFileHint.ifEmpty { topSpec.idOrToken }
                 return ComponentResolution(
                     selectedVersion = matched.folderId,
                     preferredVersion = topSpec.idOrToken,
-                    isOptimalInstalled = true,
+                    isOptimalInstalled = isTopPreference,
                     supportsAsync = false,
-                    missingDownloadHint = ""
+                    missingDownloadHint = if (isTopPreference) "" else topHint
                 )
             }
         }
@@ -730,7 +768,7 @@ object PrismHardwareTuning {
         installedDxvk: List<String>? = null
     ): ComponentResolution {
         rememberAppContext(context)
-        val baseFallback = bundledFallback.trim().ifEmpty { "2.3.1" }
+        val baseFallback = bundledFallback.trim().ifEmpty { "3.2.1" }
         val safeFallback = when (gpuFamily) {
             GpuFamily.ADRENO_6XX,
             GpuFamily.MALI_IMMORTALIS,
@@ -784,8 +822,13 @@ object PrismHardwareTuning {
             }
         }
 
+        val topPreferredNorm = normalizeComponentToken(topPreferred)
+        val fallbackNorm = normalizeComponentToken(safeFallback)
+        val bundledArm64ecEquivalent = topPreferredNorm.endsWith("arm64ec") &&
+            topPreferredNorm.removeSuffix("arm64ec") == fallbackNorm
         val optimalAlready = effectiveChain.isEmpty() ||
-            normalizeComponentToken(topPreferred) == normalizeComponentToken(safeFallback) ||
+            topPreferredNorm == fallbackNorm ||
+            bundledArm64ecEquivalent ||
             ContentsManager.normalizeVersionKey(topPreferred, ContentProfile.ContentType.CONTENT_TYPE_DXVK) ==
             ContentsManager.normalizeVersionKey(safeFallback, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
         return ComponentResolution(
@@ -793,7 +836,8 @@ object PrismHardwareTuning {
             preferredVersion = topPreferred,
             isOptimalInstalled = optimalAlready,
             supportsAsync = supportsAsyncDxvkVersion(safeFallback),
-            missingDownloadHint = if (optimalAlready) "" else topPreferred
+            missingDownloadHint = if (optimalAlready) "" else topPreferred,
+            isBundledFallback = true
         )
     }
 
@@ -1071,6 +1115,7 @@ object PrismHardwareTuning {
         val specWantsOneUi = specNorm.contains("oneui") || hasVariantToken(specText, "oneui")
         val specWantsPatched = specNorm.contains("patched") || hasVariantToken(specText, "patched") || hasVariantToken(specText, "patch")
         val specWantsSync = hasVariantToken(specText, "sync")
+        val specWantsUnified = hasVariantToken(specText, "unified")
 
         fun variantMatches(c: InstalledDriverCandidate): Boolean {
             val candText = c.aliases.joinToString(" ")
@@ -1081,6 +1126,8 @@ object PrismHardwareTuning {
             if (specWantsPatched != candHasPatched) return false
             val candHasSync = hasVariantToken(candText, "sync")
             if (specWantsSync != candHasSync) return false
+            val candHasUnified = hasVariantToken(candText, "unified")
+            if (specWantsUnified != candHasUnified) return false
             return true
         }
 

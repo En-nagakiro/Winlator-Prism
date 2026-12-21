@@ -105,12 +105,6 @@ internal fun ContainerEnvironmentSectionV2(s: ContainerEditorStateV2) {
 internal fun ContainerAdvancedSectionV2(s: ContainerEditorStateV2) {
     val expertMode = rememberExpertModeEnabled()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard {
-            com.winlator.cmod.components.WindowsComponentsEntry(
-                container = s.editing,
-                hint = uiStr(R.string.prism_hint_runtimes_entry)
-            )
-        }
         if (expertMode) {
             SettingsCard {
                 val startupEntries = listOf(
@@ -222,6 +216,11 @@ internal fun ContainerAdvancedSectionV2(s: ContainerEditorStateV2) {
                     }
                 }
             }
+        } else {
+            SettingHintCaption(
+                uiStr(R.string.prism_expert_section_requires_expert),
+                Modifier.padding(horizontal = 4.dp)
+            )
         }
     }
 }

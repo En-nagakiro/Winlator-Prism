@@ -1,0 +1,273 @@
+{
+  "id": 112,
+  "profileKey": "action_roguelike_gamepad",
+  "layoutVersion": 2,
+  "builtinVersion": 5,
+  "userModified": false,
+  "drawerToggleX": 0.5,
+  "drawerToggleY": 0.068,
+  "name": "动作肉鸽 / 俯视动作",
+  "cursorSpeed": 1.0,
+  "elements": [
+    {
+      "type": "DYNAMIC_STICK",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_LEFT_THUMB_UP",
+        "GAMEPAD_LEFT_THUMB_RIGHT",
+        "GAMEPAD_LEFT_THUMB_DOWN",
+        "GAMEPAD_LEFT_THUMB_LEFT"
+      ],
+      "scale": 1.0,
+      "deadZone": 0.12,
+      "areaWidthRatio": 0.46,
+      "areaHeightRatio": 0.78,
+      "stickRadiusRatio": 0.14,
+      "x": 0.24,
+      "y": 0.58,
+      "anchor": "left",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_Y",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.12,
+      "x": 0.865,
+      "y": 0.66,
+      "anchor": "right",
+      "tier": "primary",
+      "toggleSwitch": false,
+      "text": "Y",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_X",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.12,
+      "x": 0.775,
+      "y": 0.75,
+      "anchor": "right",
+      "tier": "primary",
+      "toggleSwitch": false,
+      "text": "X",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_B",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.12,
+      "x": 0.945,
+      "y": 0.75,
+      "anchor": "right",
+      "tier": "primary",
+      "toggleSwitch": false,
+      "text": "B",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_A",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.12,
+      "x": 0.865,
+      "y": 0.84,
+      "anchor": "right",
+      "tier": "primary",
+      "toggleSwitch": false,
+      "text": "A",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.365,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "LT",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.455,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "LB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R1",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.545,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "RB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R2",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.635,
+      "y": 0.842,
+      "anchor": "center",
+      "tier": "secondary",
+      "toggleSwitch": false,
+      "text": "RT",
+      "iconId": 0
+    },
+    {
+      "type": "D_PAD",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_DPAD_UP",
+        "GAMEPAD_DPAD_RIGHT",
+        "GAMEPAD_DPAD_DOWN",
+        "GAMEPAD_DPAD_LEFT"
+      ],
+      "scale": 0.76,
+      "x": 0.095,
+      "y": 0.27,
+      "anchor": "left",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_L3",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.215,
+      "y": 0.225,
+      "anchor": "left",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "L3",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "GAMEPAD_BUTTON_R3",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.78,
+      "x": 0.305,
+      "y": 0.225,
+      "anchor": "left",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "R3",
+      "iconId": 0,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "GAMEPAD_BUTTON_SELECT",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.96,
+      "x": 0.43,
+      "y": 0.225,
+      "anchor": "top_center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 16,
+      "inDrawer": true
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "GAMEPAD_BUTTON_START",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.96,
+      "x": 0.57,
+      "y": 0.225,
+      "anchor": "top_center",
+      "tier": "utility",
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 15,
+      "inDrawer": true
+    }
+  ]
+}

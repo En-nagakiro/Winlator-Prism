@@ -427,40 +427,20 @@ private fun Sidebar(state: ModernSidebarController) {
                         }
                         if (panel == R.id.LLSubFPS) {
                             HudSidebarPanel(state, tokens)
+                        } else if (panel == R.id.LLSubGraphics && source is ViewGroup) {
+                            GraphicsSidebarPanel(state, tokens)
                         } else if (source is ViewGroup && panel != R.id.LLSubInput) {
-                            val hasAdvancedDrawer = panel == R.id.LLSubGraphics
                             LegacyFields(
                                 group = source,
                                 revision = revision,
                                 active = true,
                                 refresh = state::refresh,
                                 heading = stringResource(section.label),
-                                sidebar = if (panel == R.id.LLSubInput) state else null,
+                                sidebar = null,
                                 panelId = panel,
-                                filterMode = if (hasAdvancedDrawer) 1 else 0,
+                                filterMode = 0,
                                 tokens = tokens
                             )
-                            if (hasAdvancedDrawer) {
-                                val expanded = state.advancedExpanded[panel] == true
-                                PrismSidebarAdvancedToggle(
-                                    label = uiStr(if (expanded) R.string.prism_sidebar_more_collapse else R.string.prism_sidebar_more_expand),
-                                    expanded = expanded,
-                                    tokens = tokens
-                                ) { state.advancedExpanded[panel] = !expanded }
-                                if (expanded) {
-                                    LegacyFields(
-                                        group = source,
-                                        revision = revision,
-                                        active = true,
-                                        refresh = state::refresh,
-                                        heading = stringResource(section.label),
-                                        sidebar = if (panel == R.id.LLSubInput) state else null,
-                                        panelId = panel,
-                                        filterMode = 2,
-                                        tokens = tokens
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -1228,8 +1208,12 @@ private fun LegacyFields(
         when {
             view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh, tokens)
             view.id == R.id.LLSubReshade && view is ViewGroup -> ReshadeSidebarCard(view, revision, refresh, tokens)
-            view.tag is FpsLimiterControl -> NativeBlock(view.tag as View, active)
-            view is FpsLimiterControl -> NativeBlock(view, active)
+            view.tag is FpsLimiterControl || view is FpsLimiterControl -> {
+                val fpsView = (view.tag as? FpsLimiterControl) ?: (view as FpsLimiterControl)
+                SidebarCard(tokens) {
+                    NativeBlock(fpsView, active, Modifier.fillMaxWidth())
+                }
+            }
             view is CompoundButton -> {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -1370,6 +1354,270 @@ internal fun resolveFrameGenTileLabelRes(engine: String?): Int =
     else R.string.prism_cockpit_tile_fg
 
 @Composable
+private fun GraphicsSidebarPanel(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    val revision = state.revision
+    val activity = state.activity
+
+    val llFrameGen = activity.findViewById<View>(R.id.LLFrameGenOptions)
+    val swFrameGen = activity.findViewById<CompoundButton>(R.id.SWEnableFrameGen)
+    val llFrameGenSettings = activity.findViewById<View>(R.id.LLFrameGenSettings)
+    val spFrameGenMode = activity.findViewById<Spinner>(R.id.SPFrameGenMode)
+    val llFrameGenMultiplier = activity.findViewById<View>(R.id.LLFrameGenMultiplierSettings)
+    val spFrameGenMultiplier = activity.findViewById<Spinner>(R.id.SPFrameGenMultiplier)
+    val spFrameGenQuality = activity.findViewById<Spinner>(R.id.SPFrameGenQuality)
+    if (llFrameGen != null && llFrameGen.visibility == View.VISIBLE && swFrameGen != null) {
+        SidebarCard(tokens) {
+            PrismSidebarInlineToggle(
+                label = swFrameGen.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: uiStr(R.string.prism_sidebar_wfg_frame_generation),
+                checked = swFrameGen.isChecked
+            ) { checked ->
+                swFrameGen.isChecked = checked
+                state.refresh()
+            }
+            if (swFrameGen.isChecked && llFrameGenSettings?.visibility == View.VISIBLE) {
+                if (spFrameGenMode != null && spFrameGenMode.visibility == View.VISIBLE) {
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                    SidebarSelectorRow(
+                        label = uiStr(R.string.sidebar_generation_mode),
+                        spinner = spFrameGenMode,
+                        enabled = spFrameGenMode.isEnabled,
+                        refresh = state::refresh
+                    )
+                }
+                if (llFrameGenMultiplier?.visibility == View.VISIBLE &&
+                    spFrameGenMultiplier != null && spFrameGenMultiplier.visibility == View.VISIBLE
+                ) {
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                    SidebarSelectorRow(
+                        label = uiStr(R.string.ui_multiplier),
+                        spinner = spFrameGenMultiplier,
+                        enabled = spFrameGenMultiplier.isEnabled,
+                        refresh = state::refresh
+                    )
+                }
+                if (spFrameGenQuality != null && spFrameGenQuality.visibility == View.VISIBLE) {
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                    SidebarSelectorRow(
+                        label = uiStr(R.string.sidebar_quality_preset),
+                        spinner = spFrameGenQuality,
+                        enabled = spFrameGenQuality.isEnabled,
+                        refresh = state::refresh
+                    )
+                }
+            }
+        }
+    }
+
+    val llStandard = activity.findViewById<View>(R.id.LLStandardOptions)
+    val llReshade = activity.findViewById<ViewGroup>(R.id.LLSubReshade)
+    val standardVisible = llStandard?.visibility == View.VISIBLE
+    val reshadeVisible = llReshade?.visibility == View.VISIBLE
+    if (standardVisible || reshadeVisible) {
+        val expanded = state.advancedExpanded[R.id.LLSubGraphics] == true
+        PrismSidebarAdvancedToggle(
+            label = uiStr(if (expanded) R.string.prism_sidebar_more_collapse else R.string.prism_sidebar_more_expand),
+            expanded = expanded,
+            tokens = tokens
+        ) { state.advancedExpanded[R.id.LLSubGraphics] = !expanded }
+
+        if (expanded) {
+            if (standardVisible) {
+                val swFsr = activity.findViewById<CompoundButton>(R.id.SWEnableFSR)
+                val rowUpscaler = activity.findViewById<View>(R.id.LLUpscalerModeRow)
+                val spUpscaler = activity.findViewById<Spinner>(R.id.SPUpscalerMode)
+                val sbSharpness = activity.findViewById<LegacySlider>(R.id.SBSharpness)
+                val rowPostFx = activity.findViewById<View>(R.id.LLPostFXOptions)
+                val spPostFx = activity.findViewById<Spinner>(R.id.SPPostFXMode)
+
+                val toggleVisible = swFsr != null && swFsr.visibility == View.VISIBLE
+                val upscalerVisible = rowUpscaler?.visibility == View.VISIBLE &&
+                    spUpscaler != null && spUpscaler.visibility == View.VISIBLE
+                val sharpnessVisible = sbSharpness != null && sbSharpness.visibility == View.VISIBLE
+                val postFxVisible = rowPostFx?.visibility == View.VISIBLE &&
+                    spPostFx != null && spPostFx.visibility == View.VISIBLE
+
+                SidebarCard(tokens) {
+                    if (toggleVisible && swFsr != null) {
+                        PrismSidebarInlineToggle(
+                            label = swFsr.text?.toString().orEmpty(),
+                            checked = swFsr.isChecked
+                        ) { checked ->
+                            swFsr.isChecked = checked
+                            state.refresh()
+                        }
+                    }
+                    if (upscalerVisible && spUpscaler != null) {
+                        if (toggleVisible) HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                        SidebarSelectorRow(
+                            label = uiStr(R.string.sidebar_upscaler_mode),
+                            spinner = spUpscaler,
+                            enabled = spUpscaler.isEnabled,
+                            refresh = state::refresh
+                        )
+                    }
+                    if (sharpnessVisible && sbSharpness != null) {
+                        if (toggleVisible || upscalerVisible) {
+                            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                        }
+                        GraphicsSharpnessRow(
+                            slider = sbSharpness,
+                            revision = revision,
+                            refresh = state::refresh
+                        )
+                    }
+                    if (postFxVisible && spPostFx != null) {
+                        if (toggleVisible || upscalerVisible || sharpnessVisible) {
+                            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+                        }
+                        SidebarSelectorRow(
+                            label = uiStr(R.string.sidebar_post_effect),
+                            spinner = spPostFx,
+                            enabled = spPostFx.isEnabled,
+                            refresh = state::refresh
+                        )
+                    }
+                }
+            }
+            if (reshadeVisible && llReshade != null) {
+                ReshadeSidebarCard(llReshade, revision, state::refresh, tokens)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidebarCard(tokens: PrismVisualTokens, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cockpitCardFill(tokens),
+        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SidebarSelectorRow(
+    label: String,
+    spinner: Spinner?,
+    enabled: Boolean,
+    refresh: () -> Unit
+) {
+    if (spinner == null) return
+    val adapter = spinner.adapter ?: return
+    if (adapter.count <= 0) return
+    val options = (0 until adapter.count).map { adapter.getItem(it).toString() }
+    val selectedIndex = spinner.selectedItemPosition.coerceIn(0, options.lastIndex)
+    var expanded by remember(spinner) { mutableStateOf(false) }
+    val tokens = LocalPrismVisualTokens.current
+    val interactive = enabled && spinner.isEnabled && adapter.count > 1
+
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Box(Modifier.weight(1.05f)) {
+            Surface(
+                onClick = { expanded = true },
+                enabled = interactive,
+                shape = RoundedCornerShape(10.dp),
+                color = tokens.segmentedTrackColor,
+                border = BorderStroke(0.5.dp, tokens.cardBorderColor)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = options.getOrElse(selectedIndex) { options.first() },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                options.forEachIndexed { index, text ->
+                    DropdownMenuItem(text = { Text(text) }, onClick = {
+                        expanded = false
+                        if (index != spinner.selectedItemPosition) {
+                            spinner.setSelection(index, false)
+                            spinner.onItemSelectedListener?.onItemSelected(
+                                spinner, null, index, adapter.getItemId(index)
+                            )
+                            refresh()
+                        }
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphicsSharpnessRow(
+    slider: LegacySlider,
+    revision: Int,
+    refresh: () -> Unit
+) {
+    var value by remember(slider, revision) { mutableFloatStateOf(slider.value) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = uiStr(R.string.ui_sharpness),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "${value.roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium.technicalMonospace(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        AtelierSlider(
+            value = value.coerceIn(slider.minValue, slider.maxValue),
+            onValueChange = {
+                value = it
+                slider.value = it
+                slider.onValueChangeListener?.onValueChangeListener(slider, slider.value, false)
+            },
+            onValueChangeFinished = {
+                slider.onValueChangeListener?.onValueChangeListener(slider, slider.value, true)
+                refresh()
+            },
+            valueRange = slider.minValue..slider.maxValue,
+            enabled = slider.isEnabled,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
 private fun ReshadeSidebarCard(
     group: ViewGroup,
     revision: Int,
@@ -1378,107 +1626,59 @@ private fun ReshadeSidebarCard(
 ) {
     @Suppress("UNUSED_VARIABLE") val snap = revision
     val spinner = group.findViewById<Spinner>(R.id.SPReshadeEffect) ?: return
+    val adapter = spinner.adapter ?: return
+    if (adapter.count <= 0) return
     val strengthBar = group.findViewById<android.widget.SeekBar>(R.id.SBReshadeStrength)
-    val adapter = spinner.adapter
-    if (adapter == null || adapter.count <= 0) return
 
-    val options = (0 until adapter.count).map { adapter.getItem(it).toString() }
-    val selectedIdx = spinner.selectedItemPosition.coerceIn(0, options.lastIndex)
-    var expanded by remember(spinner) { mutableStateOf(false) }
-    var strength by remember(strengthBar, revision) {
-        mutableFloatStateOf((strengthBar?.progress ?: 65).toFloat())
-    }
-
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = cockpitCardFill(tokens),
-        border = BorderStroke(0.5.dp, tokens.cardBorderColor)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "ReShade",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = uiStr(R.string.sidebar_effect),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Box(Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { expanded = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    enabled = spinner.isEnabled,
-                    border = BorderStroke(0.5.dp, tokens.cardBorderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (tokens.isLight) 0.72f else 0.36f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Text(
-                        options.getOrElse(selectedIdx) { options.first() },
-                        Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                DropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
-                    options.forEachIndexed { index, text ->
-                        DropdownMenuItem(text = { Text(text) }, onClick = {
-                            expanded = false
-                            if (index != spinner.selectedItemPosition) {
-                                spinner.setSelection(index, false)
-                                spinner.onItemSelectedListener?.onItemSelected(spinner, null, index, adapter.getItemId(index))
-                                refresh()
-                            }
-                        })
-                    }
-                }
-            }
-            if (selectedIdx > 0 && strengthBar != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = uiStr(R.string.sidebar_strength),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "${strength.toInt()}%",
-                        style = MaterialTheme.typography.labelMedium.technicalMonospace(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                AtelierSlider(
-                    value = strength.coerceIn(0f, strengthBar.max.toFloat().coerceAtLeast(1f)),
-                    onValueChange = {
-                        strength = it
-                        strengthBar.progress = it.toInt()
-                    },
-                    onValueChangeFinished = refresh,
-                    valueRange = 0f..strengthBar.max.toFloat().coerceAtLeast(1f),
-                    enabled = strengthBar.isEnabled,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+    SidebarCard(tokens) {
+        SidebarSelectorRow(
+            label = "ReShade",
+            spinner = spinner,
+            enabled = spinner.isEnabled,
+            refresh = refresh
+        )
+        if (spinner.selectedItemPosition > 0 && strengthBar != null && strengthBar.visibility == View.VISIBLE) {
+            HorizontalDivider(thickness = 0.5.dp, color = tokens.dividerColor)
+            ReshadeStrengthRow(strengthBar, revision, refresh)
         }
+    }
+}
+
+@Composable
+private fun ReshadeStrengthRow(
+    strengthBar: android.widget.SeekBar,
+    revision: Int,
+    refresh: () -> Unit
+) {
+    val maxValue = strengthBar.max.toFloat().coerceAtLeast(1f)
+    var strength by remember(strengthBar, revision) {
+        mutableFloatStateOf(strengthBar.progress.toFloat().coerceIn(0f, maxValue))
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = uiStr(R.string.sidebar_strength),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "${strength.roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium.technicalMonospace(),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        AtelierSlider(
+            value = strength.coerceIn(0f, maxValue),
+            onValueChange = {
+                strength = it
+                strengthBar.progress = it.roundToInt()
+            },
+            onValueChangeFinished = refresh,
+            valueRange = 0f..maxValue,
+            enabled = strengthBar.isEnabled,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

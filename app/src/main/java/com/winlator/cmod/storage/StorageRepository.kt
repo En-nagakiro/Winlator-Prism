@@ -22,6 +22,12 @@ internal object StorageRepository {
             if (file.exists() && !Files.isSymbolicLink(file.toPath())) result.add(StorageTarget(file.canonicalFile, category, title, source, id, removable, artwork))
         }
         caches(context).forEach { node(it, StorageCategory.CACHE, it.name, "cache", removable = true) }
+        val componentCache = com.winlator.cmod.components.ComponentDownloads.cacheDir(context)
+        if (componentCache.isDirectory) {
+            node(componentCache, StorageCategory.CACHE,
+                com.winlator.cmod.ui.uiStr(com.winlator.cmod.R.string.storage_component_cache),
+                "cache", removable = true)
+        }
         val manager = com.winlator.cmod.contents.ContentsManager(context).apply { syncContents() }
         for (type in com.winlator.cmod.contents.ContentProfile.ContentType.values()) {
             manager.getInstalledProfiles(type).forEach { profile ->

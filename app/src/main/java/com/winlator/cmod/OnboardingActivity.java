@@ -81,6 +81,7 @@ public class OnboardingActivity extends AppCompatActivity {
     public static final String BUNDLED_FEXCORE_ID = "bundled:FEXCore:" + DefaultVersion.FEXCORE;
     public static final String BUNDLED_BOX64_ID = "bundled:Box64:" + DefaultVersion.BOX64;
     public static final String BUNDLED_WOWBOX64_ID = "bundled:WOWBox64:" + DefaultVersion.WOWBOX64;
+    public static final String BUNDLED_DXVK_321_ID = "bundled:DXVK:3.2.1";
     public static final String BUNDLED_DXVK_231_ID = "bundled:DXVK:2.3.1";
     public static final String BUNDLED_DXVK_1103_ID = "bundled:DXVK:1.10.3";
     public static final String BUNDLED_VKD3D_ID = "bundled:VKD3D:2.14.1";
@@ -516,6 +517,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     public static void appendBundledComponentsIfAbsent(List<OnboardingComponent> components) {
         if (components == null) return;
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_321_ID, "DXVK", "3.2.1", true));
         upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_231_ID, "DXVK", "2.3.1", false));
         upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_1103_ID, "DXVK", "1.10.3", false));
         upsertBundledComponent(components, createBundledComponent(BUNDLED_VKD3D_ID, "VKD3D", "2.14.1", false));
@@ -1260,7 +1262,7 @@ public class OnboardingActivity extends AppCompatActivity {
                         driverVersion, Container.DEFAULT_GRAPHICSDRIVERCONFIG);
                 KeyValueSet dxwrapperConfig = new KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG);
                 dxwrapperConfig.put("framerate", String.valueOf(Container.DEFAULT_FRAME_RATE));
-                dxwrapperConfig.put("version", turnipSupported ? "2.3.1" : "1.10.3");
+                dxwrapperConfig.put("version", turnipSupported ? "3.2.1" : "1.10.3");
 
                 JSONObject data = new JSONObject();
                 data.put("name", "Container-" + manager.getNextContainerId());

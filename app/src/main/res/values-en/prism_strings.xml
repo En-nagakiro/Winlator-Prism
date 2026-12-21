@@ -293,14 +293,19 @@
     <string name="prism_wc_launch_first">Please launch this container once to initialize its Wine environment before installing components.</string>
 
     <!-- Prism Streamlined 4-Layer Settings & Hints -->
-    <string name="prism_settings_experience">Library &amp; Controls</string>
+    <string name="prism_settings_section_appearance_launch">Appearance &amp; Launch</string>
+    <string name="prism_settings_section_components_storage">Components &amp; Storage</string>
+    <string name="prism_settings_experience">Library &amp; Stores</string>
+    <string name="prism_settings_section_display_performance">Display &amp; Performance</string>
+    <string name="prism_settings_expert_logs_section">Expert Mode &amp; Logs</string>
+    <string name="prism_settings_section_system_behavior">System Behavior &amp; Compatibility</string>
     <string name="prism_advanced_section_title">Advanced &amp; Maintenance</string>
     <string name="prism_settings_advanced_expand">Expand Advanced &amp; Maintenance</string>
     <string name="prism_settings_advanced_collapse">Collapse Advanced &amp; Maintenance</string>
-    <string name="prism_settings_advanced_sub">Expert Mode · Paths · Logs · Experimental · ImageFS</string>
-    <string name="prism_expert_settings_title">Advanced Settings (Expert)</string>
-    <string name="prism_expert_container_sub">Display server · Vulkan &amp; driver tuning · DX translation · FEX/Box64 · Audio · CPU · Env vars · Drives</string>
-    <string name="prism_expert_game_sub">Container · GPU driver &amp; Vulkan · DXVK version/async · FEX/Box64 · Audio · CPU · Env vars · DLL overrides</string>
+    <string name="prism_settings_advanced_sub">Expert Mode · Paths · Logs · System Behavior · ImageFS</string>
+    <string name="prism_expert_settings_title">Advanced Settings</string>
+    <string name="prism_expert_container_sub">Display &amp; drivers · Translation · Audio · CPU · Env vars · Advanced options</string>
+    <string name="prism_expert_game_sub">Environment · Display &amp; drivers · Translation · Audio · CPU · Env vars · Launch args</string>
     <string name="prism_hint_container_runtime">Default works for most titles.</string>
     <string name="prism_hint_container_driver">Turnip for Snapdragon; switch to system driver if glitches appear.</string>
     <string name="prism_hint_container_touch">Tap where you point; switchable anytime in the in-game sidebar.</string>

@@ -37,52 +37,56 @@ import com.winlator.cmod.ui.uiStr
 
 @Suppress("LongParameterList")
 @Composable
-internal fun ShortcutGeneralSectionV2(
+internal fun ShortcutEnvironmentCard(
     s: ShortcutEditorStateV2,
-    audioEntries: List<String>,
-    localeEntries: List<String>,
-    soundFonts: List<String>,
     containers: List<Container>,
     environmentLabel: (Container) -> String,
     changeContainer: (Int) -> Unit,
     createContainer: () -> Unit,
-    enterContainer: () -> Unit,
-    context: Context
+    enterContainer: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard { SettingText(uiStr(R.string.name), s.name) { s.name = it } }
-        SettingsCard {
-            val currentLabel = environmentLabel(s.container)
-            if (containers.size > 1) {
-                val labels = containers.associate { it.id to environmentLabel(it) }
-                SettingChoice(
-                    uiStr(R.string.ui_environment),
-                    currentLabel,
-                    labels.values.toList(),
-                    hint = uiStr(R.string.prism_adv_hint_environment)
-                ) { selected ->
-                    labels.entries.firstOrNull { it.value == selected }?.key?.let(changeContainer)
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(uiStr(R.string.ui_environment), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(currentLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                        SettingHintCaption(uiStr(R.string.prism_adv_hint_environment))
-                    }
-                    IconButton(onClick = createContainer) { Icon(Icons.Outlined.Add, uiStr(R.string.ui_create_container)) }
-                }
+    SettingsCard {
+        val currentLabel = environmentLabel(s.container)
+        if (containers.size > 1) {
+            val labels = containers.associate { it.id to environmentLabel(it) }
+            SettingChoice(
+                uiStr(R.string.ui_environment),
+                currentLabel,
+                labels.values.toList(),
+                hint = uiStr(R.string.prism_adv_hint_environment)
+            ) { selected ->
+                labels.entries.firstOrNull { it.value == selected }?.key?.let(changeContainer)
             }
-            SettingsDivider()
-            Button(onClick = enterContainer, modifier = Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Outlined.PlayArrow, null)
-                Spacer(Modifier.size(7.dp))
-                Text(uiStr(R.string.ui_enter_container))
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(uiStr(R.string.ui_environment), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(currentLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    SettingHintCaption(uiStr(R.string.prism_adv_hint_environment))
+                }
+                IconButton(onClick = createContainer) { Icon(Icons.Outlined.Add, uiStr(R.string.ui_create_container)) }
             }
         }
+        SettingsDivider()
+        Button(onClick = enterContainer, modifier = Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(12.dp)) {
+            Icon(Icons.Outlined.PlayArrow, null)
+            Spacer(Modifier.size(7.dp))
+            Text(uiStr(R.string.ui_enter_container))
+        }
+    }
+}
+
+@Composable
+internal fun ShortcutGeneralSectionV2(
+    s: ShortcutEditorStateV2,
+    audioEntries: List<String>,
+    localeEntries: List<String>,
+    soundFonts: List<String>
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
             AudioDriverOptions(
                 s.audio,
@@ -96,37 +100,8 @@ internal fun ShortcutGeneralSectionV2(
                 },
                 onOptionsConfirmed = s::setAudioOptions
             )
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.ui_fullscreen_stretched),
-                s.fullscreen,
-                hint = uiStr(R.string.prism_hint_game_stretch)
-            ) {
-                s.fullscreen = it; s.extra("fullscreenStretched", if (it) "1" else "0")
-            }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.prism_touch_direct_toggle),
-                s.simulatedTouch,
-                hint = uiStr(R.string.prism_hint_container_touch)
-            ) {
-                s.simulatedTouch = it
-                s.extra("simTouchScreen", if (it) "1" else "0")
-                if (it) { s.relativeMouse = false; s.extra("enableRelativeMouse", "0") }
-            }
         }
         SettingsCard {
-            val hudEntries = listOf("Off", "Classic", "Modern")
-            SettingChoice(
-                uiStr(R.string.ui_winlator_hud),
-                hudEntries.getOrElse(s.winlatorHudMode) { "Off" },
-                hudEntries,
-                hint = uiStr(R.string.prism_adv_hint_hud)
-            ) {
-                s.winlatorHudMode = hudEntries.indexOf(it).coerceAtLeast(0)
-                s.extra("hudMode", s.winlatorHudMode.toString())
-            }
-            SettingsDivider()
             SettingToggle(
                 uiStr(R.string.ui_dxvk_hud),
                 s.dxvkHud,
@@ -134,22 +109,9 @@ internal fun ShortcutGeneralSectionV2(
             ) { s.updateDxvkHud(it) }
         }
         SettingsCard {
-            PrismQuickLocaleBar(s.lcAll, hint = uiStr(R.string.prism_hint_game_locale)) { picked ->
-                s.selectExplicitLocale(picked)
-            }
-            SettingsDivider()
             val locale = localeDisplayValue(s.lcAll)
             SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
                 s.selectExplicitLocale(normalizeLocaleValue(it))
-            }
-            SettingsDivider()
-            SettingToggle(
-                uiStr(R.string.prism_compat_auto_proxy_dlls),
-                s.autoProxyDlls,
-                hint = uiStr(R.string.prism_hint_game_proxy)
-            ) {
-                s.autoProxyDlls = it
-                s.extra("autoProxyDlls", if (it) "1" else "0")
             }
             SettingsDivider()
             val sound = s.midiSoundFont.ifBlank { "Disabled" }
@@ -162,6 +124,5 @@ internal fun ShortcutGeneralSectionV2(
                 s.midiSoundFont = if (it == "Disabled") "" else it; s.extra("midiSoundFont", s.midiSoundFont)
             }
         }
-        ShortcutGameSavesCard(s, context)
     }
 }

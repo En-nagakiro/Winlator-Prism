@@ -142,7 +142,7 @@
   <string name="ui_gpu_vulkan_features_extensions_limits_and_formats">"GPU, recursos do Vulkan, extensões, limites e formatos"</string>
   <string name="ui_graphics_drivers">"GRÁFICOS E DRIVERS"</string>
   <string name="ui_game_saves">"Saves dos jogos"</string>
-  <string name="ui_game_saves_for_all_shortcuts">"Saves dos jogos de todos os atalhos"</string>
+  <string name="ui_game_saves_for_all_shortcuts">"Backup automático de saves para todos os jogos"</string>
   <string name="ui_generation_mode">"Modo de geração"</string>
   <string name="ui_get_started">"Começar"</string>
   <string name="ui_graphics_information">"Informações gráficas"</string>

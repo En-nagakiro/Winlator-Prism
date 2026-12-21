@@ -268,6 +268,8 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                 ) {
                     item("touch-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.prism_ctrl_section_touch)) }
                     item("touch-group") { DirectTouchGroupCard(model, callbacks) }
+                    item("pointer-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.prism_ctrl_section_pointer)) }
+                    item("pointer-group") { PointerGroupCard(model, callbacks) }
                     item("controllers-eyebrow") {
                         AtelierSectionEyebrow(
                             title = uiStr(R.string.ui_external_controllers),
@@ -275,7 +277,7 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                         )
                     }
                     item("controllers-health") {
-                        PrismControllerHealthCard()
+                        PrismControllerHealthCard(hideWhenNoDevice = true)
                     }
                     item("controllers-group") {
                         ExternalControllersGroupCard(
@@ -300,6 +302,8 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                 item("visuals-group") { VisualsAndHapticsGroupCard(model, callbacks) }
                 item("touch-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.prism_ctrl_section_touch)) }
                 item("touch-group") { DirectTouchGroupCard(model, callbacks) }
+                item("pointer-eyebrow") { AtelierSectionEyebrow(uiStr(R.string.prism_ctrl_section_pointer)) }
+                item("pointer-group") { PointerGroupCard(model, callbacks) }
                 item("controllers-eyebrow") {
                     AtelierSectionEyebrow(
                         title = uiStr(R.string.ui_external_controllers),
@@ -307,7 +311,7 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                     )
                 }
                 item("controllers-health") {
-                    PrismControllerHealthCard()
+                    PrismControllerHealthCard(hideWhenNoDevice = true)
                 }
                 item("controllers-group") {
                     ExternalControllersGroupCard(
@@ -994,7 +998,15 @@ private fun DirectTouchGroupCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        AtelierHairlineDivider(insetStart = 16.dp)
+    }
+}
+
+@Composable
+private fun PointerGroupCard(
+    model: InputControlsModel,
+    callbacks: InputControlsCallbacks
+) {
+    AtelierGroupCard {
         PointerSpeedRow(
             value = model.cursorSpeedPercent,
             onChanged = callbacks::onCursorSpeedChanged
@@ -1184,7 +1196,7 @@ private fun ExternalControllersGroupCard(
                                 }
                             }
                             Text(
-                                if (controller.blocked) uiStr(R.string.prism_ctrl_blocked_badge)
+                                if (controller.blocked) uiStr(R.string.prism_ctrl_blocked_sub)
                                 else uiStr(R.string.ui_1_s_bindings, controller.bindings),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

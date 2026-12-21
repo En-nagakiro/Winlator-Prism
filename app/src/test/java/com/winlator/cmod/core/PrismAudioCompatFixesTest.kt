@@ -177,7 +177,7 @@ class PrismAudioCompatFixesTest {
     }
 
     @Test
-    fun strategyRetroPresetUses1024x768AndBuiltinDirectShow() {
+    fun strategyRetroPresetUses1024x768AndFfmpegSoftwareDecoding() {
         val containerDir = tempFolder.newFolder("container-1")
         val container = Container(1).apply { setRootDir(containerDir) }
         val desktopFile = tempFolder.newFile("SAN10PK.desktop")
@@ -197,9 +197,10 @@ class PrismAudioCompatFixesTest {
         )
 
         assertEquals("1024x768", shortcut.getExtra("screenSize"))
-        assertEquals("gstreamer", shortcut.getExtra("builtinDecoder"))
+        assertEquals("ffmpeg", shortcut.getExtra("builtinDecoder"))
+        assertEquals("1", shortcut.getExtra("softwareDecoding"))
         assertTrue(
-            "STRATEGY_RETRO must keep builtin DirectShow (directshow=0) so GStreamer decodes WMA/MPEG",
+            "STRATEGY_RETRO must keep builtin DirectShow (directshow=0) so FFmpeg decodes legacy media",
             shortcut.getExtra("wincomponents").contains("directshow=0"),
         )
     }

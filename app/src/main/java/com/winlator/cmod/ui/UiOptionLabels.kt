@@ -2,6 +2,18 @@ package com.winlator.cmod.ui
 
 import com.winlator.cmod.R
 
+/** Localized labels for the container/shortcut Expert Settings category tabs. */
+fun expertCategoryLabel(value: String): String = when (value) {
+    "General" -> uiStr(R.string.prism_expert_cat_general)
+    "Video" -> uiStr(R.string.prism_expert_cat_video)
+    "Compatibility" -> uiStr(R.string.prism_expert_cat_compatibility)
+    "Input" -> uiStr(R.string.prism_expert_cat_input)
+    "Storage" -> uiStr(R.string.prism_expert_cat_storage)
+    "Environment" -> uiStr(R.string.prism_expert_cat_environment)
+    "Advanced" -> uiStr(R.string.prism_expert_cat_advanced)
+    else -> uiOptionLabel(value)
+}
+
 /** Localize built-in option labels without changing their stored values. */
 fun uiOptionLabel(value: String): String = when (value) {
     "General" -> uiStr(R.string.general)
