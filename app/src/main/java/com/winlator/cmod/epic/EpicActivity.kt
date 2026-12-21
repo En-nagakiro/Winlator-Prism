@@ -71,7 +71,15 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
     val state by EpicSession.state.collectAsState()
     var accepted by remember { mutableStateOf(EpicSettings.experimentalNoticeAccepted(context)) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showLogin by remember { mutableStateOf(false) }
+    var wasBusy by remember { mutableStateOf(false) }
     var selectedAppName by remember { mutableStateOf(initialAppName.takeIf { it.isNotBlank() }) }
+    LaunchedEffect(state.busy) {
+        if (wasBusy && !state.busy && state.savedAccount && state.authError.isBlank() && showLogin) {
+            showLogin = false
+        }
+        wasBusy = state.busy
+    }
     val games = state.games
     val selectedGame = selectedAppName?.let { name -> games.firstOrNull { it.appName == name } }
 
@@ -108,7 +116,9 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
         )
     }
 
-    if (!state.signedIn && !state.savedAccount) {
+    if (showLogin) {
+        EpicLoginScreen(state, onBack = { showLogin = false })
+    } else if (!state.signedIn && !state.savedAccount) {
         EpicLoginScreen(state, onBack = onBack)
     } else {
         EpicLibraryScreen(
@@ -117,7 +127,9 @@ private fun EpicScreen(initialAppName: String, onBack: () -> Unit) {
             onSelect = { selectedAppName = it?.appName },
             onBack = onBack,
             onRefresh = { EpicSession.refreshLibrary(context) },
-            onSignOut = { showSignOutConfirm = true }
+            onSignOut = { showSignOutConfirm = true },
+            onAddAccount = { showLogin = true },
+            onSwitchAccount = { key -> EpicSession.switchAccount(context, key) }
         )
     }
 
@@ -212,7 +224,9 @@ private fun EpicLibraryScreen(
     onSelect: (EpicGame?) -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onAddAccount: () -> Unit,
+    onSwitchAccount: (String) -> Unit
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -247,6 +261,20 @@ private fun EpicLibraryScreen(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, uiStr(R.string.epic_options)) }
                 DropdownMenu(menu, { menu = false }) {
+                    if (state.accounts.size > 1) {
+                        state.accounts.forEach { account ->
+                            if (account.displayName != state.accountName) {
+                                DropdownMenuItem(
+                                    text = { Text(uiStr(R.string.epic_switch_account, account.displayName)) },
+                                    onClick = { menu = false; onSwitchAccount(account.key) }
+                                )
+                            }
+                        }
+                    }
+                    DropdownMenuItem(
+                        text = { Text(uiStr(R.string.epic_add_account)) },
+                        onClick = { menu = false; onAddAccount() }
+                    )
                     DropdownMenuItem(
                         text = { Text(uiStr(R.string.epic_settings_title)) },
                         onClick = { menu = false; context.startActivity(Intent(context, EpicSettingsActivity::class.java)) }
@@ -513,7 +541,7 @@ private fun EpicGameDialog(game: EpicGame, onDismiss: () -> Unit) {
                             }
                             OutlinedButton(
                                 onClick = { confirmUninstall = true },
-                                enabled = !state.downloading,
+                                enabled = !state.downloading && !state.verifying,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Outlined.DeleteOutline, null)

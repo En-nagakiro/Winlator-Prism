@@ -32,7 +32,8 @@ data class EpicUiState(
     val stage: String = "",
     val downloadError: String = "",
     val verifying: Boolean = false,
-    val verifyResult: String = ""
+    val verifyResult: String = "",
+    val accounts: List<EpicAccount> = emptyList()
 )
 
 /** Experimental Epic Games account/library/download coordinator. */
@@ -57,11 +58,26 @@ object EpicSession {
         if (cached.isNotEmpty()) _state.update { it.copy(games = cached) }
         val token = EpicCredentials.load(app)
         val saved = token != null
+        val accounts = EpicCredentials.accounts(app)
+        val recovered = EpicInstallJournal.findRecoverable(EpicSettings.root(app))
+            ?.takeIf { !EpicGames.installed(app, it.second.appName) }
         _state.update {
-            it.copy(
+            val base = it.copy(
                 savedAccount = saved, signedIn = saved,
-                accountName = token?.displayName.orEmpty()
+                accountName = token?.displayName.orEmpty(),
+                accounts = accounts
             )
+            if (recovered != null && !it.downloading) {
+                val journal = recovered.second
+                base.copy(
+                    activeAppName = journal.appName,
+                    activeTitle = journal.title.ifBlank { journal.appName },
+                    done = journal.doneBytes,
+                    total = journal.totalBytes,
+                    stage = if (journal.phase == "failed") "failed" else "paused",
+                    downloadError = journal.error
+                )
+            } else base
         }
         val stale = System.currentTimeMillis() - lastLibraryRefresh > 5 * 60 * 1000L
         if (saved && (cached.isEmpty() || stale)) refreshLibrary(app)
@@ -77,13 +93,23 @@ object EpicSession {
                 _state.update { it.copy(libraryLoading = true, libraryError = "") }
                 val games = fetchLibrary(app)
                 lastLibraryRefresh = System.currentTimeMillis()
-                _state.update { it.copy(games = games, libraryLoading = false, signedIn = true, savedAccount = true) }
-            } catch (error: EpicUnauthorizedException) {
-                EpicCredentials.clear(app)
+                val token = EpicCredentials.load(app)
                 _state.update {
                     it.copy(
-                        libraryLoading = false, signedIn = false, savedAccount = false,
-                        authError = error.message ?: "Epic login expired", accountName = ""
+                        games = games, libraryLoading = false, signedIn = true, savedAccount = true,
+                        accountName = token?.displayName.orEmpty(),
+                        accounts = EpicCredentials.accounts(app)
+                    )
+                }
+            } catch (error: EpicUnauthorizedException) {
+                val remaining = EpicCredentials.load(app)
+                if (remaining == null) EpicCredentials.clear(app)
+                _state.update {
+                    it.copy(
+                        libraryLoading = false, signedIn = remaining != null, savedAccount = remaining != null,
+                        authError = error.message ?: "Epic login expired",
+                        accountName = remaining?.displayName.orEmpty(),
+                        accounts = EpicCredentials.accounts(app)
                     )
                 }
             } catch (error: Exception) {
@@ -109,7 +135,9 @@ object EpicSession {
                 pool.submit {
                     if (asset.namespace == "ue") return@submit
                     val existing = cached[asset.appName]
-                    if (existing != null && existing.title.isNotBlank() && existing.catalogItemId == asset.catalogItemId) {
+                    if (existing != null && existing.title.isNotBlank() &&
+                        existing.catalogItemId == asset.catalogItemId && existing.metadataSynced
+                    ) {
                         metadata[asset.appName] = existing.copy(buildVersion = asset.buildVersion)
                         return@submit
                     }
@@ -119,6 +147,11 @@ object EpicSession {
                     val developer = catalog?.optString("developerDisplayName").orEmpty()
                         .ifBlank { existing?.developer.orEmpty() }
                     val images = catalog?.optJSONArray("keyImages")?.let { parseImages(it) } ?: existing?.images.orEmpty()
+                    val requiresOwnershipToken = if (catalog != null) {
+                        EpicApi.catalogRequiresOwnershipToken(catalog)
+                    } else {
+                        existing?.requiresOwnershipToken == true
+                    }
                     metadata[asset.appName] = EpicGame(
                         appName = asset.appName,
                         title = title,
@@ -126,7 +159,9 @@ object EpicSession {
                         catalogItemId = asset.catalogItemId,
                         buildVersion = asset.buildVersion,
                         developer = developer,
-                        images = images
+                        images = images,
+                        requiresOwnershipToken = requiresOwnershipToken,
+                        metadataSynced = catalog != null || existing?.metadataSynced == true
                     )
                 }
             }
@@ -144,7 +179,9 @@ object EpicSession {
                 title = record.optString("title").ifBlank { appName },
                 namespace = record.optString("namespace"),
                 catalogItemId = record.optString("catalogItemId"),
-                buildVersion = record.optString("buildVersion")
+                buildVersion = record.optString("buildVersion"),
+                requiresOwnershipToken = record.optBoolean("requiresOwnershipToken", false),
+                metadataSynced = record.optBoolean("metadataSynced", true)
             )
         }
         val games = metadata.values.sortedBy { it.title.lowercase() }
@@ -175,12 +212,13 @@ object EpicSession {
         worker.execute {
             _state.update { it.copy(busy = true, authError = "", status = "Signing in…") }
             try {
-                val token = EpicApi.exchangeCode(code)
+                val token = EpicApi.authorizationCode(code)
                 EpicCredentials.save(app, token)
                 _state.update {
                     it.copy(
                         busy = false, signedIn = true, savedAccount = true,
-                        accountName = token.displayName, status = ""
+                        accountName = token.displayName, status = "",
+                        accounts = EpicCredentials.accounts(app)
                     )
                 }
                 refreshLibrary(app)
@@ -202,6 +240,28 @@ object EpicSession {
         EpicCredentials.clear(app)
         _state.update {
             EpicUiState(savedAccount = false, signedIn = false, games = it.games)
+        }
+    }
+
+    fun switchAccount(context: Context, accountKey: String) {
+        val app = context.applicationContext
+        if (accountKey.isBlank()) return
+        worker.execute {
+            val selected = EpicCredentials.select(app, accountKey)
+            if (selected == null) {
+                _state.update { it.copy(authError = "Epic account is no longer saved") }
+                return@execute
+            }
+            _state.update {
+                it.copy(
+                    signedIn = true, savedAccount = true,
+                    accountName = selected.displayName,
+                    games = emptyList(), libraryError = "", authError = "",
+                    accounts = EpicCredentials.accounts(app)
+                )
+            }
+            lastLibraryRefresh = 0L
+            refreshLibrary(app)
         }
     }
 
@@ -258,6 +318,16 @@ object EpicSession {
                 EpicGames.findExecutables(dir).firstOrNull().orEmpty()
             }
             check(executable.isNotBlank()) { "Epic manifest has no launch executable" }
+            val jobInfo = EpicInstallJobInfo(
+                appName = game.appName,
+                title = title,
+                namespace = game.namespace,
+                catalogItemId = game.catalogItemId,
+                buildVersion = manifest.meta.buildVersion.ifBlank { game.buildVersion },
+                manifestHash = source.manifestHash,
+                options = EpicSettings.installOptions(context, game.appName),
+                requiresOwnershipToken = game.requiresOwnershipToken
+            )
             runCatching { EpicGames.ensureArtwork(context, game) }
             var lastBytes = 0L
             var lastTime = SystemClock.elapsedRealtime()
@@ -265,7 +335,8 @@ object EpicSession {
             _state.update {
                 it.copy(
                     downloading = true, activeAppName = appName, activeTitle = title,
-                    done = 0, total = total, stage = "downloading", downloadError = ""
+                    done = 0, total = total, stage = "downloading", downloadError = "",
+                    verifying = false, verifyResult = ""
                 )
             }
             val downloader = EpicDownloader(
@@ -295,10 +366,13 @@ object EpicSession {
                         EpicDownloadNotifications.update(context, title, done, sizeTotal, stageLabel(stage))
                     }
                 },
-                isCancelled = { cancelRequested }
+                isCancelled = { cancelRequested },
+                options = jobInfo.options,
+                jobInfo = jobInfo
             )
             downloader.install()
             EpicGames.writeRecord(context, game, manifest, dir, executable, total)
+            EpicInstallJournal.delete(dir)
             _state.update {
                 it.copy(
                     downloading = false, done = total, total = total, rate = 0, etaSeconds = null,
@@ -309,7 +383,10 @@ object EpicSession {
             EpicGames.changed()
         } catch (_: EpicCancelledException) {
             _state.update {
-                it.copy(downloading = false, rate = 0, etaSeconds = null, stage = "paused", downloadError = "")
+                it.copy(
+                    downloading = false, rate = 0, etaSeconds = null, stage = "paused",
+                    downloadError = "", verifying = false
+                )
             }
             EpicDownloadNotifications.update(context, title, 0, 0, "Paused", force = true, active = false)
         } catch (error: EpicUnauthorizedException) {
@@ -318,14 +395,17 @@ object EpicSession {
                 it.copy(
                     downloading = false, signedIn = false, savedAccount = false,
                     stage = "failed", downloadError = error.message ?: "Epic login expired",
-                    authError = error.message ?: "Epic login expired"
+                    authError = error.message ?: "Epic login expired", verifying = false
                 )
             }
             EpicDownloadNotifications.update(context, title, 0, 0, "Failed", force = true, active = false)
         } catch (error: Exception) {
             val message = error.message?.takeIf { it.isNotBlank() } ?: "Epic download failed"
             _state.update {
-                it.copy(downloading = false, rate = 0, etaSeconds = null, stage = "failed", downloadError = message)
+                it.copy(
+                    downloading = false, rate = 0, etaSeconds = null, stage = "failed",
+                    downloadError = message, verifying = false
+                )
             }
             EpicDownloadNotifications.update(context, title, 0, 0, "Failed", force = true, active = false)
         } finally {
@@ -378,6 +458,7 @@ object EpicSession {
     fun verify(context: Context, game: EpicGame) {
         val app = context.applicationContext
         if (downloading || _state.value.verifying) return
+        cancelRequested = false
         worker.execute {
             _state.update {
                 it.copy(verifying = true, verifyResult = "", downloadError = "", activeAppName = game.appName, activeTitle = game.title)
@@ -386,15 +467,53 @@ object EpicSession {
                 val source = EpicApi.fetchManifestSource(app, game.namespace, game.catalogItemId, game.appName)
                 val manifest = EpicManifestParser.parse(EpicApi.downloadManifest(source))
                 val dir = EpicGames.directory(app, game.appName)
+                val options = EpicSettings.installOptions(app, game.appName)
+                val jobInfo = EpicInstallJobInfo(
+                    appName = game.appName,
+                    title = game.title.ifBlank { game.appName },
+                    namespace = game.namespace,
+                    catalogItemId = game.catalogItemId,
+                    buildVersion = manifest.meta.buildVersion.ifBlank { game.buildVersion },
+                    manifestHash = source.manifestHash,
+                    options = options,
+                    requiresOwnershipToken = game.requiresOwnershipToken
+                )
                 val mismatches = EpicDownloader(
                     manifest, source.baseUrls, dir,
                     onProgress = { done, total, _ ->
                         _state.update { it.copy(done = done, total = total) }
                     },
-                    isCancelled = { cancelRequested }
+                    isCancelled = { cancelRequested },
+                    options = options
                 ).verify()
-                val message = if (mismatches.isEmpty()) "All files verified" else "${mismatches.size} file(s) need repair"
-                _state.update { it.copy(verifying = false, verifyResult = message) }
+                if (mismatches.isEmpty()) {
+                    _state.update { it.copy(verifying = false, verifyResult = "All files verified") }
+                } else {
+                    val total = EpicDownloader.installSize(manifest)
+                    EpicDownloader(
+                        manifest, source.baseUrls, dir,
+                        onProgress = { done, totalSize, _ ->
+                            _state.update { it.copy(done = done, total = totalSize) }
+                        },
+                        isCancelled = { cancelRequested },
+                        options = options,
+                        jobInfo = jobInfo
+                    ).install()
+                    EpicInstallJournal.delete(dir)
+                    val record = EpicGames.info(app, game.appName)
+                    val executable = record?.optString("executable").orEmpty()
+                        .ifBlank { manifest.meta.launchExe }
+                    if (executable.isNotBlank()) {
+                        EpicGames.writeRecord(app, game, manifest, dir, executable, total)
+                    }
+                    _state.update {
+                        it.copy(verifying = false, verifyResult = "Repaired ${mismatches.size} file(s)")
+                    }
+                }
+            } catch (_: EpicCancelledException) {
+                _state.update {
+                    it.copy(verifying = false, verifyResult = "Repair paused")
+                }
             } catch (error: Exception) {
                 _state.update {
                     it.copy(verifying = false, verifyResult = error.message ?: "Verification failed")

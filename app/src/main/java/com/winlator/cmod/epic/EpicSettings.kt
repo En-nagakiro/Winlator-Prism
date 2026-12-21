@@ -62,4 +62,23 @@ object EpicSettings {
 
     fun favorite(context: Context, appName: String): Boolean =
         context.getSharedPreferences(PREFS, 0).getBoolean("favorite-$appName", false)
+
+    fun installOptions(context: Context, appName: String): EpicInstallOptions {
+        val prefs = context.getSharedPreferences(PREFS, 0)
+        fun values(name: String): Set<String> =
+            prefs.getStringSet("$name-$appName", emptySet())?.toSet().orEmpty()
+        return EpicInstallOptions(
+            installTags = values("install-tags"),
+            includePrefixes = values("include-prefixes").toList().sorted(),
+            excludePrefixes = values("exclude-prefixes").toList().sorted()
+        )
+    }
+
+    fun setInstallOptions(context: Context, appName: String, options: EpicInstallOptions) {
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putStringSet("install-tags-$appName", options.installTags.toSet())
+            .putStringSet("include-prefixes-$appName", options.includePrefixes.toSet())
+            .putStringSet("exclude-prefixes-$appName", options.excludePrefixes.toSet())
+            .apply()
+    }
 }

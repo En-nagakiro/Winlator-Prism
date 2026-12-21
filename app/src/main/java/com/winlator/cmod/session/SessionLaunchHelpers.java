@@ -34,6 +34,14 @@ public final class SessionLaunchHelpers {
             @NonNull ScreenInfo screenInfo,
             @Nullable Shortcut shortcut,
             @NonNull EnvVars overrideVars) {
+        return buildWineCommandArgs(screenInfo, shortcut, overrideVars, null);
+    }
+
+    public static ArrayList<String> buildWineCommandArgs(
+            @NonNull ScreenInfo screenInfo,
+            @Nullable Shortcut shortcut,
+            @NonNull EnvVars overrideVars,
+            @Nullable String launcherArgumentsOverride) {
         ArrayList<String> args = new ArrayList<>();
         args.add("wine");
         args.add("explorer");
@@ -41,7 +49,9 @@ public final class SessionLaunchHelpers {
         args.add("winhandler.exe");
 
         if (shortcut != null) {
-            String execArgs = SteamLaunch.launcherArguments(shortcut);
+            String execArgs = launcherArgumentsOverride != null
+                    ? launcherArgumentsOverride
+                    : SteamLaunch.launcherArguments(shortcut);
             if (shortcut.path.endsWith(".lnk")) {
                 args.add(shortcut.path);
                 if (!execArgs.isEmpty()) args.addAll(EnvVars.tokenizeEnvString(execArgs));

@@ -65,6 +65,8 @@ object EpicGames {
             .put("installRoot", EpicSettings.root(context).canonicalPath)
             .put("installedSize", installedSize)
             .put("installedAt", System.currentTimeMillis())
+            .put("requiresOwnershipToken", game.requiresOwnershipToken)
+            .put("metadataSynced", game.metadataSynced)
         val file = recordFile(context, game.appName)
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(record.toString())
@@ -187,7 +189,9 @@ object EpicGames {
         "-epicapp=${game.appName} -epicenv=Prod -EpicPortal -epicsandboxid=${game.namespace}"
 
     fun uninstall(context: Context, appName: String) {
-        check(!EpicSession.downloading) { "Pause the Epic download before uninstalling" }
+        check(!EpicSession.downloading && !EpicSession.state.value.verifying) {
+            "Pause the Epic download or verification before uninstalling"
+        }
         val shortcuts = ContainerManager(context).loadShortcuts().filter { it.getExtra("epicAppName") == appName }
         val locked = mutableListOf<Int>()
         try {

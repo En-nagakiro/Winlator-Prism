@@ -36,7 +36,9 @@ data class EpicGame(
     val catalogItemId: String,
     val buildVersion: String = "",
     val developer: String = "",
-    val images: List<EpicImage> = emptyList()
+    val images: List<EpicImage> = emptyList(),
+    val requiresOwnershipToken: Boolean = false,
+    val metadataSynced: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("appName", appName)
@@ -45,6 +47,8 @@ data class EpicGame(
         .put("catalogItemId", catalogItemId)
         .put("buildVersion", buildVersion)
         .put("developer", developer)
+        .put("requiresOwnershipToken", requiresOwnershipToken)
+        .put("metadataSynced", metadataSynced)
         .put("images", JSONArray().apply {
             images.forEach { image ->
                 put(JSONObject().put("type", image.type).put("url", image.url)
@@ -71,7 +75,9 @@ data class EpicGame(
                 catalogItemId = json.optString("catalogItemId"),
                 buildVersion = json.optString("buildVersion"),
                 developer = json.optString("developer"),
-                images = list
+                images = list,
+                requiresOwnershipToken = json.optBoolean("requiresOwnershipToken", false),
+                metadataSynced = json.optBoolean("metadataSynced", false)
             )
         }
     }
@@ -88,8 +94,9 @@ object EpicApi {
     private const val LAUNCHER_HOST = "launcher-public-service-prod06.ol.epicgames.com"
     private const val CATALOG_HOST = "catalog-public-service-prod06.ol.epicgames.com"
     private const val LIBRARY_HOST = "library-service.live.use1a.on.epicgames.com"
+    private const val ECOMMERCE_HOST = "ecommerceintegration-public-service-ecomprod02.ol.epicgames.com"
     private const val REDIRECT_URL = "https://www.epicgames.com/id/api/redirect?clientId=$CLIENT_ID&responseType=code"
-    const val USER_AGENT = "UELauncher/11.0.1-14907503+++Portal+Release-Live Windows/10.0.19041.1.256.64bit"
+    const val USER_AGENT = "EpicGamesLauncher/15.18.2-29993784+++Portal+Release-Live"
 
     fun loginUrl(): String =
         "https://www.epicgames.com/id/login?redirectUrl=" + URLEncoder.encode(REDIRECT_URL, "UTF-8")
@@ -117,9 +124,79 @@ object EpicApi {
         return text.takeIf { candidate -> candidate.length >= 16 && candidate.none { ch -> ch in " \n\r{}" } }
     }
 
-    fun exchangeCode(code: String): EpicToken {
+    /** Web-login authorization code exchange (the code pasted from Epic's redirect page). */
+    fun authorizationCode(code: String): EpicToken {
         val body = "grant_type=authorization_code&code=${encode(code)}&token_type=eg1"
         return tokenRequest(body)
+    }
+
+    /** One-time exchange code grant used by games launched through the Epic Launcher. */
+    fun exchangeCode(exchangeCode: String): EpicToken {
+        val body = "grant_type=exchange_code&exchange_code=${encode(exchangeCode)}&token_type=eg1"
+        return tokenRequest(body)
+    }
+
+    /** Exchanges the current launcher session for a short-lived, single-use launch code. */
+    fun exchangeLaunchCode(context: Context): String {
+        val response = authorizedRequest(
+            context,
+            "https://$OAUTH_HOST/account/api/oauth/exchange"
+        )
+        val code = runCatching { JSONObject(response.text).optString("code") }.getOrDefault("")
+        if (code.isBlank()) throw EpicApiException("Epic returned an empty exchange code", response.status, response.text)
+        return code
+    }
+
+    /** Requests the raw ownership verification token (.ovt) required by a few DRM-protected titles. */
+    fun fetchOwnershipToken(context: Context, namespace: String, catalogItemId: String): ByteArray {
+        val token = validToken(context)
+        if (token.accountId.isBlank()) throw EpicApiException("Epic account id is unavailable")
+        val url = "https://$ECOMMERCE_HOST/ecommerceintegration/api/public/platforms/EPIC" +
+            "/identities/${encodePath(token.accountId)}/ownershipToken"
+        val body = "nsCatalogItemId=${encode("$namespace:$catalogItemId")}"
+        val response = authorizedRequest(
+            context,
+            url,
+            method = "POST",
+            body = body.toByteArray(Charsets.UTF_8),
+            contentType = "application/x-www-form-urlencoded"
+        )
+        if (response.bytes.isEmpty()) throw EpicApiException("Epic returned an empty ownership token")
+        return response.bytes
+    }
+
+    fun catalogRequiresOwnershipToken(catalog: JSONObject?): Boolean {
+        if (catalog == null) return false
+        fun truthy(value: Any?): Boolean = when (value) {
+            is Boolean -> value
+            is Number -> value.toInt() != 0
+            is String -> value.trim().equals("true", true) || value.trim() == "1"
+            is JSONObject -> truthy(value.opt("value")) || truthy(value.opt("valueAsString"))
+            else -> false
+        }
+        val custom = catalog.optJSONObject("customAttributes")
+        if (custom != null) {
+            val keys = custom.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val normalized = key.replace("_", "").replace("-", "").lowercase()
+                if (normalized == "ownershiptoken" ||
+                    normalized == "requiresownershiptoken" ||
+                    normalized == "requiresownership"
+                ) {
+                    if (truthy(custom.opt(key))) return true
+                }
+            }
+        }
+        val keys = catalog.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val normalized = key.replace("_", "").replace("-", "").lowercase()
+            if (normalized == "requiresownershiptoken" || normalized == "requiresownership") {
+                if (truthy(catalog.opt(key))) return true
+            }
+        }
+        return false
     }
 
     fun refresh(refreshToken: String): EpicToken {
@@ -172,23 +249,33 @@ object EpicApi {
 
     @Synchronized
     fun validToken(context: Context, forceRefresh: Boolean = false): EpicToken {
-        val saved = EpicCredentials.load(context) ?: throw EpicUnauthorizedException("Sign in to Epic Games first")
-        if (!forceRefresh && saved.expiresAt - System.currentTimeMillis() > 60_000L) return saved
-        val renewed = try {
-            refresh(saved.refreshToken)
-        } catch (error: Exception) {
-            if (error is EpicApiException && error.status == 400) {
-                EpicCredentials.clear(context)
-                throw EpicUnauthorizedException("Epic login expired. Please sign in again.")
+        var saved = EpicCredentials.load(context) ?: throw EpicUnauthorizedException("Sign in to Epic Games first")
+        var needsRefresh = forceRefresh
+        while (true) {
+            if (!needsRefresh && saved.expiresAt - System.currentTimeMillis() > 60_000L) return saved
+            try {
+                val renewed = refresh(saved.refreshToken)
+                val merged = renewed.copy(
+                    accountId = renewed.accountId.ifBlank { saved.accountId },
+                    displayName = renewed.displayName.ifBlank { saved.displayName }
+                )
+                EpicCredentials.save(context, merged)
+                return merged
+            } catch (error: Exception) {
+                if (error is EpicApiException && (error.status == 400 || error.status == 401)) {
+                    // Only this session is invalid; keep other saved accounts available.
+                    EpicCredentials.remove(context, saved)
+                    val next = EpicCredentials.load(context)
+                    if (next != null) {
+                        saved = next
+                        needsRefresh = false
+                        continue
+                    }
+                    throw EpicUnauthorizedException("Epic login expired. Please sign in again.")
+                }
+                throw error
             }
-            throw error
         }
-        val merged = renewed.copy(
-            accountId = renewed.accountId.ifBlank { saved.accountId },
-            displayName = renewed.displayName.ifBlank { saved.displayName }
-        )
-        EpicCredentials.save(context, merged)
-        return merged
     }
 
     fun fetchGameAssets(context: Context): List<EpicAsset> {
@@ -289,23 +376,53 @@ object EpicApi {
         val text: String get() = String(bytes, Charsets.UTF_8)
     }
 
-    private fun authorizedRequest(context: Context, url: String, method: String = "GET", body: ByteArray? = null): HttpResult {
+    private fun authorizedRequest(
+        context: Context,
+        url: String,
+        method: String = "GET",
+        body: ByteArray? = null,
+        contentType: String? = null
+    ): HttpResult {
         var token = validToken(context)
-        var response = request(url, method, mapOf("Authorization" to "bearer ${token.accessToken}"), body)
-        if (response.status == 401) {
-            token = validToken(context, forceRefresh = true)
-            response = request(url, method, mapOf("Authorization" to "bearer ${token.accessToken}"), body)
-        }
-        if (response.status !in 200..299) {
-            val message = runCatching {
-                val json = JSONObject(response.text)
-                listOf("errorMessage", "message", "errorCode").firstNotNullOfOrNull { key ->
-                    json.optString(key).takeIf { it.isNotBlank() }
+        var authRetried = false
+        var attempt = 0
+        while (true) {
+            val headers = linkedMapOf("Authorization" to "bearer ${token.accessToken}")
+            if (contentType != null) headers["Content-Type"] = contentType
+            val response = try {
+                request(url, method, headers, body)
+            } catch (error: java.io.IOException) {
+                if (attempt < 2) {
+                    Thread.sleep(retryDelayMs(attempt++))
+                    continue
                 }
-            }.getOrNull() ?: "Epic request failed (HTTP ${response.status})"
-            throw EpicApiException(message, response.status, response.text)
+                throw EpicApiException(error.message ?: "Epic request failed", 0)
+            }
+            if (response.status == 401 && !authRetried) {
+                authRetried = true
+                token = validToken(context, forceRefresh = true)
+                continue
+            }
+            if ((response.status == 429 || response.status in 500..599) && attempt < 3) {
+                Thread.sleep(retryDelayMs(attempt++))
+                continue
+            }
+            if (response.status !in 200..299) {
+                val message = runCatching {
+                    val json = JSONObject(response.text)
+                    listOf("errorMessage", "message", "errorCode").firstNotNullOfOrNull { key ->
+                        json.optString(key).takeIf { it.isNotBlank() }
+                    }
+                }.getOrNull() ?: "Epic request failed (HTTP ${response.status})"
+                throw EpicApiException(message, response.status, response.text)
+            }
+            return response
         }
-        return response
+    }
+
+    private fun retryDelayMs(attempt: Int): Long {
+        val base = (300L shl attempt.coerceIn(0, 4)).coerceAtMost(5_000L)
+        return base + (0..150).random()
     }
 
     private fun request(

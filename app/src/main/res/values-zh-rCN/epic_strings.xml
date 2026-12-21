@@ -75,4 +75,6 @@
     <string name="epic_delete_task">删除任务</string>
     <string name="epic_delete_task_confirm">删除该下载任务及其未完成的文件？此操作无法撤销。</string>
     <string name="epic_trademark_disclaimer">Epic Games 与 Epic Games 标志是 Epic Games, Inc. 的商标。Prism 与 Epic Games 无关联，也未获得其认可。</string>
+    <string name="epic_add_account">添加 Epic 账号</string>
+    <string name="epic_switch_account">切换到 %1$s</string>
 </resources>

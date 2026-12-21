@@ -674,8 +674,13 @@ public final class GameSessionController {
             guestProgramLauncherComponent.setXrandrCapable(SessionLaunchHelpers.isSelectedWineXrandrCapable(wineInfo));
             guestProgramLauncherComponent.setWineCpuTopology(wineCpuTopologyValue);
 
+            String launchArgsOverride = null;
+            if (shortcut != null && !shortcut.getExtra("epicAppName").trim().isEmpty()) {
+                launchArgsOverride = com.winlator.cmod.epic.EpicLaunch.prepareLaunchArguments(activity, shortcut);
+            }
             ArrayList<String> guestArgs = SessionLaunchHelpers.buildWineCommandArgs(
-                    displayBinder.getInputSink().getScreenInfo(), shortcut, getOverrideEnvVars());
+                    displayBinder.getInputSink().getScreenInfo(), shortcut, getOverrideEnvVars(),
+                    launchArgsOverride);
             guestProgramLauncherComponent.setGuestCommandArgs(guestArgs);
             guestProgramLauncherComponent.setGuestExecutable(String.join(" ", guestArgs));
 

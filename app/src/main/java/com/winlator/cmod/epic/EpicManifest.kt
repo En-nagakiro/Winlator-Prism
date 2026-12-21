@@ -38,7 +38,8 @@ data class EpicFileManifest(
     val shaHash: ByteArray,
     val flags: Int,
     val parts: List<EpicChunkPart>,
-    val fileSize: Long
+    val fileSize: Long,
+    val tags: List<String> = emptyList()
 )
 
 data class EpicManifest(
@@ -164,10 +165,10 @@ object EpicManifestParser {
         val symlinks = Array(count) { reader.fString() }
         val hashes = Array(count) { reader.bytes(20) }
         val flags = IntArray(count) { reader.u8() }
-        repeat(count) {
+        val allTags = Array(count) {
             val tagCount = reader.u32().toIntChecked()
             checkCount(tagCount)
-            repeat(tagCount) { reader.fString() }
+            List(tagCount) { reader.fString() }
         }
         val allParts = Array(count) { index ->
             val partCount = reader.u32().toIntChecked()
@@ -204,7 +205,8 @@ object EpicManifestParser {
                 shaHash = hashes[index],
                 flags = flags[index],
                 parts = parts,
-                fileSize = parts.sumOf { it.size.toLong() }
+                fileSize = parts.sumOf { it.size.toLong() },
+                tags = allTags[index]
             )
         }
     }
