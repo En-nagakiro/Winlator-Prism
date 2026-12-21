@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "defaultContentsUrl": "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json",
   "defaultDriverRepos": [
     {
@@ -19,6 +19,15 @@
     "(?<![0-9])(?:810|812)(?![0-9])",
     "(?<![0-9])(?:710|720|722|732)(?![0-9])"
   ],
+  "verifiedRendererPatterns": {
+    "ADRENO_83X": ["(?<![0-9])830(?![0-9])"],
+    "ADRENO_825": ["(?<![0-9])825(?![0-9])"],
+    "ADRENO_810_812": ["(?<![0-9])(?:810|812)(?![0-9])"],
+    "ADRENO_740_SAMSUNG_ONEUI": ["(?<![0-9])740(?![0-9])"],
+    "ADRENO_7XX_FLAGSHIP": ["(?<![0-9])(?:730|735|740|750)(?![0-9])"],
+    "ADRENO_710_720_732": ["(?<![0-9])(?:710|720|722|732)(?![0-9])"],
+    "ADRENO_6XX": ["(?<![0-9])(?:610|612|615|616|618|619|620|630|640|642|643|650|660|662|665|680|685|690)(?![0-9])"]
+  },
   "dxvkChains": {
     "MODERN_DX11": [
       "3.2.1-arm64ec",

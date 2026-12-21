@@ -123,6 +123,9 @@ object RuntimeLaunchSpecBuilder {
         execEnv.put("WINEDEBUG", wineDebug)
         if (snap.wineCpuTopology.isNotEmpty()) {
             execEnv.put("WINE_CPU_TOPOLOGY", snap.wineCpuTopology)
+            // Proton honors PROTON_CPU_TOPOLOGY as well; expose the same affinity-derived topology
+            // to both Wine/Proton so CPU count/topology queries stay consistent.
+            execEnv.put("PROTON_CPU_TOPOLOGY", snap.wineCpuTopology)
         }
         if (snap.prefs.openWithAndroidBrowser) {
             execEnv.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1")

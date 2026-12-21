@@ -529,7 +529,8 @@ class PrismCompatPresetsTest {
             installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
             installedDxvkOverride = listOf("2.7.1-arm64ec-gplasync-fix-leegao")
         )
-        assertEquals("Turnip_Gen8_V41_patched", resolved.driverVersion)
+        // 8 Elite Gen 5 (Adreno 840) is not auto-verified yet: AUTO falls back to System Vulkan.
+        assertEquals("System", resolved.driverVersion)
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", resolved.dxvkVersion)
         assertTrue(resolved.driverResolution.isOptimalInstalled)
         assertTrue(resolved.dxvkResolution!!.isOptimalInstalled)
@@ -537,6 +538,18 @@ class PrismCompatPresetsTest {
         assertFalse(resolved.hasMissingOptimalComponent())
         assertEquals("", EnvVars(resolved.extraEnvVars).get("TU_DEBUG"))
         assertEquals("", EnvVars(resolved.extraEnvVars).get("FEX_DYNAMICL1CACHE"))
+
+        // Explicit manual TURNIP override still resolves the Gen8 build and preserves GMEM on 840.
+        val manualTurnip840 = PrismGamePresets.resolveForSoc(
+            preset = nineSols,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw840,
+            installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
+            driverMode = DriverMode.TURNIP
+        )
+        assertEquals("Turnip_Gen8_V41_patched", manualTurnip840.driverVersion)
+        assertTrue(manualTurnip840.driverResolution.isOptimalInstalled)
+        assertEquals("", EnvVars(manualTurnip840.extraEnvVars).get("TU_DEBUG"))
 
         // Manual driver mode only changes the driver recommendation/display, not the workload tier.
         val systemMode = PrismGamePresets.resolveForSoc(

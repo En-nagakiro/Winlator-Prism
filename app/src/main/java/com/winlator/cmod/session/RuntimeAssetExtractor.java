@@ -123,8 +123,10 @@ public final class RuntimeAssetExtractor {
         File rootDir = imageFs.getRootDir();
 
         if (dxwrapper != null && dxwrapper.contains("dxvk")) {
-            DxvkConfigParser.setEnvVars(
-                    context.getFilesDir() + "/imagefs/" + ImageFs.CACHE_PATH, dxwrapperConfig, envVars);
+            File cacheBaseDir = new File(imageFs.cache_path);
+            String stateCachePath = DxvkConfigParser.prepareDxvkStateCachePath(cacheBaseDir);
+            if (stateCachePath.isEmpty()) stateCachePath = cacheBaseDir.getAbsolutePath();
+            DxvkConfigParser.setEnvVars(stateCachePath, dxwrapperConfig, envVars);
             String version = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
             if (isDxvkSarekVersion(version)) {
                 Log.d(GFX_TAG, "Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass");

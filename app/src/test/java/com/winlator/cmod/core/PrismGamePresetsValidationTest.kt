@@ -6,9 +6,11 @@ import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.ui.report.ControlStyle
+import com.winlator.cmod.ui.report.DriverMode
 import com.winlator.cmod.ui.report.GraphicsBackend
 import com.winlator.cmod.ui.report.PresetCategory
 import com.winlator.cmod.ui.report.PresetWorkload
+import com.winlator.cmod.ui.report.PrismComponentQuickInstaller
 import com.winlator.cmod.ui.report.PrismConfigCode
 import com.winlator.cmod.ui.report.PrismConfigPayload
 import com.winlator.cmod.ui.report.PrismGamePresets
@@ -470,6 +472,38 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
+    fun unverifiedGpuModelFallsBackToSystemVulkanInAutoDriverMode() {
+        val preset = PrismGamePresets.BUILTIN_PRESETS.first { it.id == "nine_sols" }
+        val freqs = intArrayOf(1800000, 1800000, 1800000, 1800000, 2500000, 2500000, 2500000, 3000000)
+        val hwUnverified = PrismHardwareTuning.classifyHardware("Adreno (TM) 851", "Xiaomi", 16384L, freqs)
+        assertEquals(GpuFamily.ADRENO_85X, hwUnverified.gpuFamily)
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver(hwUnverified))
+
+        val auto = PrismGamePresets.resolveForSoc(
+            preset = preset,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hwUnverified,
+            installedDriversOverride = listOf("Turnip-Rutabaga-v3", "turnip27.0.0")
+        )
+        assertEquals("System", auto.driverVersion)
+        assertTrue(auto.driverResolution.isOptimalInstalled)
+        assertEquals("", auto.driverResolution.missingDownloadHint)
+        assertNull(PrismComponentQuickInstaller.buildPlanForResolved(auto).driverSpec)
+        assertTrue(auto.socAdaptationNote.contains("未通过驱动验证"))
+
+        val manualTurnip = PrismGamePresets.resolveForSoc(
+            preset = preset,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hwUnverified,
+            installedDriversOverride = listOf("Turnip-Rutabaga-v3"),
+            driverMode = DriverMode.TURNIP
+        )
+        assertEquals("Turnip-Rutabaga-v3", manualTurnip.driverVersion)
+        assertTrue(manualTurnip.driverResolution.isOptimalInstalled)
+        assertTrue(manualTurnip.socAdaptationNote.contains("手动选择使用 Turnip"))
+    }
+
+    @Test
     fun hardwareAwareResolutionHandlesAdreno840GmemAdreno830SysmemAdreno6xxSarekAndDynamicRamVram() {
         val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
         val eldenRing = byId.getValue("elden_ring")
@@ -479,7 +513,8 @@ class PrismGamePresetsValidationTest {
         val freqsOryon = intArrayOf(3532800, 3532800, 3532800, 3532800, 3532800, 3532800, 4320000, 4320000)
         val freqsHetero = intArrayOf(1804800, 1804800, 2419200, 2419200, 2419200, 2841600, 2841600, 3200000)
 
-        // 1. Adreno 840 (16GB) -> keeps GMEM (NO TU_DEBUG=sysmem!), 8192MB VRAM on ULTRA_3A, auto-selects installed optimal components
+        // 1. Adreno 840 (16GB, 8 Elite Gen 5) -> AUTO falls back to System Vulkan; manual TURNIP keeps GMEM,
+        // 8192MB VRAM on ULTRA_3A, auto-selects installed optimal components
         val hw840_16g = PrismHardwareTuning.classifyHardware("Adreno (TM) 840", "Xiaomi", 16384L, freqsOryon)
         val elden840 = PrismGamePresets.resolveForSoc(
             preset = eldenRing,
@@ -490,13 +525,44 @@ class PrismGamePresetsValidationTest {
             installedVkd3dOverride = listOf("3.0.1-gamesir")
         )
         assertEquals("", EnvVars(elden840.extraEnvVars).get("TU_DEBUG"))
-        assertEquals("Turnip_Gen8_V41_patched", elden840.driverVersion)
+        assertEquals("System", elden840.driverVersion)
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", elden840.dxvkVersion)
         assertEquals("3.0.1-gamesir", elden840.vkd3dVersion)
         assertTrue(elden840.driverResolution.isOptimalInstalled)
         assertTrue(elden840.dxvkResolution!!.supportsAsync)
         assertFalse(elden840.hasMissingOptimalComponent())
         assertEquals(8192, elden840.resolvedMaxDeviceMemoryMb)
+
+        val elden840ManualTurnip = PrismGamePresets.resolveForSoc(
+            preset = eldenRing,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw840_16g,
+            installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
+            installedDxvkOverride = listOf("2.7.1-arm64ec-gplasync-fix-leegao"),
+            installedVkd3dOverride = listOf("3.0.1-gamesir"),
+            driverMode = DriverMode.TURNIP
+        )
+        assertEquals("Turnip_Gen8_V41_patched", elden840ManualTurnip.driverVersion)
+        assertEquals("", EnvVars(elden840ManualTurnip.extraEnvVars).get("TU_DEBUG"))
+
+        // Recent 8e5/8e6 derivatives (845/850/829/835) also fall back to System in AUTO mode.
+        for ((renderer, family) in listOf(
+            "Adreno (TM) 845" to GpuFamily.ADRENO_845,
+            "Adreno (TM) 850" to GpuFamily.ADRENO_85X,
+            "Adreno 829" to GpuFamily.ADRENO_83X,
+            "Adreno (TM) 835" to GpuFamily.ADRENO_83X
+        )) {
+            val hw = PrismHardwareTuning.classifyHardware(renderer, "Xiaomi", 16384L, freqsOryon)
+            assertEquals(family, hw.gpuFamily)
+            val autoResolved = PrismGamePresets.resolveForSoc(
+                preset = eldenRing,
+                requestedTier = SocTier.AUTO,
+                hardwareProfileOverride = hw,
+                installedDriversOverride = listOf("Turnip-Rutabaga-v3", "Turnip_Gen8_V41_patched", "Turnip_v27.0.0-R4")
+            )
+            assertEquals("System", autoResolved.driverVersion)
+            assertNull(PrismComponentQuickInstaller.buildPlanForResolved(autoResolved).driverSpec)
+        }
 
         // Fresh install: bundled DXVK 3.2.1 satisfies the 3.2.1-arm64ec chain entry and needs no extra DXVK download.
         val eldenFresh840 = PrismGamePresets.resolveForSoc(

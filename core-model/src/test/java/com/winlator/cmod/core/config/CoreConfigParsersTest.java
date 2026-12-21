@@ -5,6 +5,9 @@ import com.winlator.cmod.core.KeyValueSet;
 
 import org.junit.Test;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 
@@ -52,6 +55,71 @@ public class CoreConfigParsersTest {
         assertEquals("/tmp/cache", env.get("DXVK_STATE_CACHE_PATH"));
         assertTrue(DxvkConfigParser.supportsVkd3dFrameRate("2.14.1"));
         assertFalse(DxvkConfigParser.supportsVkd3dFrameRate("2.8"));
+    }
+
+    @Test
+    public void dxvkManagedConfigWritesVramCapsAndRespectsUserConfigFile() throws Exception {
+        HashMap<String, String> graphicsConfig = new HashMap<>();
+        graphicsConfig.put("maxDeviceMemory", "0");
+        assertEquals("", DxvkConfigParser.buildManagedDxvkConf(graphicsConfig));
+
+        graphicsConfig.put("maxDeviceMemory", "4096");
+        String content = DxvkConfigParser.buildManagedDxvkConf(graphicsConfig);
+        assertTrue(content.contains("dxgi.maxDeviceMemory = 4096"));
+        assertTrue(content.contains("dxgi.maxSharedMemory = 4096"));
+
+        graphicsConfig.put("maxSharedMemory", "2048");
+        content = DxvkConfigParser.buildManagedDxvkConf(graphicsConfig);
+        assertTrue(content.contains("dxgi.maxSharedMemory = 2048"));
+
+        File tempRoot = Files.createTempDirectory("prism-dxvk-config").toFile();
+        try {
+            EnvVars env = new EnvVars();
+            assertTrue(DxvkConfigParser.applyManagedConfig(tempRoot, graphicsConfig, env));
+            File confFile = new File(tempRoot, DxvkConfigParser.MANAGED_CONFIG_DIR_RELATIVE
+                    + "/" + DxvkConfigParser.MANAGED_CONFIG_FILE_NAME);
+            assertTrue(confFile.isFile());
+            assertTrue(new String(Files.readAllBytes(confFile.toPath()), StandardCharsets.UTF_8)
+                    .contains("dxgi.maxDeviceMemory = 4096"));
+            assertEquals(DxvkConfigParser.MANAGED_CONFIG_WINDOWS_PATH, env.get("DXVK_CONFIG_FILE"));
+
+            // Existing user DXVK_CONFIG_FILE is preserved.
+            EnvVars userEnv = new EnvVars();
+            userEnv.put("DXVK_CONFIG_FILE", "D:\\Games\\custom.conf");
+            assertFalse(DxvkConfigParser.applyManagedConfig(tempRoot, graphicsConfig, userEnv));
+            assertEquals("D:\\Games\\custom.conf", userEnv.get("DXVK_CONFIG_FILE"));
+
+            // No VRAM cap -> no managed file / env var.
+            HashMap<String, String> noCap = new HashMap<>();
+            noCap.put("maxDeviceMemory", "0");
+            EnvVars noCapEnv = new EnvVars();
+            assertFalse(DxvkConfigParser.applyManagedConfig(tempRoot, noCap, noCapEnv));
+            assertEquals("", noCapEnv.get("DXVK_CONFIG_FILE"));
+
+            File stateCacheBase = Files.createTempDirectory("prism-dxvk-cache").toFile();
+            try {
+                String stateCachePath = DxvkConfigParser.prepareDxvkStateCachePath(stateCacheBase);
+                File stateCacheDir = new File(stateCachePath);
+                assertTrue(stateCacheDir.isDirectory());
+                assertEquals(DxvkConfigParser.DXVK_STATE_CACHE_DIR_NAME, stateCacheDir.getName());
+            } finally {
+                File stateCacheDir = new File(stateCacheBase, DxvkConfigParser.DXVK_STATE_CACHE_DIR_NAME);
+                if (stateCacheDir.isDirectory()) {
+                    for (File f : stateCacheDir.listFiles()) f.delete();
+                    stateCacheDir.delete();
+                }
+                stateCacheBase.delete();
+            }
+        } finally {
+            File configDir = new File(tempRoot, DxvkConfigParser.MANAGED_CONFIG_DIR_RELATIVE);
+            File configFile = new File(configDir, DxvkConfigParser.MANAGED_CONFIG_FILE_NAME);
+            if (configFile.isFile()) configFile.delete();
+            if (configDir.isDirectory()) configDir.delete();
+            // Delete empty parent directories up to tempRoot.
+            File p = configDir.getParentFile();
+            while (p != null && !p.equals(tempRoot) && p.delete()) p = p.getParentFile();
+            tempRoot.delete();
+        }
     }
 
     @Test

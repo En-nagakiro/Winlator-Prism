@@ -38,6 +38,7 @@ class RuntimeLaunchSpecBuilderTest {
         fexcorePresetEnv: Map<String, String> = mapOf("FEX_TSOENABLED" to "1"),
         prefs: LaunchPreferencesSnapshot = LaunchPreferencesSnapshot(),
         appLocale: String = "zh_CN",
+        wineCpuTopology: String = "",
         compatEnvOverrides: Map<String, String> = emptyMap(),
         guestCommandArgs: List<String> = listOf("wine", "explorer", "/desktop=shell,1280x720", "C:\\My Games\\Nine Sols.exe"),
     ): LaunchEnvironmentSnapshot = LaunchEnvironmentSnapshot(
@@ -56,9 +57,28 @@ class RuntimeLaunchSpecBuilderTest {
         fexcorePresetEnv = fexcorePresetEnv,
         prefs = prefs,
         appLocale = appLocale,
+        wineCpuTopology = wineCpuTopology,
         compatEnvOverrides = compatEnvOverrides,
         guestCommandArgs = guestCommandArgs,
     )
+
+    @Test
+    fun wineCpuTopologyIsAlsoExposedAsProtonCpuTopologyAndRespectsUserOverride() {
+        val topology = "6:0,1,2,3,4,5"
+        val spec = RuntimeLaunchSpecBuilder.build(
+            ContainerConfig(id = 1),
+            baseSnapshot(wineCpuTopology = topology),
+        )
+        assertEquals(topology, spec.env["WINE_CPU_TOPOLOGY"])
+        assertEquals(topology, spec.env["PROTON_CPU_TOPOLOGY"])
+
+        val overrideSpec = RuntimeLaunchSpecBuilder.build(
+            ContainerConfig(id = 1, env = linkedMapOf("PROTON_CPU_TOPOLOGY" to "2:6,7")),
+            baseSnapshot(wineCpuTopology = topology),
+        )
+        assertEquals(topology, overrideSpec.env["WINE_CPU_TOPOLOGY"])
+        assertEquals("2:6,7", overrideSpec.env["PROTON_CPU_TOPOLOGY"])
+    }
 
     @Test
     fun ldPreloadPlacesFuseDirCacheStrictlyBeforeFakeInputAndDeduplicates() {

@@ -288,7 +288,14 @@ internal fun PrismPresetCatalogCard(
     var activeInstallProgress by remember { mutableStateOf<InstallProgress?>(null) }
 
     val turnipCapable = remember(hardwareProfile) { PrismHardwareTuning.isTurnipCapable(hardwareProfile.gpuFamily) }
-    val autoDriverLabel = if (turnipCapable) uiStr(R.string.prism_preset_driver_turnip) else uiStr(R.string.prism_preset_driver_system)
+    val gpuModelVerifiedForDriver = remember(hardwareProfile) {
+        PrismHardwareTuning.isGpuModelVerifiedForDriver(hardwareProfile)
+    }
+    val autoDriverLabel = if (turnipCapable && gpuModelVerifiedForDriver) {
+        uiStr(R.string.prism_preset_driver_turnip)
+    } else {
+        uiStr(R.string.prism_preset_driver_system)
+    }
     val engineBaselines = remember(catalog, installedCatalogRevision) { PrismGamePresets.getEngineBaselines(context) }
     val filtered = remember(catalog, engineBaselines, query, selectedCategory, showEngineBaselines) {
         if (showEngineBaselines) {

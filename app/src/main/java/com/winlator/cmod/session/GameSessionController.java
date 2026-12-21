@@ -702,6 +702,16 @@ public final class GameSessionController {
             overrideEnvVars.clear();
         }
 
+        // Generate per-container dxvk.conf (VRAM caps) and expose it via DXVK_CONFIG_FILE unless
+        // the user/container/shortcut already supplied an explicit config path.
+        if (container != null && dxwrapper != null && dxwrapper.contains("dxvk")) {
+            try {
+                DxvkConfigParser.applyManagedConfig(container.getRootDir(), graphicsDriverConfig, envVars);
+            } catch (Exception e) {
+                Log.w("DXVK", "Unable to apply managed dxvk.conf", e);
+            }
+        }
+
         // Enable the tested offscreen check cache for Proton; keep per-game/container overrides.
         if (wineInfo != null && "proton".equals(wineInfo.type) && !envVars.has("WINE_OFFSCREEN_CHECK_MS")) {
             envVars.put("WINE_OFFSCREEN_CHECK_MS", "100");

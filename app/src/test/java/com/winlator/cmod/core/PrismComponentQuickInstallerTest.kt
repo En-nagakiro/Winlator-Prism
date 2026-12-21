@@ -4,6 +4,7 @@ import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
+import com.winlator.cmod.ui.report.DriverMode
 import com.winlator.cmod.ui.report.PrismComponentQuickInstaller
 import com.winlator.cmod.ui.report.PrismGamePresets
 import com.winlator.cmod.ui.report.SocTier
@@ -268,7 +269,8 @@ class PrismComponentQuickInstallerTest {
         val sekiro = catalog.first { it.id == "sekiro" }
         val hollowKnight = catalog.first { it.id == "hollow_knight" }
 
-        // 1. Adreno 840 with NO remote components installed -> plan asks for Gen8 V41 patched, while bundled DXVK 3.2.1 is already sufficient
+        // 1. Adreno 840 (8 Elite Gen 5) with NO remote components installed -> AUTO falls back to System driver,
+        // bundled DXVK 3.2.1 is already sufficient, so no driver/DXVK download is requested.
         val hw840 = PrismHardwareTuning.classifyHardware(
             renderer = "Adreno (TM) 840",
             manufacturer = "Xiaomi",
@@ -285,11 +287,25 @@ class PrismComponentQuickInstallerTest {
             installedVkd3dOverride = emptyList()
         )
         val planFallback = PrismComponentQuickInstaller.buildPlanForResolved(resolvedFallback)
-        assertFalse(planFallback.isEmpty())
-        assertEquals("Turnip_Gen8_V41_patched.zip", planFallback.driverSpec?.assetFileHint)
+        assertNull(planFallback.driverSpec)
+        assertTrue(planFallback.isEmpty())
         assertTrue("Bundled DXVK 3.2.1 must satisfy 3.2.1-arm64ec without extra download", planFallback.dxvkPreferred.isEmpty())
 
-        // 2. Same game when optimal driver + optimal DXVK ARE installed -> plan is empty
+        // Explicit manual TURNIP on 840 still offers the Gen8 V41 patched driver package.
+        val resolvedManualTurnip = PrismGamePresets.resolveForSoc(
+            preset = sekiro,
+            requestedTier = SocTier.AUTO,
+            detectedTier = SocTier.SNAPDRAGON_8_ELITE,
+            hardwareProfileOverride = hw840,
+            installedDriversOverride = emptyList(),
+            installedDxvkOverride = emptyList(),
+            installedVkd3dOverride = emptyList(),
+            driverMode = DriverMode.TURNIP
+        )
+        val planManualTurnip = PrismComponentQuickInstaller.buildPlanForResolved(resolvedManualTurnip)
+        assertEquals("Turnip_Gen8_V41_patched.zip", planManualTurnip.driverSpec?.assetFileHint)
+
+        // 2. Same game when AUTO system driver + optimal DXVK ARE installed -> plan is empty
         val resolvedOptimal = PrismGamePresets.resolveForSoc(
             preset = sekiro,
             requestedTier = SocTier.AUTO,

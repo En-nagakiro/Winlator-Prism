@@ -99,7 +99,8 @@ data class HardwareRulesBundle(
     val dxvkChains: Map<String, List<String>>,
     val vkd3dChains: Map<String, List<String>>,
     val preferredDrivers: Map<GpuFamily, List<DriverSpec>>,
-    val alternativeDrivers: Map<GpuFamily, List<DriverSpec>>
+    val alternativeDrivers: Map<GpuFamily, List<DriverSpec>>,
+    val verifiedRendererPatterns: Map<GpuFamily, List<Regex>> = emptyMap()
 )
 
 data class ComponentResolution(
@@ -148,6 +149,22 @@ object PrismHardwareTuning {
     private val ADRENO_710_720_732_REGEX = Regex("""(?<![0-9])(?:710|720|722|732)(?![0-9])""")
     private val ADRENO_7XX_REGEX = Regex("""(?<![0-9])7\d{2}(?![0-9])""")
     private val ADRENO_6XX_REGEX = Regex("""(?<![0-9])6\d{2}(?![0-9])""")
+    // Exact-model allowlists used by the driver-replacement guard. Families map to renderer
+    // patterns for concrete GPU models we are willing to auto-recommend a bundled Vulkan driver
+    // for; unknown/newer models in the same family (or families without an allowlist entry,
+    // such as Adreno 840/845/850, i.e. Snapdragon 8 Elite Gen 5 / Gen 6 families and their
+    // derivatives) fall back to System Vulkan in AUTO mode.
+    private val VERIFIED_DRIVER_RENDERER_PATTERNS: Map<GpuFamily, List<Regex>> = mapOf(
+        GpuFamily.ADRENO_83X to listOf(Regex("""(?<![0-9])830(?![0-9])""")),
+        GpuFamily.ADRENO_825 to listOf(Regex("""(?<![0-9])825(?![0-9])""")),
+        GpuFamily.ADRENO_810_812 to listOf(Regex("""(?<![0-9])(?:810|812)(?![0-9])""")),
+        GpuFamily.ADRENO_740_SAMSUNG_ONEUI to listOf(Regex("""(?<![0-9])740(?![0-9])""")),
+        GpuFamily.ADRENO_7XX_FLAGSHIP to listOf(Regex("""(?<![0-9])(?:730|735|740|750)(?![0-9])""")),
+        GpuFamily.ADRENO_710_720_732 to listOf(Regex("""(?<![0-9])(?:710|720|722|732)(?![0-9])""")),
+        GpuFamily.ADRENO_6XX to listOf(
+            Regex("""(?<![0-9])(?:610|612|615|616|618|619|620|630|640|642|643|650|660|662|665|680|685|690)(?![0-9])""")
+        )
+    )
     private val DXVK_31_REGEX = Regex("""(?<![0-9.])3\.1(?:\.\d+)?(?:$|[^0-9])""")
     private val PROPRIETARY_QCOM_REGEX = Regex("""(?<![0-9])v?8\d{2}\.\d+""", RegexOption.IGNORE_CASE)
     private val REVISION_TOKEN_REGEX = Regex("""(?i)(?<![a-z0-9])(?:revision|rev)[\s_-]*(\d+)(?![a-z0-9])""")
@@ -224,7 +241,8 @@ object PrismHardwareTuning {
                 listOf(SYSTEM_DRIVER_SPEC)
             }
         },
-        alternativeDrivers = GpuFamily.entries.associateWith { emptyList() }
+        alternativeDrivers = GpuFamily.entries.associateWith { emptyList() },
+        verifiedRendererPatterns = VERIFIED_DRIVER_RENDERER_PATTERNS
     )
 
     @Volatile
@@ -361,6 +379,7 @@ object PrismHardwareTuning {
         val vkd3dChains = parseStringListMap(root.optJSONObject("vkd3dChains"))
         val preferredDrivers = parseDriverMap(root.optJSONObject("preferredDrivers"))
         val alternativeDrivers = parseDriverMap(root.optJSONObject("alternativeDrivers"))
+        val verifiedRendererPatterns = parseRendererPatternMap(root.optJSONObject("verifiedRendererPatterns"))
 
         val hasAnyPayload = defaultContentsUrl.isNotEmpty() ||
             repos.isNotEmpty() ||
@@ -368,7 +387,8 @@ object PrismHardwareTuning {
             dxvkChains.isNotEmpty() ||
             vkd3dChains.isNotEmpty() ||
             preferredDrivers.isNotEmpty() ||
-            alternativeDrivers.isNotEmpty()
+            alternativeDrivers.isNotEmpty() ||
+            verifiedRendererPatterns.isNotEmpty()
         if (!hasAnyPayload) return null
 
         return HardwareRulesBundle(
@@ -380,7 +400,8 @@ object PrismHardwareTuning {
             dxvkChains = dxvkChains,
             vkd3dChains = vkd3dChains,
             preferredDrivers = preferredDrivers,
-            alternativeDrivers = alternativeDrivers
+            alternativeDrivers = alternativeDrivers,
+            verifiedRendererPatterns = verifiedRendererPatterns
         )
     }
 
@@ -472,7 +493,10 @@ object PrismHardwareTuning {
             dxvkChains = LinkedHashMap(base.dxvkChains).apply { putAll(overlay.dxvkChains) },
             vkd3dChains = LinkedHashMap(base.vkd3dChains).apply { putAll(overlay.vkd3dChains) },
             preferredDrivers = LinkedHashMap(base.preferredDrivers).apply { putAll(overlay.preferredDrivers) },
-            alternativeDrivers = LinkedHashMap(base.alternativeDrivers).apply { putAll(overlay.alternativeDrivers) }
+            alternativeDrivers = LinkedHashMap(base.alternativeDrivers).apply { putAll(overlay.alternativeDrivers) },
+            verifiedRendererPatterns = LinkedHashMap(base.verifiedRendererPatterns).apply {
+                putAll(overlay.verifiedRendererPatterns)
+            }
         )
     }
 
@@ -490,6 +514,26 @@ object PrismHardwareTuning {
                 if (item.isNotEmpty()) values.add(item)
             }
             if (values.isNotEmpty()) result[key] = values
+        }
+        return result
+    }
+
+    private fun parseRendererPatternMap(obj: JSONObject?): Map<GpuFamily, List<Regex>> {
+        if (obj == null) return emptyMap()
+        val result = LinkedHashMap<GpuFamily, List<Regex>>()
+        val iter = obj.keys()
+        while (iter.hasNext()) {
+            val key = iter.next().trim()
+            val family = GpuFamily.entries.firstOrNull { it.name.equals(key, ignoreCase = true) } ?: continue
+            val arr = obj.optJSONArray(key) ?: continue
+            val patterns = ArrayList<Regex>(arr.length())
+            for (i in 0 until arr.length()) {
+                val pat = arr.optString(i, "").trim()
+                if (pat.isNotEmpty()) {
+                    runCatching { Regex(pat) }.getOrNull()?.let { patterns.add(it) }
+                }
+            }
+            if (patterns.isNotEmpty()) result[family] = patterns
         }
         return result
     }
@@ -654,6 +698,26 @@ object PrismHardwareTuning {
             lower.startsWith("mesa-turnip") ||
             lower.contains("rutabaga")
     }
+
+    /**
+     * Exact-model guard for driver replacement recommendations. Returns true only when
+     * [renderer] matches a verified model allowlist entry for [gpuFamily]. Non-Turnip-capable
+     * families (which already default to System Vulkan) and families without an allowlist
+     * entry return false, so AUTO mode recommends System Vulkan.
+     */
+    @JvmStatic
+    fun isGpuModelVerifiedForDriver(renderer: String?, gpuFamily: GpuFamily): Boolean {
+        if (!isTurnipCapable(gpuFamily)) return false
+        val patterns = loadRules(null).verifiedRendererPatterns[gpuFamily]
+        if (patterns.isNullOrEmpty()) return false
+        val normalized = renderer.orEmpty().trim().lowercase(Locale.ROOT)
+        if (normalized.isEmpty()) return false
+        return patterns.any { it.containsMatchIn(normalized) }
+    }
+
+    @JvmStatic
+    fun isGpuModelVerifiedForDriver(hardwareProfile: HardwareProfile): Boolean =
+        isGpuModelVerifiedForDriver(hardwareProfile.gpuRenderer, hardwareProfile.gpuFamily)
 
     @JvmStatic
     fun isProprietaryDriverVersion(version: String?): Boolean {

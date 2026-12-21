@@ -967,23 +967,39 @@ object PrismGamePresets {
         return PrismHardwareTuning.getVkd3dChain(PrismHardwareTuning.VKD3D_CHAIN_MODERN)
     }
 
-    private fun buildHardwareAdaptationNote(hw: HardwareProfile, effectiveTier: SocTier): String = when (hw.gpuFamily) {
-        GpuFamily.ADRENO_85X,
-        GpuFamily.ADRENO_845,
-        GpuFamily.ADRENO_84X,
-        GpuFamily.ADRENO_83X,
-        GpuFamily.ADRENO_825 -> "已按本机骁龙旗舰档策略应用兼容配置。"
-        GpuFamily.ADRENO_740_SAMSUNG_ONEUI,
-        GpuFamily.ADRENO_7XX_FLAGSHIP,
-        GpuFamily.ADRENO_6XX -> "已按本机骁龙中高端档策略应用兼容配置。"
-        GpuFamily.ADRENO_810_812,
-        GpuFamily.ADRENO_710_720_732 -> "已按本机中低端 Adreno 策略应用兼容配置。"
-        GpuFamily.XCLIPSE_RDNA -> "已按本机 Exynos / Xclipse 策略应用兼容配置。"
-        GpuFamily.MALI_IMMORTALIS -> "已按本机天玑 / Mali 安全档应用兼容配置。"
-        GpuFamily.GENERIC_LOW_END -> if (effectiveTier == SocTier.MALI_DIMENSITY) {
-            "已按本机天玑 / Mali 安全档应用兼容配置。"
-        } else {
-            "已按通用安全档应用兼容配置。"
+    private fun buildHardwareAdaptationNote(
+        hw: HardwareProfile,
+        effectiveTier: SocTier,
+        driverMode: DriverMode
+    ): String {
+        val base = when (hw.gpuFamily) {
+            GpuFamily.ADRENO_85X,
+            GpuFamily.ADRENO_845,
+            GpuFamily.ADRENO_84X,
+            GpuFamily.ADRENO_83X,
+            GpuFamily.ADRENO_825 -> "已按本机骁龙旗舰档策略应用兼容配置。"
+            GpuFamily.ADRENO_740_SAMSUNG_ONEUI,
+            GpuFamily.ADRENO_7XX_FLAGSHIP,
+            GpuFamily.ADRENO_6XX -> "已按本机骁龙中高端档策略应用兼容配置。"
+            GpuFamily.ADRENO_810_812,
+            GpuFamily.ADRENO_710_720_732 -> "已按本机中低端 Adreno 策略应用兼容配置。"
+            GpuFamily.XCLIPSE_RDNA -> "已按本机 Exynos / Xclipse 策略应用兼容配置。"
+            GpuFamily.MALI_IMMORTALIS -> "已按本机天玑 / Mali 安全档应用兼容配置。"
+            GpuFamily.GENERIC_LOW_END -> if (effectiveTier == SocTier.MALI_DIMENSITY) {
+                "已按本机天玑 / Mali 安全档应用兼容配置。"
+            } else {
+                "已按通用安全档应用兼容配置。"
+            }
+        }
+        if (!PrismHardwareTuning.isTurnipCapable(hw.gpuFamily) ||
+            PrismHardwareTuning.isGpuModelVerifiedForDriver(hw)
+        ) {
+            return base
+        }
+        return when (driverMode) {
+            DriverMode.AUTO -> "${base}当前 GPU 型号未通过驱动验证，自动模式已回退系统 Vulkan。"
+            DriverMode.TURNIP -> "${base}当前 GPU 型号未通过驱动验证，已按手动选择使用 Turnip。"
+            DriverMode.SYSTEM -> base
         }
     }
 
@@ -998,11 +1014,18 @@ object PrismGamePresets {
     private fun resolveDriverResolutionForMode(
         context: Context?,
         gpuFamily: GpuFamily,
+        gpuRenderer: String,
         driverMode: DriverMode,
         installedDriversOverride: List<String>?
     ): ComponentResolution {
         if (driverMode == DriverMode.SYSTEM) return systemDriverResolution()
         if (driverMode == DriverMode.TURNIP && !PrismHardwareTuning.isTurnipCapable(gpuFamily)) {
+            return systemDriverResolution()
+        }
+        if (driverMode == DriverMode.AUTO &&
+            PrismHardwareTuning.isTurnipCapable(gpuFamily) &&
+            !PrismHardwareTuning.isGpuModelVerifiedForDriver(gpuRenderer, gpuFamily)
+        ) {
             return systemDriverResolution()
         }
         return PrismHardwareTuning.resolveInstalledDriver(
@@ -1048,6 +1071,7 @@ object PrismGamePresets {
         val driverResolution = resolveDriverResolutionForMode(
             context = context,
             gpuFamily = hardwareProfile.gpuFamily,
+            gpuRenderer = hardwareProfile.gpuRenderer,
             driverMode = driverMode,
             installedDriversOverride = installedDriversOverride
         )
@@ -1229,7 +1253,7 @@ object PrismGamePresets {
             fpsLimit = fpsLimit,
             extraEnvVars = combinedEnv.toString(),
             execArgs = preset.execArgs,
-            socAdaptationNote = buildHardwareAdaptationNote(hardwareProfile, effective),
+            socAdaptationNote = buildHardwareAdaptationNote(hardwareProfile, effective, driverMode),
             recommendedControlsKey = preset.recommendedControlsKey,
             effectiveExpertTuning = finalExpert,
             vkd3dLevel = finalExpert.vkd3dLevel ?: "12_1",

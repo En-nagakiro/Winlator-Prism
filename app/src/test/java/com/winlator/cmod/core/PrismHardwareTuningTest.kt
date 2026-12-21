@@ -137,6 +137,38 @@ class PrismHardwareTuningTest {
     }
 
     @Test
+    fun driverReplacementRequiresVerifiedExactGpuModel() {
+        assertTrue(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 830", GpuFamily.ADRENO_83X))
+        assertTrue(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 825", GpuFamily.ADRENO_825))
+        assertTrue(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 750", GpuFamily.ADRENO_7XX_FLAGSHIP))
+        assertTrue(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 650", GpuFamily.ADRENO_6XX))
+
+        // Snapdragon 8 Elite Gen 5 / Gen 6 families and derivatives (840/845/850/829/835)
+        // are intentionally not auto-verified yet; AUTO must fall back to System Vulkan.
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 850", GpuFamily.ADRENO_85X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 845", GpuFamily.ADRENO_845))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 840", GpuFamily.ADRENO_84X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno 829", GpuFamily.ADRENO_83X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 835", GpuFamily.ADRENO_83X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 851", GpuFamily.ADRENO_85X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 846", GpuFamily.ADRENO_84X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 839", GpuFamily.ADRENO_83X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 799", GpuFamily.ADRENO_7XX_FLAGSHIP))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Adreno (TM) 699", GpuFamily.ADRENO_6XX))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("", GpuFamily.ADRENO_83X))
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver(null, GpuFamily.ADRENO_83X))
+
+        // Non-Turnip families are never driver-replacement candidates.
+        assertFalse(PrismHardwareTuning.isGpuModelVerifiedForDriver("Samsung Xclipse 940", GpuFamily.XCLIPSE_RDNA))
+
+        val rules = PrismHardwareTuning.loadRules(null)
+        assertTrue(rules.verifiedRendererPatterns[GpuFamily.ADRENO_83X].orEmpty().isNotEmpty())
+        assertFalse(rules.verifiedRendererPatterns.containsKey(GpuFamily.ADRENO_85X))
+        assertFalse(rules.verifiedRendererPatterns.containsKey(GpuFamily.ADRENO_845))
+        assertFalse(rules.verifiedRendererPatterns.containsKey(GpuFamily.ADRENO_84X))
+    }
+
+    @Test
     fun needsTurnipSysmemOnlyMatchesBrokenGmemAdrenos() {
         // Broken/unstable GMEM Adreno chips -> TRUE
         assertTrue(PrismHardwareTuning.needsTurnipSysmemForRenderer("Adreno (TM) 830"))
@@ -487,6 +519,8 @@ class PrismHardwareTuningTest {
         assertEquals(2, rules.schemaVersion)
         assertEquals(GpuFamily.entries.toSet(), rules.preferredDrivers.keys)
         assertEquals(GpuFamily.entries.toSet(), rules.alternativeDrivers.keys)
+        assertTrue(rules.verifiedRendererPatterns.isNotEmpty())
+        assertTrue(rules.verifiedRendererPatterns.containsKey(GpuFamily.ADRENO_83X))
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_MODERN_DX11).isNotEmpty())
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_UNITY_DX11).isNotEmpty())
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_CLASSIC_DX9).isNotEmpty())
@@ -586,7 +620,7 @@ class PrismHardwareTuningTest {
 
             // Same schema version with a newer updatedAt is accepted as an OTA override.
             cacheFile.writeText(
-                """{"schemaVersion":2,"updatedAt":"2026-12-21","preferredDrivers":{"ADRENO_7XX_FLAGSHIP":[{"idOrToken":"Turnip_v26.3.0-R6","displayName":"Turnip v26.3.0-R6","assetFileHint":"Turnip_v26.3.0-R6.zip","repoHint":"StevenMXZ/freedreno_turnip-CI"}]}}"""
+                """{"schemaVersion":2,"updatedAt":"2026-12-23","preferredDrivers":{"ADRENO_7XX_FLAGSHIP":[{"idOrToken":"Turnip_v26.3.0-R6","displayName":"Turnip v26.3.0-R6","assetFileHint":"Turnip_v26.3.0-R6.zip","repoHint":"StevenMXZ/freedreno_turnip-CI"}]}}"""
             )
             PrismHardwareTuning.resetRulesCacheForTest()
             val acceptedNewer = PrismHardwareTuning.loadRules(app)
