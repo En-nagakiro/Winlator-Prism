@@ -39,7 +39,7 @@ public class CoreConfigParsersTest {
     @Test
     public void dxvkConfigParserAppliesExpectedEnvVars() {
         KeyValueSet defaultCfg = DxvkConfigParser.parseConfig("");
-        assertFalse(defaultCfg.get("version").isEmpty());
+        assertEquals("3.2.1", defaultCfg.get("version"));
         assertEquals("60", defaultCfg.get("framerate"));
 
         KeyValueSet custom = DxvkConfigParser.parseConfig(

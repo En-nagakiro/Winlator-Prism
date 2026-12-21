@@ -1103,7 +1103,7 @@ object PrismGamePresets {
             vkd3dResolution = PrismHardwareTuning.resolveInstalledVkd3d(
                 context = context,
                 preferredChain = vkd3dChainForPreset(preset),
-                bundledFallback = "2.14.1",
+                bundledFallback = "3.2",
                 installedVkd3d = installedVkd3dOverride
             )
             vkd3dVersion = vkd3dResolution.selectedVersion

@@ -460,7 +460,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
     public static String resolveEffectiveFexCoreVersion(String configuredVersion, boolean hasInstalledProfile) {
         if (configuredVersion == null || configuredVersion.isEmpty())
             return DefaultVersion.FEXCORE;
-        if (!hasInstalledProfile && "2611".equals(configuredVersion))
+        if (!hasInstalledProfile && DefaultVersion.isRetiredBundledFexCoreVersion(configuredVersion))
             return DefaultVersion.FEXCORE;
         return configuredVersion;
     }
@@ -574,8 +574,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent implemen
                         }
                     }
                     if (retiredBundledFexCore && Objects.equals(version, container.getExtra("fexcoreVersion"))) {
-                        if ("2611".equals(container.getFEXCoreVersion())) container.setFEXCoreVersion(version);
-                        if (shortcut != null && "2611".equals(shortcut.getExtra("fexcoreVersion", null))) {
+                        if (DefaultVersion.isRetiredBundledFexCoreVersion(container.getFEXCoreVersion())) {
+                            container.setFEXCoreVersion(version);
+                        }
+                        if (shortcut != null && DefaultVersion.isRetiredBundledFexCoreVersion(
+                                shortcut.getExtra("fexcoreVersion", null))) {
                             shortcut.putExtra("fexcoreVersion", version);
                             shortcut.saveData();
                         }

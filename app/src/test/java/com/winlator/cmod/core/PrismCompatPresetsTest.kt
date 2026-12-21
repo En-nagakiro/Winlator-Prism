@@ -459,7 +459,7 @@ class PrismCompatPresetsTest {
         val turnipElden = PrismGamePresets.resolveForSoc(eldenRing, SocTier.SNAPDRAGON_TURNIP)
         assertEquals("turnip27.0.0", turnipElden.driverVersion)
         assertEquals("dxvk+vkd3d", turnipElden.payload.dxwrapper)
-        assertEquals("2.14.1", turnipElden.vkd3dVersion)
+        assertEquals("3.2", turnipElden.vkd3dVersion)
         assertTrue(turnipElden.extraEnvVars.contains("FEX_HIDEHYPERVISORBIT=1"))
         assertTrue(turnipElden.extraEnvVars.contains("VKD3D_CONFIG=nodxr"))
 
@@ -776,11 +776,11 @@ class PrismCompatPresetsTest {
         assertEquals("3.2.1", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
         assertEquals("0", shortcut.getExtra("frameGen"))
 
-        // 3. DXVK 2.3.1 rollback
+        // 3. Classic DXVK rollback
         shortcut.putExtra("dxwrapper", "wined3d")
-        PrismCrashRecovery.applyDxvk231RollbackFix(shortcut)
+        PrismCrashRecovery.applyClassicDxvkRollbackFix(shortcut)
         assertEquals("dxvk", shortcut.getExtra("dxwrapper"))
-        assertEquals("2.3.1", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
+        assertEquals("1.10.3", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
     }
 
     @Test

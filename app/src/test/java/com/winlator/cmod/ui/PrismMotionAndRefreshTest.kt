@@ -78,7 +78,8 @@ class PrismMotionAndRefreshTest {
             "graphics_driver/wrapper.tzst",
             "graphics_driver/extra_libs.tzst",
             "dxwrapper/dxvk-1.10.3.tzst",
-            "fexcore/fexcore-2612.tzst"
+            "dxwrapper/vkd3d-3.2.tzst",
+            "fexcore/fexcore-2612.1.tzst"
         )
         for (rel in archives) {
             val file = File(assetsDir, rel)

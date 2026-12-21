@@ -10,9 +10,9 @@
     <string name="prism_crash_fix_unity">Unity 兼容修复并重试（-force-gfx-direct）</string>
     <string name="prism_crash_fix_unity_sub">追加 -force-gfx-direct，关闭调试日志并设置兼容 DXVK 与显存上限</string>
     <string name="prism_crash_retrying_unity">已应用 Unity 修复参数，正在重启…</string>
-    <string name="prism_crash_fix_dxvk231">回退 DXVK 2.3.1 重试</string>
+    <string name="prism_crash_fix_dxvk231">回退 DXVK 1.10.3 重试</string>
     <string name="prism_crash_fix_dxvk231_sub">适用于新版 DXVK（2.6+/3.x）贴图异常、黑屏或闪退</string>
-    <string name="prism_crash_retrying_dxvk231">已回退至 DXVK 2.3.1，正在重新启动…</string>
+    <string name="prism_crash_retrying_dxvk231">已回退至 DXVK 1.10.3，正在重新启动…</string>
     <string name="prism_crash_fix_to_x11">切换 X11 显示服务重试（当前 X++）</string>
     <string name="prism_crash_fix_to_xpp">切换 X++ 显示服务重试（当前 X11）</string>
     <string name="prism_crash_fix_display_sub">适用于顶栏光标错位、窗口点不到及 CatSystem2 悬停卡顿</string>

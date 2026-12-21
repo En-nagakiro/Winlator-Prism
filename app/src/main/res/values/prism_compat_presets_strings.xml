@@ -10,9 +10,9 @@
     <string name="prism_crash_fix_unity">Unity One-Tap Fix &amp; Retry (-force-gfx-direct)</string>
     <string name="prism_crash_fix_unity_sub">Adds -force-gfx-direct, sets WINEDEBUG=-all, and applies safe DXVK &amp; memory config</string>
     <string name="prism_crash_retrying_unity">Applied Unity fix settings, relaunching…</string>
-    <string name="prism_crash_fix_dxvk231">Rollback to Classic DXVK 2.3.1 &amp; Retry</string>
+    <string name="prism_crash_fix_dxvk231">Rollback to Classic DXVK 1.10.3 &amp; Retry</string>
     <string name="prism_crash_fix_dxvk231_sub">Fixes newer DXVK (2.6+/3.x) regressions, missing textures, or instant crash</string>
-    <string name="prism_crash_retrying_dxvk231">Rolled back to classic DXVK 2.3.1, relaunching…</string>
+    <string name="prism_crash_retrying_dxvk231">Rolled back to classic DXVK 1.10.3, relaunching…</string>
     <string name="prism_crash_fix_to_x11">Switch to X11 Display Server &amp; Retry (from X++)</string>
     <string name="prism_crash_fix_to_xpp">Switch to X++ Display Server &amp; Retry (from X11)</string>
     <string name="prism_crash_fix_display_sub">Fixes top-bar cursor offset and CatSystem2 hover lag</string>

@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class DxvkConfigParser {
-    public static final String FALLBACK_DXVK_VERSION = "2.3.1";
+    public static final String FALLBACK_DXVK_VERSION = "3.2.1";
     public static final String FALLBACK_VKD3D_VERSION = "None";
     public static final int MAX_FPS_LIMIT = 1000;
     public static final String DXVK_STATE_CACHE_DIR_NAME = "dxvk-cache";

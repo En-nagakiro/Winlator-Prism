@@ -210,7 +210,7 @@ data class DxWrapperConfig(
 ) {
     companion object {
         const val DEFAULT_WRAPPER = "dxvk+vkd3d"
-        const val DEFAULT_DXVK_VERSION = "2.3.1"
+        const val DEFAULT_DXVK_VERSION = "3.2.1"
         const val DEFAULT_VKD3D_VERSION = "None"
 
         @JvmStatic
@@ -238,7 +238,7 @@ data class EmulatorConfig(
         const val DEFAULT_EMULATOR = "FEXCore"
         const val DEFAULT_BOX64_VERSION = "0.4.5"
         const val DEFAULT_WOWBOX64_VERSION = "0.4.2"
-        const val DEFAULT_FEXCORE_VERSION = "2612"
+        const val DEFAULT_FEXCORE_VERSION = "2612.1"
     }
 }
 

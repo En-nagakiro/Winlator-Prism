@@ -190,19 +190,26 @@ class ComponentCenterCatalogTest {
     @Test
     fun bundledComponentsUpsertUninstalledRemoteMatchesAndEmitBuiltInTag() {
         val catalog = mutableListOf(
+            item("remote-dxvk-321", "DXVK", "3.2.1", installed = false),
             item("remote-dxvk-231", "DXVK", "2.3.1", installed = false),
             item("remote-dxvk-261", "DXVK", "2.6.1", installed = false),
             item("installed-box64-override", "Box64", com.winlator.cmod.core.DefaultVersion.BOX64, installed = true)
         )
         com.winlator.cmod.OnboardingActivity.appendBundledComponentsIfAbsent(catalog)
 
-        // Uninstalled remote DXVK 2.3.1 is upgraded in-place to the bundled entry without duplicates
+        // Uninstalled remote DXVK 3.2.1 is upgraded in-place to the bundled entry without duplicates
+        val dxvk321 = catalog.filter { it.type == "DXVK" && it.name == "3.2.1" }
+        assertEquals(1, dxvk321.size)
+        assertEquals(com.winlator.cmod.OnboardingActivity.BUNDLED_DXVK_321_ID, dxvk321.first().id)
+        assertTrue(dxvk321.first().installed)
+        assertTrue(dxvk321.first().bundled)
+        assertFalse(dxvk321.first().removable)
+
+        // DXVK 2.3.1 is no longer bundled; an uninstalled remote entry is left as-is.
         val dxvk231 = catalog.filter { it.type == "DXVK" && it.name == "2.3.1" }
         assertEquals(1, dxvk231.size)
-        assertEquals(com.winlator.cmod.OnboardingActivity.BUNDLED_DXVK_231_ID, dxvk231.first().id)
-        assertTrue(dxvk231.first().installed)
-        assertTrue(dxvk231.first().bundled)
-        assertFalse(dxvk231.first().removable)
+        assertEquals("remote-dxvk-231", dxvk231.first().id)
+        assertFalse(dxvk231.first().bundled)
 
         // Installed external Box64 override stays intact and is not duplicated
         val box64Matches = catalog.filter { it.type == "Box64" && it.name == com.winlator.cmod.core.DefaultVersion.BOX64 }
@@ -216,7 +223,7 @@ class ComponentCenterCatalogTest {
         assertTrue(catalog.any { it.id == com.winlator.cmod.OnboardingActivity.BUNDLED_WOWBOX64_ID && it.bundled })
         assertTrue(catalog.any { it.id == com.winlator.cmod.OnboardingActivity.BUNDLED_FREEDRENO_ID && it.bundled })
 
-        val bundledTags = componentTagResIds("DXVK", "2.3.1", isRecommended = false, isBundled = true)
+        val bundledTags = componentTagResIds("DXVK", "3.2.1", isRecommended = true, isBundled = true)
         assertTrue(R.string.ui_built_in in bundledTags)
         assertTrue(R.string.prism_comp_tag_dx9_11 in bundledTags)
 
@@ -224,7 +231,8 @@ class ComponentCenterCatalogTest {
         assertFalse(R.string.ui_built_in in externalTags)
 
         val searchBuiltIn = filterOnboardingComponents(catalog, ComponentGroup.RECOMMENDED, "all", "内置", emptySet())
-        assertTrue(searchBuiltIn.any { it.id == com.winlator.cmod.OnboardingActivity.BUNDLED_DXVK_231_ID })
+        assertTrue(searchBuiltIn.any { it.id == com.winlator.cmod.OnboardingActivity.BUNDLED_DXVK_321_ID })
+        assertFalse(searchBuiltIn.any { it.id == "remote-dxvk-231" })
         assertFalse(searchBuiltIn.any { it.id == "remote-dxvk-261" })
     }
 }

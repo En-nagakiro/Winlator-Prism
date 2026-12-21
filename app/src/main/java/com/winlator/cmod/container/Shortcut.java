@@ -2,6 +2,7 @@ package com.winlator.cmod.container;
 
 import com.winlator.cmod.core.VideoDecoderSettings;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Environment;
@@ -155,14 +156,19 @@ public class Shortcut {
     }
 
     // Migrate existing games before changing their container's defaults.
-    public static boolean migrateRetiredBundledFexCore(Shortcut shortcut, boolean hasInstalledFex2611) {
-        if (hasInstalledFex2611 || shortcut == null) return false;
-        if ("2611".equals(shortcut.getExtra("fexcoreVersion", null))) {
-            shortcut.putExtra("fexcoreVersion", com.winlator.cmod.core.DefaultVersion.FEXCORE);
-            shortcut.saveData();
-            return true;
+    public static boolean migrateRetiredBundledFexCore(Shortcut shortcut, Context context) {
+        if (shortcut == null) return false;
+        String version = shortcut.getExtra("fexcoreVersion", null);
+        if (!com.winlator.cmod.core.DefaultVersion.isRetiredBundledFexCoreVersion(version)) return false;
+        if (context != null && com.winlator.cmod.contents.ContentsManager.hasInstalledContentVersion(
+                context,
+                com.winlator.cmod.contents.ContentProfile.ContentType.CONTENT_TYPE_FEXCORE,
+                version)) {
+            return false;
         }
-        return false;
+        shortcut.putExtra("fexcoreVersion", com.winlator.cmod.core.DefaultVersion.FEXCORE);
+        shortcut.saveData();
+        return true;
     }
 
     public static void preserveContainerGameSettings(Container container) {

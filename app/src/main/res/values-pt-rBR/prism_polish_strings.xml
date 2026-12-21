@@ -41,7 +41,7 @@
     <string name="prism_adv_hint_bcn_type">Compute é mais rápido na GPU; software é alternativa segura.</string>
     <string name="prism_adv_hint_bcn_cache">Armazena texturas decodificadas em cache para reduzir travamentos.</string>
 
-    <string name="prism_adv_hint_dxvk_ver">3.2.1 é o padrão moderno; use 2.3.1 ou 1.10.3 para GPUs ou jogos mais antigos.</string>
+    <string name="prism_adv_hint_dxvk_ver">3.2.1 é o padrão moderno; use 1.10.3 para GPUs ou jogos mais antigos.</string>
     <string name="prism_adv_hint_vkd3d_ver">Tradução DirectX 12; não usado por títulos DX9–11.</string>
     <string name="prism_adv_hint_vkd3d_level">12_1 funciona na quase totalidade dos jogos DX12.</string>
     <string name="prism_adv_hint_max_latency">Reduz atraso de entrada; desative se houver engasgos.</string>

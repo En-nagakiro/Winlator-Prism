@@ -59,7 +59,6 @@
     </string-array>
     <string-array name="dxvk_version_entries">
         <item>1.10.3</item>
-        <item>2.3.1</item>
         <item>3.2.1</item>
     </string-array>
     <string-array name="dxvk_max_device_memory_entries">
@@ -145,7 +144,7 @@
         <item>0.4.2</item>
     </string-array>
     <string-array name="fexcore_version_entries">
-        <item>2612</item>
+        <item>2612.1</item>
     </string-array>
     <string-array name="desktop_theme_entries">
         <item>Light</item>
@@ -162,7 +161,7 @@
     </string-array>
     <string-array name="vkd3d_version_entries">
         <item>None</item>
-        <item>2.14.1</item>
+        <item>3.2</item>
     </string-array>
     <string-array name="some_lc_all">
         <item>ar_EG</item>

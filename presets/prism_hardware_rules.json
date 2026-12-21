@@ -61,8 +61,8 @@
   },
   "vkd3dChains": {
     "MODERN_VKD3D": [
+      "3.2",
       "3.0.1-gamesir",
-      "2.14.1-arm64ec",
       "proton-3.0b-2763dd2"
     ]
   },

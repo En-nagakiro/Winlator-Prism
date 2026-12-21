@@ -58,18 +58,18 @@ public class PrismV202HotfixTest {
     }
 
     @Test
-    public void bundledFexCoreIs2612AndExtractsCleanly() throws Exception {
-        assertEquals("2612", DefaultVersion.FEXCORE);
+    public void bundledFexCoreIs2612Point1AndExtractsCleanly() throws Exception {
+        assertEquals("2612.1", DefaultVersion.FEXCORE);
 
-        File tempRoot = Files.createTempDirectory("fex2612-extract").toFile();
+        File tempRoot = Files.createTempDirectory("fex26121-extract").toFile();
         try {
             boolean ok = TarCompressorUtils.extract(
                     TarCompressorUtils.Type.ZSTD,
                     context,
-                    "fexcore/fexcore-2612.tzst",
+                    "fexcore/fexcore-2612.1.tzst",
                     tempRoot
             );
-            assertTrue("fexcore-2612.tzst must extract cleanly", ok);
+            assertTrue("fexcore-2612.1.tzst must extract cleanly", ok);
             File arm64ecDll = new File(tempRoot, "home/xuser/.wine/drive_c/windows/system32/libarm64ecfex.dll");
             File wow64Dll = new File(tempRoot, "home/xuser/.wine/drive_c/windows/system32/libwow64fex.dll");
             File arm64ecSo = new File(tempRoot, "usr/lib/wine/aarch64-unix/libarm64ecfex.so");
@@ -78,10 +78,10 @@ public class PrismV202HotfixTest {
             assertTrue(wow64Dll.isFile());
             assertTrue(arm64ecSo.isFile());
             assertTrue(wow64So.isFile());
-            // Official PPA ARMv8.0-A build (~6.3MB), not the 4.3MB LSE-hardcoded StevenMXZ build
-            assertEquals(6332416L, arm64ecDll.length());
-            assertEquals(5685248L, wow64Dll.length());
-            // Stripped ELF unix stubs (debug symbols stripped during APK slimming)
+            // Official FEX PPA ARMv8.0-A build (fex-emu-wine 2612.1-1~n), not the 4.3MB LSE-hardcoded StevenMXZ build
+            assertEquals(6352896L, arm64ecDll.length());
+            assertEquals(5701632L, wow64Dll.length());
+            // Stripped ELF unix stubs (debug symbols stripped during APK slimming; unchanged from 2612)
             assertEquals(46872L, arm64ecSo.length());
             assertEquals(46872L, wow64So.length());
         } finally {
@@ -90,11 +90,12 @@ public class PrismV202HotfixTest {
     }
 
     @Test
-    public void remoteCatalogSkipsLseHardcodedStevenMxzFex2611And2612WhileKeeping2610() {
+    public void remoteCatalogSkipsLseHardcodedStevenMxzFex2611_2612And2612Point1WhileKeeping2610() {
         String json = "["
                 + "{\"type\":\"FEXCore\",\"verName\":\"2610\",\"verCode\":1,\"remoteUrl\":\"https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2610.wcp\"},"
                 + "{\"type\":\"FEXCore\",\"verName\":\"2611\",\"verCode\":1,\"remoteUrl\":\"https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2611.wcp\"},"
-                + "{\"type\":\"FEXCore\",\"verName\":\"2612\",\"verCode\":1,\"remoteUrl\":\"https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2612.wcp\"}"
+                + "{\"type\":\"FEXCore\",\"verName\":\"2612\",\"verCode\":1,\"remoteUrl\":\"https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2612.wcp\"},"
+                + "{\"type\":\"FEXCore\",\"verName\":\"2612.1\",\"verCode\":1,\"remoteUrl\":\"https://github.com/StevenMXZ/Winlator-Contents/raw/refs/heads/main/FEXCore/2612.1.wcp\"}"
                 + "]";
         List<com.winlator.cmod.contents.ContentProfile> parsed =
                 com.winlator.cmod.contents.ContentsManager.parseRemoteProfiles(json);
@@ -103,11 +104,13 @@ public class PrismV202HotfixTest {
     }
 
     @Test
-    public void retiredBundledFexCore2611MigratesUnlessUserInstalledRemote2611() {
-        assertEquals("2612", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion(null, false));
-        assertEquals("2612", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("", false));
-        assertEquals("2612", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("2611", false));
+    public void retiredBundledFexCoreVersionsMigrateUnlessUserInstalledRemoteCopyExists() {
+        assertEquals("2612.1", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion(null, false));
+        assertEquals("2612.1", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("", false));
+        assertEquals("2612.1", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("2611", false));
+        assertEquals("2612.1", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("2612", false));
         assertEquals("2611", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("2611", true));
+        assertEquals("2612", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("2612", true));
         assertEquals("2610", GuestProgramLauncherComponent.resolveEffectiveFexCoreVersion("2610", true));
     }
 
@@ -508,8 +511,8 @@ public class PrismV202HotfixTest {
             assertNotNull(preservedSc);
             assertEquals("2611", preservedSc.getExtra("fexcoreVersion"));
 
-            // Case 2: Without local 2611 WCP -> migrates both container & shortcut to 2612,
-            // while keeping extraData.fexcoreVersion="2611" so launch still extracts fexcore-2612.tzst
+            // Case 2: Without local 2611 WCP -> migrates both container & shortcut to 2612.1,
+            // while keeping extraData.fexcoreVersion="2611" so launch still extracts the current bundled archive
             FileUtils.delete(fexContentDir);
             assertFalse(com.winlator.cmod.contents.ContentsManager.hasInstalledContentVersion(
                     context, com.winlator.cmod.contents.ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611"));
@@ -518,7 +521,7 @@ public class PrismV202HotfixTest {
                     new com.winlator.cmod.container.ContainerManager(context);
             Container migrated = mgrMigrated.getContainerById(99);
             assertNotNull(migrated);
-            assertEquals("2612", migrated.getFEXCoreVersion());
+            assertEquals("2612.1", migrated.getFEXCoreVersion());
             assertEquals("2611", migrated.getExtra("fexcoreVersion"));
 
             List<Shortcut> migratedShortcuts = mgrMigrated.loadShortcuts();
@@ -526,7 +529,7 @@ public class PrismV202HotfixTest {
                     .filter(s -> s.file.equals(shortcutFile))
                     .findFirst().orElse(null);
             assertNotNull(migratedSc);
-            assertEquals("2612", migratedSc.getExtra("fexcoreVersion"));
+            assertEquals("2612.1", migratedSc.getExtra("fexcoreVersion"));
         } finally {
             FileUtils.delete(containerDir);
             FileUtils.delete(fexContentDir);

@@ -283,7 +283,7 @@ class PrismHardwareTuningTest {
 
         // Adreno 6xx overrides modern DXVK 2.x/3.x chain to Sarek / 3.1-a6xx -> fallback 1.10.3.
         val a6xxMissing = PrismHardwareTuning.resolveInstalledDxvk(
-            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = false, bundledFallback = "2.3.1", installedDxvk = emptyList()
+            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = false, bundledFallback = "3.2.1", installedDxvk = emptyList()
         )
         assertEquals("1.10.3", a6xxMissing.selectedVersion)
         assertEquals("1.12.0-sarek", a6xxMissing.preferredVersion)
@@ -291,7 +291,7 @@ class PrismHardwareTuningTest {
         assertFalse(a6xxMissing.supportsAsync)
 
         val a6xxSarekInstalled = PrismHardwareTuning.resolveInstalledDxvk(
-            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = false, bundledFallback = "2.3.1",
+            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = false, bundledFallback = "3.2.1",
             installedDxvk = listOf("2.7.1-arm64ec-gplasync-fix-leegao", "1.12.0-sarek")
         )
         assertEquals("1.12.0-sarek", a6xxSarekInstalled.selectedVersion)
@@ -299,7 +299,7 @@ class PrismHardwareTuningTest {
         assertFalse(a6xxSarekInstalled.supportsAsync)
 
         val a6xx31InstalledNonUnity = PrismHardwareTuning.resolveInstalledDxvk(
-            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = false, bundledFallback = "2.3.1",
+            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = false, bundledFallback = "3.2.1",
             installedDxvk = listOf("3.1-a6xx")
         )
         assertEquals("3.1-a6xx", a6xx31InstalledNonUnity.selectedVersion)
@@ -307,7 +307,7 @@ class PrismHardwareTuningTest {
 
         // Turnip + Unity MUST BLOCK DXVK 3.1.* (doitsujin/dxvk v3.2.1 Unity Turnip crash bug)!
         val unityTurnip = PrismHardwareTuning.resolveInstalledDxvk(
-            null, modernChain, GpuFamily.ADRENO_83X, isUnity = true, bundledFallback = "2.3.1",
+            null, modernChain, GpuFamily.ADRENO_83X, isUnity = true, bundledFallback = "3.2.1",
             installedDxvk = listOf("3.1-arm64ec-gplasync", "2.7.1-arm64ec-gplasync-fix-leegao")
         )
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", unityTurnip.selectedVersion)
@@ -315,17 +315,17 @@ class PrismHardwareTuningTest {
         assertTrue(unityTurnip.isOptimalInstalled)
         assertTrue(unityTurnip.supportsAsync)
 
-        // Even if ONLY 3.1-arm64ec-gplasync is installed, Unity+Turnip refuses 3.1.* and falls back to 2.3.1!
+        // Even if ONLY 3.1-arm64ec-gplasync is installed, Unity+Turnip refuses 3.1.* and falls back to 3.2.1!
         val unityTurnipOnly31 = PrismHardwareTuning.resolveInstalledDxvk(
-            null, listOf("3.1-arm64ec-gplasync"), GpuFamily.ADRENO_7XX_FLAGSHIP, isUnity = true, bundledFallback = "2.3.1",
+            null, listOf("3.1-arm64ec-gplasync"), GpuFamily.ADRENO_7XX_FLAGSHIP, isUnity = true, bundledFallback = "3.2.1",
             installedDxvk = listOf("3.1-arm64ec-gplasync")
         )
-        assertEquals("2.3.1", unityTurnipOnly31.selectedVersion)
+        assertEquals("3.2.1", unityTurnipOnly31.selectedVersion)
         assertFalse(unityTurnipOnly31.supportsAsync)
 
         // Non-Unity + Turnip CAN select 3.1-arm64ec-gplasync when installed.
         val nonUnityTurnip = PrismHardwareTuning.resolveInstalledDxvk(
-            null, modernChain, GpuFamily.ADRENO_83X, isUnity = false, bundledFallback = "2.3.1",
+            null, modernChain, GpuFamily.ADRENO_83X, isUnity = false, bundledFallback = "3.2.1",
             installedDxvk = listOf("3.1-arm64ec-gplasync")
         )
         assertEquals("3.1-arm64ec-gplasync", nonUnityTurnip.selectedVersion)
@@ -341,7 +341,7 @@ class PrismHardwareTuningTest {
         // Turnip + Unity MUST allow 2.3.1-gplasync while still blocking 3.1-arm64ec-gplasync!
         val unityTurnip231GplAsync = PrismHardwareTuning.resolveInstalledDxvk(
             null, listOf("3.1-arm64ec-gplasync", "2.3.1-gplasync"), GpuFamily.ADRENO_83X, isUnity = true,
-            bundledFallback = "2.3.1", installedDxvk = listOf("3.1-arm64ec-gplasync", "2.3.1-gplasync")
+            bundledFallback = "3.2.1", installedDxvk = listOf("3.1-arm64ec-gplasync", "2.3.1-gplasync")
         )
         assertEquals("2.3.1-gplasync", unityTurnip231GplAsync.selectedVersion)
         assertEquals("2.3.1-gplasync", unityTurnip231GplAsync.preferredVersion)
@@ -350,7 +350,7 @@ class PrismHardwareTuningTest {
 
         // Adreno 6xx + Unity also blocks 3.1-a6xx!
         val a6xxUnityOnly31 = PrismHardwareTuning.resolveInstalledDxvk(
-            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = true, bundledFallback = "2.3.1",
+            null, modernChain, GpuFamily.ADRENO_6XX, isUnity = true, bundledFallback = "3.2.1",
             installedDxvk = listOf("3.1-a6xx")
         )
         assertEquals("1.10.3", a6xxUnityOnly31.selectedVersion)
@@ -369,18 +369,18 @@ class PrismHardwareTuningTest {
         assertFalse(PrismHardwareTuning.supportsAsyncDxvkVersion("3.1-a6xx"))
 
         val vkd3dMissing = PrismHardwareTuning.resolveInstalledVkd3d(
-            null, listOf("3.0.1-gamesir", "2.14.1-arm64ec"), bundledFallback = "2.14.1", installedVkd3d = emptyList()
+            null, listOf("3.2", "3.0.1-gamesir"), bundledFallback = "3.2", installedVkd3d = emptyList()
         )
-        assertEquals("2.14.1", vkd3dMissing.selectedVersion)
-        assertEquals("3.0.1-gamesir", vkd3dMissing.preferredVersion)
-        assertFalse(vkd3dMissing.isOptimalInstalled)
-        assertEquals("3.0.1-gamesir", vkd3dMissing.missingDownloadHint)
+        assertEquals("3.2", vkd3dMissing.selectedVersion)
+        assertEquals("3.2", vkd3dMissing.preferredVersion)
+        assertTrue(vkd3dMissing.isOptimalInstalled)
+        assertEquals("", vkd3dMissing.missingDownloadHint)
 
         val vkd3dInstalled = PrismHardwareTuning.resolveInstalledVkd3d(
-            null, listOf("3.0.1-gamesir", "2.14.1-arm64ec"), bundledFallback = "2.14.1",
-            installedVkd3d = listOf("2.14.1-arm64ec")
+            null, listOf("3.2", "3.0.1-gamesir"), bundledFallback = "3.2",
+            installedVkd3d = listOf("3.0.1-gamesir")
         )
-        assertEquals("2.14.1-arm64ec", vkd3dInstalled.selectedVersion)
+        assertEquals("3.2", vkd3dInstalled.selectedVersion)
         assertTrue(vkd3dInstalled.isOptimalInstalled)
         assertEquals("", vkd3dInstalled.missingDownloadHint)
 
@@ -526,6 +526,7 @@ class PrismHardwareTuningTest {
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_CLASSIC_DX9).isNotEmpty())
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_ADRENO_6XX).contains("1.12.0-sarek"))
         assertTrue(PrismHardwareTuning.getDxvkChain(PrismHardwareTuning.DXVK_CHAIN_LEGACY_VULKAN).contains("1.10.3-async"))
+        assertEquals("3.2", PrismHardwareTuning.getVkd3dChain(PrismHardwareTuning.VKD3D_CHAIN_MODERN).first())
         assertTrue(PrismHardwareTuning.getVkd3dChain(PrismHardwareTuning.VKD3D_CHAIN_MODERN).contains("3.0.1-gamesir"))
         assertEquals(2, PrismHardwareTuning.getDefaultDriverRepos().size)
         assertTrue(PrismHardwareTuning.getDefaultContentsUrl().contains("Winlator-Contents"))
@@ -700,7 +701,7 @@ class PrismHardwareTuningTest {
             listOf("2.7.1-arm64ec-gplasync-fix-leegao"),
             GpuFamily.ADRENO_83X,
             isUnity = false,
-            bundledFallback = "2.3.1",
+            bundledFallback = "3.2.1",
             installedDxvk = listOf("dxvk-2.7.1-arm64ec-gplasync-fix-leegao")
         )
         assertEquals("dxvk-2.7.1-arm64ec-gplasync-fix-leegao", dxvkPrefixed.selectedVersion)
@@ -721,7 +722,7 @@ class PrismHardwareTuningTest {
         val vkd3dMixedCase = PrismHardwareTuning.resolveInstalledVkd3d(
             null,
             listOf("3.0.1-gamesir"),
-            bundledFallback = "2.14.1",
+            bundledFallback = "3.2",
             installedVkd3d = listOf("3.0.1-Gamesir")
         )
         assertEquals("3.0.1-Gamesir", vkd3dMixedCase.selectedVersion)
@@ -730,7 +731,7 @@ class PrismHardwareTuningTest {
         val vkd3dWcpPrefixed = PrismHardwareTuning.resolveInstalledVkd3d(
             null,
             listOf("3.0.1-gamesir"),
-            bundledFallback = "2.14.1",
+            bundledFallback = "3.2",
             installedVkd3d = listOf("vkd3d-3.0.1-Gamesir.wcp")
         )
         assertEquals("vkd3d-3.0.1-Gamesir.wcp", vkd3dWcpPrefixed.selectedVersion)

@@ -235,9 +235,7 @@ public final class GameSessionController {
         Shortcut shortcut = null;
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
-            boolean hasInstalledFex2611 = ContentsManager.hasInstalledContentVersion(
-                    activity, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611");
-            Shortcut.migrateRetiredBundledFexCore(shortcut, hasInstalledFex2611);
+            Shortcut.migrateRetiredBundledFexCore(shortcut, activity);
             activity.setSessionTarget(container, shortcut);
             if (!SteamLaunch.canLaunch(activity, shortcut)) {
                 Toast.makeText(activity,
@@ -543,8 +541,10 @@ public final class GameSessionController {
             String bundledFallback = null;
             if ("1.10.3-arm64ec-async".equals(selectedDXVK) || "1.11.1-sarek".equals(selectedDXVK)) {
                 bundledFallback = "1.10.3";
-            } else if ("2.3.1-arm64ec-gplasync".equals(selectedDXVK)) {
-                bundledFallback = "2.3.1";
+            } else if ("2.3.1".equals(selectedDXVK) || "2.3.1-arm64ec-gplasync".equals(selectedDXVK)) {
+                // Bundled DXVK 2.3.1 was retired; keep user-installed copies but migrate
+                // legacy configs to the device-appropriate bundled fallback.
+                bundledFallback = DefaultVersion.DXVK;
             }
             if (bundledFallback != null
                     && contentsManager.getProfileByEntryName("dxvk-" + selectedDXVK) == null) {
@@ -552,6 +552,14 @@ public final class GameSessionController {
                 dxwrapperConfig.put("version", bundledFallback);
                 dxwrapperConfig.put("async", "0");
                 dxwrapperConfig.put("asyncCache", "0");
+            }
+
+            // Bundled VKD3D 2.14.1 was retired; keep user-installed copies, migrate legacy configs to 3.2.
+            String selectedVKD3D = dxwrapperConfig.get("vkd3dVersion");
+            if (("2.14.1".equals(selectedVKD3D) || "2.14.1-arm64ec".equals(selectedVKD3D))
+                    && contentsManager.getProfileByEntryName("vkd3d-" + selectedVKD3D) == null) {
+                Log.w(DX_TAG, "VKD3D " + selectedVKD3D + " is no longer bundled; using 3.2");
+                dxwrapperConfig.put("vkd3dVersion", "3.2");
             }
         }
 

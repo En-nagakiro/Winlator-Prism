@@ -301,11 +301,11 @@ class PrismGamePresetsValidationTest {
         assertTrue(sekiro.knownFrictionNote(true).isNotBlank())
         assertTrue(sekiro.knownFrictionNote(false).isNotBlank())
 
-        // DX12 titles: VKD3D 2.14.1 + 12_1 + nodxr resolved by policy
+        // DX12 titles: bundled VKD3D 3.2 + 12_1 + nodxr resolved by policy
         for (dx12Id in listOf("elden_ring", "black_myth_wukong", "cyberpunk_2077", "resident_evil_village")) {
             val r = PrismGamePresets.resolveForSoc(byId.getValue(dx12Id), SocTier.SNAPDRAGON_TURNIP)
             assertEquals(GraphicsBackend.DXVK_VKD3D, r.preset.graphics)
-            assertEquals("2.14.1", r.vkd3dVersion)
+            assertEquals("3.2", r.vkd3dVersion)
             assertEquals("12_1", r.vkd3dLevel)
             assertTrue("$dx12Id should set VKD3D_CONFIG=nodxr", EnvVars(r.extraEnvVars).get("VKD3D_CONFIG").contains("nodxr"))
             assertFalse("$dx12Id action/shooter should keep WFG off", r.payload.frameGenEnabled)
@@ -527,7 +527,7 @@ class PrismGamePresetsValidationTest {
         assertEquals("", EnvVars(elden840.extraEnvVars).get("TU_DEBUG"))
         assertEquals("System", elden840.driverVersion)
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", elden840.dxvkVersion)
-        assertEquals("3.0.1-gamesir", elden840.vkd3dVersion)
+        assertEquals("3.2", elden840.vkd3dVersion)
         assertTrue(elden840.driverResolution.isOptimalInstalled)
         assertTrue(elden840.dxvkResolution!!.supportsAsync)
         assertFalse(elden840.hasMissingOptimalComponent())
@@ -571,10 +571,12 @@ class PrismGamePresetsValidationTest {
             hardwareProfileOverride = hw840_16g,
             installedDriversOverride = listOf("Turnip_Gen8_V41_patched"),
             installedDxvkOverride = emptyList(),
-            installedVkd3dOverride = listOf("3.0.1-gamesir")
+            installedVkd3dOverride = emptyList()
         )
         assertEquals("3.2.1", eldenFresh840.dxvkVersion)
+        assertEquals("3.2", eldenFresh840.vkd3dVersion)
         assertTrue(eldenFresh840.dxvkResolution!!.isOptimalInstalled)
+        assertTrue(eldenFresh840.vkd3dResolution!!.isOptimalInstalled)
         assertFalse(eldenFresh840.hasMissingOptimalComponent())
 
         // Dynamic RAM VRAM scaling on same ULTRA_3A preset (8GB -> 4096, 12GB -> 6144, 16GB -> 8192)

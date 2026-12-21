@@ -229,8 +229,8 @@ object PrismHardwareTuning {
         ),
         vkd3dChains = mapOf(
             VKD3D_CHAIN_MODERN to listOf(
+                "3.2",
                 "3.0.1-gamesir",
-                "2.14.1-arm64ec",
                 "proton-3.0b-2763dd2"
             )
         ),

@@ -49,7 +49,7 @@
     <string name="prism_adv_hint_bcn_cache">缓存已解码纹理，减少切换场景卡顿。</string>
 
     <!-- Compatibility -->
-    <string name="prism_adv_hint_dxvk_ver">3.2.1 为现代默认；旧显卡或老游戏可回退 2.3.1 或 1.10.3。</string>
+    <string name="prism_adv_hint_dxvk_ver">3.2.1 为现代默认；旧显卡或老游戏可回退 1.10.3。</string>
     <string name="prism_adv_hint_vkd3d_ver">DX12 翻译层，DX9–11 游戏无需调整。</string>
     <string name="prism_adv_hint_vkd3d_level">默认 12_1，兼容绝大多数 DX12 游戏。</string>
     <string name="prism_adv_hint_max_latency">减少渲染缓冲延迟，帧率不稳时关闭。</string>

@@ -32,8 +32,8 @@ class SettingsVersionOrderTest {
 
     @Test fun handlesFexDatesAndBothBox64Variants() {
         assertEquals(
-            listOf("2611", "2608", "241214"),
-            orderSettingsVersions(ContentType.CONTENT_TYPE_FEXCORE, listOf("241214", "2608", "2611"), emptySet())
+            listOf("2612.1", "2611", "2608", "241214"),
+            orderSettingsVersions(ContentType.CONTENT_TYPE_FEXCORE, listOf("241214", "2608", "2611", "2612.1"), emptySet())
         )
         for (type in listOf(ContentType.CONTENT_TYPE_BOX64, ContentType.CONTENT_TYPE_WOWBOX64)) {
             assertEquals(

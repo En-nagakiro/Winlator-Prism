@@ -186,7 +186,7 @@ class PrismEngineBaselineFallbackTest {
         assertEquals("engine_dx12_modern_baseline", dx12Fallback[0].preset.id)
         assertEquals("dxvk_vkd3d", dx12Fallback[0].preset.graphics.id)
         assertEquals(
-            "2.14.1",
+            "3.2",
             PrismGamePresets.resolveForSoc(dx12Fallback[0].preset, SocTier.SNAPDRAGON_8_ELITE, context = context).vkd3dVersion
         )
 
@@ -248,14 +248,14 @@ class PrismEngineBaselineFallbackTest {
         PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scUnity, unityExe)
         assertEquals("-windowed", scUnity.getExtra("execArgs"))
 
-        // DX12-only new shortcut automatically enables dxvk+vkd3d + 2.14.1
+        // DX12-only new shortcut automatically enables dxvk+vkd3d + 3.2
         val dx12Dir = tempFolder.newFolder("AutoDx12")
         val dx12Exe = File(dx12Dir, "NewDx12Title.exe")
         writeSyntheticPe(dx12Exe, is64Bit = true, dllNames = listOf("kernel32.dll", "d3d12.dll"))
         val scDx12 = newShortcutForExe(dx12Exe, "NewDx12Title")
         PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scDx12, dx12Exe)
         assertEquals("dxvk+vkd3d", scDx12.getExtra("dxwrapper"))
-        assertTrue(scDx12.getExtra("dxwrapperConfig").contains("vkd3dVersion=2.14.1"))
+        assertTrue(scDx12.getExtra("dxwrapperConfig").contains("vkd3dVersion=3.2"))
     }
 
     @Test

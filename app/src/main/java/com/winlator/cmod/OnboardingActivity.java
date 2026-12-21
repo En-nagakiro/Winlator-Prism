@@ -82,9 +82,8 @@ public class OnboardingActivity extends AppCompatActivity {
     public static final String BUNDLED_BOX64_ID = "bundled:Box64:" + DefaultVersion.BOX64;
     public static final String BUNDLED_WOWBOX64_ID = "bundled:WOWBox64:" + DefaultVersion.WOWBOX64;
     public static final String BUNDLED_DXVK_321_ID = "bundled:DXVK:3.2.1";
-    public static final String BUNDLED_DXVK_231_ID = "bundled:DXVK:2.3.1";
     public static final String BUNDLED_DXVK_1103_ID = "bundled:DXVK:1.10.3";
-    public static final String BUNDLED_VKD3D_ID = "bundled:VKD3D:2.14.1";
+    public static final String BUNDLED_VKD3D_ID = "bundled:VKD3D:3.2";
     public static final String BUNDLED_FREEDRENO_ID = "bundled:Freedreno:26.3.0";
     private static final String BUNDLED_RUNTIME_NAME =
             ProtonPackageManager.getPackage(ProtonPackageManager.DEFAULT_IDENTIFIER) != null
@@ -518,9 +517,8 @@ public class OnboardingActivity extends AppCompatActivity {
     public static void appendBundledComponentsIfAbsent(List<OnboardingComponent> components) {
         if (components == null) return;
         upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_321_ID, "DXVK", "3.2.1", true));
-        upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_231_ID, "DXVK", "2.3.1", false));
         upsertBundledComponent(components, createBundledComponent(BUNDLED_DXVK_1103_ID, "DXVK", "1.10.3", false));
-        upsertBundledComponent(components, createBundledComponent(BUNDLED_VKD3D_ID, "VKD3D", "2.14.1", false));
+        upsertBundledComponent(components, createBundledComponent(BUNDLED_VKD3D_ID, "VKD3D", "3.2", false));
         upsertBundledComponent(components, createBundledFexCoreComponent());
         upsertBundledComponent(components, createBundledComponent(BUNDLED_BOX64_ID, "Box64", DefaultVersion.BOX64, false));
         upsertBundledComponent(components, createBundledComponent(BUNDLED_WOWBOX64_ID, "WOWBox64", DefaultVersion.WOWBOX64, false));

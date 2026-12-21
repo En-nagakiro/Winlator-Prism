@@ -652,7 +652,7 @@ object PrismGameCompatEngine {
                     }
                 }
                 if (cfg.get("vkd3dVersion").isBlank() || cfg.get("vkd3dVersion").equals("None", ignoreCase = true)) {
-                    cfg.put("vkd3dVersion", "2.14.1")
+                    cfg.put("vkd3dVersion", "3.2")
                 }
                 shortcut.putExtra("dxwrapperConfig", cfg.toString())
                 shortcut.saveData()

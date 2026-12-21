@@ -61,9 +61,6 @@ public class ContainerManager {
         File[] files = homeDir.listFiles();
         if (files == null) return;
 
-        boolean hasInstalledFex2611 = ContentsManager.hasInstalledContentVersion(
-                context, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611");
-
         for (File file : files) {
             if (!file.isDirectory() || !file.getName().startsWith(ImageFs.USER + "-")) continue;
             try {
@@ -74,8 +71,13 @@ public class ContainerManager {
                 if (!configFile.isFile() || configFile.length() == 0) continue;
                 JSONObject data = new JSONObject(FileUtils.readString(configFile));
                 container.loadData(data);
-                if (!hasInstalledFex2611 && "2611".equals(container.getFEXCoreVersion())) {
-                    // Migrate retired bundled FEXCore 2611 -> DefaultVersion.FEXCORE while keeping
+                String configuredFexCore = container.getFEXCoreVersion();
+                if (DefaultVersion.isRetiredBundledFexCoreVersion(configuredFexCore)
+                        && !ContentsManager.hasInstalledContentVersion(
+                                context,
+                                ContentProfile.ContentType.CONTENT_TYPE_FEXCORE,
+                                configuredFexCore)) {
+                    // Migrate retired bundled FEXCore versions -> DefaultVersion.FEXCORE while keeping
                     // extraData.fexcoreVersion intact so launch still extracts the new bundled archive.
                     container.setFEXCoreVersion(DefaultVersion.FEXCORE);
                     container.saveData();
@@ -266,8 +268,6 @@ public class ContainerManager {
 
     public ArrayList<Shortcut> loadShortcuts() {
         ArrayList<Shortcut> shortcuts = new ArrayList<>();
-        boolean hasInstalledFex2611 = ContentsManager.hasInstalledContentVersion(
-                context, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, "2611");
         for (Container container : containers) {
             File desktopDir = container.getDesktopDir();
             ArrayList<File> files = new ArrayList<>();
@@ -284,13 +284,13 @@ public class ContainerManager {
                         if (!desktopFile.exists()) {
                             MSLink.createDesktopFile(file, context);
                             Shortcut sc = new Shortcut(container, desktopFile);
-                            Shortcut.migrateRetiredBundledFexCore(sc, hasInstalledFex2611);
+                            Shortcut.migrateRetiredBundledFexCore(sc, context);
                             shortcuts.add(sc);
                         }
                     }
                     else if (fileName.endsWith(".desktop")) {
                         Shortcut sc = new Shortcut(container, file);
-                        Shortcut.migrateRetiredBundledFexCore(sc, hasInstalledFex2611);
+                        Shortcut.migrateRetiredBundledFexCore(sc, context);
                         shortcuts.add(sc);
                     }
                 }

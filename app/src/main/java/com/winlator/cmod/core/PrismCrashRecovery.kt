@@ -535,10 +535,10 @@ object PrismCrashRecovery {
     }
 
     @JvmStatic
-    fun applyDxvk231RollbackFix(shortcut: Shortcut) {
+    fun applyClassicDxvkRollbackFix(shortcut: Shortcut) {
         shortcut.putExtra("dxwrapper", "dxvk")
         val cfg = loadSafeDxConfig(shortcut)
-        cfg.put("version", "2.3.1")
+        cfg.put("version", "1.10.3")
         cfg.put("async", "0")
         cfg.put("asyncCache", "0")
         shortcut.putExtra("dxwrapperConfig", cfg.toString())
@@ -692,7 +692,7 @@ object PrismCrashRecovery {
             hints.add(
                 DiagnosticHint(
                     severity = DiagnosticSeverity.INFO,
-                    message = "日志存在 Vulkan / DXVK 报错，推荐回退 DXVK 2.3.1 或切换 WineD3D",
+                    message = "日志存在 Vulkan / DXVK 报错，推荐回退 DXVK 1.10.3 或切换 WineD3D",
                     recommendedAction = RescueActionKind.DXVK_231
                 )
             )
@@ -1332,14 +1332,14 @@ private fun CrashRecoveryDialogContent(
                 }
 
                 if (promoteDxvk231) {
-                    val dx231Title = uiStr(R.string.prism_crash_fix_dxvk231)
+                    val dxLegacyTitle = uiStr(R.string.prism_crash_fix_dxvk231)
                     RecoveryActionCard(
-                        title = dx231Title,
+                        title = dxLegacyTitle,
                         subtitle = uiStr(R.string.prism_crash_fix_dxvk231_sub),
                         recommended = true,
                         onClick = {
-                            applyRescue(uiStr(R.string.prism_rescue_applied_fmt, dx231Title)) {
-                                PrismCrashRecovery.applyDxvk231RollbackFix(shortcut)
+                            applyRescue(uiStr(R.string.prism_rescue_applied_fmt, dxLegacyTitle)) {
+                                PrismCrashRecovery.applyClassicDxvkRollbackFix(shortcut)
                             }
                         }
                     )
@@ -1394,13 +1394,13 @@ private fun CrashRecoveryDialogContent(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!promoteDxvk231) {
-                            val dx231Title = uiStr(R.string.prism_crash_fix_dxvk231)
+                            val dxLegacyTitle = uiStr(R.string.prism_crash_fix_dxvk231)
                             RecoveryActionCard(
-                                title = dx231Title,
+                                title = dxLegacyTitle,
                                 subtitle = uiStr(R.string.prism_crash_fix_dxvk231_sub),
                                 onClick = {
-                                    applyRescue(uiStr(R.string.prism_rescue_applied_fmt, dx231Title)) {
-                                        PrismCrashRecovery.applyDxvk231RollbackFix(shortcut)
+                                    applyRescue(uiStr(R.string.prism_rescue_applied_fmt, dxLegacyTitle)) {
+                                        PrismCrashRecovery.applyClassicDxvkRollbackFix(shortcut)
                                     }
                                 }
                             )
