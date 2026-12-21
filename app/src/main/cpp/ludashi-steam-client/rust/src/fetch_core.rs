@@ -581,6 +581,8 @@ pub fn status_accepted(status: u16, ranged: bool) -> bool {
 pub fn classify_status(status: u16) -> FetchFailKind {
     if status == 429 {
         FetchFailKind::RateLimited
+    } else if matches!(status, 401 | 403) {
+        FetchFailKind::Unauthorized
     } else if (500..600).contains(&status) {
         FetchFailKind::ServerFault
     } else {
@@ -1428,6 +1430,7 @@ enum WindowReason {
     ShrinkTimeout,
     ShrinkReset,
     ShrinkServerFault,
+    ShrinkUnauthorized,
     ShrinkErrorRate,
     ShrinkErrorBurst,
 }
@@ -1448,6 +1451,7 @@ impl WindowReason {
             WindowReason::ShrinkTimeout => "shrink:timeout",
             WindowReason::ShrinkReset => "shrink:reset",
             WindowReason::ShrinkServerFault => "shrink:5xx",
+            WindowReason::ShrinkUnauthorized => "shrink:401-403",
             WindowReason::ShrinkErrorRate => "shrink:err-rate",
             WindowReason::ShrinkErrorBurst => "shrink:err-burst",
         }
@@ -1459,6 +1463,7 @@ impl WindowReason {
             FetchFailKind::Timeout => WindowReason::ShrinkTimeout,
             FetchFailKind::Connect => WindowReason::ShrinkReset,
             FetchFailKind::ServerFault => WindowReason::ShrinkServerFault,
+            FetchFailKind::Unauthorized => WindowReason::ShrinkUnauthorized,
             FetchFailKind::Other => WindowReason::ShrinkErrorBurst,
         }
     }

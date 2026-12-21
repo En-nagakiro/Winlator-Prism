@@ -1,4 +1,4 @@
-use crate::cdn_client::{CdnClient, CdnManifestResult};
+use crate::cdn_client::{CdnAuthTokenProvider, CdnClient, CdnManifestResult};
 use crate::content_manifest::ContentManifest;
 use crate::depot_config::{DepotConfigStore, DepotProgressStore, INVALID_MANIFEST_ID};
 use crate::depot_writer::{write_depot_sequential, DepotWriteOptions};
@@ -242,6 +242,39 @@ pub fn manifest_fetch_attempts_for_pool(server_count: usize) -> usize {
     }
 }
 
+fn fetch_manifest_with_token_retry<F>(
+    depot_id: u32,
+    server: &CContentServerDirectoryServerInfo,
+    mut token: String,
+    token_provider: Option<&CdnAuthTokenProvider>,
+    mut fetch: F,
+) -> CdnManifestResult
+where
+    F: FnMut(&str) -> CdnManifestResult,
+{
+    for auth_retry in 0..=1 {
+        let result = fetch(&token);
+        if result.ok() {
+            return result;
+        }
+        if auth_retry == 1 || !matches!(result.http_status, 401 | 403) {
+            return result;
+        }
+        // Chinese CDNs answer 403 without a CDN auth token. Ask the CM for a token for
+        // this host and retry the same server once before rotating away from it.
+        let Some(refreshed) = token_provider
+            .and_then(|provider| provider.refresh_after_unauthorized(depot_id, server, &token))
+        else {
+            return result;
+        };
+        if refreshed == token {
+            return result;
+        }
+        token = refreshed;
+    }
+    CdnManifestResult::default()
+}
+
 pub fn fetch_manifest_with_retry(
     cdn: &CdnClient,
     servers: &[CContentServerDirectoryServerInfo],
@@ -249,6 +282,7 @@ pub fn fetch_manifest_with_retry(
     manifest_id: u64,
     request_code: u64,
     cdn_auth_token: &str,
+    token_provider: Option<&CdnAuthTokenProvider>,
     timeout: Duration,
 ) -> CdnManifestResult {
     if servers.is_empty() {
@@ -277,13 +311,28 @@ pub fn fetch_manifest_with_retry(
                 thread::sleep(Duration::from_millis(delay_ms));
             }
         }
-        last = cdn.fetch_manifest(
-            &servers[server_idx],
+        let server = &servers[server_idx];
+        let mut token = token_provider
+            .map(|provider| provider.token_for_server(depot_id, server))
+            .unwrap_or_default();
+        if token.is_empty() {
+            token.push_str(cdn_auth_token);
+        }
+        last = fetch_manifest_with_token_retry(
             depot_id,
-            manifest_id,
-            request_code,
-            cdn_auth_token,
-            timeout,
+            server,
+            token,
+            token_provider,
+            |token| {
+                cdn.fetch_manifest(
+                    server,
+                    depot_id,
+                    manifest_id,
+                    request_code,
+                    token,
+                    timeout,
+                )
+            },
         );
         if last.ok() {
             return last;
@@ -417,6 +466,7 @@ pub fn download_resolved_depots_with_cancel_progress(
         on_progress,
         code_refresher,
         log,
+        None,
     )
 }
 
@@ -434,6 +484,7 @@ pub fn download_resolved_depots_for_app(
     on_progress: Option<DepotProgressCallback<'_>>,
     code_refresher: Option<ManifestCodeRefresher<'_>>,
     log: Option<crate::depot_writer::DepotLogCallback<'_>>,
+    token_provider: Option<&CdnAuthTokenProvider>,
 ) -> DepotDownloadResult {
     if let Err(error) = validate_resolved_download_inputs(install_dir, depots, servers) {
         return error;
@@ -513,6 +564,7 @@ pub fn download_resolved_depots_for_app(
                     depot.manifest_id,
                     request_code,
                     "",
+                    token_provider,
                     CdnClient::default_timeout(),
                 );
                 if !manifest.ok() {
@@ -528,6 +580,7 @@ pub fn download_resolved_depots_for_app(
                             depot.manifest_id,
                             fresh,
                             "",
+                            token_provider,
                             CdnClient::default_timeout(),
                         );
                     }
@@ -585,6 +638,7 @@ pub fn download_resolved_depots_for_app(
                 cancel,
                 on_progress: Some(chunk_progress),
                 log,
+                cdn_auth_token_provider: token_provider,
                 ..Default::default()
             },
         );
@@ -829,6 +883,116 @@ mod tests {
                 verifying: true
             }
         );
+    }
+
+    #[test]
+    fn manifest_403_requests_cdn_auth_token_and_retries_same_server() {
+        use crate::cdn_client::CdnAuthToken;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let token_calls = Arc::new(AtomicUsize::new(0));
+        let token_calls_for_fetcher = Arc::clone(&token_calls);
+        let provider = CdnAuthTokenProvider::new(480, move |app, depot, host| {
+            assert_eq!(app, 480);
+            assert_eq!(depot, 100);
+            assert_eq!(host, "cache1-hkg1.steamcontent.com");
+            token_calls_for_fetcher.fetch_add(1, Ordering::SeqCst);
+            Some(CdnAuthToken {
+                token: "?auth=fresh".into(),
+                expiration_time: 0,
+            })
+        });
+        let server = CContentServerDirectoryServerInfo {
+            host: "cache1-hkg1.steamcontent.com".into(),
+            https_support: "mandatory".into(),
+            ..Default::default()
+        };
+        // *.steamcontent.com hosts are not asked for a token up front; the 403 does that.
+        let initial = provider.token_for_server(100, &server);
+        assert!(initial.is_empty());
+        assert_eq!(token_calls.load(Ordering::SeqCst), 0);
+
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let mut seen_tokens = Vec::new();
+        let result = fetch_manifest_with_token_retry(
+            100,
+            &server,
+            initial,
+            Some(&provider),
+            |token| {
+                seen_tokens.push(token.to_string());
+                if fetches.fetch_add(1, Ordering::SeqCst) == 0 {
+                    CdnManifestResult {
+                        http_status: 403,
+                        error: "non-200 HTTP status (403)".into(),
+                        ..Default::default()
+                    }
+                } else {
+                    CdnManifestResult {
+                        raw_manifest: b"manifest".to_vec(),
+                        http_status: 200,
+                        ..Default::default()
+                    }
+                }
+            },
+        );
+        assert!(result.ok(), "{}", result.error);
+        assert_eq!(result.raw_manifest, b"manifest");
+        assert_eq!(seen_tokens, vec!["".to_string(), "?auth=fresh".to_string()]);
+        assert_eq!(fetches.load(Ordering::SeqCst), 2);
+        assert_eq!(token_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn manifest_403_retries_once_with_stale_token_then_returns_error() {
+        use crate::cdn_client::CdnAuthToken;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let token_calls = Arc::new(AtomicUsize::new(0));
+        let token_calls_for_fetcher = Arc::clone(&token_calls);
+        let provider = CdnAuthTokenProvider::new(480, move |_app, _depot, host| {
+            assert_eq!(host, "dl.steam.clngaa.com");
+            let n = token_calls_for_fetcher.fetch_add(1, Ordering::SeqCst) + 1;
+            Some(CdnAuthToken {
+                token: format!("?auth=tok{n}"),
+                expiration_time: 0,
+            })
+        });
+        let server = CContentServerDirectoryServerInfo {
+            host: "dl.steam.clngaa.com".into(),
+            https_support: "unavailable".into(),
+            ..Default::default()
+        };
+        let initial = provider.token_for_server(100, &server);
+        assert_eq!(initial, "?auth=tok1");
+
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let mut seen_tokens = Vec::new();
+        let result = fetch_manifest_with_token_retry(
+            100,
+            &server,
+            initial,
+            Some(&provider),
+            |token| {
+                seen_tokens.push(token.to_string());
+                fetches.fetch_add(1, Ordering::SeqCst);
+                CdnManifestResult {
+                    http_status: 403,
+                    error: "non-200 HTTP status (403)".into(),
+                    ..Default::default()
+                }
+            },
+        );
+        assert!(!result.ok());
+        assert_eq!(result.http_status, 403);
+        assert_eq!(
+            seen_tokens,
+            vec!["?auth=tok1".to_string(), "?auth=tok2".to_string()]
+        );
+        assert_eq!(fetches.load(Ordering::SeqCst), 2);
+        assert_eq!(token_calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

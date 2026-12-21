@@ -11,6 +11,7 @@ use crate::pb::ccloud::{
     CCloudGetUserQuotaRequest,
 };
 use crate::pb::ccontentserverdirectory::{
+    CContentServerDirectoryGetCDNAuthTokenRequest,
     CContentServerDirectoryGetManifestRequestCodeRequest,
     CContentServerDirectoryGetServersForSteamPipeRequest,
 };
@@ -919,6 +920,28 @@ impl CMClientCore {
             CContentServerDirectoryGetServersForSteamPipeRequest {
                 cell_id,
                 ..Default::default()
+            }
+            .serialize(),
+        )
+    }
+
+    pub fn build_cdn_auth_token_call(
+        &self,
+        app_id: u32,
+        depot_id: u32,
+        host_name: &str,
+        job_id: u64,
+    ) -> Option<OutboundServiceCall> {
+        if app_id == 0 || depot_id == 0 || host_name.is_empty() {
+            return None;
+        }
+        self.build_authed_service_call(
+            "ContentServerDirectory.GetCDNAuthToken#1",
+            job_id,
+            CContentServerDirectoryGetCDNAuthTokenRequest {
+                depot_id,
+                host_name: host_name.to_string(),
+                app_id,
             }
             .serialize(),
         )
@@ -2363,6 +2386,22 @@ mod tests {
             servers.method_name,
             "ContentServerDirectory.GetServersForSteamPipe#1"
         );
+
+        let token = core
+            .build_cdn_auth_token_call(431960, 431960, "dl.steam.clngaa.com", 47)
+            .unwrap();
+        assert_eq!(
+            token.method_name,
+            "ContentServerDirectory.GetCDNAuthToken#1"
+        );
+        assert!(token.authed);
+        assert!(token
+            .request_body
+            .windows(b"dl.steam.clngaa.com".len())
+            .any(|w| w == b"dl.steam.clngaa.com"));
+        assert!(core
+            .build_cdn_auth_token_call(431960, 431960, "", 48)
+            .is_none());
     }
 
     #[test]

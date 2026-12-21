@@ -1,8 +1,10 @@
 use crate::pb::ccontentserverdirectory::CContentServerDirectoryServerInfo;
 use flate2::read::{DeflateDecoder, GzDecoder};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const USER_AGENT: &str = "Valve/Steam HTTP Client 1.0";
 
@@ -24,6 +26,188 @@ pub struct CdnChunkResult {
     pub data: Vec<u8>,
     pub error: String,
     pub http_status: i32,
+}
+
+/// A CDN auth token returned by `ContentServerDirectory.GetCDNAuthToken#1`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CdnAuthToken {
+    pub token: String,
+    /// Unix timestamp in seconds; 0 means the server did not specify an expiry.
+    pub expiration_time: u32,
+}
+
+pub const CDN_AUTH_TOKEN_REFRESH_MARGIN_SECS: u64 = 60;
+const CDN_AUTH_FAILURE_COOLDOWN_SECS: u64 = 30;
+const CDN_AUTH_FORCED_REFRESH_COOLDOWN_SECS: u64 = 2;
+
+#[derive(Clone, Debug, Default)]
+struct CachedCdnAuthToken {
+    token: String,
+    expiration_time: u32,
+    unavailable_until: u64,
+    forced_refresh_at: u64,
+}
+
+/// Per-download cache for SteamPipe CDN auth tokens. Tokens are keyed by
+/// `(depot_id, host)`, fetched through the CM, reused until shortly before
+/// expiry, and force-refreshed when a CDN answer is 401/403.
+pub struct CdnAuthTokenProvider {
+    app_id: u32,
+    fetcher: Box<dyn Fn(u32, u32, &str) -> Option<CdnAuthToken> + Send + Sync>,
+    cache: Mutex<HashMap<(u32, String), CachedCdnAuthToken>>,
+}
+
+impl CdnAuthTokenProvider {
+    pub fn new<F>(app_id: u32, fetcher: F) -> Self
+    where
+        F: Fn(u32, u32, &str) -> Option<CdnAuthToken> + Send + Sync + 'static,
+    {
+        Self {
+            app_id,
+            fetcher: Box::new(fetcher),
+            cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn now_unix() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+
+    fn token_valid(entry: &CachedCdnAuthToken, now: u64) -> bool {
+        !entry.token.is_empty()
+            && (entry.expiration_time == 0
+                || now.saturating_add(CDN_AUTH_TOKEN_REFRESH_MARGIN_SECS)
+                    < entry.expiration_time as u64)
+    }
+
+    pub fn token_for_server(
+        &self,
+        depot_id: u32,
+        server: &CContentServerDirectoryServerInfo,
+    ) -> String {
+        let Some(host) = preferred_host(server) else {
+            return String::new();
+        };
+        if is_valve_steamcontent_host(host) {
+            // Valve first-party SteamContent hosts do not require a CDN auth token
+            // until they actually reject us with 401/403; use a previously forced
+            // token if one exists, but avoid an unnecessary CM round-trip per host.
+            if let Ok(cache) = self.cache.lock() {
+                let now = Self::now_unix();
+                let key = (depot_id, host.to_ascii_lowercase());
+                if let Some(entry) = cache.get(&key) {
+                    if Self::token_valid(entry, now) {
+                        return entry.token.clone();
+                    }
+                }
+            }
+            return String::new();
+        }
+        self.token_for_host(depot_id, host).unwrap_or_default()
+    }
+
+    pub fn token_for_host(&self, depot_id: u32, host: &str) -> Option<String> {
+        if host.is_empty() {
+            return None;
+        }
+        let now = Self::now_unix();
+        let key = (depot_id, host.to_ascii_lowercase());
+        let mut cache = self.cache.lock().ok()?;
+        if let Some(entry) = cache.get(&key) {
+            if Self::token_valid(entry, now) {
+                return Some(entry.token.clone());
+            }
+            if now < entry.unavailable_until {
+                return None;
+            }
+        }
+        match (self.fetcher)(self.app_id, depot_id, host) {
+            Some(token) if !token.token.is_empty() => {
+                let token_clone = token.token.clone();
+                cache.insert(
+                    key,
+                    CachedCdnAuthToken {
+                        token: token.token,
+                        expiration_time: token.expiration_time,
+                        unavailable_until: 0,
+                        forced_refresh_at: 0,
+                    },
+                );
+                Some(token_clone)
+            }
+            _ => {
+                cache.insert(
+                    key,
+                    CachedCdnAuthToken {
+                        unavailable_until: now.saturating_add(CDN_AUTH_FAILURE_COOLDOWN_SECS),
+                        ..Default::default()
+                    },
+                );
+                None
+            }
+        }
+    }
+
+    /// Called after a 401/403 response. Returns a usable token different from
+    /// [used_token] (either already refreshed by a concurrent request or newly
+    /// fetched), or None when rotating to another CDN host is the better move.
+    pub fn refresh_after_unauthorized(
+        &self,
+        depot_id: u32,
+        server: &CContentServerDirectoryServerInfo,
+        used_token: &str,
+    ) -> Option<String> {
+        let host = preferred_host(server)?;
+        if host.is_empty() {
+            return None;
+        }
+        let now = Self::now_unix();
+        let key = (depot_id, host.to_ascii_lowercase());
+        let mut cache = self.cache.lock().ok()?;
+        if let Some(entry) = cache.get(&key) {
+            if Self::token_valid(entry, now) && entry.token != used_token {
+                return Some(entry.token.clone());
+            }
+            if entry.forced_refresh_at != 0
+                && now.saturating_sub(entry.forced_refresh_at)
+                    < CDN_AUTH_FORCED_REFRESH_COOLDOWN_SECS
+            {
+                return None;
+            }
+        }
+        match (self.fetcher)(self.app_id, depot_id, host) {
+            Some(token) if !token.token.is_empty() && token.token != used_token => {
+                let token_clone = token.token.clone();
+                cache.insert(
+                    key,
+                    CachedCdnAuthToken {
+                        token: token.token,
+                        expiration_time: token.expiration_time,
+                        unavailable_until: 0,
+                        forced_refresh_at: now,
+                    },
+                );
+                Some(token_clone)
+            }
+            _ => {
+                let entry = cache.entry(key).or_default();
+                entry.forced_refresh_at = now;
+                if entry.token.is_empty() {
+                    entry.unavailable_until =
+                        now.saturating_add(CDN_AUTH_FAILURE_COOLDOWN_SECS);
+                }
+                None
+            }
+        }
+    }
+}
+
+fn is_valve_steamcontent_host(host: &str) -> bool {
+    let lower = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    lower == "steamcontent.com" || lower.ends_with(".steamcontent.com")
 }
 
 pub struct CdnConnection {
@@ -447,6 +631,7 @@ struct HttpResponse {
 pub enum FetchFailKind {
     Timeout,
     RateLimited,
+    Unauthorized,
     ServerFault,
     Connect,
     Other,
@@ -515,6 +700,8 @@ impl AsyncCdnClient {
         if status != 200 {
             let kind = if status == 429 {
                 FetchFailKind::RateLimited
+            } else if matches!(status, 401 | 403) {
+                FetchFailKind::Unauthorized
             } else if (500..600).contains(&status) {
                 FetchFailKind::ServerFault
             } else {
@@ -611,7 +798,7 @@ pub fn hex_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn preferred_host(server: &CContentServerDirectoryServerInfo) -> Option<&str> {
+pub fn preferred_host(server: &CContentServerDirectoryServerInfo) -> Option<&str> {
     if !server.vhost.is_empty() {
         Some(&server.vhost)
     } else if !server.host.is_empty() {
@@ -622,11 +809,18 @@ fn preferred_host(server: &CContentServerDirectoryServerInfo) -> Option<&str> {
 }
 
 fn append_auth_query(url: &mut String, cdn_auth_token: &str) {
-    if cdn_auth_token.is_empty() {
+    let query = cdn_auth_token.trim_start_matches(|c| c == '?' || c == '&');
+    if query.is_empty() {
         return;
     }
-    url.push('?');
-    url.push_str(cdn_auth_token.strip_prefix('?').unwrap_or(cdn_auth_token));
+    if url.contains('?') {
+        if !url.ends_with('?') && !url.ends_with('&') {
+            url.push('&');
+        }
+    } else {
+        url.push('?');
+    }
+    url.push_str(query);
 }
 
 fn percent_encode_query_value(value: &str) -> String {
@@ -729,6 +923,18 @@ mod tests {
                 .unwrap(),
             "https://cdn.example:443/depot/100/chunk/abcd?token=abc"
         );
+        assert_eq!(
+            client
+                .build_chunk_url(&server, 100, &[0xab, 0xcd], "?auth=xyz")
+                .unwrap(),
+            "https://cdn.example:443/depot/100/chunk/abcd?auth=xyz"
+        );
+        assert_eq!(
+            client
+                .build_chunk_url(&server, 100, &[0xab, 0xcd], "&auth=xyz")
+                .unwrap(),
+            "https://cdn.example:443/depot/100/chunk/abcd?auth=xyz"
+        );
         assert_eq!(client.ca_bundle_path(), "/cacert.pem");
         assert_eq!(CdnClient::default_timeout(), Duration::from_secs(30));
         assert_eq!(CdnClient::connect_timeout(), Duration::from_secs(15));
@@ -818,6 +1024,83 @@ mod tests {
             .map(|inner| inner as *const reqwest::blocking::Client)
             .unwrap();
         assert_eq!(first_client, second_client);
+    }
+
+    #[test]
+    fn cdn_auth_token_provider_caches_per_host_and_skips_steamcontent_hosts() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_for_fetcher = Arc::clone(&calls);
+        let provider = CdnAuthTokenProvider::new(431960, move |app, depot, host| {
+            assert_eq!(app, 431960);
+            assert_eq!(depot, 431960);
+            if host == "cache1-hkg1.steamcontent.com" {
+                return None;
+            }
+            let n = calls_for_fetcher.fetch_add(1, Ordering::SeqCst) + 1;
+            Some(CdnAuthToken {
+                token: format!("tok-{n}"),
+                expiration_time: 0,
+            })
+        });
+
+        let cdn = CContentServerDirectoryServerInfo {
+            host: "dl.steam.clngaa.com".into(),
+            ..Default::default()
+        };
+        assert_eq!(provider.token_for_server(431960, &cdn), "tok-1");
+        assert_eq!(provider.token_for_server(431960, &cdn), "tok-1");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let valve = CContentServerDirectoryServerInfo {
+            host: "cache1-hkg1.steamcontent.com".into(),
+            ..Default::default()
+        };
+        assert_eq!(provider.token_for_server(431960, &valve), "");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // A 403/401 with the cached token forces one fresh token; another 403 in
+        // the cooldown window does not hammer the CM.
+        assert_eq!(
+            provider.refresh_after_unauthorized(431960, &cdn, "tok-1"),
+            Some("tok-2".to_string())
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            provider.refresh_after_unauthorized(431960, &cdn, "tok-2"),
+            None
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // A concurrent request that failed with the stale token picks up the
+        // already-refreshed token without another CM request.
+        assert_eq!(
+            provider.refresh_after_unauthorized(431960, &cdn, "tok-1"),
+            Some("tok-2".to_string())
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn cdn_auth_token_provider_retries_after_failed_fetch_cooldown() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_for_fetcher = Arc::clone(&calls);
+        let provider = CdnAuthTokenProvider::new(1, move |_app, _depot, _host| {
+            calls_for_fetcher.fetch_add(1, Ordering::SeqCst);
+            None
+        });
+        let cdn = CContentServerDirectoryServerInfo {
+            host: "dl.steam.clngaa.com".into(),
+            ..Default::default()
+        };
+        assert_eq!(provider.token_for_server(1, &cdn), "");
+        assert_eq!(provider.token_for_server(1, &cdn), "");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     fn zip_with_entry(method: u16, data: &[u8]) -> Vec<u8> {

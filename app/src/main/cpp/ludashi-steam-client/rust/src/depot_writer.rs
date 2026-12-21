@@ -1,4 +1,7 @@
-use crate::cdn_client::{AsyncCdnClient, AsyncFetchError, CdnClient, CdnConnection, FetchFailKind};
+use crate::cdn_client::{
+    AsyncCdnClient, AsyncFetchError, CdnAuthTokenProvider, CdnChunkResult, CdnClient,
+    CdnConnection, FetchFailKind,
+};
 use crate::content_manifest::{ChunkData, ContentManifest};
 use crate::depot_chunk::process_depot_chunk;
 use crate::pb::ccontentserverdirectory::CContentServerDirectoryServerInfo;
@@ -153,6 +156,9 @@ pub type DepotChunkProgressCallback<'a> = &'a (dyn Fn(u64, u64, bool) + Sync);
 #[derive(Clone, Copy)]
 pub struct DepotWriteOptions<'a> {
     pub cdn_auth_token: &'a str,
+    /// Per-download SteamPipe CDN auth token cache. When present, tokens are resolved per
+    /// `(depot_id, server host)` and refreshed once on HTTP 401/403 before rotating servers.
+    pub cdn_auth_token_provider: Option<&'a CdnAuthTokenProvider>,
     pub timeout: Duration,
     /// Fetch-pool size (network parallelism) = the tier's `maxDownloads`.
     pub max_workers: u32,
@@ -169,6 +175,7 @@ impl Default for DepotWriteOptions<'_> {
     fn default() -> Self {
         Self {
             cdn_auth_token: "",
+            cdn_auth_token_provider: None,
             timeout: CdnClient::default_timeout(),
             max_workers: 8,
             max_process_workers: 8,
@@ -596,6 +603,7 @@ enum WindowReason {
     ShrinkTimeout,
     ShrinkReset,
     ShrinkServerFault,
+    ShrinkUnauthorized,
     ShrinkErrorRate,
     ShrinkErrorBurst,
 }
@@ -616,6 +624,7 @@ impl WindowReason {
             WindowReason::ShrinkTimeout => "shrink:timeout",
             WindowReason::ShrinkReset => "shrink:reset",
             WindowReason::ShrinkServerFault => "shrink:5xx",
+            WindowReason::ShrinkUnauthorized => "shrink:401-403",
             WindowReason::ShrinkErrorRate => "shrink:err-rate",
             WindowReason::ShrinkErrorBurst => "shrink:err-burst",
         }
@@ -627,6 +636,7 @@ impl WindowReason {
             FetchFailKind::Timeout => WindowReason::ShrinkTimeout,
             FetchFailKind::Connect => WindowReason::ShrinkReset,
             FetchFailKind::ServerFault => WindowReason::ShrinkServerFault,
+            FetchFailKind::Unauthorized => WindowReason::ShrinkUnauthorized,
             FetchFailKind::Other => WindowReason::ShrinkErrorBurst,
         }
     }
@@ -896,6 +906,8 @@ struct PendingChunk {
     job: ChunkWriteJob,
     attempts: u32,
     not_before: Instant,
+    /// Set for an immediate same-host retry after refreshing that host's CDN auth token.
+    forced_server: Option<usize>,
 }
 
 /// The result the driver awaits for each dispatched fetch.
@@ -905,6 +917,7 @@ struct FetchDone {
     reserve: u64,
     server_idx: usize,
     elapsed: Duration,
+    used_token: String,
     res: Result<Vec<u8>, AsyncFetchError>,
 }
 
@@ -1234,6 +1247,7 @@ fn write_depot_single(
             depot_key,
             &handle,
             options.cdn_auth_token,
+            options.cdn_auth_token_provider,
             job_index % servers.len(),
             options.timeout,
             Some(meter),
@@ -1283,6 +1297,7 @@ fn write_depot_parallel(
 
     let proc_count = (options.max_process_workers as usize).max(1).min(jobs.len());
     let cdn_auth_token = options.cdn_auth_token;
+    let token_provider = options.cdn_auth_token_provider;
     let timeout = options.timeout;
     let cancel = options.cancel;
     let progress = options.on_progress;
@@ -1436,6 +1451,7 @@ host_ceiling={} budget={}MiB reason=start",
                     log,
                     tx,
                     cdn_auth_token,
+                    token_provider,
                     timeout,
                     total_bytes,
                     budget,
@@ -1498,6 +1514,7 @@ async fn run_async_fetch_driver(
     log: Option<DepotLogCallback<'_>>,
     tx: tokio::sync::mpsc::UnboundedSender<(ChunkWriteJob, Vec<u8>)>,
     cdn_auth_token: &str,
+    token_provider: Option<&CdnAuthTokenProvider>,
     timeout: Duration,
     total_bytes: u64,
     budget: u64,
@@ -1605,11 +1622,11 @@ async fn run_async_fetch_driver(
 
             // Choose the next unit of work: a due retry first, else a fresh ready job.
             let use_retry = retry.front().is_some_and(|p| p.not_before <= now);
-            let (job, attempts) = if use_retry {
+            let (job, attempts, forced_server) = if use_retry {
                 let p = *retry.front().expect("retry nonempty");
-                (p.job, p.attempts)
+                (p.job, p.attempts, p.forced_server)
             } else if let Some(&job) = ready.front() {
-                (job, 0u32)
+                (job, 0u32, None)
             } else {
                 break; // nothing dispatchable now (verify yield, retry not due, or all done)
             };
@@ -1624,17 +1641,30 @@ async fn run_async_fetch_driver(
             }
 
             // Speed-ranked, per-host-capped server pick.
-            let Some(server_idx) = sched.pick(now) else {
-                // Diagnostic only: the window wanted this slot, hosts × per-host-cap refused it.
-                window.note_host_stall();
-                break; // every host at cap or cooling → wait for a completion
-            };
-            let permit = match sched.host_sem(server_idx).clone().try_acquire_owned() {
-                Ok(permit) => permit,
-                Err(_) => {
-                    window.note_host_stall();
-                    break; // raced to the cap; wait
+            let (server_idx, permit) = if let Some(forced) =
+                forced_server.filter(|&idx| idx < servers.len())
+            {
+                match sched.host_sem(forced).clone().try_acquire_owned() {
+                    Ok(permit) => (forced, permit),
+                    Err(_) => {
+                        window.note_host_stall();
+                        break;
+                    }
                 }
+            } else {
+                let Some(server_idx) = sched.pick(now) else {
+                    // Diagnostic only: the window wanted this slot, hosts × per-host-cap refused it.
+                    window.note_host_stall();
+                    break; // every host at cap or cooling → wait for a completion
+                };
+                let permit = match sched.host_sem(server_idx).clone().try_acquire_owned() {
+                    Ok(permit) => permit,
+                    Err(_) => {
+                        window.note_host_stall();
+                        break; // raced to the cap; wait
+                    }
+                };
+                (server_idx, permit)
             };
 
             let chunk_sha = match manifest
@@ -1649,11 +1679,17 @@ async fn run_async_fetch_driver(
                     break;
                 }
             };
+            let mut used_token = token_provider
+                .map(|provider| provider.token_for_server(depot_id, &servers[server_idx]))
+                .unwrap_or_default();
+            if used_token.is_empty() {
+                used_token.push_str(cdn_auth_token);
+            }
             let url = match cdn.build_chunk_url(
                 &servers[server_idx],
                 depot_id,
                 &chunk_sha,
-                cdn_auth_token,
+                &used_token,
             ) {
                 Ok(url) => url,
                 Err(error) => {
@@ -1682,6 +1718,7 @@ async fn run_async_fetch_driver(
                     reserve,
                     server_idx,
                     elapsed: started.elapsed(),
+                    used_token,
                     res,
                 }
             });
@@ -1723,6 +1760,54 @@ async fn run_async_fetch_driver(
             }
             Err(err) => {
                 in_flight.fetch_sub(done.reserve, Ordering::Relaxed);
+                // A 401/403 with a stale or missing token is an auth problem, not a bad host:
+                // refresh this host's token and retry it once before rotating/cooling down.
+                let refreshed_token = if err.kind == FetchFailKind::Unauthorized
+                    && done.attempts < MAX_CHUNK_ATTEMPTS
+                {
+                    token_provider
+                        .and_then(|provider| {
+                            provider.refresh_after_unauthorized(
+                                depot_id,
+                                &servers[done.server_idx],
+                                &done.used_token,
+                            )
+                        })
+                        .filter(|token| token != &done.used_token)
+                } else {
+                    None
+                };
+                if refreshed_token.is_some() {
+                    if let Some(log) = log {
+                        let host = servers
+                            .get(done.server_idx)
+                            .map(|server| {
+                                if server.vhost.is_empty() {
+                                    server.host.as_str()
+                                } else {
+                                    server.vhost.as_str()
+                                }
+                            })
+                            .unwrap_or("?");
+                        let chunk_id = manifest
+                            .files
+                            .get(done.job.file_idx as usize)
+                            .and_then(|file| file.chunks.get(done.job.chunk_idx as usize))
+                            .map(|chunk| crate::cdn_client::hex_encode(&chunk.sha))
+                            .unwrap_or_default();
+                        log(&format!(
+                            "cdn-auth retry depot={depot_id} server={host} chunk={chunk_id} attempt={}",
+                            done.attempts
+                        ));
+                    }
+                    retry.push_front(PendingChunk {
+                        job: done.job,
+                        attempts: done.attempts,
+                        not_before: now,
+                        forced_server: Some(done.server_idx),
+                    });
+                    continue;
+                }
                 sched.on_error(done.server_idx, now, err.kind);
                 if window.record_err(now, err.kind) {
                     if let Some(log) = log {
@@ -1738,6 +1823,7 @@ async fn run_async_fetch_driver(
                         job: done.job,
                         attempts: done.attempts,
                         not_before: now + Duration::from_millis(backoff),
+                        forced_server: None,
                     });
                 } else {
                     let name = manifest
@@ -1812,6 +1898,71 @@ fn record_first_error(slot: &Mutex<Option<String>>, err: String) {
     }
 }
 
+fn fetch_chunk_with_token_retry<F>(
+    depot_id: u32,
+    server: &CContentServerDirectoryServerInfo,
+    mut token: String,
+    token_provider: Option<&CdnAuthTokenProvider>,
+    mut fetch: F,
+) -> CdnChunkResult
+where
+    F: FnMut(&str) -> CdnChunkResult,
+{
+    let mut auth_retried = false;
+    loop {
+        let fetched = fetch(&token);
+        if fetched.ok() {
+            return fetched;
+        }
+        let status = fetched.http_status;
+        if auth_retried || !matches!(status, 401 | 403) {
+            return fetched;
+        }
+        let Some(refreshed) = token_provider
+            .and_then(|provider| provider.refresh_after_unauthorized(depot_id, server, &token))
+        else {
+            return fetched;
+        };
+        if refreshed == token {
+            return fetched;
+        }
+        token = refreshed;
+        auth_retried = true;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fetch_chunk_with_auth_retry(
+    cdn: &CdnClient,
+    mut conn: Option<&mut CdnConnection>,
+    server: &CContentServerDirectoryServerInfo,
+    depot_id: u32,
+    chunk_sha: &[u8],
+    cdn_auth_token: &str,
+    token_provider: Option<&CdnAuthTokenProvider>,
+    timeout: Duration,
+) -> CdnChunkResult {
+    let mut token = token_provider
+        .map(|provider| provider.token_for_server(depot_id, server))
+        .unwrap_or_default();
+    if token.is_empty() {
+        token.push_str(cdn_auth_token);
+    }
+    fetch_chunk_with_token_retry(depot_id, server, token, token_provider, |token| {
+        match conn.as_deref_mut() {
+            Some(connection) => cdn.fetch_chunk_with_connection(
+                connection,
+                server,
+                depot_id,
+                chunk_sha,
+                token,
+                timeout,
+            ),
+            None => cdn.fetch_chunk(server, depot_id, chunk_sha, token, timeout),
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn fetch_raw_chunk(
     cdn: &CdnClient,
@@ -1821,6 +1972,7 @@ pub fn fetch_raw_chunk(
     file_idx: usize,
     chunk_idx: usize,
     cdn_auth_token: &str,
+    token_provider: Option<&CdnAuthTokenProvider>,
     start_server_index: usize,
     timeout: Duration,
     meter: Option<&BandwidthMeter>,
@@ -1848,23 +2000,16 @@ pub fn fetch_raw_chunk(
                 *connection = cdn.open_connection();
             }
         }
-        let fetched = match conn.as_deref_mut() {
-            Some(connection) => cdn.fetch_chunk_with_connection(
-                connection,
-                &servers[server_idx],
-                manifest.metadata.depot_id,
-                &chunk.sha,
-                cdn_auth_token,
-                timeout,
-            ),
-            None => cdn.fetch_chunk(
-                &servers[server_idx],
-                manifest.metadata.depot_id,
-                &chunk.sha,
-                cdn_auth_token,
-                timeout,
-            ),
-        };
+        let fetched = fetch_chunk_with_auth_retry(
+            cdn,
+            conn.as_deref_mut(),
+            &servers[server_idx],
+            manifest.metadata.depot_id,
+            &chunk.sha,
+            cdn_auth_token,
+            token_provider,
+            timeout,
+        );
         if !fetched.ok() {
             last_error = fetched.error;
             continue;
@@ -1891,6 +2036,7 @@ pub fn fetch_process_write_chunk(
     depot_key: &[u8],
     file_handle: &File,
     cdn_auth_token: &str,
+    token_provider: Option<&CdnAuthTokenProvider>,
     start_server_index: usize,
     timeout: Duration,
     meter: Option<&BandwidthMeter>,
@@ -1918,23 +2064,16 @@ pub fn fetch_process_write_chunk(
                 *connection = cdn.open_connection();
             }
         }
-        let fetched = match conn.as_deref_mut() {
-            Some(connection) => cdn.fetch_chunk_with_connection(
-                connection,
-                &servers[server_idx],
-                manifest.metadata.depot_id,
-                &chunk.sha,
-                cdn_auth_token,
-                timeout,
-            ),
-            None => cdn.fetch_chunk(
-                &servers[server_idx],
-                manifest.metadata.depot_id,
-                &chunk.sha,
-                cdn_auth_token,
-                timeout,
-            ),
-        };
+        let fetched = fetch_chunk_with_auth_retry(
+            cdn,
+            conn.as_deref_mut(),
+            &servers[server_idx],
+            manifest.metadata.depot_id,
+            &chunk.sha,
+            cdn_auth_token,
+            token_provider,
+            timeout,
+        );
         if !fetched.ok() {
             last_error = fetched.error;
             continue;
@@ -2819,6 +2958,100 @@ mod tests {
             host: host.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn chunk_403_refreshes_token_and_retries_same_server() {
+        use crate::cdn_client::CdnAuthToken;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        let token_calls = Arc::new(AtomicUsize::new(0));
+        let token_calls_for_fetcher = Arc::clone(&token_calls);
+        let provider = CdnAuthTokenProvider::new(431960, move |app, depot, host| {
+            assert_eq!(app, 431960);
+            assert_eq!(depot, 431960);
+            assert_eq!(host, "dl.steam.clngaa.com");
+            let n = token_calls_for_fetcher.fetch_add(1, Ordering::SeqCst) + 1;
+            Some(CdnAuthToken {
+                token: format!("?auth=tok{n}"),
+                expiration_time: 0,
+            })
+        });
+        let server = srv("dl.steam.clngaa.com");
+        let initial = provider.token_for_server(431960, &server);
+        assert_eq!(initial, "?auth=tok1");
+
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_for_fetch = Arc::clone(&seen);
+        let fetched = fetch_chunk_with_token_retry(
+            431960,
+            &server,
+            initial,
+            Some(&provider),
+            |token| {
+                seen_for_fetch.lock().unwrap().push(token.to_string());
+                if token == "?auth=tok1" {
+                    CdnChunkResult {
+                        http_status: 403,
+                        error: "non-200 HTTP status (403)".into(),
+                        ..Default::default()
+                    }
+                } else {
+                    CdnChunkResult {
+                        http_status: 200,
+                        data: b"chunk".to_vec(),
+                        error: String::new(),
+                    }
+                }
+            },
+        );
+        assert!(fetched.ok(), "{}", fetched.error);
+        assert_eq!(fetched.data, b"chunk");
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec!["?auth=tok1".to_string(), "?auth=tok2".to_string()]
+        );
+        assert_eq!(token_calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn chunk_403_gives_up_after_one_same_host_retry() {
+        use crate::cdn_client::CdnAuthToken;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let token_calls = Arc::new(AtomicUsize::new(0));
+        let token_calls_for_fetcher = Arc::clone(&token_calls);
+        let provider = CdnAuthTokenProvider::new(1, move |_app, _depot, _host| {
+            let n = token_calls_for_fetcher.fetch_add(1, Ordering::SeqCst) + 1;
+            Some(CdnAuthToken {
+                token: format!("?auth=tok{n}"),
+                expiration_time: 0,
+            })
+        });
+        let server = srv("dl.steam.clngaa.com");
+        let initial = provider.token_for_server(1, &server);
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let fetch_calls_for_closure = Arc::clone(&fetch_calls);
+        let fetched = fetch_chunk_with_token_retry(
+            1,
+            &server,
+            initial,
+            Some(&provider),
+            |_token| {
+                fetch_calls_for_closure.fetch_add(1, Ordering::SeqCst);
+                CdnChunkResult {
+                    http_status: 403,
+                    error: "non-200 HTTP status (403)".into(),
+                    ..Default::default()
+                }
+            },
+        );
+        assert!(!fetched.ok());
+        assert_eq!(fetched.http_status, 403);
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(token_calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

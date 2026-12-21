@@ -10,8 +10,8 @@ use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use super::downloads::{
-    request_cdn_servers, request_depot_key, request_manifest_request_code, DepotKeyOutcome,
-    ManifestCodeOutcome,
+    cdn_auth_token_provider, request_cdn_servers, request_depot_key,
+    request_manifest_request_code, DepotKeyOutcome, ManifestCodeOutcome,
 };
 use super::handle::from_session_handle_mut;
 use super::helpers::{
@@ -472,6 +472,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         depot_key,
         manifest_request_code,
     };
+    let token_provider = cdn_auth_token_provider(&runtime, app_id, timeout);
     let result = crate::depot_downloader::download_resolved_depots_for_app(
         Some(app_id),
         &install_dir,
@@ -485,6 +486,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         None,
         None,
         None,
+        Some(&token_provider),
     );
     if result.success {
         result.bytes_written as jlong

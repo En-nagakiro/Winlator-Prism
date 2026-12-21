@@ -1,5 +1,7 @@
+use crate::cdn_client::{CdnAuthToken, CdnAuthTokenProvider};
 use crate::cm_client::CMClientCore;
 use crate::cm_runtime::CMClientRuntime;
+use crate::pb::ccontentserverdirectory::CContentServerDirectoryGetCDNAuthTokenResponse;
 use jni::objects::{GlobalRef, JClass, JIntArray, JLongArray, JObject, JObjectArray, JString, JValue};
 use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
@@ -85,6 +87,74 @@ china_fallback={china_fallback} dropped_no_host={dropped_no_host}",
         ),
     );
     Some(servers)
+}
+
+/// Request a per-host SteamPipe CDN auth token via `ContentServerDirectory.GetCDNAuthToken#1`.
+/// Returns `None` when the CM call fails, the account is denied, or the response carries no token.
+pub(super) fn request_cdn_auth_token(
+    runtime: &Arc<CMClientRuntime>,
+    app_id: u32,
+    depot_id: u32,
+    host_name: &str,
+    timeout: Duration,
+) -> Option<CdnAuthToken> {
+    if app_id == 0 || depot_id == 0 || host_name.is_empty() {
+        return None;
+    }
+    let Some((eresult, body)) = request_authed_service_response(runtime, timeout, |core, job_id| {
+        core.build_cdn_auth_token_call(app_id, depot_id, host_name, job_id)
+    }) else {
+        android_log(
+            "LUDASHI_STEAM_DL",
+            &format!("cdn auth token: no response depot={depot_id} host={host_name}"),
+        );
+        return None;
+    };
+    if eresult != ERESULT_OK {
+        android_log(
+            "LUDASHI_STEAM_DL",
+            &format!(
+                "cdn auth token: refused depot={depot_id} host={host_name} eresult={eresult}"
+            ),
+        );
+        return None;
+    }
+    let Some(response) = CContentServerDirectoryGetCDNAuthTokenResponse::deserialize(&body) else {
+        android_log(
+            "LUDASHI_STEAM_DL",
+            &format!("cdn auth token: unparsable response depot={depot_id} host={host_name}"),
+        );
+        return None;
+    };
+    if response.token.is_empty() {
+        android_log(
+            "LUDASHI_STEAM_DL",
+            &format!("cdn auth token: empty token depot={depot_id} host={host_name}"),
+        );
+        return None;
+    }
+    android_log(
+        "LUDASHI_STEAM_DL",
+        &format!(
+            "cdn auth token: ok depot={depot_id} host={host_name} expires={}",
+            response.expiration_time
+        ),
+    );
+    Some(CdnAuthToken {
+        token: response.token,
+        expiration_time: response.expiration_time,
+    })
+}
+
+pub(super) fn cdn_auth_token_provider(
+    runtime: &Arc<CMClientRuntime>,
+    app_id: u32,
+    timeout: Duration,
+) -> CdnAuthTokenProvider {
+    let runtime = Arc::clone(runtime);
+    CdnAuthTokenProvider::new(app_id, move |app, depot, host| {
+        request_cdn_auth_token(&runtime, app, depot, host, timeout)
+    })
 }
 
 const ERESULT_OK: i32 = 1;
@@ -476,6 +546,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
 
     thread::spawn(move || {
         let timeout = Duration::from_secs(30);
+        let token_provider = cdn_auth_token_provider(&runtime, app_id, timeout);
         if download_cancel.load(Ordering::Relaxed) {
             dispatch_download_complete(
                 listener,
@@ -639,6 +710,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
                 Some(progress_cb),
                 Some(code_refresher_cb),
                 Some(download_log_cb),
+                Some(&token_provider),
             );
         dispatch_download_complete(listener, result);
     });
@@ -790,6 +862,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         _ => return ptr::null_mut(),
     };
     let cdn = crate::cdn_client::CdnClient::new(ca_bundle_path);
+    let token_provider = cdn_auth_token_provider(&runtime, app_id, timeout);
     let fetched = crate::depot_downloader::fetch_manifest_with_retry(
         &cdn,
         &servers,
@@ -797,6 +870,7 @@ pub extern "system" fn Java_com_winlator_cmod_feature_stores_steam_ludashisteam_
         manifest_id,
         request_code,
         "",
+        Some(&token_provider),
         crate::cdn_client::CdnClient::default_timeout(),
     );
     if !fetched.ok() {
