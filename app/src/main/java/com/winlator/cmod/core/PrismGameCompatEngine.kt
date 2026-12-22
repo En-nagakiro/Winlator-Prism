@@ -58,6 +58,14 @@ object PrismGameCompatEngine {
      */
     const val EXTRA_ALLOW_GPU_PROXY_DLL = "prismAllowGpuProxyDll"
     const val EXTRA_IGNORE_PATH_WARN = "prismIgnorePathWarn"
+    /**
+     * Set whenever the user explicitly picks a shortcut locale (including "Follow Container"
+     * or the empty "Default" choice), so automatic Japanese-locale detection never overrides it.
+     */
+    const val EXTRA_LOCALE_EXPLICIT = "prismLocaleExplicit"
+    /** Marker for a locale that was filled in automatically by engine detection. */
+    const val EXTRA_LOCALE_AUTO = "prismLocaleAuto"
+    private const val JAPANESE_LOCALE = "ja_JP.UTF-8"
 
     private val SAFE_PROXY_DLLS: Set<String> = setOf(
         // Popular Chinese/English localization hook targets for Visual Novels & retro games
@@ -659,13 +667,11 @@ object PrismGameCompatEngine {
             }
             PrismPeInspector.DetectedEngine.GALGAME_VN -> {
                 applyScenePresetToShortcut(shortcut, SceneProfile.GALGAME)
-                if (result.suggestJapaneseLocale && shortcut.getExtra("lc_all").isEmpty()) {
-                    shortcut.putExtra("lc_all", "ja_JP.UTF-8")
-                    shortcut.saveData()
-                }
+                applyJapaneseLocaleIfInherited(shortcut, result)
             }
             PrismPeInspector.DetectedEngine.CLASSIC_DDRAW -> {
                 applyScenePresetToShortcut(shortcut, SceneProfile.STRATEGY_RETRO)
+                applyJapaneseLocaleIfInherited(shortcut, result)
             }
             PrismPeInspector.DetectedEngine.LEGACY_OPENGL -> {
                 shortcut.putExtra("prismSceneProfile", "engine_opengl")
@@ -676,13 +682,56 @@ object PrismGameCompatEngine {
             else -> {
                 if (result.profile == SceneProfile.GALGAME || result.profile == SceneProfile.STRATEGY_RETRO) {
                     applyScenePresetToShortcut(shortcut, result.profile)
-                    if (result.suggestJapaneseLocale && shortcut.getExtra("lc_all").isEmpty()) {
-                        shortcut.putExtra("lc_all", "ja_JP.UTF-8")
-                        shortcut.saveData()
-                    }
+                    applyJapaneseLocaleIfInherited(shortcut, result)
                 }
             }
         }
         return result
+    }
+
+    /**
+     * Repairs shortcuts created before locale auto-detection learned to ignore the container
+     * default snapshot written by [Shortcut.preserveGameSettings]. Only auto-configured shortcuts
+     * whose effective locale is still inherited from the container are touched; explicit user
+     * locale choices and Chinese-patched releases are preserved.
+     */
+    @JvmStatic
+    fun applyLaunchLocaleAutoDetection(shortcut: Shortcut?): Boolean {
+        if (shortcut == null) return false
+        if (shortcut.getExtra("prismSceneProfile").isBlank()) return false
+        val exeFile = resolveShortcutExeFile(shortcut.container, shortcut) ?: return false
+        val result = detectGameProfile(exeFile)
+        return applyJapaneseLocaleIfInherited(shortcut, result)
+    }
+
+    private fun isJapaneseLocale(locale: String?): Boolean {
+        val normalized = locale?.trim()?.lowercase(Locale.ROOT)?.replace('-', '_').orEmpty()
+        return normalized == "ja" || normalized.startsWith("ja_") || normalized.startsWith("ja.")
+    }
+
+    private fun isInheritedContainerLocale(shortcut: Shortcut): Boolean {
+        if (shortcut.getExtra(EXTRA_LOCALE_EXPLICIT, "0") == "1") return false
+        val rawLocale = shortcut.getExtra("lc_all", null)
+        if (rawLocale == null) return true
+        val current = rawLocale.trim()
+        if (current.isEmpty()) return true
+        val containerLocale = shortcut.container.getLC_ALL()?.trim().orEmpty()
+        return current.equals(containerLocale, ignoreCase = true)
+    }
+
+    private fun applyJapaneseLocaleIfInherited(shortcut: Shortcut, result: GameDetectionResult): Boolean {
+        if (!result.suggestJapaneseLocale) return false
+        if (!isInheritedContainerLocale(shortcut)) return false
+        val rawLocale = shortcut.getExtra("lc_all", null)?.trim().orEmpty()
+        val containerLocale = shortcut.container.getLC_ALL()?.trim().orEmpty()
+        val effectiveLocale = rawLocale.ifEmpty { containerLocale }
+        if (isJapaneseLocale(effectiveLocale)) return false
+        shortcut.putExtra("lc_all", JAPANESE_LOCALE)
+        shortcut.putExtra(EXTRA_LOCALE_AUTO, "1")
+        shortcut.saveData()
+        runCatching {
+            Log.i(TAG, "Auto-detected Japanese visual novel; applying $JAPANESE_LOCALE for ${shortcut.name}")
+        }
+        return true
     }
 }

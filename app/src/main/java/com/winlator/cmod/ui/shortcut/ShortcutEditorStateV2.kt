@@ -196,12 +196,16 @@ internal class ShortcutEditorStateV2(val shortcut: Shortcut) {
     fun selectFollowContainerLocale() {
         lcAllFollowsContainer = true
         lcAll = container.getLC_ALL()
+        shortcut.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_LOCALE_EXPLICIT, "1")
+        shortcut.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_LOCALE_AUTO, null)
         extra("lc_all", null)
     }
 
     fun selectExplicitLocale(value: String) {
         lcAllFollowsContainer = false
         lcAll = value
+        shortcut.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_LOCALE_EXPLICIT, "1")
+        shortcut.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_LOCALE_AUTO, null)
         extra("lc_all", value)
     }
 

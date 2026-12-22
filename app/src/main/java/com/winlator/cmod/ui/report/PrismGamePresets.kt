@@ -1818,6 +1818,8 @@ object PrismGamePresets {
 
         if (preset.locale.isNotBlank()) {
             shortcut.putExtra("lc_all", preset.locale)
+            shortcut.putExtra(PrismGameCompatEngine.EXTRA_LOCALE_EXPLICIT, "1")
+            shortcut.putExtra(PrismGameCompatEngine.EXTRA_LOCALE_AUTO, null)
         }
         if (preset.fixes.softVideoDecode) {
             shortcut.putExtra("builtinDecoder", "ffmpeg")

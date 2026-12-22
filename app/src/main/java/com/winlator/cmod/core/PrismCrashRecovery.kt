@@ -1427,6 +1427,8 @@ private fun CrashRecoveryDialogContent(
                                 val next = if (isJpLocale) "zh_CN.UTF-8" else "ja_JP.UTF-8"
                                 applyRescue(uiStr(R.string.prism_rescue_applied_fmt, localeTitle)) {
                                     shortcut.putExtra("lc_all", next)
+                                    shortcut.putExtra(PrismGameCompatEngine.EXTRA_LOCALE_EXPLICIT, "1")
+                                    shortcut.putExtra(PrismGameCompatEngine.EXTRA_LOCALE_AUTO, null)
                                 }
                             }
                         )

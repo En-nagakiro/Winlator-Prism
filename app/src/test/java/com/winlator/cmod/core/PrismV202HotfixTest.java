@@ -78,9 +78,10 @@ public class PrismV202HotfixTest {
             assertTrue(wow64Dll.isFile());
             assertTrue(arm64ecSo.isFile());
             assertTrue(wow64So.isFile());
-            // Official FEX PPA ARMv8.0-A build (fex-emu-wine 2612.1-1~n), not the 4.3MB LSE-hardcoded StevenMXZ build
-            assertEquals(6352896L, arm64ecDll.length());
-            assertEquals(5701632L, wow64Dll.length());
+            // FEX-2612.1 built from official source with generic ARMv8.0 baseline tuning and #DE handling,
+            // not the 4.3MB LSE-hardcoded StevenMXZ build
+            assertEquals(5623808L, arm64ecDll.length());
+            assertEquals(5029888L, wow64Dll.length());
             // Stripped ELF unix stubs (debug symbols stripped during APK slimming; unchanged from 2612)
             assertEquals(46872L, arm64ecSo.length());
             assertEquals(46872L, wow64So.length());

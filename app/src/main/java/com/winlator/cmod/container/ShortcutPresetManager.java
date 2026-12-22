@@ -120,11 +120,19 @@ public final class ShortcutPresetManager {
 
     public static void apply(Shortcut target, Map<String,String> values, boolean[] selected) {
         if (selected.length != KEYS.length) throw new IllegalArgumentException("Invalid groups");
+        boolean localeApplied = false;
         for (int i=0;i<KEYS.length;i++) {
             if (!selected[i]) continue;
             for (String key: KEYS[i]) {
-                if (values.containsKey(key)) target.putExtra(key, values.get(key));
+                if (values.containsKey(key)) {
+                    target.putExtra(key, values.get(key));
+                    if ("lc_all".equals(key)) localeApplied = true;
+                }
             }
+        }
+        if (localeApplied) {
+            target.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_LOCALE_EXPLICIT, "1");
+            target.putExtra(com.winlator.cmod.core.PrismGameCompatEngine.EXTRA_LOCALE_AUTO, null);
         }
         target.saveData();
     }

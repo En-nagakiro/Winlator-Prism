@@ -127,6 +127,60 @@ object WineAudioCompatPatcher {
     private const val ARM64_NOP = 0xd503201f.toInt()
     private const val ARM64_RET = 0xd65f03c0.toInt()
 
+    private val GSTREAMER_GET_STREAM_NAME_STR =
+        "stream_config_GetStreamName\u0000".toByteArray(StandardCharsets.US_ASCII)
+    private val I386_GSTREAMER_I386_E_NOTIMPL_RETURN = byteArrayOf(
+        0xb8.toByte(), 0x01, 0x40, 0x00, 0x80.toByte(), 0xc2.toByte(), 0x0c, 0x00,
+    )
+    // stdcall HRESULT WINAPI stream_config_GetStreamName(iface, WCHAR *name, WORD *len):
+    //   if (!len) return E_POINTER;
+    //   *len = 1; if (name) name[0] = 0; return S_OK;
+    private val WINE_GSTREAMER_I386_PATCH = byteArrayOf(
+        0x8b.toByte(), 0x44, 0x24, 0x0c, // mov eax, [esp+0xc]
+        0x85.toByte(), 0xc0.toByte(), // test eax, eax
+        0x74, 0x17, // je fail
+        0x66, 0xc7.toByte(), 0x00, 0x01, 0x00, // mov word ptr [eax], 1
+        0x8b.toByte(), 0x4c, 0x24, 0x08, // mov ecx, [esp+8]
+        0x85.toByte(), 0xc9.toByte(), // test ecx, ecx
+        0x74, 0x05, // je done
+        0x66, 0xc7.toByte(), 0x01, 0x00, 0x00, // mov word ptr [ecx], 0
+        0x31, 0xc0.toByte(), // xor eax, eax
+        0xc2.toByte(), 0x0c, 0x00, // ret 0xc
+        0xb8.toByte(), 0x03, 0x40, 0x00, 0x80.toByte(), // mov eax, 0x80004003 (E_POINTER)
+        0xc2.toByte(), 0x0c, 0x00, // ret 0xc
+    )
+    // ARM64/ARM64EC equivalent:
+    //   cbz x2, fail; mov w3, #1; strh w3, [x2]; cbz x1, done; strh wzr, [x1];
+    //   done: mov w0, wzr; ret; fail: mov w0, #0x4003; movk w0, #0x8000, lsl #16; ret
+    private val WINE_GSTREAMER_ARM64_PATCH = littleEndianInts(
+        0xb40000e2.toInt(), // cbz x2, fail
+        0x52800023, // mov w3, #1
+        0x79000043, // strh w3, [x2]
+        0xb4000041.toInt(), // cbz x1, done
+        0x7900003f, // strh wzr, [x1]
+        0x2a1f03e0, // mov w0, wzr
+        0xd65f03c0.toInt(), // ret
+        0x52880060, // mov w0, #0x4003
+        0x72b00000, // movk w0, #0x8000, lsl #16
+        0xd65f03c0.toInt(), // ret
+    )
+
+    private const val WMREADER_CAVE_BYTES = 128
+    private const val WMREADER_RUNTIME_CAVE_BYTES = 256
+    private val WMREADER_FORMAT_SIG = hexBytes("83bc378800000002759e837dec008d4437108d8d")
+    private val WMREADER_CLOSE_SIG = hexBytes("897df06a006a01ff7174ff15882e0510")
+    private val WMREADER_READ_THREAD_SIG = hexBytes("8b44241c85c00f849b00000083ec14f20f1044243cf2")
+    private val WMREADER_LOOKUP_PREFIX = byteArrayOf(
+        0x0f, 0xb7.toByte(), 0x4c, 0x24, 0x54,
+        0x66, 0x41,
+        0x0f, 0xb7.toByte(), 0xc1.toByte(),
+        0x0f, 0x84.toByte(),
+    )
+    private val WMREADER_EPILOGUE_SIG = byteArrayOf(
+        0x8b.toByte(), 0x7c, 0x24, 0x54, 0x47, 0x31, 0xf6.toByte(), 0xb0.toByte(), 0x01,
+        0x8b.toByte(), 0x55, 0x20, 0x85.toByte(), 0xd2.toByte(),
+    )
+
     private data class PeSection(
         val virtualSize: Int,
         val rva: Int,
@@ -689,6 +743,815 @@ object WineAudioCompatPatcher {
             off += 4
         }
         return modified
+    }
+
+    @JvmStatic
+    fun ensureWineGstreamerStreamNameCompatibility(context: Context?, container: Container?, activeWinePath: String?) {
+        if (context == null) return
+        try {
+            val candidates = LinkedHashSet<File>()
+            fun addWineGstreamerCandidates(wineRoot: File) {
+                candidates.add(File(wineRoot, "lib/wine/i386-windows/winegstreamer.dll"))
+                candidates.add(File(wineRoot, "lib/wine/aarch64-windows/winegstreamer.dll"))
+                candidates.add(File(wineRoot, "lib/wine/x86_64-windows/winegstreamer.dll"))
+            }
+
+            val imageFs = ImageFs.find(context)
+            if (!activeWinePath.isNullOrBlank()) {
+                addWineGstreamerCandidates(File(activeWinePath))
+            } else {
+                val optDir = File(imageFs.rootDir, "opt")
+                if (optDir.isDirectory) {
+                    optDir.listFiles()?.forEach { wineDir ->
+                        if (wineDir.isDirectory && (wineDir.name.startsWith("proton") || wineDir.name.startsWith("wine"))) {
+                            addWineGstreamerCandidates(wineDir)
+                        }
+                    }
+                }
+                val installedWineDir = imageFs.installedWineDir
+                if (installedWineDir.isDirectory) {
+                    installedWineDir.listFiles()?.forEach { wineDir ->
+                        if (wineDir.isDirectory) addWineGstreamerCandidates(wineDir)
+                    }
+                }
+            }
+            if (container?.rootDir != null) {
+                candidates.add(File(container.rootDir, ".wine/drive_c/windows/syswow64/winegstreamer.dll"))
+                candidates.add(File(container.rootDir, ".wine/drive_c/windows/system32/winegstreamer.dll"))
+            }
+            candidates.add(File(imageFs.rootDir, "${ImageFs.WINEPREFIX}/drive_c/windows/syswow64/winegstreamer.dll"))
+            candidates.add(File(imageFs.rootDir, "${ImageFs.WINEPREFIX}/drive_c/windows/system32/winegstreamer.dll"))
+
+            val stampFile = resolveStampFile(imageFs)
+            for (dll in candidates) {
+                if (patchFileWithStamp(dll, "winegstreamer_streamname_v2", stampFile, ::patchWineGstreamerFile)) {
+                    Log.i(TAG, "Applied winegstreamer GetStreamName compatibility patch: ${dll.absolutePath}")
+                }
+                if (patchFileWithStamp(dll, "winegstreamer_wmreader_stream_v1", stampFile, ::patchWineGstreamerWmReaderFile)) {
+                    Log.i(TAG, "Applied winegstreamer WMReader compressed stream mapping patch: ${dll.absolutePath}")
+                }
+                if (patchFileWithStamp(dll, "winegstreamer_wmreader_runtime_v1", stampFile, ::patchWineGstreamerWmReaderRuntimeFile)) {
+                    Log.i(TAG, "Applied winegstreamer WMReader format/shutdown patch: ${dll.absolutePath}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "winegstreamer compatibility check skipped due to error", e)
+        }
+    }
+
+    /**
+     * Replaces Wine's stub `IWMStreamConfig::GetStreamName` in `winegstreamer.dll` with a minimal
+     * implementation returning `S_OK` and an empty stream name (`*len = 1`), or `E_POINTER` when
+     * `len` is null. Windows Media components expect this query to succeed; Wine's `E_NOTIMPL`
+     * stub causes games to leave the length buffer untouched and crash with invalid-parameter
+     * `0xc0000417` during WMV/ASF setup. Supports i386 and ARM64/ARM64EC Wine builds via
+     * string-anchored dynamic patching and leaves native Windows DLLs untouched. Idempotent.
+     */
+    @JvmStatic
+    fun patchWineGstreamerFile(file: File?): Boolean {
+        if (file == null || !file.isFile || !file.canRead() || !file.canWrite()) return false
+        val len = file.length()
+        if (len < 4096L || len > 16L * 1024L * 1024L) return false
+
+        val bytes = file.readBytes()
+        if (bytes.size < 0x100 || bytes[0] != 'M'.code.toByte() || bytes[1] != 'Z'.code.toByte()) return false
+
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val eLfanew = bb.getInt(0x3c)
+        if (eLfanew < 0x40 || eLfanew + 24 >= bytes.size) return false
+        if (bytes[eLfanew] != 'P'.code.toByte() || bytes[eLfanew + 1] != 'E'.code.toByte() ||
+            bytes[eLfanew + 2] != 0.toByte() || bytes[eLfanew + 3] != 0.toByte()
+        ) {
+            return false
+        }
+
+        val machine = bb.getShort(eLfanew + 4).toInt() and 0xffff
+        val isI386 = machine == PE_MACHINE_I386
+        val isArm64 = machine == PE_MACHINE_ARM64 || machine == 0xa641 || machine == 0xa64e
+        if (!isI386 && !isArm64) return false
+
+        val numSections = bb.getShort(eLfanew + 6).toInt() and 0xffff
+        val optHdrSize = bb.getShort(eLfanew + 20).toInt() and 0xffff
+        val optOff = eLfanew + 24
+        if (optHdrSize < 32 || optOff + optHdrSize + numSections * 40 > bytes.size) return false
+
+        val optMagic = bb.getShort(optOff).toInt() and 0xffff
+        val imageBase: Long = when (optMagic) {
+            0x10b -> bb.getInt(optOff + 28).toLong() and 0xffffffffL
+            0x20b -> bb.getLong(optOff + 24)
+            else -> return false
+        }
+
+        val sections = ArrayList<PeSection>(numSections)
+        val firstSecOff = optOff + optHdrSize
+        for (i in 0 until numSections) {
+            val sh = firstSecOff + i * 40
+            sections.add(
+                PeSection(
+                    bb.getInt(sh + 8),
+                    bb.getInt(sh + 12),
+                    bb.getInt(sh + 16),
+                    bb.getInt(sh + 20),
+                    bb.getInt(sh + 36),
+                )
+            )
+        }
+
+        val strRvas = LinkedHashSet<Int>()
+        var searchFrom = 0
+        while (true) {
+            val pos = indexOf(bytes, GSTREAMER_GET_STREAM_NAME_STR, searchFrom)
+            if (pos < 0) break
+            val sec = sections.firstOrNull { pos >= it.rawOff && pos < it.rawOff + it.rawSize }
+            if (sec != null) strRvas.add(sec.rva + (pos - sec.rawOff))
+            searchFrom = pos + 1
+        }
+        if (strRvas.isEmpty()) return false
+
+        var modified = false
+        if (isI386) {
+            for (strRva in strRvas) {
+                val strVa = imageBase + (strRva.toLong() and 0xffffffffL)
+                if (strVa > 0xffffffffL) continue
+                val vaBytes = ByteArray(4)
+                ByteBuffer.wrap(vaBytes).order(ByteOrder.LITTLE_ENDIAN).putInt(strVa.toInt())
+                for (sec in sections) {
+                    if ((sec.characteristics and PE_SCN_MEM_EXECUTE) == 0) continue
+                    val secStart = sec.rawOff
+                    val secEnd = minOf(sec.rawOff + sec.rawSize, bytes.size)
+                    if (secStart < 0 || secStart >= secEnd) continue
+                    var pos = secStart
+                    while (pos <= secEnd - 4) {
+                        val hit = indexOf(bytes, vaBytes, pos)
+                        if (hit < 0 || hit > secEnd - 4) break
+                        val scanFrom = maxOf(secStart, hit - 0x80)
+                        var p = hit - 1
+                        var patchAt = -1
+                        while (p >= scanFrom) {
+                            if (p + WINE_GSTREAMER_I386_PATCH.size <= secEnd &&
+                                matchesBytesAt(bytes, p, WINE_GSTREAMER_I386_PATCH)
+                            ) {
+                                patchAt = p
+                                break
+                            }
+                            if (isI386GstreamerStubEntry(bytes, p, secEnd)) {
+                                System.arraycopy(
+                                    WINE_GSTREAMER_I386_PATCH, 0, bytes, p, WINE_GSTREAMER_I386_PATCH.size
+                                )
+                                patchAt = p
+                                modified = true
+                                break
+                            }
+                            p--
+                        }
+                        if (patchAt >= 0) {
+                            val patchRva = sec.rva + (patchAt - sec.rawOff)
+                            // The original stub contains an absolute-address immediate inside the patched
+                            // range. Leftover PE base relocations would add the load delta onto our code
+                            // bytes at DLL load time, corrupting the first instructions (observed as an
+                            // illegal instruction at +0x2cc51 in i386 winegstreamer). Drop those now-unused
+                            // relocation entries so patched code survives relocation.
+                            if (neutralizeBaseRelocationsInRange(
+                                    bytes, bb, sections, optOff, optMagic,
+                                    patchRva, patchRva + WINE_GSTREAMER_I386_PATCH.size
+                                )
+                            ) {
+                                modified = true
+                            }
+                        }
+                        pos = hit + 4
+                    }
+                }
+            }
+        } else {
+            for (strRva in strRvas) {
+                for (sec in sections) {
+                    if ((sec.characteristics and PE_SCN_MEM_EXECUTE) == 0) continue
+                    val secStart = maxOf(0, sec.rawOff)
+                    val secEnd = minOf(sec.rawOff + sec.rawSize, bytes.size)
+                    if (secStart >= secEnd) continue
+                    val targetPage = strRva and 0xfff.inv()
+                    var i = 0
+                    while (i <= secEnd - secStart - 4) {
+                        val insn = bb.getInt(secStart + i)
+                        if ((insn and 0x9f000000.toInt()) == 0x90000000.toInt()) {
+                            val rd = insn and 0x1f
+                            val immlo = (insn ushr 29) and 0x3
+                            val immhi = (insn ushr 5) and 0x7ffff
+                            var imm21 = (immhi shl 2) or immlo
+                            if ((imm21 and (1 shl 20)) != 0) imm21 -= (1 shl 21)
+                            val pcRva = sec.rva.toLong() + i.toLong()
+                            val page = ((pcRva and 0xfffL.inv()) + (imm21.toLong() shl 12)).toInt()
+                            if (page == targetPage) {
+                                var k = 1
+                                while (k <= 12) {
+                                    val j = i + k * 4
+                                    if (j > secEnd - secStart - 4) break
+                                    val insn2 = bb.getInt(secStart + j)
+                                    if ((insn2 and 0xff800000.toInt()) == 0x91000000.toInt()) {
+                                        val rn = (insn2 ushr 5) and 0x1f
+                                        val imm12 = (insn2 ushr 10) and 0xfff
+                                        val shift = (insn2 ushr 22) and 0x3
+                                        val addr = page + (imm12 shl (if (shift == 1) 12 else 0))
+                                        if (rn == rd && addr == strRva) {
+                                            val scanMin = maxOf(0, j - 0x80)
+                                            var p = j - 4
+                                            while (p >= scanMin) {
+                                                if (p + WINE_GSTREAMER_ARM64_PATCH.size <= secEnd - secStart &&
+                                                    matchesBytesAt(bytes, secStart + p, WINE_GSTREAMER_ARM64_PATCH)
+                                                ) {
+                                                    break
+                                                }
+                                                if (isArm64GstreamerStubEntry(bb, secStart, p, secEnd, j)) {
+                                                    System.arraycopy(
+                                                        WINE_GSTREAMER_ARM64_PATCH,
+                                                        0,
+                                                        bytes,
+                                                        secStart + p,
+                                                        WINE_GSTREAMER_ARM64_PATCH.size,
+                                                    )
+                                                    modified = true
+                                                    break
+                                                }
+                                                p -= 4
+                                            }
+                                            break
+                                        }
+                                    }
+                                    k++
+                                }
+                            }
+                        }
+                        i += 4
+                    }
+                }
+            }
+        }
+
+        if (!modified) return false
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0L)
+            raf.write(bytes)
+        }
+        return true
+    }
+
+    /**
+     * Proton's WMReader `reinit_stream()` reverses the parser stream binding when switching
+     * decoded/compressed output (`wg_parser_get_stream(count - i - 1)`), so parser stream
+     * numbers no longer match reader stream indexes. `reader_GetNextSample()` still looks up
+     * the reader stream via `wg_buffer.stream + 1`; for compressed WMV with audio+video streams
+     * this hands a video buffer to the audio stream object and trips the map-size assertion in
+     * `wg_parser_stream_copy_buffer` (`offset + size <= stream->map_info.size`).
+     *
+     * This patches the i386 `winegstreamer.dll` inlined `wm_reader_read_stream_sample` lookup
+     * (use the requested stream pointer when present, preserve legacy path for stream 0) and the
+     * returned stream number (use the reader stream `index + 1`). Idempotent.
+     */
+    @JvmStatic
+    fun patchWineGstreamerWmReaderFile(file: File?): Boolean {
+        if (file == null || !file.isFile || !file.canRead() || !file.canWrite()) return false
+        val len = file.length()
+        if (len < 4096L || len > 16L * 1024L * 1024L) return false
+
+        val bytes = file.readBytes()
+        if (bytes.size < 0x100 || bytes[0] != 'M'.code.toByte() || bytes[1] != 'Z'.code.toByte()) return false
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val eLfanew = bb.getInt(0x3c)
+        if (eLfanew < 0x40 || eLfanew + 24 >= bytes.size) return false
+        if (bytes[eLfanew] != 'P'.code.toByte() || bytes[eLfanew + 1] != 'E'.code.toByte() ||
+            bytes[eLfanew + 2] != 0.toByte() || bytes[eLfanew + 3] != 0.toByte()
+        ) return false
+        if ((bb.getShort(eLfanew + 4).toInt() and 0xffff) != PE_MACHINE_I386) return false
+
+        val numSections = bb.getShort(eLfanew + 6).toInt() and 0xffff
+        val optHdrSize = bb.getShort(eLfanew + 20).toInt() and 0xffff
+        val optOff = eLfanew + 24
+        if (optHdrSize < 32 || optOff + optHdrSize + numSections * 40 > bytes.size) return false
+        val firstSecOff = optOff + optHdrSize
+
+        var lookupOff = -1
+        var lookupCount = 0
+        var epilogueOff = -1
+        var epilogueCount = 0
+        var textSecOff = -1
+        var textVSize = 0
+        var textRawOff = 0
+        var textRawSize = 0
+
+        for (i in 0 until numSections) {
+            val sh = firstSecOff + i * 40
+            val vsize = bb.getInt(sh + 8)
+            val rva = bb.getInt(sh + 12)
+            val rsize = bb.getInt(sh + 16)
+            val roff = bb.getInt(sh + 20)
+            val chars = bb.getInt(sh + 36)
+            if ((chars and 0x20000000) == 0) continue
+            val secStart = maxOf(0, roff)
+            val secEnd = minOf(roff + rsize, bytes.size)
+            if (secStart >= secEnd) continue
+
+            var pos = secStart
+            while (pos + 48 <= secEnd) {
+                if (isWmReaderLookupSite(bytes, pos)) {
+                    lookupOff = pos
+                    lookupCount++
+                    textSecOff = sh
+                    textVSize = vsize
+                    textRawOff = roff
+                    textRawSize = rsize
+                }
+                pos++
+            }
+        }
+        if (lookupCount != 1 || lookupOff < 0 || textSecOff < 0) return false
+
+        val epiStart = maxOf(textRawOff, lookupOff + 0x100)
+        val epiEnd = minOf(textRawOff + textRawSize, bytes.size) - WMREADER_EPILOGUE_SIG.size
+        var ep = epiStart
+        while (ep <= epiEnd) {
+            if (matchesBytesAt(bytes, ep, WMREADER_EPILOGUE_SIG)) {
+                epilogueOff = ep
+                epilogueCount++
+            }
+            ep++
+        }
+        if (epilogueCount != 1 || epilogueOff < 0) return false
+
+        val jeTarget = lookupOff + 16 + bb.getInt(lookupOff + 12)
+        val jaTarget = lookupOff + 29 + bb.getInt(lookupOff + 25)
+        if (jeTarget != jaTarget || jeTarget < textRawOff || jeTarget >= textRawOff + textRawSize) return false
+        val afterLookup = lookupOff + 41
+
+        // Allocate a cave from the aligned 0xCC/0x00 tail padding of `.text`.
+        val padStart = (textRawOff + textVSize + 15) and 15.inv()
+        val padEnd = minOf(textRawOff + textRawSize, bytes.size)
+        if (padStart + WMREADER_CAVE_BYTES > padEnd) return false
+        var caveOff = -1
+        var scan = padStart
+        while (scan + WMREADER_CAVE_BYTES <= padEnd) {
+            var ok = true
+            for (k in 0 until WMREADER_CAVE_BYTES) {
+                val b = bytes[scan + k]
+                if (b != 0xcc.toByte() && b != 0x00.toByte()) {
+                    ok = false
+                    break
+                }
+            }
+            if (ok) {
+                caveOff = scan
+                break
+            }
+            scan += 16
+        }
+        if (caveOff < 0) return false
+
+        val cave = ByteArray(WMREADER_CAVE_BYTES)
+        var wp = 0
+        fun emit(vararg values: Int) {
+            for (v in values) cave[wp++] = v.toByte()
+        }
+        fun emitRel32(targetAbsolute: Int) {
+            val rel = targetAbsolute - (caveOff + wp + 4)
+            cave[wp++] = (rel and 0xff).toByte()
+            cave[wp++] = (rel ushr 8 and 0xff).toByte()
+            cave[wp++] = (rel ushr 16 and 0xff).toByte()
+            cave[wp++] = (rel ushr 24 and 0xff).toByte()
+        }
+
+        // Cave 1: reader_GetNextSample stream lookup. [esp+0x38] holds the requested wm_stream*.
+        emit(0x8b, 0x7c, 0x24, 0x38)             // mov edi, [esp+0x38]
+        emit(0x85, 0xff)                          // test edi, edi
+        emit(0x74, 0x00)                          // jz legacy (patched below)
+        val jz1 = wp - 1
+        emit(0x81, 0xc7, 0xc8, 0x00, 0x00, 0x00)  // add edi, 0xc8
+        emit(0xe9); emitRel32(afterLookup)        // jmp afterLookup
+        val legacy1 = wp
+        cave[jz1] = (legacy1 - (jz1 + 1)).toByte()
+        emit(0x0f, 0xb7, 0x4c, 0x24, 0x54)        // movzx ecx, word [esp+0x54]
+        emit(0x66, 0x41)                          // inc cx
+        emit(0x0f, 0xb7, 0xc1)                    // movzx eax, cx
+        emit(0x0f, 0x84); emitRel32(jeTarget)     // je invalid
+        emit(0x66, 0x3b, 0x8b, 0x88, 0x00, 0x00, 0x00) // cmp cx, [ebx+0x88]
+        emit(0x0f, 0x87); emitRel32(jeTarget)     // ja invalid
+        emit(0x69, 0xf8, 0xc8, 0x00, 0x00, 0x00)  // imul edi, eax, 0xc8
+        emit(0x03, 0xbb, 0x84, 0x00, 0x00, 0x00)  // add edi, [ebx+0x84]
+        emit(0xe9); emitRel32(afterLookup)
+
+        wp = (wp + 7) and 7.inv()
+        val cave2Off = caveOff + wp
+
+        // Cave 2: returned stream number. Use reader stream index + 1 when a stream was requested.
+        emit(0x8b, 0x7c, 0x24, 0x38)              // mov edi, [esp+0x38]
+        emit(0x85, 0xff)                           // test edi, edi
+        emit(0x74, 0x00)                           // jz legacy
+        val jz2 = wp - 1
+        emit(0x0f, 0xb7, 0xbf, 0x8c, 0x00, 0x00, 0x00) // movzx edi, word [edi+0x8c]
+        emit(0x47)                                 // inc edi
+        emit(0xe9); emitRel32(epilogueOff + 5)     // jmp after inc edi
+        val legacy2 = wp
+        cave[jz2] = (legacy2 - (jz2 + 1)).toByte()
+        emit(0x8b, 0x7c, 0x24, 0x54)               // mov edi, [esp+0x54]
+        emit(0x47)                                 // inc edi
+        emit(0xe9); emitRel32(epilogueOff + 5)
+
+        // Copy cave and install both hooks.
+        System.arraycopy(cave, 0, bytes, caveOff, wp)
+        bytes[lookupOff] = 0xe9.toByte()
+        bb.putInt(lookupOff + 1, caveOff - (lookupOff + 5))
+        bytes[epilogueOff] = 0xe9.toByte()
+        bb.putInt(epilogueOff + 1, cave2Off - (epilogueOff + 5))
+
+        // Extend `.text` VirtualSize so the cave is covered by the mapped section.
+        val neededVSize = (caveOff - textRawOff) + wp
+        if (neededVSize > textVSize) {
+            bb.putInt(textSecOff + 8, neededVSize)
+        }
+
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0L)
+            raf.write(bytes)
+        }
+        return true
+    }
+
+    /**
+     * Proton's WMReader `reinit_stream()` reverses the parser stream bindings when compressed
+     * output is toggled, but leaves each `wm_stream.format` paired with the old parser stream.
+     * The stream type and max-sample-size metadata are then swapped between audio and video;
+     * `wm_reader_read_stream_sample()` caps "audio" buffers at 16 KiB and splits compressed video
+     * frames (observed as corrupted WMV3 keyframes / false colors in AVGEngineV2 titles).
+     *
+     * Also guards `read_thread()` after it wakes from `read_sem` during `reader_Close()`. Proton
+     * sets the shutdown flag only after `wg_parser_disconnect()` and wakes the reader first, so
+     * the reader can issue a final `IStream::Seek/Read` after the game has torn down the object
+     * owning its custom IStream (observed as `R6025 - pure virtual function call`). The close hook
+     * marks shutdown before releasing the semaphore; the reader hook aborts the pending parser
+     * read request and exits instead of touching the IStream.
+     *
+     * Idempotent; leaves already-patched or non-matching binaries untouched.
+     */
+    @JvmStatic
+    fun patchWineGstreamerWmReaderRuntimeFile(file: File?): Boolean {
+        if (file == null || !file.isFile || !file.canRead() || !file.canWrite()) return false
+        val len = file.length()
+        if (len < 4096L || len > 16L * 1024L * 1024L) return false
+
+        val bytes = file.readBytes()
+        if (bytes.size < 0x100 || bytes[0] != 'M'.code.toByte() || bytes[1] != 'Z'.code.toByte()) return false
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val eLfanew = bb.getInt(0x3c)
+        if (eLfanew < 0x40 || eLfanew + 24 >= bytes.size) return false
+        if (bytes[eLfanew] != 'P'.code.toByte() || bytes[eLfanew + 1] != 'E'.code.toByte() ||
+            bytes[eLfanew + 2] != 0.toByte() || bytes[eLfanew + 3] != 0.toByte()
+        ) return false
+        if ((bb.getShort(eLfanew + 4).toInt() and 0xffff) != PE_MACHINE_I386) return false
+
+        val numSections = bb.getShort(eLfanew + 6).toInt() and 0xffff
+        val optHdrSize = bb.getShort(eLfanew + 20).toInt() and 0xffff
+        val optOff = eLfanew + 24
+        if (optHdrSize < 32 || optOff + optHdrSize + numSections * 40 > bytes.size) return false
+        val firstSecOff = optOff + optHdrSize
+
+        var textSecOff = -1
+        var textRawOff = 0
+        var textRawSize = 0
+        var textVSize = 0
+        for (i in 0 until numSections) {
+            val sh = firstSecOff + i * 40
+            val vsize = bb.getInt(sh + 8)
+            val rsize = bb.getInt(sh + 16)
+            val roff = bb.getInt(sh + 20)
+            val chars = bb.getInt(sh + 36)
+            if ((chars and PE_SCN_MEM_EXECUTE) == 0) continue
+            val start = maxOf(0, roff)
+            val end = minOf(roff + rsize, bytes.size)
+            if (start >= end) continue
+            val hasAll = listOf(WMREADER_FORMAT_SIG, WMREADER_CLOSE_SIG, WMREADER_READ_THREAD_SIG).all { sig ->
+                var pos = start
+                while (pos + sig.size <= end) {
+                    if (matchesBytesAt(bytes, pos, sig)) break
+                    pos++
+                }
+                pos + sig.size <= end && matchesBytesAt(bytes, pos, sig)
+            }
+            if (hasAll) {
+                textSecOff = sh
+                textRawOff = roff
+                textRawSize = rsize
+                textVSize = vsize
+                break
+            }
+        }
+        if (textSecOff < 0) return false
+        val textStart = maxOf(0, textRawOff)
+        val textEnd = minOf(textRawOff + textRawSize, bytes.size)
+        if (textStart >= textEnd) return false
+
+        fun findUniqueInText(sig: ByteArray): Int {
+            var first = -1
+            var count = 0
+            var pos = textStart
+            while (pos + sig.size <= textEnd) {
+                if (matchesBytesAt(bytes, pos, sig)) {
+                    if (count == 0) first = pos
+                    count++
+                    if (count > 1) return -1
+                }
+                pos++
+            }
+            return if (count == 1) first else -1
+        }
+
+        val formatSite = findUniqueInText(WMREADER_FORMAT_SIG)
+        val closeSite = findUniqueInText(WMREADER_CLOSE_SIG)
+        val readThreadSite = findUniqueInText(WMREADER_READ_THREAD_SIG)
+        if (formatSite < 0 || closeSite < 0 || readThreadSite < 0) return false
+
+        val pushDataCallOff = readThreadSite - 0xc0
+        if (pushDataCallOff < textStart || pushDataCallOff + 8 > textEnd) return false
+        if (bytes[pushDataCallOff] != 0xe8.toByte() ||
+            bytes[pushDataCallOff + 5] != 0x83.toByte() ||
+            bytes[pushDataCallOff + 6] != 0xc4.toByte() ||
+            bytes[pushDataCallOff + 7] != 0x10.toByte()
+        ) return false
+        val pushDataOff = pushDataCallOff + 5 + bb.getInt(pushDataCallOff + 1)
+        if (pushDataOff < textStart || pushDataOff >= textEnd) return false
+
+        val padStart = (textRawOff + textVSize + 15) and 15.inv()
+        val padEnd = minOf(textRawOff + textRawSize, bytes.size)
+        if (padStart + WMREADER_RUNTIME_CAVE_BYTES > padEnd) return false
+        var caveOff = -1
+        var scan = padStart
+        while (scan + WMREADER_RUNTIME_CAVE_BYTES <= padEnd) {
+            var ok = true
+            for (k in 0 until WMREADER_RUNTIME_CAVE_BYTES) {
+                val b = bytes[scan + k]
+                if (b != 0xcc.toByte() && b != 0x00.toByte()) {
+                    ok = false
+                    break
+                }
+            }
+            if (ok) {
+                caveOff = scan
+                break
+            }
+            scan += 16
+        }
+        if (caveOff < 0) return false
+
+        val cave = ByteArray(WMREADER_RUNTIME_CAVE_BYTES)
+        var wp = 0
+        fun emit(vararg values: Int) {
+            for (v in values) cave[wp++] = v.toByte()
+        }
+        fun putCaveInt(off: Int, value: Int) {
+            cave[off] = (value and 0xff).toByte()
+            cave[off + 1] = (value ushr 8 and 0xff).toByte()
+            cave[off + 2] = (value ushr 16 and 0xff).toByte()
+            cave[off + 3] = (value ushr 24 and 0xff).toByte()
+        }
+        fun emitRel32Placeholder(): Int {
+            val p = wp
+            emit(0, 0, 0, 0)
+            return p
+        }
+        fun patchRel32(fieldPos: Int, targetFileOff: Int) {
+            putCaveInt(fieldPos, targetFileOff - (caveOff + fieldPos + 4))
+        }
+        fun emitE9(targetFileOff: Int) {
+            emit(0xe9)
+            val p = emitRel32Placeholder()
+            patchRel32(p, targetFileOff)
+        }
+        fun emitE8(targetFileOff: Int) {
+            emit(0xe8)
+            val p = emitRel32Placeholder()
+            patchRel32(p, targetFileOff)
+        }
+        fun emitJccPlaceholder(cc: Int): Int {
+            emit(0x0f, cc)
+            return emitRel32Placeholder()
+        }
+        fun alignCave8() {
+            while ((wp and 7) != 0) emit(0xcc)
+        }
+
+        // Cave 1: pair each reader stream's format with its (reversed) parser stream.
+        val formatCaveOff = caveOff + wp
+        emit(0x8b, 0x85, 0x68, 0xff, 0xff, 0xff) // mov eax, [ebp-0x98] ; parser format.major_type
+        emit(0x83, 0xf8, 0x01)
+        val skipFields = mutableListOf<Int>()
+        skipFields.add(emitJccPlaceholder(0x82)) // jb skip
+        emit(0x83, 0xf8, 0x0a)
+        skipFields.add(emitJccPlaceholder(0x87)) // ja skip
+        emit(0x31, 0xd2, 0x83, 0xf8, 0x05, 0x0f, 0x93, 0xc2) // audio=0 / video=1 in dl
+        emit(0x8b, 0x44, 0x37, 0x10) // mov eax, [edi+esi+0x10] ; stream->format.major_type
+        emit(0x83, 0xf8, 0x01)
+        skipFields.add(emitJccPlaceholder(0x82))
+        emit(0x83, 0xf8, 0x0a)
+        skipFields.add(emitJccPlaceholder(0x87))
+        emit(0x31, 0xc9, 0x83, 0xf8, 0x05, 0x0f, 0x93, 0xc1) // category in cl
+        emit(0x39, 0xd1)
+        skipFields.add(emitJccPlaceholder(0x84)) // je skip
+        emit(0x8b, 0x4d, 0x08, 0x0f, 0xb7, 0x81, 0x88, 0x00, 0x00, 0x00) // ecx=reader; eax=stream_count
+        emit(0x48, 0x29, 0xd8, 0x39, 0xd8) // dec eax; sub eax,ebx; cmp eax,ebx (mirror index)
+        skipFields.add(emitJccPlaceholder(0x84)) // je skip
+        emit(0x69, 0xc0, 0xc8, 0x00, 0x00, 0x00, 0x01, 0xf8, 0x83, 0xc0, 0x10) // mirror format ptr
+        emit(0x8d, 0x54, 0x37, 0x10) // lea edx, [edi+esi+0x10]
+        emit(0xb9, 0x1e, 0x00, 0x00, 0x00) // mov ecx, 30 dwords (0x78 bytes)
+        val swapLoopAbs = caveOff + wp
+        emit(0xff, 0x30, 0xff, 0x32, 0x8f, 0x00, 0x8f, 0x02)
+        emit(0x83, 0xc0, 0x04, 0x83, 0xc2, 0x04, 0x49)
+        val loopBack = emitJccPlaceholder(0x85)
+        patchRel32(loopBack, swapLoopAbs)
+        val skipAbs = caveOff + wp
+        for (field in skipFields) patchRel32(field, skipAbs)
+        emit(0x83, 0xbc, 0x37, 0x88, 0x00, 0x00, 0x00, 0x02) // cmp [edi+esi+0x88], 2
+        val originalJneTarget = formatSite + 10 + bytes[formatSite + 9].toInt()
+        val jneField = emitJccPlaceholder(0x85)
+        patchRel32(jneField, originalJneTarget)
+        emitE9(formatSite + 10)
+
+        // Cave 2: reader_Close sets read_thread_shutdown before waking the read thread.
+        alignCave8()
+        val closeCaveOff = caveOff + wp
+        emit(0xc6, 0x41, 0x78, 0x01) // mov byte ptr [ecx+0x78], 1
+        emit(0x89, 0x7d, 0xf0) // mov [ebp-0x10], edi (overwritten original)
+        emit(0x6a, 0x00) // push 0 (overwritten original)
+        emitE9(closeSite + 5)
+
+        // Cave 3: read_thread aborts a pending read when shutdown was requested.
+        alignCave8()
+        val threadCaveOff = caveOff + wp
+        emit(0x80, 0x7e, 0x3c, 0x00) // cmp byte ptr [esi+0x3c], 0  (esi = reader+0x40)
+        val shutdownField = emitJccPlaceholder(0x85)
+        emit(0x8b, 0x44, 0x24, 0x1c, 0x85, 0xc0) // mov eax, [esp+0x1c]; test eax,eax
+        emitE9(readThreadSite + 6)
+        patchRel32(shutdownField, caveOff + wp)
+        emit(0x8b, 0x45, 0x08) // mov eax, reader
+        emit(0x6a, 0x00, 0x6a, 0x00) // size=0, data=NULL
+        emit(0xff, 0xb0, 0x84, 0x00, 0x00, 0x00)
+        emit(0xff, 0xb0, 0x80, 0x00, 0x00, 0x00)
+        emitE8(pushDataOff) // wg_parser_push_data(parser, NULL, 0)
+        emit(0x83, 0xc4, 0x10)
+        emit(0x8b, 0x75, 0x08, 0x8d, 0x5e, 0x40) // esi=reader; ebx=&reader->shutdown_cs
+        emitE9(readThreadSite - 0xb8) // jump to existing shutdown check / cleanup path
+        if (wp > WMREADER_RUNTIME_CAVE_BYTES) return false
+
+        System.arraycopy(cave, 0, bytes, caveOff, wp)
+        fun installHook(site: Int, target: Int, length: Int) {
+            bytes[site] = 0xe9.toByte()
+            bb.putInt(site + 1, target - (site + 5))
+            for (k in 5 until length) bytes[site + k] = 0x90.toByte()
+        }
+        installHook(formatSite, formatCaveOff, 10)
+        installHook(closeSite, closeCaveOff, 5)
+        installHook(readThreadSite, threadCaveOff, 6)
+
+        val neededVSize = (caveOff - textRawOff) + wp
+        if (neededVSize > textVSize) {
+            bb.putInt(textSecOff + 8, neededVSize)
+        }
+
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0L)
+            raf.write(bytes)
+        }
+        return true
+    }
+
+    private fun isWmReaderLookupSite(bytes: ByteArray, p: Int): Boolean {
+        if (p < 0 || p + 48 > bytes.size) return false
+        if (!matchesBytesAt(bytes, p, WMREADER_LOOKUP_PREFIX)) return false
+        val cmpOffset = byteArrayOf(0x66, 0x3b, 0x8b.toByte(), 0x88.toByte(), 0x00, 0x00, 0x00)
+        if (!matchesBytesAt(bytes, p + 16, cmpOffset)) return false
+        if (bytes[p + 23] != 0x0f.toByte() || bytes[p + 24] != 0x87.toByte()) return false
+        val imulOffset = byteArrayOf(0x69, 0xf8.toByte(), 0xc8.toByte(), 0x00, 0x00, 0x00)
+        if (!matchesBytesAt(bytes, p + 29, imulOffset)) return false
+        val addOffset = byteArrayOf(0x03, 0xbb.toByte(), 0x84.toByte(), 0x00, 0x00, 0x00)
+        if (!matchesBytesAt(bytes, p + 35, addOffset)) return false
+        val afterLookup = byteArrayOf(0x89.toByte(), 0xf8.toByte(), 0x05, 0x38, 0xff.toByte(), 0xff.toByte(), 0xff.toByte())
+        return matchesBytesAt(bytes, p + 41, afterLookup)
+    }
+
+    private fun rvaToRawOffset(sections: List<PeSection>, rva: Int): Int? {
+        for (sec in sections) {
+            if (sec.rawSize > 0 && rva >= sec.rva && rva < sec.rva + sec.rawSize) {
+                return sec.rawOff + (rva - sec.rva)
+            }
+        }
+        return null
+    }
+
+    /**
+     * Clears PE base relocation entries whose target bytes overlap the patched range, replacing
+     * them with IMAGE_REL_BASED_ABSOLUTE. Wine's static import stubs keep the absolute-address
+     * immediates of their trace bodies in `.reloc`; overwriting such bytes without dropping the
+     * corresponding relocation makes the PE loader add the image base delta to patched code.
+     */
+    private fun neutralizeBaseRelocationsInRange(
+        bytes: ByteArray,
+        bb: ByteBuffer,
+        sections: List<PeSection>,
+        optOff: Int,
+        optMagic: Int,
+        rangeStartRva: Int,
+        rangeEndRva: Int,
+    ): Boolean {
+        if (rangeEndRva <= rangeStartRva || bytes.size < 0x100) return false
+        val dataDirOff = optOff + (if (optMagic == 0x20b) 112 else 96)
+        val relocDirOff = dataDirOff + 5 * 8
+        if (relocDirOff + 8 > bytes.size) return false
+        val relocRva = bb.getInt(relocDirOff)
+        val relocSize = bb.getInt(relocDirOff + 4)
+        if (relocRva <= 0 || relocSize < 8 || relocSize > bytes.size) return false
+        val relocRaw = rvaToRawOffset(sections, relocRva) ?: return false
+        if (relocRaw < 0 || relocRaw + relocSize > bytes.size) return false
+
+        var modified = false
+        var blockOff = relocRaw
+        val relocEnd = relocRaw + relocSize
+        while (blockOff + 8 <= relocEnd) {
+            val blockRva = bb.getInt(blockOff)
+            val blockSize = bb.getInt(blockOff + 4)
+            if (blockSize < 8 || blockOff + blockSize > relocEnd) break
+            var entryOff = blockOff + 8
+            val blockEnd = blockOff + blockSize
+            while (entryOff + 2 <= blockEnd) {
+                val entry = bb.getShort(entryOff).toInt() and 0xffff
+                val type = entry ushr 12
+                val rva = blockRva + (entry and 0xfff)
+                if (type != 0) {
+                    val width = when (type) {
+                        3, 4 -> 4
+                        10 -> 8
+                        else -> 2
+                    }
+                    if (rva < rangeEndRva && rva + width > rangeStartRva) {
+                        bytes[entryOff] = 0
+                        bytes[entryOff + 1] = 0
+                        modified = true
+                    }
+                }
+                entryOff += 2
+            }
+            blockOff += blockSize
+        }
+        return modified
+    }
+
+    private fun isI386GstreamerStubEntry(bytes: ByteArray, p: Int, secEnd: Int): Boolean {
+        if (p < 0 || p + 12 > secEnd) return false
+        if (bytes[p] != 0xf6.toByte() || bytes[p + 1] != 0x05.toByte()) return false
+        if (bytes[p + 6] != 0x01.toByte() || bytes[p + 7] != 0x74.toByte()) return false
+        if (bytes[p + 9] != 0x55.toByte() || bytes[p + 10] != 0x89.toByte() || bytes[p + 11] != 0xe5.toByte()) {
+            return false
+        }
+        val jeTarget = p + 9 + bytes[p + 8].toInt()
+        if (jeTarget < p || jeTarget + I386_GSTREAMER_I386_E_NOTIMPL_RETURN.size > secEnd) return false
+        return matchesBytesAt(bytes, jeTarget, I386_GSTREAMER_I386_E_NOTIMPL_RETURN)
+    }
+
+    private fun isArm64GstreamerStubEntry(
+        bb: ByteBuffer,
+        secStart: Int,
+        p: Int,
+        secEnd: Int,
+        xrefOffset: Int,
+    ): Boolean {
+        val secLen = secEnd - secStart
+        if (p < 0 || p + 4 > secLen || xrefOffset < p || xrefOffset > p + 0x80) return false
+        val first = bb.getInt(secStart + p)
+        if ((first and 0xffe00c00.toInt()) != 0xf8000c00.toInt()) return false
+        if (((first ushr 5) and 0x1f) != 31 || (first and 0x1f) != 30) return false
+        val limit = minOf(p + 0x80, secLen - 4)
+        var sawMov = false
+        var sawMovk = false
+        var q = p
+        while (q <= limit) {
+            val ins = bb.getInt(secStart + q)
+            if (ins == 0x52880020) sawMov = true
+            if (ins == 0x72b00000) sawMovk = true
+            if (ins == ARM64_RET && sawMov && sawMovk) return true
+            q += 4
+        }
+        return false
+    }
+
+    private fun hexBytes(hex: String): ByteArray {
+        val out = ByteArray(hex.length / 2)
+        for (i in out.indices) {
+            out[i] = hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+        return out
+    }
+
+    private fun littleEndianInts(vararg words: Int): ByteArray {
+        val out = ByteArray(words.size * 4)
+        val buffer = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        for (word in words) buffer.putInt(word)
+        return out
     }
 
     private fun isInt3PaddingRun(bytes: ByteArray, offset: Int, limit: Int): Boolean {

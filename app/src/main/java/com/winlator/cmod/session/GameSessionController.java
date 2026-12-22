@@ -236,6 +236,7 @@ public final class GameSessionController {
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
             Shortcut.migrateRetiredBundledFexCore(shortcut, activity);
+            PrismGameCompatEngine.applyLaunchLocaleAutoDetection(shortcut);
             activity.setSessionTarget(container, shortcut);
             if (!SteamLaunch.canLaunch(activity, shortcut)) {
                 Toast.makeText(activity,
@@ -602,6 +603,8 @@ public final class GameSessionController {
         com.winlator.cmod.core.WineAudioCompatPatcher.ensureMsacm32FormatSuggestCompatibility(
                 activity, container, imageFs.getWinePath());
         com.winlator.cmod.core.WineAudioCompatPatcher.ensureQuartzDirectSoundFocusCompatibility(
+                activity, container, imageFs.getWinePath());
+        com.winlator.cmod.core.WineAudioCompatPatcher.ensureWineGstreamerStreamNameCompatibility(
                 activity, container, imageFs.getWinePath());
 
         int inputType = container.getInputType();
