@@ -135,15 +135,10 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             if (elementJSONObject == null) continue;
             JSONArray bindingsJSONArray = elementJSONObject.optJSONArray("bindings");
             if (bindingsJSONArray == null || bindingsJSONArray.length() == 0) continue;
-            boolean hasGamepadBinding = true;
             for (int j = 0; j < bindingsJSONArray.length(); j++) {
                 Binding binding = Binding.fromString(bindingsJSONArray.optString(j, "NONE"));
-                if (!binding.isGamepad()) {
-                    hasGamepadBinding = false;
-                    break;
-                }
+                if (binding.isGamepad()) return true;
             }
-            if (hasGamepadBinding) return true;
         }
         return false;
     }
@@ -468,11 +463,11 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 if (elementJSONObject.has("customIconPath")) element.setCustomIconPath(elementJSONObject.getString("customIconPath"));
 
                 JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
-                boolean hasGamepadBinding = bindingsJSONArray.length() > 0;
+                boolean hasGamepadBinding = false;
                 for (int j = 0; j < bindingsJSONArray.length(); j++) {
                     Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
                     element.setBindingAt(j, binding);
-                    if (!binding.isGamepad()) hasGamepadBinding = false;
+                    if (binding.isGamepad()) hasGamepadBinding = true;
                 }
 
                 element.setNormalizedPosition(normX, normY);

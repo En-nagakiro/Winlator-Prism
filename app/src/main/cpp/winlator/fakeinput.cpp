@@ -498,10 +498,14 @@ EXPORT int ioctl(int fd, int op, ...) {
         Logger::log("Hooking ioctl EVIOCGID for event %s\n", event);
         struct input_id id;
         memset(&id, 0, sizeof(id));
+        // Expose a standard wired Xbox 360 identity so SDL/Wine and games that
+        // filter or map controllers by VID/PID recognize the synthetic gamepad.
+        // EVIOCGNAME intentionally stays "Generic HID Gamepad N" because the
+        // DirectInput registry visibility keys in WineUtils use that name.
         id.bustype = 0x03;
-        id.vendor = 0x1234 + event_number;
-        id.product = 0x5678 + event_number;
-        id.version = 0x0110;
+        id.vendor = 0x045e;
+        id.product = 0x028e;
+        id.version = 0x0114;
         return copy_ioctl_out(argp, op, &id, sizeof(id));
     } else if (type == 0x45 && number == 0x6) {
         Logger::log("Hooking ioctl EVIOCGNAME for event %s\n", event);

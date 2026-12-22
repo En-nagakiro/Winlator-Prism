@@ -4,7 +4,10 @@ import android.content.Context;
 
 import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
+import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.display.NativeDisplayInputSink;
+import com.winlator.cmod.inputcontrols.Binding;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.FakeInputWriter;
@@ -13,6 +16,7 @@ import com.winlator.cmod.inputcontrols.InputControlsManager;
 import com.winlator.cmod.session.SessionInputControlsBinder;
 import com.winlator.cmod.session.SessionInputCoordinator;
 import com.winlator.cmod.widget.InputControlsView;
+import com.winlator.cmod.xserver.ScreenInfo;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -97,16 +101,99 @@ public class WinHandlerControlsLifecycleTest {
                 .put("bindings", new JSONArray().put("GAMEPAD_BUTTON_A")));
         assertTrue(ControlsProfile.hasVirtualGamepadElements(gamepadArr));
 
+        JSONArray paddedGamepadArr = new JSONArray().put(new JSONObject()
+                .put("type", "BUTTON")
+                .put("bindings", new JSONArray()
+                        .put("GAMEPAD_BUTTON_A")
+                        .put("NONE")
+                        .put("NONE")
+                        .put("NONE")));
+        assertTrue("NONE-padded gamepad binding must count as virtual gamepad input",
+                ControlsProfile.hasVirtualGamepadElements(paddedGamepadArr));
+
+        JSONArray hybridArr = new JSONArray().put(new JSONObject()
+                .put("type", "BUTTON")
+                .put("bindings", new JSONArray()
+                        .put("GAMEPAD_BUTTON_A")
+                        .put("KEY_SPACE")));
+        assertTrue("Hybrid gamepad + keyboard binding must expose the gamepad component",
+                ControlsProfile.hasVirtualGamepadElements(hybridArr));
+
         JSONArray kbArr = new JSONArray().put(new JSONObject()
                 .put("type", "BUTTON")
                 .put("bindings", new JSONArray().put("KEY_SPACE")));
         assertFalse(ControlsProfile.hasVirtualGamepadElements(kbArr));
+
+        JSONArray noneOnlyArr = new JSONArray().put(new JSONObject()
+                .put("type", "BUTTON")
+                .put("bindings", new JSONArray().put("NONE").put("NONE")));
+        assertFalse(ControlsProfile.hasVirtualGamepadElements(noneOnlyArr));
 
         JSONArray emptyBindingsArr = new JSONArray().put(new JSONObject()
                 .put("type", "BUTTON")
                 .put("bindings", new JSONArray()));
         assertFalse(ControlsProfile.hasVirtualGamepadElements(emptyBindingsArr));
         assertFalse(ControlsProfile.hasVirtualGamepadElements(null));
+    }
+
+    @Test
+    public void buttonOnlyPaddedGamepadProfileLoadsAndWritesVirtualGamepadEvents() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File profilesDir = InputControlsManager.getProfilesDir(context);
+        if (!profilesDir.isDirectory()) profilesDir.mkdirs();
+        File profileFile = new File(profilesDir, "controls-901.icp");
+        if (profileFile.exists()) profileFile.delete();
+
+        try {
+            JSONObject root = new JSONObject();
+            root.put("id", 901);
+            root.put("name", "Padded Button Pad");
+            JSONArray elements = new JSONArray();
+            elements.put(new JSONObject()
+                    .put("type", "BUTTON")
+                    .put("shape", "CIRCLE")
+                    .put("x", 0.2)
+                    .put("y", 0.4)
+                    .put("scale", 1.0)
+                    .put("bindings", new JSONArray()
+                            .put("GAMEPAD_BUTTON_A")
+                            .put("NONE")
+                            .put("NONE")
+                            .put("NONE")));
+            root.put("elements", elements);
+            FileUtils.writeString(profileFile, root.toString());
+
+            ControlsProfile profile = new ControlsProfile(context, 901);
+            assertTrue(profile.isVirtualGamepad());
+
+            XServerDisplayActivity activity = Robolectric.buildActivity(XServerDisplayActivity.class).get();
+            activity.setTheme(R.style.AppTheme);
+            InputControlsView icv = new InputControlsView(activity);
+            icv.layout(0, 0, 2400, 1080);
+            icv.setShowTouchscreenControls(true);
+            icv.setProfile(profile);
+            assertTrue("setProfile must load padded button-only profile", profile.isElementsLoaded());
+            assertTrue("Loaded profile must remain a virtual gamepad", profile.isVirtualGamepad());
+            attachInputControlsView(activity, icv);
+
+            File devInputDir = temporary.newFolder("dev_input_padded");
+            WinHandler winHandler = new WinHandler(activity);
+            activeWinHandler = winHandler;
+            winHandler.setFakeInputPath(devInputDir.getAbsolutePath());
+            NativeDisplayInputSink sink = new NativeDisplayInputSink(new ScreenInfo("1280x720"));
+            sink.setWinHandler(winHandler);
+            icv.setInputSink(sink);
+
+            File event0 = new File(devInputDir, "event0");
+            long before = event0.length();
+            icv.handleInputEvent(Binding.GAMEPAD_BUTTON_A, true);
+            assertTrue("Padded gamepad button press must update virtual gamepad state",
+                    profile.getGamepadState().isPressed(ExternalController.IDX_BUTTON_A));
+            assertTrue("Padded gamepad button press must append fake input events",
+                    event0.length() > before);
+        } finally {
+            profileFile.delete();
+        }
     }
 
     @Test

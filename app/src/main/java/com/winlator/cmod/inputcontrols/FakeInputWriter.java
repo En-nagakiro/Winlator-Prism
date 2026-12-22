@@ -330,6 +330,14 @@ public class FakeInputWriter {
         writeEvent(EV_KEY, BUTTON_MAP[idx], pressed ? 1 : 0);
     }
 
+    private int currentButtonMask() {
+        int mask = 0;
+        for (int i = 0; i < prevButtonStates.length; i++) {
+            if (prevButtonStates[i]) mask |= (1 << i);
+        }
+        return mask;
+    }
+
     private void writeAxis(short code, int value, int[] prevRef, int index) {
         if (prevRef[index] == value)
             return;
@@ -347,6 +355,9 @@ public class FakeInputWriter {
 
         buffer.clear();
         hasChanges = false;
+        final int oldButtonMask = currentButtonMask();
+        final int oldHatX = prevHatX;
+        final int oldHatY = prevHatY;
 
         // Buttons
         for (int i = 0; i < 10; i++) {
@@ -407,6 +418,11 @@ public class FakeInputWriter {
             buffer.flip();
             try {
                 channel.write(buffer);
+                int newButtonMask = currentButtonMask();
+                if (newButtonMask != oldButtonMask || hatX != oldHatX || hatY != oldHatY) {
+                    Log.d(TAG, eventFile.getName() + " buttons=0x" + Integer.toHexString(newButtonMask)
+                            + " dpad=" + hatX + "," + hatY + " bytes=" + buffer.limit());
+                }
             } catch (IOException e) {
                 Log.e(TAG, "Write error: " + e.getMessage());
             }

@@ -53,6 +53,10 @@ import com.winlator.cmod.display.PointerButton;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
 
@@ -60,6 +64,7 @@ public class InputControlsView extends View {
     public static final float DEFAULT_OVERLAY_OPACITY = 0.85f;
     private static final byte MOUSE_WHEEL_DELTA = 120;
     private static final boolean AUTO_HIDE_CONTROLS = false;
+    private static final long VIRTUAL_GAMEPAD_MIN_PULSE_MS = 60L;
     private boolean editMode = false;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
@@ -272,6 +277,7 @@ public class InputControlsView extends View {
         if (this.drawerExpanded == expanded) return;
         if (!expanded) {
             releaseDrawerElementTouches();
+            flushPendingVirtualGamepadReleases();
         }
         this.drawerExpanded = expanded;
         if (expanded) {
@@ -994,6 +1000,7 @@ public class InputControlsView extends View {
 
     public synchronized void setProfile(ControlsProfile profile) {
         releaseActiveTouches();
+        flushPendingVirtualGamepadReleases();
         activeExternalBindings.clear();
         drawerExpanded = false;
         drawerTogglePointerId = -1;
@@ -1005,6 +1012,9 @@ public class InputControlsView extends View {
                     profile.loadElements(this);
                 }
             }
+            Log.d("InputControlsView", "setProfile id=" + profile.id + " name=" + profile.getName()
+                    + " virtualGamepad=" + profile.isVirtualGamepad()
+                    + " showControls=" + showTouchscreenControls);
             deselectAllElements();
             refreshPrismPreferences();
             wakeFromIdleFade();
@@ -1013,6 +1023,7 @@ public class InputControlsView extends View {
             scheduleUtilityIdleFade();
         }
         else {
+            Log.d("InputControlsView", "setProfile null showControls=" + showTouchscreenControls);
             this.profile = null;
             prismAnimHandler.removeCallbacks(enterIdleFadeRunnable);
             prismAnimHandler.removeCallbacks(enterUtilityIdleFadeRunnable);
@@ -1026,6 +1037,7 @@ public class InputControlsView extends View {
     public void setShowTouchscreenControls(boolean showTouchscreenControls) {
         if (this.showTouchscreenControls && !showTouchscreenControls) {
             releaseActiveTouches();
+            flushPendingVirtualGamepadReleases();
         }
         this.showTouchscreenControls = showTouchscreenControls;
         invalidate();
@@ -1106,6 +1118,7 @@ public class InputControlsView extends View {
         removeCallbacks(animFrameRunnable);
         animScheduled = false;
         releaseActiveTouches();
+        flushPendingVirtualGamepadReleases();
         activeExternalBindings.clear();
         if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
@@ -1151,6 +1164,13 @@ public class InputControlsView extends View {
 
 
 
+    private static final class VirtualGamepadPressState {
+        int pressCount;
+        long firstDownUptimeMs;
+        Runnable pendingRelease;
+    }
+
+    private final HashMap<Binding, VirtualGamepadPressState> virtualGamepadPressStates = new HashMap<>();
     private final java.util.HashSet<Long> activeExternalBindings = new java.util.HashSet<>();
 
     private static long externalBindingKey(int deviceId, int keyCode) {
@@ -1722,22 +1742,87 @@ public class InputControlsView extends View {
 
     public void handleDPadInput(boolean up, boolean right, boolean down, boolean left) {
         if (profile == null) return;
+        updateVirtualGamepadDirection(Binding.GAMEPAD_DPAD_UP, up);
+        updateVirtualGamepadDirection(Binding.GAMEPAD_DPAD_RIGHT, right);
+        updateVirtualGamepadDirection(Binding.GAMEPAD_DPAD_DOWN, down);
+        updateVirtualGamepadDirection(Binding.GAMEPAD_DPAD_LEFT, left);
+    }
 
-        GamepadState state = profile.getGamepadState();
-        boolean changed = state.dpad[0] != up ||
-                          state.dpad[1] != right ||
-                          state.dpad[2] != down ||
-                          state.dpad[3] != left;
-        if (!changed) return;
+    private void updateVirtualGamepadDirection(Binding binding, boolean pressed) {
+        VirtualGamepadPressState state = virtualGamepadPressStates.get(binding);
+        int heldCount = state != null ? state.pressCount : 0;
+        if (pressed) {
+            if (heldCount > 0) return;
+            if (!prepareVirtualGamepadEvent(binding, true)) return;
+            handleInputEventNow(null, binding, true, 0f, true);
+        } else {
+            if (heldCount <= 0) return;
+            if (!prepareVirtualGamepadEvent(binding, false)) return;
+            handleInputEventNow(null, binding, false, 0f, true);
+        }
+    }
 
-        state.dpad[0] = up;
-        state.dpad[1] = right;
-        state.dpad[2] = down;
-        state.dpad[3] = left;
+    private boolean prepareVirtualGamepadEvent(Binding binding, boolean isActionDown) {
+        VirtualGamepadPressState state = virtualGamepadPressStates.get(binding);
+        if (isActionDown) {
+            if (state == null) {
+                state = new VirtualGamepadPressState();
+                virtualGamepadPressStates.put(binding, state);
+            }
+            if (state.pendingRelease != null) {
+                removeCallbacksOnMain(state.pendingRelease);
+                state.pendingRelease = null;
+            }
+            if (state.pressCount == 0) state.firstDownUptimeMs = SystemClock.uptimeMillis();
+            state.pressCount++;
+            return state.pressCount == 1;
+        }
 
-        WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
-        if (winHandler != null) {
-            winHandler.sendGamepadState();
+        if (state == null) return true;
+        if (state.pressCount > 1) {
+            state.pressCount--;
+            return false;
+        }
+        if (state.pressCount <= 0) return false;
+
+        state.pressCount = 0;
+        long elapsed = SystemClock.uptimeMillis() - state.firstDownUptimeMs;
+        long remaining = VIRTUAL_GAMEPAD_MIN_PULSE_MS - elapsed;
+        if (remaining <= 0) {
+            if (state.pendingRelease != null) {
+                removeCallbacksOnMain(state.pendingRelease);
+                state.pendingRelease = null;
+            }
+            virtualGamepadPressStates.remove(binding);
+            return true;
+        }
+
+        final VirtualGamepadPressState pendingState = state;
+        Runnable release = () -> {
+            if (virtualGamepadPressStates.get(binding) != pendingState) return;
+            virtualGamepadPressStates.remove(binding);
+            pendingState.pressCount = 0;
+            pendingState.pendingRelease = null;
+            handleInputEventNow(null, binding, false, 0f, true);
+        };
+        state.pendingRelease = release;
+        postDelayedOnMain(release, remaining);
+        return false;
+    }
+
+    private void flushPendingVirtualGamepadReleases() {
+        if (virtualGamepadPressStates.isEmpty()) return;
+        List<Map.Entry<Binding, VirtualGamepadPressState>> entries =
+                new ArrayList<>(virtualGamepadPressStates.entrySet());
+        virtualGamepadPressStates.clear();
+        for (Map.Entry<Binding, VirtualGamepadPressState> entry : entries) {
+            VirtualGamepadPressState state = entry.getValue();
+            if (state.pendingRelease != null) {
+                removeCallbacksOnMain(state.pendingRelease);
+                state.pendingRelease = null;
+            }
+            state.pressCount = 0;
+            handleInputEventNow(null, entry.getKey(), false, 0f, true);
         }
     }
 
@@ -1750,7 +1835,14 @@ public class InputControlsView extends View {
     }
 
     public void handleInputEvent(ExternalController controller, Binding binding, boolean isActionDown, float offset, boolean sendUpdate) {
-        if (binding == Binding.NONE) return;
+        if (controller == null && sendUpdate && binding != null && binding.isGamepad()) {
+            if (!prepareVirtualGamepadEvent(binding, isActionDown)) return;
+        }
+        handleInputEventNow(controller, binding, isActionDown, offset, sendUpdate);
+    }
+
+    private void handleInputEventNow(ExternalController controller, Binding binding, boolean isActionDown, float offset, boolean sendUpdate) {
+        if (binding == null || binding == Binding.NONE) return;
 
         WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
         if (binding.isGamepad()) {

@@ -316,6 +316,7 @@ public class PrismErgonomicControlsTest {
         assertEquals(0f, sekiro.getGamepadState().thumbRX, 0.0001f);
         MotionEvent upBtn = MotionEvent.obtain(100, 140, MotionEvent.ACTION_UP, attack.getX(), attack.getY(), 0);
         view.onTouchEvent(upBtn);
+        ShadowLooper.idleMainLooper(80L, TimeUnit.MILLISECONDS);
         assertFalse(sekiro.getGamepadState().isPressed(ExternalController.IDX_BUTTON_R1));
         downBtn.recycle();
         upBtn.recycle();

@@ -616,6 +616,9 @@ public final class GameSessionController {
             String extra = shortcut.getExtra("exclusiveXInput");
             if (!extra.isEmpty()) exclusiveXInput = extra.equals("1");
         }
+        Log.d("XServerDisplayActivity", "Input config: inputType=" + inputType
+                + " dinputEnabled=" + dinputEnabled
+                + " exclusiveXInput=" + exclusiveXInput);
         WineUtils.setJoystickRegistryKeys(container, dinputEnabled, exclusiveXInput);
         WineUtils.setWinebusOptions(container);
 

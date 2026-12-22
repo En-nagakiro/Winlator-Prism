@@ -15,6 +15,7 @@ import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.FakeInputWriter;
 import com.winlator.cmod.inputcontrols.GamepadState;
+import com.winlator.cmod.widget.InputControlsView;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -94,6 +95,7 @@ public class WinHandler {
     private boolean xinputDisabledInitialized = false;
 
     private int fallbackSlot = -1;
+    private String lastVirtualGamepadDiag = "";
 
     private final InputManager inputManager;
     private final InputManager.InputDeviceListener inputDeviceListener;
@@ -736,27 +738,44 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         pendingDeviceReleases.clear();
     }
 
+    private void logVirtualGamepadDiag(String diag) {
+        if (diag.equals(lastVirtualGamepadDiag)) return;
+        lastVirtualGamepadDiag = diag;
+        Log.d("WinHandler", "Virtual gamepad path: " + diag);
+    }
+
     public void sendGamepadState() {
         if (xinputDisabled) {
+            logVirtualGamepadDiag("dropped reason=xinput_disabled");
             releaseSlot(OSC_DEVICE_ID);
             return;
         }
-        final ControlsProfile profile = activity.getInputControlsView().getProfile();
+        InputControlsView inputControlsView = activity.getInputControlsView();
+        final ControlsProfile profile = inputControlsView != null ? inputControlsView.getProfile() : null;
         if (profile == null) {
+            logVirtualGamepadDiag("dropped reason=profile_null");
             releaseSlot(OSC_DEVICE_ID);
             return;
         }
 
         final GamepadState gamepadState = profile.getGamepadState();
-        final boolean useVirtualGamepad = profile.isVirtualGamepad()
-                && activity.getInputControlsView().isShowTouchscreenControls();
+        final boolean virtualGamepad = profile.isVirtualGamepad();
+        final boolean showControls = inputControlsView.isShowTouchscreenControls();
+        final boolean useVirtualGamepad = virtualGamepad && showControls;
 
         if (useVirtualGamepad) {
             int slot = assignSlot(OSC_DEVICE_ID);
             if (slot >= 0 && writers[slot] != null) {
                 writers[slot].writeGamepadState(gamepadState);
+                logVirtualGamepadDiag("active profileId=" + profile.id + " slot=" + slot
+                        + " showControls=" + showControls);
+            } else {
+                logVirtualGamepadDiag("dropped reason=no_slot profileId=" + profile.id);
             }
         } else {
+            logVirtualGamepadDiag("dropped reason="
+                    + (virtualGamepad ? "controls_hidden" : "profile_not_virtual_gamepad")
+                    + " profileId=" + profile.id + " showControls=" + showControls);
             releaseSlot(OSC_DEVICE_ID);
         }
 
@@ -916,6 +935,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         usedSlots.clear();
         controllers.clear();
         fallbackSlot = -1;
+        lastVirtualGamepadDiag = "";
 
         vibrationRunning = false;
         if (vibrationServer != null) {
