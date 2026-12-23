@@ -126,10 +126,10 @@ internal fun ContainerRuntimeSectionV2(
                         ) { s.asyncCache = it; s.wrapperValue("asyncCache", if (it) "1" else "0") }
                     }
                 }
-                SettingsDivider()
-                DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw)) {
-                    s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it)
-                }
+            }
+            SettingsDivider()
+            DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw)) {
+                s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it)
             }
         }
         SettingsCard {

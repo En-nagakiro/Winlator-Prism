@@ -51,6 +51,15 @@ class PrismShortcutLocaleAndMediaPatchTest {
         return File(dir, "ゲーム.exe").apply { writeBytes(byteArrayOf(1)) }
     }
 
+    private fun newTvp2KirikiriGame(): File {
+        val dir = tempFolder.newFolder("tvp2_${sequence++}")
+        File(dir, "data.xp3").writeText("xp3")
+        val marker = "TVP(KIRIKIRI) 2 core".toByteArray(Charsets.UTF_16LE)
+        return File(dir, "tvp2_game.exe").apply {
+            writeBytes(ByteArray(64) + marker + ByteArray(64))
+        }
+    }
+
     private fun writeDesktopShortcut(
         container: Container,
         name: String,
@@ -159,6 +168,97 @@ class PrismShortcutLocaleAndMediaPatchTest {
     // -------------------------------------------------------------------------
     // WMV IWMStreamConfig::GetStreamName Wine patch
     // -------------------------------------------------------------------------
+
+    // -------------------------------------------------------------------------
+    // Legacy TVP2 / KiriKiri 2 CNC-DDraw auto compatibility
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun newTvp2KirikiriShortcutAutoEnablesCncDdrawAndJapaneseLocale() {
+        val container = newContainer("zh_CN.UTF-8")
+        val exe = newTvp2KirikiriGame()
+        val shortcut = Shortcut(container, writeDesktopShortcut(container, "Tvp2", exe))
+
+        assertTrue(PrismGameCompatEngine.isLegacyTvp2Core(exe))
+        PrismGameCompatEngine.applyAutoDetectionToNewShortcut(shortcut, exe)
+
+        assertEquals("galgame", shortcut.getExtra("prismSceneProfile"))
+        assertEquals("1", shortcut.getExtra(PrismGameCompatEngine.EXTRA_DDRAW_COMPAT_AUTO))
+        val dxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig))
+        assertEquals("cnc-ddraw", dxCfg.get("ddrawrapper").trim())
+    }
+
+    @Test
+    fun genericKirikiriShortcutDoesNotForceCncDdraw() {
+        val container = newContainer("ja_JP.UTF-8")
+        val exe = newJapaneseKirikiriGame()
+        val shortcut = Shortcut(container, writeDesktopShortcut(container, "GenericKrkr", exe))
+
+        assertFalse(PrismGameCompatEngine.isLegacyTvp2Core(exe))
+        PrismGameCompatEngine.applyAutoDetectionToNewShortcut(shortcut, exe)
+
+        val dxCfg = KeyValueSet(shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig))
+        assertFalse("cnc-ddraw".equals(dxCfg.get("ddrawrapper").trim(), ignoreCase = true))
+    }
+
+    @Test
+    fun legacyAutoShortcutMigrationEnablesCncDdrawButRespectsExplicitChoice() {
+        val container = newContainer("ja_JP.UTF-8")
+        val exe = newTvp2KirikiriGame()
+        val legacy = Shortcut(
+            container,
+            writeDesktopShortcut(
+                container, "LegacyTvp2", exe,
+                "gameSettingsSnapshot=1\nprismSceneProfile=galgame\n",
+            ),
+        )
+        assertTrue(PrismGameCompatEngine.applyLaunchCncDdrawAutoDetection(legacy))
+        assertEquals(
+            "cnc-ddraw",
+            KeyValueSet(legacy.getExtra("dxwrapperConfig", legacy.container.dxWrapperConfig)).get("ddrawrapper").trim(),
+        )
+        assertEquals("1", legacy.getExtra(PrismGameCompatEngine.EXTRA_DDRAW_COMPAT_AUTO))
+
+        val explicit = Shortcut(
+            container,
+            writeDesktopShortcut(
+                container, "ExplicitDdraw", exe,
+                "gameSettingsSnapshot=1\nprismSceneProfile=galgame\nprismDdrawCompatExplicit=1\n",
+            ),
+        )
+        assertFalse(PrismGameCompatEngine.applyLaunchCncDdrawAutoDetection(explicit))
+        assertFalse(
+            "cnc-ddraw".equals(
+                KeyValueSet(explicit.getExtra("dxwrapperConfig", explicit.container.dxWrapperConfig)).get("ddrawrapper").trim(),
+                ignoreCase = true,
+            ),
+        )
+    }
+
+    @Test
+    fun tvp2CncDdrawUsesPrismGdiConfigUnlessUserOverridePresent() {
+        val container = newContainer("ja_JP.UTF-8")
+        val exe = newTvp2KirikiriGame()
+        val shortcut = Shortcut(
+            container,
+            writeDesktopShortcut(
+                container, "Tvp2Env", exe,
+                "prismSceneProfile=galgame\ndxwrapperConfig=version=3.2.1,ddrawrapper=cnc-ddraw\n",
+            ),
+        )
+        val defaultEnv = EnvVars("CNC_DDRAW_CONFIG_FILE=C:\\windows\\syswow64\\ddraw.ini")
+        PrismGameCompatEngine.applyCncDdrawGdiConfigEnv(shortcut, exe, defaultEnv)
+        assertEquals("C:\\windows\\syswow64\\prism-cnc-ddraw-gdi.ini", defaultEnv.get("CNC_DDRAW_CONFIG_FILE"))
+
+        val customEnv = EnvVars("CNC_DDRAW_CONFIG_FILE=D:\\ddraw.ini")
+        PrismGameCompatEngine.applyCncDdrawGdiConfigEnv(shortcut, exe, customEnv)
+        assertEquals("D:\\ddraw.ini", customEnv.get("CNC_DDRAW_CONFIG_FILE"))
+
+        val nonTvpExe = newJapaneseKirikiriGame()
+        val nonTvpEnv = EnvVars("CNC_DDRAW_CONFIG_FILE=C:\\windows\\syswow64\\ddraw.ini")
+        PrismGameCompatEngine.applyCncDdrawGdiConfigEnv(shortcut, nonTvpExe, nonTvpEnv)
+        assertEquals("C:\\windows\\syswow64\\ddraw.ini", nonTvpEnv.get("CNC_DDRAW_CONFIG_FILE"))
+    }
 
     private fun writeSyntheticPe(
         file: File,

@@ -237,6 +237,7 @@ public final class GameSessionController {
             shortcut = new Shortcut(container, new File(shortcutPath));
             Shortcut.migrateRetiredBundledFexCore(shortcut, activity);
             PrismGameCompatEngine.applyLaunchLocaleAutoDetection(shortcut);
+            PrismGameCompatEngine.applyLaunchCncDdrawAutoDetection(shortcut);
             activity.setSessionTarget(container, shortcut);
             if (!SteamLaunch.canLaunch(activity, shortcut)) {
                 Toast.makeText(activity,
@@ -567,7 +568,7 @@ public final class GameSessionController {
         resolvedDxwrapper = RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey(resolvedDxwrapper, dxwrapperConfig);
 
         if (RuntimeAssetExtractor.shouldExportCncDdrawConfig(ddrawrapper)) {
-            envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
+            envVars.put("CNC_DDRAW_CONFIG_FILE", RuntimeAssetExtractor.CNC_DDRAW_DEFAULT_CONFIG_FILE);
         }
 
         if (!resolvedDxwrapper.equals(container.getExtra("dxwrapper"))) {

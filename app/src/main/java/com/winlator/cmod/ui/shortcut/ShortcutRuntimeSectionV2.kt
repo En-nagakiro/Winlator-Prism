@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
+import com.winlator.cmod.core.PrismGameCompatEngine
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.settings.DDrawWrapperChoice
 import com.winlator.cmod.ui.settings.DxvkAsyncMode
@@ -36,6 +37,11 @@ internal fun ShortcutRuntimeSectionV2(
     installRuntime: (String, String, (String) -> Unit) -> Unit
 ) {
     val expertMode = rememberExpertModeEnabled()
+    val onDdrawWrapperSelected: (String) -> Unit = {
+        s.ddrawWrapper = it
+        s.wrapperValue("ddrawrapper", it)
+        s.extra(PrismGameCompatEngine.EXTRA_DDRAW_COMPAT_EXPLICIT, "1")
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
             if (s.wrapper.contains("dxvk", true)) {
@@ -113,7 +119,7 @@ internal fun ShortcutRuntimeSectionV2(
                     }
                 }
                 if (hasContent) SettingsDivider()
-                DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw)) { s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it) }
+                DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw), onSelected = onDdrawWrapperSelected)
             } else if (expertMode) {
                 SettingToggle(
                     uiStr(R.string.ui_csmt),
@@ -146,6 +152,10 @@ internal fun ShortcutRuntimeSectionV2(
                     s.videoMemory,
                     hint = uiStr(R.string.prism_adv_hint_vram_size)
                 ) { s.videoMemory = it.filter(Char::isDigit).take(6); s.wrapperValue("videoMemorySize", s.videoMemory) }
+            }
+            if (!s.wrapper.contains("dxvk", true)) {
+                if (expertMode) SettingsDivider()
+                DDrawWrapperChoice(s.ddrawWrapper, hint = uiStr(R.string.prism_adv_hint_ddraw), onSelected = onDdrawWrapperSelected)
             }
         }
         SettingsCard {

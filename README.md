@@ -66,6 +66,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 - **为何不内置 `Lossless.dll`**：`Lossless.dll` 属于商业软件 *Lossless Scaling* 的受版权保护文件，不能随 GPL-3.0 开源项目分发。应用默认提供开源 WFG 补帧，已购买正版的用户可在设置中手动导入自己的 `Lossless.dll`。
 - **卸载与存档备份**：容器内的 C 盘数据会随卸载应用一并清空，重要存档请先使用备份功能导出或存放在外部存储目录。
 - **关闭左上角绿色 `Draw calls` 图表**：该图表属于 DXVK 调试叠加层而非 Prism 性能 HUD，可在对应容器或游戏的「高级设置」中关闭「DXVK 监控叠加层」，或移除环境变量中的 `DXVK_HUD` 及游戏目录 `dxvk.conf` 中的 `dxvk.hud` 项。
+- **兼容补丁与组件更新**：预设只是启动参数模板，不承载全部兼容性。兼容修复分为 App 层逻辑（locale、启动环境与组件探测，基本不随 Proton/FEX 更新失效）、Wine 运行时 DLL 补丁（按字节特征/字符串锚定并在文件变化后重新匹配；Proton 更新若改变二进制特征需重新适配 `msacm32` / `quartz` / `winegstreamer` 补丁）和 FEX 定制构建（修复 x86 `DIV`/`IDIV` 除零 `#DE` 异常，当前基于官方 FEX-2612.1 generic ARMv8.0 构建；升级 FEX 需移植补丁重编，且旧 FEX profile 可能覆盖内置修复）。组件策略是自维护关键组件版本清单、哈希、镜像、最小 FEX/Wine 补丁与更新回归矩阵，其余组件固定可信上游版本并保留回滚，不进行全量 fork。提取 CNC-DDraw 时会预置 Prism 管理的 GDI 配置（`renderer=gdi`、`maxfps=60`、`vsync=false`）；`TVP(KIRIKIRI) 2 core` 视觉小说会自动启用 CNC-DDraw 并使用该配置，避免 Wine 下自动 Direct3D9/OpenGL 渲染黑屏；可用 `CNC_DDRAW_CONFIG_FILE` 覆盖默认配置。
 
 ---
 

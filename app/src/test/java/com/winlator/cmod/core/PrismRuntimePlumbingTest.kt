@@ -292,10 +292,10 @@ class PrismRuntimePlumbingTest {
         val cncCfg = KeyValueSet("version=2.3.1,framerate=30,ddrawrapper=cnc-ddraw")
         val noneCfg = KeyValueSet("version=2.3.1,framerate=30,ddrawrapper=none")
 
-        assertEquals("wined3d;cnc-ddraw", RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("wined3d", cncCfg))
+        assertEquals("wined3d;cnc-ddraw;cnc-gdi-v1", RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("wined3d", cncCfg))
         assertEquals("wined3d;none", RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("wined3d", noneCfg))
         assertEquals(
-            "dxvk-2.3.1;vkd3d-None;cnc-ddraw",
+            "dxvk-2.3.1;vkd3d-None;cnc-ddraw;cnc-gdi-v1",
             RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("dxvk", cncCfg)
         )
 
@@ -303,6 +303,23 @@ class PrismRuntimePlumbingTest {
         assertTrue(RuntimeAssetExtractor.shouldExportCncDdrawConfig("CNC-DDRAW"))
         assertFalse(RuntimeAssetExtractor.shouldExportCncDdrawConfig("none"))
         assertFalse(RuntimeAssetExtractor.shouldExportCncDdrawConfig("d7vk"))
+    }
+
+    @Test
+    fun cncDdrawGdiConfigIsWrittenForWineCompatibility() {
+        val root = java.nio.file.Files.createTempDirectory("cnc-gdi-test").toFile()
+        try {
+            RuntimeAssetExtractor.writeCncDdrawGdiConfig(root)
+            val ini = java.io.File(root, "syswow64/prism-cnc-ddraw-gdi.ini")
+            assertTrue("Expected Prism CNC-DDraw GDI config", ini.isFile)
+            val text = ini.readText()
+            assertTrue(text.contains("[ddraw]"))
+            assertTrue(text.contains("renderer=gdi"))
+            assertTrue(text.contains("maxfps=60"))
+            assertTrue(text.contains("vsync=false"))
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

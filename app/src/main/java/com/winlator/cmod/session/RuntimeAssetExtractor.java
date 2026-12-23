@@ -46,6 +46,15 @@ import java.util.regex.Pattern;
 public final class RuntimeAssetExtractor {
     private static final String DX_TAG = "DXWrapperExtraction";
     private static final String GFX_TAG = "GraphicsDriverExtraction";
+    public static final String CNC_DDRAW_DEFAULT_CONFIG_FILE = "C:\\windows\\syswow64\\ddraw.ini";
+    public static final String CNC_DDRAW_GDI_CONFIG_FILE = "C:\\windows\\syswow64\\prism-cnc-ddraw-gdi.ini";
+    private static final String CNC_DDRAW_CACHE_SIGNATURE = "cnc-gdi-v1";
+    private static final String CNC_DDRAW_GDI_CONFIG_CONTENT =
+            "; Managed by Winlator Prism. Override CNC_DDRAW_CONFIG_FILE to use a custom config.\r\n" +
+            "[ddraw]\r\n" +
+            "renderer=gdi\r\n" +
+            "maxfps=60\r\n" +
+            "vsync=false\r\n";
     private static final Pattern SEMVER_LOOSE = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
 
     private final Context context;
@@ -357,11 +366,33 @@ public final class RuntimeAssetExtractor {
             @Nullable OnExtractFileListener onExtractFileListener) {
         if (ddrawrapper == null || ddrawrapper.isEmpty()) return;
         if (shouldExportCncDdrawConfig(ddrawrapper)) {
-            envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
+            envVars.put("CNC_DDRAW_CONFIG_FILE", CNC_DDRAW_DEFAULT_CONFIG_FILE);
         }
         Log.d(DX_TAG, "Extracting ddrawrapper " + ddrawrapper);
         TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
                 "ddrawrapper/" + ddrawrapper + ".tzst", windowsDir, onExtractFileListener);
+        if (shouldExportCncDdrawConfig(ddrawrapper)) {
+            writeCncDdrawGdiConfig(windowsDir);
+        }
+    }
+
+    /**
+     * Writes a Prism-managed CNC-DDraw config that uses the GDI renderer.
+     * On ARM64/Wine the automatic Direct3D9/OpenGL paths can fail to present frames for TVP2/DirectDraw
+     * titles while GDI is reliable; capping maxfps also avoids Wine's unimplemented D3DKMT vblank probe.
+     */
+    public static void writeCncDdrawGdiConfig(@NonNull File windowsDir) {
+        File configDir = new File(windowsDir, "syswow64");
+        if (!configDir.exists() && !configDir.mkdirs()) {
+            Log.w(DX_TAG, "Unable to create CNC-DDraw config directory: " + configDir);
+            return;
+        }
+        File configFile = new File(configDir, "prism-cnc-ddraw-gdi.ini");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(configFile)) {
+            out.write(CNC_DDRAW_GDI_CONFIG_CONTENT.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        } catch (Exception e) {
+            Log.w(DX_TAG, "Unable to write CNC-DDraw GDI config", e);
+        }
     }
 
     public static String resolveEffectiveDxWrapperCacheKey(
@@ -370,15 +401,18 @@ public final class RuntimeAssetExtractor {
         if (baseDxWrapper == null || baseDxWrapper.isEmpty()) return "";
         String ddrawrapper = dxwrapperConfig != null ? dxwrapperConfig.get("ddrawrapper") : "";
         if (ddrawrapper == null || ddrawrapper.isEmpty()) ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
+        String ddrawCache = shouldExportCncDdrawConfig(ddrawrapper)
+                ? ddrawrapper + ";" + CNC_DDRAW_CACHE_SIGNATURE
+                : ddrawrapper;
         if (baseDxWrapper.contains("dxvk")) {
             String dxvkVer = dxwrapperConfig != null ? dxwrapperConfig.get("version") : "";
             if (dxvkVer == null || dxvkVer.isEmpty()) dxvkVer = DefaultVersion.DXVK;
             String vkd3dVer = dxwrapperConfig != null ? dxwrapperConfig.get("vkd3dVersion") : "";
             if (vkd3dVer == null || vkd3dVer.isEmpty()) vkd3dVer = DefaultVersion.VKD3D;
-            return "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawrapper;
+            return "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawCache;
         }
         if (baseDxWrapper.contains("wined3d")) {
-            return "wined3d;" + ddrawrapper;
+            return "wined3d;" + ddrawCache;
         }
         return baseDxWrapper;
     }

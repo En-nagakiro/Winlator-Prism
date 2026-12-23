@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.session.RuntimeAssetExtractor
 import java.io.File
 import java.util.Locale
 
@@ -65,7 +66,12 @@ object PrismGameCompatEngine {
     const val EXTRA_LOCALE_EXPLICIT = "prismLocaleExplicit"
     /** Marker for a locale that was filled in automatically by engine detection. */
     const val EXTRA_LOCALE_AUTO = "prismLocaleAuto"
+    /** Set when the user explicitly picks a DDraw wrapper, preventing automatic TVP2 migration. */
+    const val EXTRA_DDRAW_COMPAT_EXPLICIT = "prismDdrawCompatExplicit"
+    /** Marker for a DDraw wrapper filled in automatically by engine detection/migration. */
+    const val EXTRA_DDRAW_COMPAT_AUTO = "prismDdrawCompatAuto"
     private const val JAPANESE_LOCALE = "ja_JP.UTF-8"
+    private const val TVP2_CORE_MARKER = "TVP(KIRIKIRI) 2 core"
 
     private val SAFE_PROXY_DLLS: Set<String> = setOf(
         // Popular Chinese/English localization hook targets for Visual Novels & retro games
@@ -531,6 +537,7 @@ object PrismGameCompatEngine {
         val exeFile = resolveShortcutExeFile(container, shortcut)
         val gameDir = exeFile?.parentFile ?: return
         applyDotNetCoreCompat(gameDir, envVars)
+        applyCncDdrawGdiConfigEnv(shortcut, exeFile, envVars)
 
         if (shortcut.getExtra("autoProxyDlls", "1") == "0") return
 
@@ -572,15 +579,7 @@ object PrismGameCompatEngine {
                 shortcut.putExtra("frameGen", "0")
                 shortcut.putExtra("screenSize", "1024x768")
                 shortcut.putExtra("fullscreenStretched", "0")
-                val rawDxConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
-                val cfg = KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG)
-                if (!rawDxConfig.isNullOrBlank()) {
-                    for (entry in KeyValueSet(rawDxConfig)) {
-                        if (entry[0].isNotEmpty()) cfg.put(entry[0], entry[1])
-                    }
-                }
-                cfg.put("ddrawrapper", "cnc-ddraw")
-                shortcut.putExtra("dxwrapperConfig", cfg.toString())
+                setDdrawWrapper(shortcut, "cnc-ddraw")
                 shortcut.putExtra("wincomponents", "direct3d=1,directsound=0,directmusic=1,directshow=0,directplay=0,xaudio=0,vcrun2010=1")
                 shortcut.putExtra("builtinDecoder", "ffmpeg")
                 shortcut.putExtra("softwareDecoding", "1")
@@ -668,6 +667,7 @@ object PrismGameCompatEngine {
             PrismPeInspector.DetectedEngine.GALGAME_VN -> {
                 applyScenePresetToShortcut(shortcut, SceneProfile.GALGAME)
                 applyJapaneseLocaleIfInherited(shortcut, result)
+                applyLegacyTvp2DdrawCompatIfNeeded(shortcut, exeFile)
             }
             PrismPeInspector.DetectedEngine.CLASSIC_DDRAW -> {
                 applyScenePresetToShortcut(shortcut, SceneProfile.STRATEGY_RETRO)
@@ -683,6 +683,9 @@ object PrismGameCompatEngine {
                 if (result.profile == SceneProfile.GALGAME || result.profile == SceneProfile.STRATEGY_RETRO) {
                     applyScenePresetToShortcut(shortcut, result.profile)
                     applyJapaneseLocaleIfInherited(shortcut, result)
+                    if (result.profile == SceneProfile.GALGAME) {
+                        applyLegacyTvp2DdrawCompatIfNeeded(shortcut, exeFile)
+                    }
                 }
             }
         }
@@ -702,6 +705,95 @@ object PrismGameCompatEngine {
         val exeFile = resolveShortcutExeFile(shortcut.container, shortcut) ?: return false
         val result = detectGameProfile(exeFile)
         return applyJapaneseLocaleIfInherited(shortcut, result)
+    }
+
+    /**
+     * Migrates auto-configured legacy TVP2/KiriKiri 2 shortcuts that predate CNC-DDraw auto-detection.
+     * Existing explicit DDraw choices and non-TVP2 titles are left untouched.
+     */
+    @JvmStatic
+    fun applyLaunchCncDdrawAutoDetection(shortcut: Shortcut?): Boolean {
+        if (shortcut == null) return false
+        if (shortcut.getExtra("prismSceneProfile") != SceneProfile.GALGAME.id) return false
+        if (shortcut.getExtra("prismPresetId").isNotBlank()) return false
+        if (shortcut.getExtra(EXTRA_DDRAW_COMPAT_EXPLICIT, "0") == "1") return false
+        val exeFile = resolveShortcutExeFile(shortcut.container, shortcut) ?: return false
+        if (!isLegacyTvp2Core(exeFile)) return false
+        val current = KeyValueSet(shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig))
+            .get("ddrawrapper").trim()
+        if (current.equals("cnc-ddraw", ignoreCase = true)) return false
+        if (current.isNotEmpty() && !current.equals("none", ignoreCase = true) &&
+            !current.equals("wined3d", ignoreCase = true)) return false
+        setDdrawWrapper(shortcut, "cnc-ddraw")
+        shortcut.putExtra(EXTRA_DDRAW_COMPAT_AUTO, "1")
+        shortcut.saveData()
+        runCatching {
+            Log.i(TAG, "Auto-migrated legacy TVP2/KiriKiri 2 shortcut to CNC-DDraw: ${shortcut.name}")
+        }
+        return true
+    }
+
+    private fun applyLegacyTvp2DdrawCompatIfNeeded(shortcut: Shortcut, exeFile: File) {
+        if (!isLegacyTvp2Core(exeFile)) return
+        val current = KeyValueSet(shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig))
+            .get("ddrawrapper").trim()
+        if (current.equals("cnc-ddraw", ignoreCase = true)) return
+        setDdrawWrapper(shortcut, "cnc-ddraw")
+        shortcut.putExtra(EXTRA_DDRAW_COMPAT_AUTO, "1")
+        shortcut.saveData()
+        runCatching {
+            Log.i(TAG, "Detected legacy TVP2/KiriKiri 2; enabling CNC-DDraw for ${shortcut.name}")
+        }
+    }
+
+    private fun setDdrawWrapper(shortcut: Shortcut, wrapper: String) {
+        val rawDxConfig = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
+        val cfg = KeyValueSet(Container.DEFAULT_DXWRAPPERCONFIG)
+        if (!rawDxConfig.isNullOrBlank()) {
+            for (entry in KeyValueSet(rawDxConfig)) {
+                if (entry[0].isNotEmpty()) cfg.put(entry[0], entry[1])
+            }
+        }
+        cfg.put("ddrawrapper", wrapper)
+        shortcut.putExtra("dxwrapperConfig", cfg.toString())
+    }
+
+    /**
+     * TVP2/KiriKiri 2 titles (e.g. old DirectDraw visual novels) need CNC-DDraw's GDI renderer on
+     * Proton/Wine ARM64EC where the automatic Direct3D9/OpenGL presenters can leave a black window.
+     * Respects any explicit CNC_DDRAW_CONFIG_FILE override supplied by the user.
+     */
+    @JvmStatic
+    fun applyCncDdrawGdiConfigEnv(shortcut: Shortcut?, exeFile: File?, envVars: EnvVars?) {
+        if (shortcut == null || exeFile == null || envVars == null) return
+        if (!isLegacyTvp2Core(exeFile)) return
+        val wrapper = KeyValueSet(shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig))
+            .get("ddrawrapper").trim()
+        if (!wrapper.equals("cnc-ddraw", ignoreCase = true)) return
+        val current = envVars.get("CNC_DDRAW_CONFIG_FILE").trim()
+        if (current.isEmpty() || current.equals(RuntimeAssetExtractor.CNC_DDRAW_DEFAULT_CONFIG_FILE, ignoreCase = true)) {
+            envVars.put("CNC_DDRAW_CONFIG_FILE", RuntimeAssetExtractor.CNC_DDRAW_GDI_CONFIG_FILE)
+        }
+    }
+
+    /**
+     * Detects the legacy TVP(KIRIKIRI) 2 core PE resource only by its engine signature, never by title.
+     */
+    @JvmStatic
+    fun isLegacyTvp2Core(exeFile: File?): Boolean {
+        if (exeFile == null || !exeFile.isFile || exeFile.length() < 32L ||
+            exeFile.length() > 64L * 1024L * 1024L) return false
+        return runCatching {
+            val bytes = exeFile.readBytes()
+            val needle = TVP2_CORE_MARKER.toByteArray(Charsets.UTF_16LE)
+            outer@ for (i in 0..bytes.size - needle.size) {
+                for (j in needle.indices) {
+                    if (bytes[i + j] != needle[j]) continue@outer
+                }
+                return@runCatching true
+            }
+            false
+        }.getOrDefault(false)
     }
 
     private fun isJapaneseLocale(locale: String?): Boolean {

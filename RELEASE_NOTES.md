@@ -8,6 +8,14 @@
 
 ## 未发布改动（2026-12-18）
 
+### 兼容性修复与补丁策略（2026-12-23）
+- **日语视觉小说 locale 自动检测修复**：快捷方式新增“用户显式选择 / 自动检测”标记，仅当 locale 仍继承容器默认值且检测到需要日语时才自动写入 `ja_JP.UTF-8`；旧快捷方式启动时自动迁移，保留中文补丁版和用户手动选择。
+- **WMV/DirectShow 兼容修复**：`WineAudioCompatPatcher` 继续保留 `msacm32`（`acmFormatSuggest`）与 `quartz`（`direct_sound_SetFocusWindow`）补丁，并新增 `winegstreamer` 的 `GetStreamName`、WMReader 流映射、`reinit_stream` 流格式对齐、关闭时序保护和 PE 重定位修正；修复 WMV 播放花屏/假色与关闭时 `R6025`。
+- **FEX x86 除零异常修复**：基于官方 FEX-2612.1 源码补上 `DIV`/`IDIV` 除零 `#DE` 检查、`FAULT_SIGFPE` 和 Windows `EXCEPTION_INT_DIVIDE_BY_ZERO` 映射，使用 generic ARMv8.0 配置重新构建 `libwow64fex.dll` / `libarm64ecfex.dll` 并打包进内置资源；修复依赖除零异常检测的加壳游戏启动失败。
+- **CNC-DDraw 兼容修复**：提取 CNC-DDraw 时预置 Prism 管理的 GDI 配置（`renderer=gdi`、`maxfps=60`、`vsync=false`）并更新组件缓存签名；对 `TVP(KIRIKIRI) 2 core` 视觉小说自动启用 CNC-DDraw 并在启动时指定该 GDI 配置，避免 Wine/ARM64EC 下默认自动选择 Direct3D9/OpenGL 路径造成的黑屏与 D3DKMT 空转（含旧自动配置快捷方式迁移，保留用户显式选择）；快捷方式与容器设置的「DDraw 转译器」在 WineD3D 模式下也不再隐藏；需要通过 `CNC_DDRAW_CONFIG_FILE` 环境变量自定义 CNC-DDraw 配置时仍会保留用户覆盖。
+- **补丁分层与更新维护说明**：预设只是启动参数模板，不承载全部兼容性。当前兼容修复分三层：App 层逻辑（locale、组件探测、环境配置等，基本不随 Proton/FEX 更新失效）、Wine 运行时 DLL 补丁（按字节特征/字符串锚定，带文件长度/修改时间缓存；Proton 更新后会重新匹配，若特征变化则跳过并需要重新适配）、FEX 定制构建（当前绑定 FEX-2612.1，需要维护 `doc/fex-2612.1-dei.patch` 与构建流程；升级 FEX 时需移植补丁重编，且已安装的旧 FEX profile 可能覆盖内置修复）。组件策略为自维护关键组件清单/哈希/镜像与最小 FEX/Wine 补丁集，其余组件跟随可信上游固定版本，不进行全量 fork。
+- **组件自维护原则**：由 Prism 掌握关键组件版本基线、SHA-256、镜像与回滚，以及必要的 FEX 最小补丁、构建与更新回归矩阵（覆盖 WMV 播放、除零异常、老游戏音频样本）；DXVK、VKD3D、D8VK、CNC-DDraw、Turnip 等继续使用可信上游固定版本 + 哈希 + 回滚；旧容器/快捷方式的 FEX profile 需明确覆盖或迁移策略，避免绕过内置修复。
+
 ### 预设模板与芯片识别（2026-12-20）
 - **预设升级为兼容启动模板（schemaVersion 2）**：187 条游戏预设与 10 套引擎基线移除具体 DXVK/VKD3D 版本与首选链、分辨率、帧率上限、显存档位、CPU 亲和性、FEXCore/Box64 调优档位、专家调优与「实证精调」标签；仅保留匹配信息、负载档位（`2d` / `3d_standard` / `3d_heavy` / `3d_ultra`）、引擎/图形能力、兼容修复（启动参数、运行库包、DLL 覆写、大内存地址、隐藏虚拟化、软解、MIDI 音源等）与说明/已知限制。分辨率、帧率、驱动与组件版本统一由设备策略计算。
 - **清理批量默认项与版本化文案**：移除预设里批量写入的 `zh_CN` 区域与音频驱动配置（仅保留东方日文原版等必要例外），`Box64` 兼容需求保留为布尔兼容标记；重写包含旧组件版本或下载建议的说明文案，预设库不再出现「精调」或具体组件版本推荐。
