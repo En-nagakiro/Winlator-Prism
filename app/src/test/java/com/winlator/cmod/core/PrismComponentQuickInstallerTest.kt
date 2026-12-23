@@ -529,6 +529,49 @@ class PrismComponentQuickInstallerTest {
     }
 
     @Test
+    fun gen8V41PatchedMetaNameWithReorderedWordsMatchesRequestedSpec() {
+        val patchedSpec = PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_83X).first()
+        val plainSpec = PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_83X)
+            .first { it.idOrToken == "Turnip_Gen8_V41" }
+        assertEquals("Turnip_Gen8_V41_patched", patchedSpec.idOrToken)
+
+        // AdrenoTools derives the installed folder id from meta.json "name", which is
+        // "Turnip Gen8 patched V41" for Turnip_Gen8_V41_patched.zip.
+        assertEquals(
+            "Turnip Gen8 patched V41",
+            PrismComponentQuickInstaller.findLocalInstalledDriverMatch(
+                listOf("Turnip Gen8 patched V41"), patchedSpec
+            )
+        )
+        assertEquals(
+            "Turnip Gen8 V41",
+            PrismComponentQuickInstaller.findLocalInstalledDriverMatch(
+                listOf("Turnip Gen8 V41"), plainSpec
+            )
+        )
+        assertNull(
+            PrismComponentQuickInstaller.findLocalInstalledDriverMatch(
+                listOf("Turnip Gen8 V41"), patchedSpec
+            )
+        )
+        assertNull(
+            PrismComponentQuickInstaller.findLocalInstalledDriverMatch(
+                listOf("Turnip Gen8 patched V41"), plainSpec
+            )
+        )
+
+        // Patch suffix drift: meta name "R4-patched" vs asset hint "R4-patch.zip"
+        val patchSpec = PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_7XX_FLAGSHIP)
+            .first { it.idOrToken == "Turnip_v27.0.0-R4-patch" }
+        assertEquals(
+            "Turnip v27.0.0-R4-patched",
+            PrismComponentQuickInstaller.findLocalInstalledDriverMatch(
+                listOf("Turnip v27.0.0-R4-patched"), patchSpec
+            )
+        )
+    }
+
+    @Test
     fun unifiedAndPlainTurnipPackagesAreNotCrossMatched() {
         val unifiedSpec = PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_6XX).first()
         val plainR4Spec = PrismHardwareTuning.preferredDriversFor(GpuFamily.ADRENO_7XX_FLAGSHIP).first()

@@ -70,6 +70,7 @@ object PrismGameCompatEngine {
     const val EXTRA_DDRAW_COMPAT_EXPLICIT = "prismDdrawCompatExplicit"
     /** Marker for a DDraw wrapper filled in automatically by engine detection/migration. */
     const val EXTRA_DDRAW_COMPAT_AUTO = "prismDdrawCompatAuto"
+    private const val EXTRA_PRESENT_MODE_FIFO_MIGRATED = "prismPresentModeFifoMigrated"
     private const val JAPANESE_LOCALE = "ja_JP.UTF-8"
     private const val TVP2_CORE_MARKER = "TVP(KIRIKIRI) 2 core"
 
@@ -627,7 +628,6 @@ object PrismGameCompatEngine {
                 shortcut.putExtra("autoProxyDlls", "1")
                 shortcut.putExtra("simTouchScreen", "1")
                 shortcut.putExtra("enableRelativeMouse", "0")
-                shortcut.putExtra("dxwrapper", "wined3d")
                 shortcut.putExtra("builtinDecoder", "ffmpeg")
                 shortcut.putExtra("softwareDecoding", "1")
                 shortcut.putExtra("startupSelection", Container.STARTUP_SELECTION_NORMAL.toString())
@@ -676,7 +676,6 @@ object PrismGameCompatEngine {
             PrismPeInspector.DetectedEngine.LEGACY_OPENGL -> {
                 shortcut.putExtra("prismSceneProfile", "engine_opengl")
                 shortcut.putExtra("autoProxyDlls", "1")
-                shortcut.putExtra("dxwrapper", "wined3d")
                 shortcut.saveData()
             }
             else -> {
@@ -756,6 +755,28 @@ object PrismGameCompatEngine {
         }
         cfg.put("ddrawrapper", wrapper)
         shortcut.putExtra("dxwrapperConfig", cfg.toString())
+    }
+
+    /**
+     * One-time migration for the legacy default mailbox host-renderer present mode.
+     * On Android Vulkan, VK_PRESENT_MODE_MAILBOX maps to swapInterval=0/async
+     * BufferQueue on the SurfaceView output and can trigger severe SurfaceFlinger/HWC
+     * presentation stalls; FIFO is the safe default. The marker prevents re-running
+     * after a user deliberately opts back into mailbox. Driver/guest WSI present mode
+     * (graphicsDriverConfig presentMode) is intentionally left untouched.
+     */
+    @JvmStatic
+    fun applyLaunchPresentModeMigration(shortcut: Shortcut?): Boolean {
+        if (shortcut == null) return false
+        if (shortcut.getExtra(EXTRA_PRESENT_MODE_FIFO_MIGRATED, "0") == "1") return false
+        var changed = false
+        if ("mailbox".equals(shortcut.getRendererPresentMode(), ignoreCase = true)) {
+            shortcut.setRendererPresentMode("fifo")
+            changed = true
+        }
+        shortcut.putExtra(EXTRA_PRESENT_MODE_FIFO_MIGRATED, "1")
+        if (changed) shortcut.saveData()
+        return changed
     }
 
     /**

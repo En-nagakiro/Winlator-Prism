@@ -47,7 +47,8 @@ public class PrismErgonomicControlsTest {
             InputControlsManager.KEY_ELDEN_SOULS_3D,
             InputControlsManager.KEY_BLACK_MYTH_WUKONG_3D,
             InputControlsManager.KEY_PLATFORM_2D_MINIMAL,
-            InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD
+            InputControlsManager.KEY_ACTION_ROGUELIKE_GAMEPAD,
+            InputControlsManager.KEY_STANDARD_KEYBOARD
     };
 
     private static final String[][] LEGACY_ALIAS_PAIRS = {
@@ -173,6 +174,47 @@ public class PrismErgonomicControlsTest {
         }
         assertEquals(0, manager.resolveProfileIdByKey("nonexistent_key"));
         assertEquals(0, manager.resolveProfileIdByKey(null));
+    }
+
+    @Test
+    public void standardKeyboardProfileIncludesFullAlphabetDigitsAndModifiers() {
+        InputControlsManager manager = new InputControlsManager(context);
+        ControlsProfile keyboard = manager.getProfileByKey(InputControlsManager.KEY_STANDARD_KEYBOARD);
+        assertNotNull(keyboard);
+        assertEquals("\u6807\u51c6\u952e\u76d8", keyboard.getName());
+
+        InputControlsView view = new InputControlsView(context);
+        view.layout(0, 0, 1920, 1080);
+        view.setProfile(keyboard);
+        keyboard.loadElements(view);
+
+        Set<Binding> bindings = new HashSet<>();
+        for (ControlElement element : keyboard.getElements()) {
+            assertFalse("Standard keyboard keys must be visible without a drawer", element.isInDrawer());
+            for (int i = 0; i < element.getBindingCount(); i++) {
+                Binding binding = element.getBindingAt(i);
+                if (binding != Binding.NONE) bindings.add(binding);
+            }
+        }
+        for (char c = 'A'; c <= 'Z'; c++) {
+            assertTrue("Missing letter KEY_" + c, bindings.contains(Binding.valueOf("KEY_" + c)));
+        }
+        for (char d = '0'; d <= '9'; d++) {
+            assertTrue("Missing digit KEY_" + d, bindings.contains(Binding.valueOf("KEY_" + d)));
+        }
+        for (int i = 1; i <= 12; i++) {
+            assertTrue("Missing function KEY_F" + i, bindings.contains(Binding.valueOf("KEY_F" + i)));
+        }
+        Binding[] required = {
+                Binding.KEY_SPACE, Binding.KEY_ENTER, Binding.KEY_ESC, Binding.KEY_TAB,
+                Binding.KEY_BKSP, Binding.KEY_DEL, Binding.KEY_SHIFT_L, Binding.KEY_SHIFT_R,
+                Binding.KEY_CTRL_L, Binding.KEY_ALT_L, Binding.KEY_UP, Binding.KEY_DOWN,
+                Binding.KEY_LEFT, Binding.KEY_RIGHT, Binding.KEY_COMMA, Binding.KEY_PERIOD,
+                Binding.KEY_SLASH, Binding.KEY_PG_UP, Binding.KEY_PG_DOWN
+        };
+        for (Binding binding : required) {
+            assertTrue("Missing " + binding, bindings.contains(binding));
+        }
     }
 
     @Test

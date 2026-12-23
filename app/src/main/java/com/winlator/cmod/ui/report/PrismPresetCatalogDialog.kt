@@ -92,6 +92,7 @@ import com.winlator.cmod.ui.prismSpectralBorder
 import com.winlator.cmod.ui.theme.LocalPrismVisualTokens
 import com.winlator.cmod.ui.theme.PrismVisualTokens
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
+import com.winlator.cmod.ui.toast.WinToast
 import com.winlator.cmod.ui.theme.technicalMonospace
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
@@ -101,8 +102,9 @@ import kotlinx.coroutines.withContext
 
 object PrismPresetCatalogHost {
     @JvmStatic
-    fun clearPresetBinding(shortcut: Shortcut): Boolean =
-        PrismGamePresets.clearPresetBinding(shortcut)
+    @JvmOverloads
+    fun clearPresetBinding(shortcut: Shortcut, context: android.content.Context? = null): Boolean =
+        PrismGamePresets.clearPresetBinding(shortcut, context)
 
     /**
      * Opens the Game Preset Catalog dialog for a specific Shortcut,
@@ -140,13 +142,13 @@ object PrismPresetCatalogHost {
                             appliedPresetLabel = boundPresetLabel,
                             onClearPreset = if (boundPresetLabel != null) {
                                 {
-                                    clearPresetBinding(shortcut)
+                                    clearPresetBinding(shortcut, activity)
                                     dialog.dismiss()
-                                    Toast.makeText(
+                                    WinToast.show(
                                         activity,
                                         uiStr(R.string.prism_preset_reset_toast),
                                         Toast.LENGTH_SHORT
-                                    ).show()
+                                    )
                                     onApplied?.run()
                                 }
                             } else null,
@@ -159,7 +161,7 @@ object PrismPresetCatalogHost {
                             onApplyPreset = { _, preset, socTier, _ ->
                                 val resolved = PrismGamePresets.applyPresetToShortcut(activity, shortcut, preset, socTier)
                                 dialog.dismiss()
-                                Toast.makeText(
+                                WinToast.show(
                                     activity,
                                     uiStr(
                                         R.string.prism_preset_applied_toast,
@@ -168,7 +170,7 @@ object PrismPresetCatalogHost {
                                         driverDisplayLabel(resolved)
                                     ),
                                     Toast.LENGTH_LONG
-                                ).show()
+                                )
                                 onApplied?.run()
                             },
                             onApplyWithOptimalDriver = { _, preset, socTier, freshResolved ->
@@ -191,7 +193,7 @@ object PrismPresetCatalogHost {
                                     }
                                 )
                                 dialog.dismiss()
-                                Toast.makeText(
+                                WinToast.show(
                                     activity,
                                     uiStr(
                                         R.string.prism_preset_applied_toast,
@@ -200,7 +202,7 @@ object PrismPresetCatalogHost {
                                         driverDisplayLabel(resolved)
                                     ),
                                     Toast.LENGTH_LONG
-                                ).show()
+                                )
                                 onApplied?.run()
                             }
                         )
@@ -415,11 +417,11 @@ internal fun PrismPresetCatalogCard(
                 when {
                     result.allSucceeded -> {
                         val freshResolved = resolveWithInstalledOutcomes()
-                        Toast.makeText(
+                        WinToast.show(
                             context,
                             uiStr(R.string.prism_preset_quick_install_ok, result.succeededLabels.joinToString(" · ")),
                             Toast.LENGTH_LONG
-                        ).show()
+                        )
                         val applyOptimal = onApplyWithOptimalDriver
                         if (applyOptimal != null) {
                             applyOptimal(selectedTargetId, preset, SocTier.AUTO, freshResolved)
@@ -429,11 +431,11 @@ internal fun PrismPresetCatalogCard(
                     }
                     result.anySucceeded -> {
                         val freshResolved = resolveWithInstalledOutcomes()
-                        Toast.makeText(
+                        WinToast.show(
                             context,
                             uiStr(R.string.prism_preset_quick_install_partial, result.succeededLabels.joinToString(" · ")),
                             Toast.LENGTH_LONG
-                        ).show()
+                        )
                         val applyOptimal = onApplyWithOptimalDriver
                         if (applyOptimal != null) {
                             applyOptimal(selectedTargetId, preset, SocTier.AUTO, freshResolved)
@@ -442,11 +444,11 @@ internal fun PrismPresetCatalogCard(
                         }
                     }
                     else -> {
-                        Toast.makeText(
+                        WinToast.show(
                             context,
                             uiStr(R.string.prism_preset_quick_install_fail, result.firstError.ifBlank { "network error" }),
                             Toast.LENGTH_LONG
-                        ).show()
+                        )
                     }
                 }
             }
@@ -482,17 +484,17 @@ internal fun PrismPresetCatalogCard(
                 }
                 if (!isActive) return@launch
                 if (outcome.ok) {
-                    Toast.makeText(
+                    WinToast.show(
                         context,
                         uiStr(R.string.prism_preset_prop_driver_installed, outcome.installedId ?: spec.displayName),
                         Toast.LENGTH_LONG
-                    ).show()
+                    )
                 } else {
-                    Toast.makeText(
+                    WinToast.show(
                         context,
                         uiStr(R.string.prism_preset_quick_install_fail, outcome.error ?: "download failed"),
                         Toast.LENGTH_LONG
-                    ).show()
+                    )
                 }
             }
         }
@@ -584,12 +586,12 @@ internal fun PrismPresetCatalogCard(
                                     catalog = PrismGamePresets.getCatalog(context)
                                     installedCatalogRevision++
                                     refreshing = false
-                                    Toast.makeText(
+                                    WinToast.show(
                                         context,
                                         if (res.ok || rulesOk) uiStr(R.string.prism_preset_refresh_ok, res.mergedCount)
                                         else uiStr(R.string.prism_preset_refresh_offline, res.mergedCount),
                                         Toast.LENGTH_SHORT
-                                    ).show()
+                                    )
                                 }
                             }
                         },

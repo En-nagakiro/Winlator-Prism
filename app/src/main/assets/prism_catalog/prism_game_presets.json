@@ -6520,7 +6520,7 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "nwjs",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "controlStyle": "touch",
       "runtimePacks": [
         "vc_dx_pack",
@@ -6570,7 +6570,7 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "unknown",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "controlStyle": "touch",
       "runtimePacks": [
         "galgame_vn_pack",
@@ -6579,9 +6579,9 @@
       "fixes": {
         "softVideoDecode": true
       },
-      "summaryCn": "启用直触屏、WineD3D、PulseAudio 音频与 FFmpeg 软解，覆盖吉里吉里/BGI/Siglus/Artemis/Ren'Py 等引擎，减少 OP 播片黑屏与语音静音。",
-      "knownIssuesCn": "日文原版若出现乱码请切至 ja_JP.UTF-8 区域，缺失语音或 OP 时请安装「Galgame 专项补丁包」。",
-      "knownIssuesEn": "Switch locale to ja_JP.UTF-8 for unpatched Japanese VNs and install the Visual Novel pack if OP videos or voices fail."
+      "summaryCn": "启用直触屏、默认 DXVK 渲染、PulseAudio 音频与 FFmpeg 软解，覆盖吉里吉里/BGI/Siglus/Artemis/Ren'Py 等引擎，减少 OP 播片黑屏与语音静音；不强制切换图形后端。",
+      "knownIssuesCn": "日文原版若出现乱码请切至 ja_JP.UTF-8 区域，缺失语音或 OP 时请安装「Galgame 专项补丁包」；若默认 DXVK 出现黑屏/花屏，可在兼容急救中手动切换 WineD3D。",
+      "knownIssuesEn": "Switch locale to ja_JP.UTF-8 for unpatched Japanese VNs and install the Visual Novel pack if OP videos or voices fail; if DXVK shows a black screen or artifacts, switch to WineD3D manually in Compat Rescue."
     },
     {
       "id": "engine_classic_ddraw_baseline",
@@ -6609,7 +6609,7 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "unknown",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "ddrawWrapper": "cnc-ddraw",
       "controlStyle": "touch",
       "runtimePacks": [
@@ -6646,12 +6646,12 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "unknown",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "controlStyle": "gamepad",
       "runtimePacks": [
         "vc_dx_pack"
       ],
-      "summaryCn": "针对纯 OpenGL 渲染的游戏直接走 WineD3D / 原生 OpenGL 管线，避免套用 DXVK 或错误 D3D 参数导致的黑屏。",
+      "summaryCn": "针对纯 OpenGL 渲染的游戏保留原生 OpenGL 管线，不强制切换 DX 包装器或附加错误的 D3D 参数，避免黑屏。",
       "knownIssuesCn": "若高版本 OpenGL 着色器编译异常，可在容器内切换 Freedreno 原生 GL 或 Zink 测试。",
       "knownIssuesEn": "Try switching between native Freedreno GL and Zink if modern OpenGL shaders fail to compile."
     },

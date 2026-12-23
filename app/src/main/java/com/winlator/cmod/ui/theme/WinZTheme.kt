@@ -88,6 +88,7 @@ enum class WinlatorThemeType(
     fun isLightFor(systemDark: Boolean): Boolean = fixedLight ?: !systemDark
 
     companion object {
+        @JvmStatic
         fun fromId(id: String?): WinlatorThemeType = values().firstOrNull { it.id == id } ?: AUTO
     }
 }
@@ -111,6 +112,7 @@ object WinlatorThemeManager {
         return currentState.value
     }
 
+    @JvmStatic
     fun currentTheme(context: Context): WinlatorThemeType {
         ensureInitialized(context)
         return currentState.value
@@ -122,12 +124,22 @@ object WinlatorThemeManager {
         return theme.isLightFor(isSystemInDarkTheme())
     }
 
+    @JvmStatic
     fun isLightTheme(context: Context): Boolean {
         val theme = currentTheme(context)
         theme.fixedLight?.let { return it }
-        val nightFlags = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return nightFlags != Configuration.UI_MODE_NIGHT_YES
+        return !isSystemNight(context)
     }
+
+    @JvmStatic
+    fun isSystemNight(context: Context): Boolean {
+        val nightFlags = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return nightFlags == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    @JvmStatic
+    fun isDarkBaseTheme(context: Context): Boolean =
+        !currentTheme(context).isLightFor(isSystemNight(context))
 
     fun setTheme(context: Context, theme: WinlatorThemeType) {
         ensureInitialized(context)

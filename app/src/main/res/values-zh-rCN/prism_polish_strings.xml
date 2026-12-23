@@ -28,7 +28,7 @@
     <string name="prism_adv_hint_dx_perf">提高帧率，略增功耗。</string>
     <string name="prism_adv_hint_dx_refresh">按屏幕刷新率节拍呈现，减少帧间隔抖动。</string>
     <string name="prism_adv_hint_dx_hdr">仅 HDR 屏幕且游戏支持时开启。</string>
-    <string name="prism_adv_hint_present_mode">fifo 稳帧防撕裂；mailbox 延迟更低。</string>
+    <string name="prism_adv_hint_present_mode">fifo 稳帧防卡死（推荐）；mailbox 延迟更低，但部分设备可能导致画面停滞。</string>
     <string name="prism_adv_hint_renderer_driver">宿主机 X11 合成器驱动，请保持 System（改为 Turnip 易导致启动卡死）。</string>
     <string name="prism_adv_warn_renderer_driver_non_system">当前未选 System，可能导致启动卡在“启动游戏窗口”。</string>
     <string name="prism_adv_action_reset_system">恢复 System</string>

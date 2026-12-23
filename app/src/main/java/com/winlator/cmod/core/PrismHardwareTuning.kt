@@ -1087,6 +1087,24 @@ object PrismHardwareTuning {
         return NON_ALNUM_REGEX.replace(s, "")
     }
 
+    /**
+     * Order-insensitive token key used after variant flags are verified. Driver archives
+     * store their display name in meta.json (e.g. "Turnip Gen8 patched V41") which can
+     * reorder words relative to the asset filename ("Turnip_Gen8_V41_patched.zip").
+     */
+    private fun canonicalDriverTokenKey(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        var s = raw.trim().lowercase(Locale.ROOT)
+        while (s.endsWith(".zip") || s.endsWith(".wcp") || s.endsWith(".xz") || s.endsWith(".zst") || s.endsWith(".tar")) {
+            s = s.substring(0, s.lastIndexOf('.'))
+        }
+        s = REVISION_TOKEN_REGEX.replace(s, "r$1")
+        return NON_ALNUM_REGEX.split(s)
+            .filter { it.isNotEmpty() }
+            .map { if (it == "patch") "patched" else it }
+            .sorted()
+    }
+
     @JvmStatic
     fun countPerfCores(coreMaxFreqKhz: IntArray): Int {
         val n = coreMaxFreqKhz.size
@@ -1174,6 +1192,10 @@ object PrismHardwareTuning {
         val specAssetNorm = normalizeComponentToken(spec.assetFileHint)
         val specMatchKey = ContentsManager.normalizeDriverMatchKey(spec.idOrToken)
         val specAssetMatchKey = ContentsManager.normalizeDriverMatchKey(spec.assetFileHint)
+        val specTokenKeys = listOf(spec.idOrToken, spec.assetFileHint)
+            .map { canonicalDriverTokenKey(it) }
+            .filter { it.size >= 2 }
+            .toSet()
         val specShortNorm = specNorm.removePrefix("turnip")
         val specText = "${spec.idOrToken} ${spec.assetFileHint}"
         val specWantsOneUi = specNorm.contains("oneui") || hasVariantToken(specText, "oneui")
@@ -1202,9 +1224,11 @@ object PrismHardwareTuning {
                     val n = normalizeComponentToken(alias)
                     if (n == "turnip2700" && specNorm != "turnip2700") return@any false
                     val mk = ContentsManager.normalizeDriverMatchKey(alias)
+                    val tokenKey = canonicalDriverTokenKey(alias)
                     n == specNorm ||
                         (specAssetNorm.isNotEmpty() && n == specAssetNorm) ||
-                        (mk.isNotEmpty() && (mk == specMatchKey || (specAssetMatchKey.isNotEmpty() && mk == specAssetMatchKey)))
+                        (mk.isNotEmpty() && (mk == specMatchKey || (specAssetMatchKey.isNotEmpty() && mk == specAssetMatchKey))) ||
+                        (tokenKey.size >= 2 && tokenKey in specTokenKeys)
                 }
             ) {
                 return c

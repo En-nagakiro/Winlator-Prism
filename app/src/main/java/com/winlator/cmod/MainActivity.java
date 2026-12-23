@@ -114,21 +114,12 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
 
-        // Persist the default value on first run so all other components
-        // (dialogs, fragments) read the correct value instead of their own default
-        if (!sharedPreferences.contains("dark_mode")) {
-            sharedPreferences.edit().putBoolean("dark_mode", true).apply();
-        }
-
-        isDarkMode = sharedPreferences.getBoolean("dark_mode", true);
-
-        if (isDarkMode) {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
-            setTheme(R.style.AppTheme_Dark);
-        } else {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
-            setTheme(R.style.AppTheme);
-        }
+        // Resolve the app theme from WinlatorThemeType instead of the legacy dark_mode
+        // boolean. Forcing AppCompat night mode here made "auto" always resolve to dark
+        // (and prevented system light mode from ever reaching Compose/sidebar resources).
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        isDarkMode = com.winlator.cmod.ui.theme.WinlatorThemeManager.isDarkBaseTheme(this);
+        setTheme(isDarkMode ? R.style.AppTheme_Dark : R.style.AppTheme);
 
         super.onCreate(savedInstanceState);
         com.winlator.cmod.ui.UiStrings.install(this);

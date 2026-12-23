@@ -656,6 +656,21 @@ class PrismHardwareTuningTest {
         assertTrue(rev4OneUiReordered.isOptimalInstalled)
         assertEquals("", rev4OneUiReordered.missingDownloadHint)
 
+        // 1b. AdrenoTools meta.json reordered name for Turnip_Gen8_V41_patched.zip must match the patched spec.
+        val a830PatchedReordered = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("Turnip Gen8 patched V41")
+        )
+        assertEquals("Turnip Gen8 patched V41", a830PatchedReordered.selectedVersion)
+        assertTrue(a830PatchedReordered.isOptimalInstalled)
+        assertEquals("", a830PatchedReordered.missingDownloadHint)
+
+        val a830PlainOnly = PrismHardwareTuning.resolveInstalledDriver(
+            null, GpuFamily.ADRENO_83X, listOf("Turnip Gen8 V41")
+        )
+        assertEquals("Turnip Gen8 V41", a830PlainOnly.selectedVersion)
+        assertFalse(a830PlainOnly.isOptimalInstalled)
+        assertEquals("Turnip_Gen8_V41_patched.zip", a830PlainOnly.missingDownloadHint)
+
         // 2. Strict variant isolation: OneUI, Patched, Sync, and bounded Revision digits (R4 != R40).
         val syncMismatch = PrismHardwareTuning.resolveInstalledDriver(
             null, GpuFamily.ADRENO_83X, listOf("Mesa Turnip Driver v27.0.0 - Revision 4 Sync")

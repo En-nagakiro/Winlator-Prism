@@ -28,7 +28,7 @@
     <string name="prism_adv_hint_dx_perf">Raises FPS with slightly higher power draw.</string>
     <string name="prism_adv_hint_dx_refresh">Paces presentation to display refresh to smooth frametimes.</string>
     <string name="prism_adv_hint_dx_hdr">Enable only on HDR displays with HDR-capable titles.</string>
-    <string name="prism_adv_hint_present_mode">fifo prevents tearing; mailbox lowers latency.</string>
+    <string name="prism_adv_hint_present_mode">fifo is stable and recommended; mailbox lowers latency but can stall the picture on some devices.</string>
     <string name="prism_adv_hint_renderer_driver">Host X11 compositor driver; keep System (Turnip can hang container launch).</string>
     <string name="prism_adv_warn_renderer_driver_non_system">Non-System compositor driver may stall launch at Start Window.</string>
     <string name="prism_adv_action_reset_system">Reset to System</string>

@@ -4,6 +4,7 @@ import android.app.Application;
 import android.content.res.Configuration;
 import android.os.Environment;
 import android.os.LocaleList;
+import androidx.appcompat.app.AppCompatDelegate;
 import com.winlator.cmod.contents.D7VKManager;
 import com.winlator.cmod.core.GitHubMirrorManager;
 import com.winlator.cmod.core.PrismPaths;
@@ -16,6 +17,9 @@ public final class WinlatorApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        // App themes are resolved by WinlatorThemeType. Keep AppCompat in follow-system
+        // mode so the "auto" theme can actually observe the device's light/dark setting.
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
         ProcessHelper.initNativeLibDir(getApplicationInfo().nativeLibraryDir);
         PrismPaths.setExternalStorageRoot(Environment.getExternalStorageDirectory().getPath());
         TarCompressorUtils.setAssetExtractInterceptor((type, ctx, assetFile, destination) -> {

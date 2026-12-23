@@ -1742,6 +1742,10 @@ private fun FullscreenModeSelector(state: ModernSidebarController, tokens: Prism
 
 @Composable
 private fun InputPointerCard(state: ModernSidebarController, tokens: PrismVisualTokens) {
+    // Subscribe to sidebar refreshes: native switches are toggled in place through
+    // CompoundButton listeners, so without reading revision Compose can skip this card
+    // and leave the switch thumb showing its stale state until the user changes tabs.
+    @Suppress("UNUSED_VARIABLE") val revision = state.revision
     var sensitivity by remember {
         mutableFloatStateOf(normalizeCameraSensitivity(state.activity.getControlsCameraSensitivity()))
     }

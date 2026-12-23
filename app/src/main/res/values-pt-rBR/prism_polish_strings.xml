@@ -23,7 +23,7 @@
     <string name="prism_adv_hint_dx_perf">Aumenta o FPS com leve aumento no consumo de energia.</string>
     <string name="prism_adv_hint_dx_refresh">Sincroniza a apresentação à taxa da tela para suavizar quadros.</string>
     <string name="prism_adv_hint_dx_hdr">Ative apenas em telas HDR com jogos compatíveis com HDR.</string>
-    <string name="prism_adv_hint_present_mode">fifo evita tearing; mailbox reduz latência.</string>
+    <string name="prism_adv_hint_present_mode">fifo é estável e recomendado; mailbox reduz a latência, mas pode travar a imagem em alguns aparelhos.</string>
     <string name="prism_adv_hint_renderer_driver">Driver Vulkan usado pelo compositor de vídeo.</string>
     <string name="prism_adv_hint_texture_filter">Filtro de escala; FSR / SGSR aumentam a nitidez em resoluções menores.</string>
     <string name="prism_adv_hint_gl_driver">Freedreno para drivers abertos Snapdragon; Zink traduz para Vulkan.</string>

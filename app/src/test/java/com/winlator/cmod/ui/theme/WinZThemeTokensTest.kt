@@ -141,6 +141,30 @@ class WinZThemeTokensTest {
     }
 
     @Test
+    fun autoThemeFollowsSystemNightConfiguration() {
+        val context = RuntimeEnvironment.getApplication()
+        val prev = WinlatorThemeManager.currentTheme(context)
+        val originalUiMode = context.resources.configuration.uiMode
+        try {
+            WinlatorThemeManager.setTheme(context, WinlatorThemeType.AUTO)
+            context.resources.configuration.uiMode =
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    Configuration.UI_MODE_NIGHT_NO
+            assertTrue(WinlatorThemeManager.isLightTheme(context))
+            assertFalse(WinlatorThemeManager.isDarkBaseTheme(context))
+
+            context.resources.configuration.uiMode =
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    Configuration.UI_MODE_NIGHT_YES
+            assertFalse(WinlatorThemeManager.isLightTheme(context))
+            assertTrue(WinlatorThemeManager.isDarkBaseTheme(context))
+        } finally {
+            context.resources.configuration.uiMode = originalUiMode
+            WinlatorThemeManager.setTheme(context, prev)
+        }
+    }
+
+    @Test
     fun themePreviewCoversEveryEnumValue() {
         WinlatorThemeType.values().forEach { theme ->
             val preview = winlatorThemePreview(theme)

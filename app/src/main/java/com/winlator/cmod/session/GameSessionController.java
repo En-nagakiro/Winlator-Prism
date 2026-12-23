@@ -238,6 +238,8 @@ public final class GameSessionController {
             Shortcut.migrateRetiredBundledFexCore(shortcut, activity);
             PrismGameCompatEngine.applyLaunchLocaleAutoDetection(shortcut);
             PrismGameCompatEngine.applyLaunchCncDdrawAutoDetection(shortcut);
+            PrismGameCompatEngine.applyLaunchPresentModeMigration(shortcut);
+            com.winlator.cmod.ui.report.PrismGamePresets.applyLaunchEngineBaselineWrapperMigration(shortcut);
             activity.setSessionTarget(container, shortcut);
             if (!SteamLaunch.canLaunch(activity, shortcut)) {
                 Toast.makeText(activity,

@@ -260,6 +260,30 @@ class PrismShortcutLocaleAndMediaPatchTest {
         assertEquals("C:\\windows\\syswow64\\ddraw.ini", nonTvpEnv.get("CNC_DDRAW_CONFIG_FILE"))
     }
 
+    @Test
+    fun legacyMailboxRendererPresentModeMigratesOnceToFifoWithoutTouchingDriverMode() {
+        val container = newContainer("en_US.UTF-8")
+        val exe = newJapaneseKirikiriGame()
+        val shortcut = Shortcut(
+            container,
+            writeDesktopShortcut(
+                container, "LegacyMailbox", exe,
+                "rendererPresentMode=mailbox\n" +
+                    "graphicsDriverConfig=vulkanVersion=1.3;version=;presentMode=mailbox;syncFrame=0\n",
+            ),
+        )
+        assertTrue(PrismGameCompatEngine.applyLaunchPresentModeMigration(shortcut))
+        assertEquals("fifo", shortcut.getRendererPresentMode())
+        // Driver/guest WSI present mode must be preserved; only 呈像模式 migrates.
+        assertTrue(shortcut.getExtra("graphicsDriverConfig", "").contains("presentMode=mailbox"))
+
+        // The one-time marker must not override a deliberate later opt-in.
+        shortcut.setRendererPresentMode("mailbox")
+        shortcut.saveData()
+        assertFalse(PrismGameCompatEngine.applyLaunchPresentModeMigration(shortcut))
+        assertEquals("mailbox", shortcut.getRendererPresentMode())
+    }
+
     private fun writeSyntheticPe(
         file: File,
         machine: Int,
@@ -681,6 +705,51 @@ class PrismShortcutLocaleAndMediaPatchTest {
         assertEquals(0x52800023, patched.getInt(0x1204))
         assertEquals(0x7900003f, patched.getInt(0x1210))
         assertFalse("Second patch must be a no-op", WineAudioCompatPatcher.patchWineGstreamerFile(dll))
+    }
+
+    @Test
+    fun patchWineGstreamerDisablesOpenGlVideoConversionForI386() {
+        val code = ByteArray(0x200) { 0xcc.toByte() }
+        val initSig = hexToBytes("0fb6c3506a00e8")
+        val reinitSig = hexToBytes("0fb645f05053e8")
+        initSig.copyInto(code, 0x10)
+        reinitSig.copyInto(code, 0x40)
+        val dll = writeSyntheticPe(
+            tempFolder.newFile("winegstreamer_i386_opengl.dll"),
+            machine = 0x014c,
+            imageBase = 0x10000000L,
+            pe32Plus = false,
+            code = code,
+            rdata = ByteArray(0),
+        )
+
+        assertTrue(WineAudioCompatPatcher.patchWineGstreamerDisableOpenGlFile(dll))
+        val patched = dll.readBytes()
+        assertEquals(0x31, patched[0x1200 + 0x10].toInt() and 0xff)
+        assertEquals(0xc0, patched[0x1200 + 0x11].toInt() and 0xff)
+        assertEquals(0x90, patched[0x1200 + 0x12].toInt() and 0xff)
+        assertEquals(0x50, patched[0x1200 + 0x13].toInt() and 0xff)
+        assertEquals(0x6a, patched[0x1200 + 0x14].toInt() and 0xff)
+        assertEquals(0x00, patched[0x1200 + 0x15].toInt() and 0xff)
+        assertEquals(0xe8, patched[0x1200 + 0x16].toInt() and 0xff)
+        assertEquals(0x31, patched[0x1200 + 0x40].toInt() and 0xff)
+        assertEquals(0xc0, patched[0x1200 + 0x41].toInt() and 0xff)
+        assertEquals(0x90, patched[0x1200 + 0x42].toInt() and 0xff)
+        assertEquals(0x90, patched[0x1200 + 0x43].toInt() and 0xff)
+        assertEquals(0x50, patched[0x1200 + 0x44].toInt() and 0xff)
+        assertEquals(0x53, patched[0x1200 + 0x45].toInt() and 0xff)
+        assertFalse("Second patch must be a no-op", WineAudioCompatPatcher.patchWineGstreamerDisableOpenGlFile(dll))
+
+        val arm64Dll = writeSyntheticPe(
+            tempFolder.newFile("winegstreamer_arm64_opengl.dll"),
+            machine = 0xaa64,
+            imageBase = 0x180000000L,
+            pe32Plus = true,
+            code = code,
+            rdata = ByteArray(0),
+        )
+        assertFalse("ARM64 winegstreamer does not use the 32-bit OpenGL workaround",
+            WineAudioCompatPatcher.patchWineGstreamerDisableOpenGlFile(arm64Dll))
     }
 
     @Test

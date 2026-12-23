@@ -279,7 +279,8 @@ class PrismGamePresetsValidationTest {
         assertEquals("九日", nineSols.recommendedControlsLabel())
         assertEquals(true, nineSols.effectiveExpertTuning.dxvkMaxFrameLatency)
         assertFalse(nineSols.payload.frameGenEnabled)
-        assertEquals("mailbox", nineSols.payload.presentMode)
+        assertEquals("fifo", nineSols.payload.presentMode)
+        assertEquals("fifo", nineSols.effectiveExpertTuning.rendererPresentMode)
         assertEquals("3.2.1", nineSols.dxvkVersion)
         assertTrue(nineSols.execArgs.contains("-force-gfx-direct"))
         assertTrue(nineSols.expertSummaryLabel().contains("帧队列延迟=1"))
@@ -1214,6 +1215,61 @@ class PrismGamePresetsValidationTest {
     }
 
     @Test
+    fun applyingPresetPreservesUserSelectedDriverAndDxvkAcrossLegacySnapshotAndSanitizesRetiredDxvk() {
+        val byId = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }
+        val dmc4se = byId.getValue("devil_may_cry_4_se")
+
+        val legacySnapshot = JSONObject().apply {
+            put("v", 1)
+            put("extras", JSONObject().apply {
+                put("dxwrapperConfig", "version=2.3.1,framerate=60,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=Device,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl")
+                put("graphicsDriverConfig", "vulkanVersion=1.3;version=turnip27.0.0;blacklistedExtensions=;maxDeviceMemory=0;presentMode=mailbox;syncFrame=0;disablePresentWait=0;resourceType=auto;bcnEmulation=auto;bcnEmulationType=compute;bcnEmulationCache=0;gpuName=Device")
+            })
+        }
+        val (_, shortcut) = newTestShortcut(
+            name = "DMC4Snapshot",
+            execPath = "C:\\Games\\DMC4\\DevilMayCry4SpecialEdition.exe",
+            extraLines = listOf(
+                "prismPresetId=devil_may_cry_4_se",
+                "prismPresetSnapshot=" + legacySnapshot.toString(),
+                "graphicsDriverConfig=vulkanVersion=1.3;version=Turnip_v27.0.0-R4;blacklistedExtensions=;maxDeviceMemory=0;presentMode=mailbox;syncFrame=0;disablePresentWait=0;resourceType=auto;bcnEmulation=auto;bcnEmulationType=compute;bcnEmulationCache=0;gpuName=Device",
+                "dxwrapperConfig=version=3.2.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=Device,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
+            )
+        )
+
+        // Re-applying a preset must not restore stale snapshot versions over the user's current choices.
+        PrismGamePresets.applyPresetToShortcut(null, shortcut, dmc4se, SocTier.SNAPDRAGON_8_ELITE)
+        assertEquals(
+            "Turnip_v27.0.0-R4",
+            GraphicsDriverConfigParser.getVersion(shortcut.getExtra("graphicsDriverConfig"))
+        )
+        assertEquals("3.2.1", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
+
+        // Resetting the preset sanitizes the legacy snapshot's retired/uninstalled DXVK 2.3.1 instead of selecting it.
+        PrismGamePresets.clearPresetBinding(shortcut, null)
+        val resetDx = KeyValueSet(shortcut.getExtra("dxwrapperConfig"))
+        assertEquals(DefaultVersion.DXVK, resetDx.get("version"))
+        assertFalse(resetDx.get("version") == "2.3.1")
+
+        // Explicit quick-install overrides still win when the user deliberately downloads/applies components.
+        val resolved = PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = shortcut,
+            preset = dmc4se,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE,
+            forceOptimalDriver = true,
+            installedDriverIdOverride = "Turnip_v27.0.0-R3",
+            installedDxvkVersionOverride = "2.7.1-arm64ec-gplasync-fix-leegao"
+        )
+        assertEquals(
+            "Turnip_v27.0.0-R3",
+            GraphicsDriverConfigParser.getVersion(shortcut.getExtra("graphicsDriverConfig"))
+        )
+        assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
+        assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", resolved.dxvkVersion)
+    }
+
+    @Test
     fun softwareVideoDecodeDefaultsOnlyForVnRetroAndKnownVideoIssues() {
         val byId = (PrismGamePresets.BUILTIN_PRESETS + PrismGamePresets.getEngineBaselines(null)).associateBy { it.id }
 
@@ -1247,8 +1303,14 @@ class PrismGamePresetsValidationTest {
 
         // A known WMV-cutscene title still applies FFmpeg software decoding.
         val (_, dmcShortcut) = newTestShortcut("DMC4", "C:\\Games\\DMC4\\DMC4SE.exe")
-        PrismGamePresets.applyPresetToShortcut(null, dmcShortcut, byId.getValue("devil_may_cry_4_se"), SocTier.SNAPDRAGON_8_ELITE)
+        val dmcResolved = PrismGamePresets.applyPresetToShortcut(null, dmcShortcut, byId.getValue("devil_may_cry_4_se"), SocTier.SNAPDRAGON_8_ELITE)
         assertEquals("ffmpeg", dmcShortcut.getExtra("builtinDecoder"))
         assertEquals("1", dmcShortcut.getExtra("softwareDecoding"))
+        assertEquals("fifo", dmcResolved.payload.presentMode)
+        assertEquals("fifo", dmcShortcut.getRendererPresentMode())
+        val dmcGfx = GraphicsDriverConfigParser.parseGraphicsDriverConfig(
+            dmcShortcut.getExtra("graphicsDriverConfig", dmcShortcut.container.graphicsDriverConfig)
+        )
+        assertEquals("mailbox", dmcGfx["presentMode"])
     }
 }

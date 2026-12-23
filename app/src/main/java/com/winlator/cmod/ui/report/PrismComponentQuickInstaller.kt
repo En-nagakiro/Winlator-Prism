@@ -421,6 +421,10 @@ object PrismComponentQuickInstaller {
             .map { ContentsManager.normalizeDriverMatchKey(it) }
             .filter { it.isNotEmpty() }
             .toSet()
+        val targetTokenKeys = listOf(spec.idOrToken, stripZipExtension(spec.assetFileHint))
+            .map { canonicalDriverTokenKey(it) }
+            .filter { it.size >= 2 }
+            .toSet()
         if (targets.isEmpty()) return null
         val specText = spec.idOrToken + " " + spec.assetFileHint
         val reqOneUi = hasVariantToken(specText, "oneui")
@@ -432,7 +436,9 @@ object PrismComponentQuickInstaller {
             val candUnified = hasVariantToken(driverId, "unified")
             if (reqOneUi != candOneUi || reqPatched != candPatched || reqUnified != candUnified) continue
             val norm = ContentsManager.normalizeDriverMatchKey(driverId)
-            if (norm in targets || targets.any { norm.contains(it) }) {
+            val tokenKey = canonicalDriverTokenKey(driverId)
+            if (norm in targets || targets.any { norm.contains(it) } ||
+                (tokenKey.size >= 2 && tokenKey in targetTokenKeys)) {
                 return driverId
             }
         }
@@ -544,14 +550,13 @@ object PrismComponentQuickInstaller {
                     requestedLabel = label,
                     error = "Failed to install driver archive: $label"
                 )
-            } else if (findLocalInstalledDriverMatch(listOf(installedId), spec) == null) {
-                runCatching { adrenoMgr.removeDriver(installedId) }
-                ItemInstallOutcome(
-                    kind = InstallItemKind.DRIVER,
-                    requestedLabel = label,
-                    error = "Installed driver mismatch: expected $label, got $installedId"
-                )
             } else {
+                // AdrenoTools derives the installed id from the archive's meta.json "name",
+                // which drifts from the remote asset filename for some upstream variants
+                // (e.g. Turnip_Gen8_V41_patched -> "Turnip Gen8 patched V41",
+                // Turnip-Rutabaga-v3 -> "Rutabaga-26.10.10", Turnip_v27.0.0-R4-Unified -> "Turnip v27.0.0 Uni").
+                // The asset URL already matched the exact requested package, so record that
+                // URL->id provenance instead of deleting a valid install over display-name drift.
                 contentsManager.recordRemoteDriverInstall(matchedEntry.url, installedId)
                 ItemInstallOutcome(
                     kind = InstallItemKind.DRIVER,
@@ -753,6 +758,19 @@ object PrismComponentQuickInstaller {
 
     private fun stripZipExtension(name: String): String =
         if (name.endsWith(".zip", ignoreCase = true)) name.substring(0, name.length - 4) else name
+
+    /**
+     * Order-insensitive token key used after variant flags are verified. Driver archives
+     * store their display name in meta.json (e.g. "Turnip Gen8 patched V41") which can
+     * reorder words relative to the asset filename ("Turnip_Gen8_V41_patched.zip").
+     */
+    private fun canonicalDriverTokenKey(raw: String): List<String> =
+        stripZipExtension(raw.trim())
+            .lowercase(Locale.ROOT)
+            .split(TOKEN_SPLIT_REGEX)
+            .filter { it.isNotEmpty() }
+            .map { if (it == "patch") "patched" else it }
+            .sorted()
 
     private fun hasVariantToken(text: String, token: String): Boolean {
         val tokens = tokenizeDriverHint(text)

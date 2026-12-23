@@ -34,6 +34,7 @@ import com.winlator.cmod.container.ShortcutPresetManager
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.ui.settings.SettingHintCaption
 import com.winlator.cmod.ui.settings.SettingText
+import com.winlator.cmod.ui.toast.WinToast
 import com.winlator.cmod.ui.uiStr
 
 @Composable
@@ -99,11 +100,11 @@ internal fun ShortcutPresetDialogsV2(
                 TextButton(onClick = {
                     runCatching { ShortcutPresetManager.apply(shortcut, values, presetGroups.toBooleanArray()) }
                         .onSuccess {
-                            Toast.makeText(context, uiStr(R.string.ui_preset_settings_applied), Toast.LENGTH_SHORT).show()
+                            WinToast.show(context, uiStr(R.string.ui_preset_settings_applied), Toast.LENGTH_SHORT)
                             onDismissImportDialog()
                             onApplied()
                         }
-                        .onFailure { Toast.makeText(context, uiStr(R.string.ui_preset_apply_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                        .onFailure { WinToast.show(context, uiStr(R.string.ui_preset_apply_failed, it.message ?: ""), Toast.LENGTH_LONG) }
                 }) { Text(uiStr(R.string.ui_apply)) }
             },
             dismissButton = { TextButton(onClick = onDismissImportDialog) { Text(uiStr(R.string.ui_preset_cancel)) } }

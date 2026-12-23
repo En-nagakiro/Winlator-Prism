@@ -3,6 +3,7 @@ package com.winlator.cmod.core
 import com.winlator.cmod.container.AudioDriverMigrationTest
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.ui.report.GraphicsBackend
 import com.winlator.cmod.ui.report.MatchReason
 import com.winlator.cmod.ui.report.PrismGamePresets
 import com.winlator.cmod.ui.report.SocTier
@@ -222,13 +223,23 @@ class PrismEngineBaselineFallbackTest {
         assertEquals("", scGodot.getExtra("execArgs"))
 
         // NW.js / RPG Maker new shortcut gets Chromium sandbox-disable flags (mandatory under Wine)
+        // but keeps the default DXVK wrapper instead of forcing a generic WineD3D switch.
         val nwDir = tempFolder.newFolder("AutoNwjs")
         File(nwDir, "nw.dll").writeText("nw")
         val nwExe = File(nwDir, "Game.exe").apply { writeBytes(byteArrayOf(1)) }
         val scNw = newShortcutForExe(nwExe, "AutoNwjs")
         PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scNw, nwExe)
         assertTrue(scNw.getExtra("execArgs").contains("--no-sandbox"))
-        assertEquals("wined3d", scNw.getExtra("dxwrapper"))
+        assertEquals("", scNw.getExtra("dxwrapper"))
+
+        // Pure OpenGL auto-detection also leaves the wrapper untouched.
+        val glDir = tempFolder.newFolder("AutoOpenGl")
+        val glExe = File(glDir, "LegacyGl.exe")
+        writeSyntheticPe(glExe, is64Bit = false, dllNames = listOf("kernel32.dll", "opengl32.dll"))
+        val scGl = newShortcutForExe(glExe, "AutoOpenGl")
+        PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scGl, glExe)
+        assertEquals("engine_opengl", scGl.getExtra("prismSceneProfile"))
+        assertEquals("", scGl.getExtra("dxwrapper"))
 
         // Unity new shortcut with blank execArgs gets -force-gfx-direct (prevents ARM64/Wine deadlocks)
         val unityFreshDir = tempFolder.newFolder("AutoUnityFresh")
@@ -256,6 +267,93 @@ class PrismEngineBaselineFallbackTest {
         PrismGameCompatEngine.applyAutoDetectionToNewShortcut(scDx12, dx12Exe)
         assertEquals("dxvk+vkd3d", scDx12.getExtra("dxwrapper"))
         assertTrue(scDx12.getExtra("dxwrapperConfig").contains("vkd3dVersion=3.2"))
+    }
+
+    @Test
+    fun engineBaselinesNeverForceWineD3dAndPreserveExistingWrapper() {
+        val context = RuntimeEnvironment.getApplication()
+        PrismGamePresets.resetCatalogCacheForTest()
+        val baselines = PrismGamePresets.getEngineBaselines(context)
+        assertEquals(10, baselines.size)
+        for (baseline in baselines) {
+            assertTrue("${baseline.id} should be marked as an engine fallback baseline", baseline.isEngineBaseline)
+            assertFalse(
+                "Generic engine baseline ${baseline.id} must never force WineD3D",
+                baseline.graphics == GraphicsBackend.WINED3D
+            )
+        }
+
+        // Even an older/remote baseline payload that still declares wined3d is normalized to
+        // DXVK on parse so generic fallback cannot switch away from Prism's default pipeline.
+        val parsed = PrismGamePresets.parseEngineBaselinesJson(
+            """{"schemaVersion":2,"engineBaselines":[{"id":"engine_remote_wined3d_test","titleCn":"测试兜底","summaryCn":"测试","category":"galgame","workload":"2d","graphics":"wined3d"}]}"""
+        )
+        assertEquals(1, parsed.size)
+        assertEquals(GraphicsBackend.DXVK, parsed[0].graphics)
+        assertTrue(parsed[0].isEngineBaseline)
+
+        // Specific per-game presets keep their explicit backend choice untouched.
+        val grisaia = PrismGamePresets.BUILTIN_PRESETS.first { it.id == "grisaia_fruit" }
+        assertFalse(grisaia.isEngineBaseline)
+
+        val galgameBaseline = baselines.first { it.id == "engine_galgame_vn_baseline" }
+        val galDir = tempFolder.newFolder("PoisonLikeFallback")
+        val galExe = File(galDir, "TVP.exe").apply { writeBytes(byteArrayOf(1)) }
+
+        // Fresh shortcut (default DXVK) + generic VN baseline -> stays on DXVK.
+        val scDefault = newShortcutForExe(galExe, "PoisonLikeDefault")
+        val resolvedDefault = PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = scDefault,
+            preset = galgameBaseline,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE
+        )
+        assertEquals("dxvk", scDefault.getExtra("dxwrapper"))
+        assertEquals("dxvk", resolvedDefault.payload.dxwrapper)
+        assertEquals("ffmpeg", scDefault.getExtra("builtinDecoder"))
+        assertEquals("1", scDefault.getExtra("softwareDecoding"))
+
+        // User's existing manual WineD3D choice is preserved by a generic fallback baseline.
+        val scManual = newShortcutForExe(galExe, "PoisonLikeManualWine")
+        scManual.putExtra("dxwrapper", "wined3d")
+        val resolvedManual = PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = scManual,
+            preset = galgameBaseline,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE
+        )
+        assertEquals("wined3d", scManual.getExtra("dxwrapper"))
+        assertEquals("wined3d", resolvedManual.payload.dxwrapper)
+        // Legacy migration must not override a manual WineD3D choice recorded in the snapshot.
+        assertFalse(PrismGamePresets.applyLaunchEngineBaselineWrapperMigration(scManual))
+        assertEquals("wined3d", scManual.getExtra("dxwrapper"))
+
+        // Shortcuts that previously applied an engine baseline and got forced onto WineD3D
+        // are repaired at launch back to their pre-preset/container DXVK wrapper.
+        val scLegacyBroken = newShortcutForExe(galExe, "PoisonLikeLegacyBroken")
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = scLegacyBroken,
+            preset = galgameBaseline,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE
+        )
+        scLegacyBroken.putExtra("dxwrapper", "wined3d")
+        scLegacyBroken.saveData()
+        assertTrue(PrismGamePresets.applyLaunchEngineBaselineWrapperMigration(scLegacyBroken))
+        assertEquals("dxvk", scLegacyBroken.getExtra("dxwrapper"))
+
+        // Explicit per-game Grisaia preset still applies its validated WineD3D setup.
+        val grisaiaSc = newShortcutForExe(galExe, "GrisaiaExplicit")
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = grisaiaSc,
+            preset = grisaia,
+            requestedTier = SocTier.SNAPDRAGON_8_ELITE
+        )
+        assertEquals("wined3d", grisaiaSc.getExtra("dxwrapper"))
+        // Migration only touches generic engine baseline shortcuts.
+        assertFalse(PrismGamePresets.applyLaunchEngineBaselineWrapperMigration(grisaiaSc))
+        assertEquals("wined3d", grisaiaSc.getExtra("dxwrapper"))
     }
 
     @Test

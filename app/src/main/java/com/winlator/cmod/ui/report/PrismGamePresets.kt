@@ -7,9 +7,11 @@ import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.core.ComponentResolution
 import com.winlator.cmod.core.CpuAffinityProfile
+import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.EnvVars
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GitHubMirrorManager
@@ -194,6 +196,8 @@ data class PrismGamePreset(
     val winComponents: String = "",
     val locale: String = "",
     val fixes: PresetFixes = PresetFixes(),
+    /** True for heuristic engine/category fallback baselines (never switches the DX wrapper). */
+    val isEngineBaseline: Boolean = false,
     val summaryCn: String,
     val summaryEn: String = "",
     val knownIssuesCn: String = "",
@@ -800,13 +804,16 @@ object PrismGamePresets {
     }
 
     private fun buildPolicyExpertTuning(
-        preset: PrismGamePreset,
-        policy: WorkloadPolicy
+        preset: PrismGamePreset
     ): ExpertTuningSpec {
         val isWineD3d = preset.graphics == GraphicsBackend.WINED3D
         val isDx12 = preset.graphics == GraphicsBackend.DXVK_VKD3D
         val fixes = preset.fixes
-        val presentByFps = if (policy.fpsLimit in 1..30) "fifo" else "mailbox"
+        // FIFO is the only universally supported Android WSI mode and provides
+        // compositor backpressure. Mailbox maps to swapInterval=0/async queueing
+        // on Android and can trigger severe SurfaceFlinger/HWC presentation
+        // stalls on some devices; keep it as an explicit manual opt-in only.
+        val safeRendererPresentMode = "fifo"
         return ExpertTuningSpec(
             fexEnvOverrides = if (fixes.unityMonoHacks) mapOf("FEX_MONOHACKS" to "1") else emptyMap(),
             dxvkMaxFrameLatency = if (!isWineD3d) true else null,
@@ -816,7 +823,7 @@ object PrismGamePresets {
             wined3dStrictShaderMath = if (isWineD3d) true else null,
             wined3dRenderer = if (isWineD3d) "gl" else null,
             wined3dOffscreenMode = if (isWineD3d) fixes.wined3dOffscreenMode.ifBlank { "fbo" } else null,
-            rendererPresentMode = if (!isWineD3d) presentByFps else null,
+            rendererPresentMode = if (!isWineD3d) safeRendererPresentMode else null,
             frameGenMode = "off",
             midiSoundFont = fixes.midiSoundFont.takeIf { it.isNotBlank() },
             syncCpuTopology = true,
@@ -1065,7 +1072,7 @@ object PrismGamePresets {
             dxwrapper = "dxvk"
         }
         val frameGen = false
-        val rawExpert = buildPolicyExpertTuning(preset, policy)
+        val rawExpert = buildPolicyExpertTuning(preset)
 
         // 1. Driver recommendation / display resolution (never auto-switches the shortcut's driver version on preset apply)
         val driverResolution = resolveDriverResolutionForMode(
@@ -1164,8 +1171,8 @@ object PrismGamePresets {
             vkd3dConfigOverrides = if (isFinalDx12) rawExpert.vkd3dConfigOverrides else emptySet(),
             maxDeviceMemoryMb = if (resolvedMaxDeviceMemoryMb > 0) resolvedMaxDeviceMemoryMb else null,
             rendererPresentMode = when {
-                fpsLimit in 1..30 && rawExpert.rendererPresentMode == "mailbox" -> "fifo"
-                else -> rawExpert.rendererPresentMode
+                rawExpert.rendererPresentMode == null -> null
+                else -> "fifo"
             }
         )
 
@@ -1326,16 +1333,133 @@ object PrismGamePresets {
         return lower.contains("async") || lower.contains("sarek")
     }
 
+    private data class PreservedPresetComponentVersions(
+        val driverVersion: String,
+        val dxvkVersion: String,
+        val dxvkAsync: String,
+        val dxvkAsyncCache: String,
+        val vkd3dVersion: String
+    )
+
+    private fun capturePresetComponentVersions(shortcut: Shortcut): PreservedPresetComponentVersions {
+        val container = shortcut.container
+        val rawGfx = shortcut.getExtra("graphicsDriverConfig", container?.graphicsDriverConfig ?: "")
+            .orEmpty()
+            .ifBlank { SAFE_GFX_CONFIG_SEED }
+        val gfxMap = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx)
+        val rawDx = shortcut.getExtra("dxwrapperConfig", container?.dxWrapperConfig ?: "").orEmpty()
+        val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
+        return PreservedPresetComponentVersions(
+            driverVersion = gfxMap["version"].orEmpty().trim(),
+            dxvkVersion = dxCfg.get("version").trim(),
+            dxvkAsync = dxCfg.get("async").trim(),
+            dxvkAsyncCache = dxCfg.get("asyncCache").trim(),
+            vkd3dVersion = dxCfg.get("vkd3dVersion").trim()
+        )
+    }
+
+    private fun applyPreservedPresetComponentVersions(
+        shortcut: Shortcut,
+        versions: PreservedPresetComponentVersions,
+        context: Context?
+    ) {
+        val container = shortcut.container
+        val rawGfx = shortcut.getExtra("graphicsDriverConfig", container?.graphicsDriverConfig ?: "")
+            .orEmpty()
+            .ifBlank { SAFE_GFX_CONFIG_SEED }
+        val gfxMap = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx)
+        if (versions.driverVersion.isNotEmpty()) {
+            gfxMap["version"] = versions.driverVersion
+        }
+        shortcut.putExtra("graphicsDriverConfig", GraphicsDriverConfigParser.toGraphicsDriverConfig(gfxMap))
+
+        val rawDx = shortcut.getExtra("dxwrapperConfig", container?.dxWrapperConfig ?: "").orEmpty()
+        val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
+        seedMissingDxWrapperKeys(dxCfg)
+        if (versions.dxvkVersion.isNotEmpty()) {
+            dxCfg.put("version", versions.dxvkVersion)
+            if (versions.dxvkAsync.isNotEmpty()) dxCfg.put("async", versions.dxvkAsync)
+            if (versions.dxvkAsyncCache.isNotEmpty()) dxCfg.put("asyncCache", versions.dxvkAsyncCache)
+        }
+        if (versions.vkd3dVersion.isNotEmpty()) {
+            dxCfg.put("vkd3dVersion", versions.vkd3dVersion)
+        }
+        sanitizeDxWrapperRetiredVersions(context, dxCfg)
+        shortcut.putExtra("dxwrapperConfig", dxCfg.toString())
+    }
+
+    private fun isDxvkVersionInstalledLocally(context: Context?, version: String): Boolean {
+        if (context == null || version.isBlank()) return false
+        return runCatching {
+            val mgr = ContentsManager(context.applicationContext)
+            mgr.syncContents()
+            mgr.getProfileByEntryName("dxvk-$version") != null
+        }.getOrDefault(false)
+    }
+
+    private fun isVkd3dVersionInstalledLocally(context: Context?, version: String): Boolean {
+        if (context == null || version.isBlank()) return false
+        return runCatching {
+            val mgr = ContentsManager(context.applicationContext)
+            mgr.syncContents()
+            mgr.getProfileByEntryName("vkd3d-$version") != null
+        }.getOrDefault(false)
+    }
+
+    private fun sanitizeRetiredDxvkVersion(context: Context?, version: String): String {
+        val v = version.trim()
+        if (v.isEmpty()) return v
+        val retired = v == "2.3.1" || v == "2.3.1-arm64ec-gplasync"
+        if (!retired) return v
+        return if (isDxvkVersionInstalledLocally(context, v)) v else DefaultVersion.DXVK
+    }
+
+    private fun sanitizeRetiredVkd3dVersion(context: Context?, version: String): String {
+        val v = version.trim()
+        if (v.isEmpty()) return v
+        val retired = v == "2.14.1" || v == "2.14.1-arm64ec"
+        if (!retired) return v
+        return if (isVkd3dVersionInstalledLocally(context, v)) v else "3.2"
+    }
+
+    private fun sanitizeDxWrapperRetiredVersions(context: Context?, dxCfg: KeyValueSet) {
+        val currentDxvk = dxCfg.get("version").trim()
+        val fixedDxvk = sanitizeRetiredDxvkVersion(context, currentDxvk)
+        if (fixedDxvk != currentDxvk) {
+            dxCfg.put("version", fixedDxvk)
+            dxCfg.put("async", "0")
+            dxCfg.put("asyncCache", "0")
+        }
+        val currentVkd3d = dxCfg.get("vkd3dVersion").trim()
+        val fixedVkd3d = sanitizeRetiredVkd3dVersion(context, currentVkd3d)
+        if (fixedVkd3d != currentVkd3d) {
+            dxCfg.put("vkd3dVersion", fixedVkd3d)
+        }
+    }
+
+    private fun sanitizeSnapshotComponentVersions(extrasObj: JSONObject, context: Context?) {
+        if (extrasObj.isNull("dxwrapperConfig")) return
+        val raw = extrasObj.optString("dxwrapperConfig", "")
+        if (raw.isBlank()) return
+        val dxCfg = KeyValueSet(if (raw.contains(",")) raw else SAFE_DXWRAPPER_CONFIG_SEED)
+        val before = dxCfg.toString()
+        sanitizeDxWrapperRetiredVersions(context, dxCfg)
+        if (dxCfg.toString() != before) {
+            extrasObj.put("dxwrapperConfig", dxCfg.toString())
+        }
+    }
+
     /**
      * Captures the shortcut's pre-preset values once in `prismPresetSnapshot`, or cleanly restores
      * the previous preset's changes before applying a new preset (A -> B without leftover keys).
      */
-    private fun prepareShortcutSnapshotForApply(shortcut: Shortcut): JSONObject {
+    private fun prepareShortcutSnapshotForApply(shortcut: Shortcut, context: Context? = null): JSONObject {
         val existingRaw = shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, null)
         if (!existingRaw.isNullOrBlank()) {
             val parsed = runCatching { JSONObject(existingRaw) }.getOrNull()
             val extrasObj = parsed?.optJSONObject("extras")
             if (parsed != null && extrasObj != null) {
+                sanitizeSnapshotComponentVersions(extrasObj, context)
                 // If user manually switched controlsProfile after previous preset auto-mounted one, preserve it
                 val prevAppliedCtrl = parsed.optString("appliedControlsProfile", "").trim()
                 val curCtrl = shortcut.getExtra("controlsProfile", "").trim()
@@ -1354,6 +1478,7 @@ object PrismGamePresets {
             if (value == null) extrasObj.put(key, JSONObject.NULL)
             else extrasObj.put(key, value)
         }
+        sanitizeSnapshotComponentVersions(extrasObj, context)
         return JSONObject().apply {
             put("v", 1)
             put("extras", extrasObj)
@@ -1373,12 +1498,50 @@ object PrismGamePresets {
     }
 
     /**
+     * Repairs shortcuts that applied an engine/category fallback baseline while it still forced
+     * WineD3D. Restores the pre-preset dxwrapper from the snapshot when recorded, otherwise falls
+     * back to the container wrapper / DXVK. Explicit per-game presets and shortcuts whose original
+     * wrapper was already WineD3D are left untouched.
+     */
+    @JvmStatic
+    fun applyLaunchEngineBaselineWrapperMigration(shortcut: Shortcut?): Boolean {
+        if (shortcut == null) return false
+        val presetId = shortcut.getExtra(EXTRA_PRESET_ID, "").trim()
+        if (!presetId.startsWith("engine_")) return false
+        if (!shortcut.getExtra("dxwrapper", "").equals("wined3d", ignoreCase = true)) return false
+
+        val snapshotRaw = shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, null)
+        val snapshotExtras = if (!snapshotRaw.isNullOrBlank()) {
+            runCatching { JSONObject(snapshotRaw).optJSONObject("extras") }.getOrNull()
+        } else {
+            null
+        }
+        val snapshotWrapper = if (snapshotExtras != null && !snapshotExtras.isNull("dxwrapper")) {
+            snapshotExtras.optString("dxwrapper", "").trim()
+        } else {
+            ""
+        }
+        val restoredWrapper = when {
+            snapshotWrapper.isNotEmpty() -> snapshotWrapper
+            else -> shortcut.container?.dxWrapper?.trim().orEmpty().ifEmpty { "dxvk" }
+        }
+        if (restoredWrapper.equals("wined3d", ignoreCase = true)) return false
+        shortcut.putExtra("dxwrapper", restoredWrapper)
+        shortcut.saveData()
+        runCatching {
+            Log.i("PrismCompat", "Restored legacy engine baseline wrapper to $restoredWrapper: ${shortcut.name}")
+        }
+        return true
+    }
+
+    /**
      * Non-destructively restores a shortcut to its exact pre-preset configuration using `prismPresetSnapshot`
      * (preserving original user envVars, execArgs, custom drivers, FSR/SGSR, LSFG, CPU affinity, and custom controls).
      * Falls back to cleaning preset-managed keys for legacy shortcuts bound before snapshot support.
      */
     @JvmStatic
-    fun clearPresetBinding(shortcut: Shortcut): Boolean {
+    @JvmOverloads
+    fun clearPresetBinding(shortcut: Shortcut, context: Context? = null): Boolean {
         val hadPreset = shortcut.getExtra(EXTRA_PRESET_ID, "").isNotBlank() ||
             shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, "").isNotBlank() ||
             shortcut.getExtra(EXTRA_CONTROLS_PROFILE_KEY, "").isNotBlank()
@@ -1387,6 +1550,7 @@ object PrismGamePresets {
         val extrasObj = parsed?.optJSONObject("extras")
 
         if (extrasObj != null) {
+            sanitizeSnapshotComponentVersions(extrasObj, context)
             restoreSnapshotExtras(shortcut, extrasObj)
         } else {
             val hadAutoControlsKey = shortcut.getExtra(EXTRA_CONTROLS_PROFILE_KEY, "").isNotBlank()
@@ -1653,12 +1817,16 @@ object PrismGamePresets {
         )
         val expert = resolved.effectiveExpertTuning
 
-        // 0. Snapshot original user config (or restore clean pre-preset state when switching A -> B)
+        // 0. Snapshot original user config (or restore clean pre-preset state when switching A -> B).
+        // Preserve the user's currently selected driver/DXVK/VKD3D versions across that restore;
+        // only an explicit component install/try action may switch them.
+        val preservedComponentVersions = capturePresetComponentVersions(shortcut)
         val prevAppliedCtrl = runCatching {
             val raw = shortcut.getExtra(EXTRA_PRESET_SNAPSHOT, null)
             if (!raw.isNullOrBlank()) JSONObject(raw).optString("appliedControlsProfile", "").trim() else ""
         }.getOrDefault("")
-        val snapshot = prepareShortcutSnapshotForApply(shortcut)
+        val snapshot = prepareShortcutSnapshotForApply(shortcut, context)
+        applyPreservedPresetComponentVersions(shortcut, preservedComponentVersions, context)
 
         // Snapshot user's pre-existing TU_DEBUG/TU_AUTOTUNE_ALGO, audioDriver, graphicsDriverConfig, and controlsProfile
         val preExistingEnv = EnvVars(
@@ -1689,8 +1857,14 @@ object PrismGamePresets {
         val skipTuDebugBecauseProprietary = !PrismHardwareTuning.isTurnipDriverName(finalDriverVersion) &&
             finalDriverVersion.isNotEmpty()
         val preserveTuDebug = hasUserPinnedTuRenderMode || skipTuDebugBecauseProprietary
+        // Generic engine/category fallback baselines are additive only: keep the shortcut's
+        // existing DX wrapper (default DXVK) instead of forcing a backend switch such as WineD3D.
+        val preservedEngineDxWrapper = if (preset.isEngineBaseline) {
+            shortcut.getExtra("dxwrapper", shortcut.container.dxWrapper ?: "").trim()
+        } else ""
+        val effectiveDxWrapper = preservedEngineDxWrapper.ifEmpty { resolved.payload.dxwrapper }
         val payloadToApply = stripTuDebugIfPreserved(
-            resolved.payload,
+            resolved.payload.copy(dxwrapper = effectiveDxWrapper),
             if (preserveTuDebug) "preserve" else ""
         )
 
@@ -1702,7 +1876,7 @@ object PrismGamePresets {
         val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
         seedMissingDxWrapperKeys(dxCfg)
 
-        val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
+        val isWineD3d = payloadToApply.dxwrapper.equals("wined3d", ignoreCase = true)
         val explicitInstalledDxvk = installedDxvkVersionOverride?.trim().orEmpty()
         val effectiveDxvkVersion = if (!isWineD3d && explicitInstalledDxvk.isNotEmpty()) {
             explicitInstalledDxvk
@@ -1757,7 +1931,7 @@ object PrismGamePresets {
         shortcut.putExtra("graphicsFpsPreset", null)
 
         // 4. Write graphicsDriverConfig with dynamic RAM-aware VRAM cap (original value tracked in prismPresetSnapshot)
-        val targetVram = resolved.resolvedMaxDeviceMemoryMb
+        val targetVram = if (isWineD3d) 0 else resolved.resolvedMaxDeviceMemoryMb
         if (targetVram > 0) {
             gfxMap["maxDeviceMemory"] = targetVram.toString()
         }
@@ -1930,8 +2104,12 @@ object PrismGamePresets {
         val skipTuDebugBecauseProprietary = !PrismHardwareTuning.isTurnipDriverName(finalDriverVersion) &&
             finalDriverVersion.isNotEmpty()
         val preserveTuDebug = hasUserPinnedTuRenderMode || skipTuDebugBecauseProprietary
+        val preservedEngineDxWrapper = if (preset.isEngineBaseline) {
+            container.dxWrapper.orEmpty().trim()
+        } else ""
+        val effectiveDxWrapper = preservedEngineDxWrapper.ifEmpty { resolved.payload.dxwrapper }
         val payloadToApply = stripTuDebugIfPreserved(
-            resolved.payload,
+            resolved.payload.copy(dxwrapper = effectiveDxWrapper),
             if (preserveTuDebug) "preserve" else ""
         )
 
@@ -1940,8 +2118,9 @@ object PrismGamePresets {
         val rawDx = container.dxWrapperConfig.orEmpty()
         val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
         seedMissingDxWrapperKeys(dxCfg)
+        sanitizeDxWrapperRetiredVersions(context, dxCfg)
 
-        val isWineD3d = resolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
+        val isWineD3d = payloadToApply.dxwrapper.equals("wined3d", ignoreCase = true)
         val explicitInstalledDxvk = installedDxvkVersionOverride?.trim().orEmpty()
         val effectiveDxvkVersion = if (!isWineD3d && explicitInstalledDxvk.isNotEmpty()) {
             explicitInstalledDxvk
@@ -1995,7 +2174,7 @@ object PrismGamePresets {
         container.putExtra("nativeFpsLimiterEnabled", null)
         container.putExtra("graphicsFpsPreset", null)
 
-        val targetVram = resolved.resolvedMaxDeviceMemoryMb
+        val targetVram = if (isWineD3d) 0 else resolved.resolvedMaxDeviceMemoryMb
         if (targetVram > 0) {
             gfxMap["maxDeviceMemory"] = targetVram.toString()
         }
@@ -2357,14 +2536,14 @@ object PrismGamePresets {
     fun parseRemoteCatalogJson(jsonText: String?): List<PrismGamePreset> {
         val root = parseCatalogRoot(jsonText) ?: return emptyList()
         val array = root.optJSONArray("presets") ?: return emptyList()
-        return parsePresetArray(array)
+        return parsePresetArray(array, isEngineBaseline = false)
     }
 
     @JvmStatic
     fun parseEngineBaselinesJson(jsonText: String?): List<PrismGamePreset> {
         val root = parseCatalogRoot(jsonText) ?: return emptyList()
         val array = root.optJSONArray("engineBaselines") ?: return emptyList()
-        return parsePresetArray(array)
+        return parsePresetArray(array, isEngineBaseline = true)
     }
 
     private fun parseCatalogRoot(jsonText: String?): JSONObject? {
@@ -2374,7 +2553,7 @@ object PrismGamePresets {
         return root
     }
 
-    private fun parsePresetArray(array: JSONArray): List<PrismGamePreset> {
+    private fun parsePresetArray(array: JSONArray, isEngineBaseline: Boolean = false): List<PrismGamePreset> {
         val result = ArrayList<PrismGamePreset>(array.length())
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
@@ -2384,7 +2563,15 @@ object PrismGamePresets {
             val summaryCn = optSafeString(obj, "summaryCn").trim()
             val category = PresetCategory.fromId(optSafeString(obj, "category")) ?: continue
             val workload = PresetWorkload.fromId(optSafeString(obj, "workload")) ?: continue
-            val graphics = GraphicsBackend.fromId(optSafeString(obj, "graphics")) ?: continue
+            val rawGraphics = GraphicsBackend.fromId(optSafeString(obj, "graphics")) ?: continue
+            // Generic engine/category fallback baselines are non-destructive: they must stay on
+            // Prism's default DXVK pipeline and never force WineD3D. WineD3D is only allowed in
+            // explicit per-game presets or when the user chooses it in Compat Rescue.
+            val graphics = if (isEngineBaseline && rawGraphics == GraphicsBackend.WINED3D) {
+                GraphicsBackend.DXVK
+            } else {
+                rawGraphics
+            }
             if (id.isEmpty() || titleCn.isEmpty() || summaryCn.isEmpty()) continue
 
             val dxvkProfileRaw = optSafeString(obj, "dxvkProfile").trim()
@@ -2448,6 +2635,7 @@ object PrismGamePresets {
                     winComponents = optSafeString(obj, "winComponents").trim(),
                     locale = optSafeString(obj, "locale").trim(),
                     fixes = fixes,
+                    isEngineBaseline = isEngineBaseline,
                     summaryCn = summaryCn,
                     summaryEn = optSafeString(obj, "summaryEn").trim(),
                     knownIssuesCn = optSafeString(obj, "knownIssuesCn").trim(),

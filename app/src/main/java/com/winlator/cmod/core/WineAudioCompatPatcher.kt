@@ -180,6 +180,16 @@ object WineAudioCompatPatcher {
         0x8b.toByte(), 0x7c, 0x24, 0x54, 0x47, 0x31, 0xf6.toByte(), 0xb0.toByte(), 0x01,
         0x8b.toByte(), 0x55, 0x20, 0x85.toByte(), 0xd2.toByte(),
     )
+    // Proton's 32-bit winegstreamer forces the gstgl upload/convert/deinterlace/download
+    // pipeline for uncompressed video because 32-bit ORC conversion is slow. On ARM64EC
+    // WoW64 the GStreamer libraries are 64-bit and ORC is fast, while the extra GL context
+    // and per-frame GPU readback wreck 1080p WMV playback. These two call sites pass
+    // enable_opengl to wg_parser_create from init_stream and the reinit_stream inlined into
+    // reader_SetReadStreamSamples; force the enable_opengl argument to FALSE in both.
+    private val GSTREAMER_I386_INIT_OPENGL_SIG =
+        byteArrayOf(0x0f, 0xb6.toByte(), 0xc3.toByte(), 0x50, 0x6a, 0x00, 0xe8.toByte())
+    private val GSTREAMER_I386_REINIT_OPENGL_SIG =
+        byteArrayOf(0x0f, 0xb6.toByte(), 0x45, 0xf0.toByte(), 0x50, 0x53, 0xe8.toByte())
 
     private data class PeSection(
         val virtualSize: Int,
@@ -792,6 +802,9 @@ object WineAudioCompatPatcher {
                 }
                 if (patchFileWithStamp(dll, "winegstreamer_wmreader_runtime_v1", stampFile, ::patchWineGstreamerWmReaderRuntimeFile)) {
                     Log.i(TAG, "Applied winegstreamer WMReader format/shutdown patch: ${dll.absolutePath}")
+                }
+                if (patchFileWithStamp(dll, "winegstreamer_disable_gl_v1", stampFile, ::patchWineGstreamerDisableOpenGlFile)) {
+                    Log.i(TAG, "Applied winegstreamer CPU video output patch: ${dll.absolutePath}")
                 }
             }
         } catch (e: Exception) {
@@ -1413,6 +1426,85 @@ object WineAudioCompatPatcher {
         if (neededVSize > textVSize) {
             bb.putInt(textSecOff + 8, neededVSize)
         }
+
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0L)
+            raf.write(bytes)
+        }
+        return true
+    }
+
+    /**
+     * Proton enables its gstgl upload/colorconvert/deinterlace/download pipeline for every
+     * uncompressed video decoder in 32-bit Wine (`enable_opengl = sizeof(void *) == 4`) to
+     * avoid slow 32-bit ORC conversion. Under ARM64EC WoW64 the GStreamer libraries are
+     * native 64-bit builds, so that workaround only adds an extra GL context and a full
+     * 1080p GPU readback per frame. Patch the two `wg_parser_create(..., enabled_opengl)`
+     * argument loads in the i386 `winegstreamer.dll` to pass FALSE so video uses the
+     * regular CPU `videoconvert` path. Idempotent; skips non-i386 and unpatched binaries.
+     */
+    @JvmStatic
+    fun patchWineGstreamerDisableOpenGlFile(file: File?): Boolean {
+        if (file == null || !file.isFile || !file.canRead() || !file.canWrite()) return false
+        val len = file.length()
+        if (len < 4096L || len > 16L * 1024L * 1024L) return false
+
+        val bytes = file.readBytes()
+        if (bytes.size < 0x100 || bytes[0] != 'M'.code.toByte() || bytes[1] != 'Z'.code.toByte()) return false
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val eLfanew = bb.getInt(0x3c)
+        if (eLfanew < 0x40 || eLfanew + 24 >= bytes.size) return false
+        if (bytes[eLfanew] != 'P'.code.toByte() || bytes[eLfanew + 1] != 'E'.code.toByte() ||
+            bytes[eLfanew + 2] != 0.toByte() || bytes[eLfanew + 3] != 0.toByte()
+        ) return false
+        if ((bb.getShort(eLfanew + 4).toInt() and 0xffff) != PE_MACHINE_I386) return false
+
+        val numSections = bb.getShort(eLfanew + 6).toInt() and 0xffff
+        val optHdrSize = bb.getShort(eLfanew + 20).toInt() and 0xffff
+        val firstSecOff = eLfanew + 24 + optHdrSize
+        if (optHdrSize < 32 || firstSecOff + numSections * 40 > bytes.size) return false
+
+        var initMatch = -1
+        var initCount = 0
+        var reinitMatch = -1
+        var reinitCount = 0
+        for (i in 0 until numSections) {
+            val sh = firstSecOff + i * 40
+            val rsize = bb.getInt(sh + 16)
+            val roff = bb.getInt(sh + 20)
+            val chars = bb.getInt(sh + 36)
+            if ((chars and PE_SCN_MEM_EXECUTE) == 0) continue
+            val start = maxOf(0, roff)
+            val end = minOf(roff + rsize, bytes.size)
+            var p = start
+            while (p + GSTREAMER_I386_INIT_OPENGL_SIG.size <= end) {
+                if (matchesBytesAt(bytes, p, GSTREAMER_I386_INIT_OPENGL_SIG)) {
+                    initMatch = p
+                    initCount++
+                }
+                p++
+            }
+            p = start
+            while (p + GSTREAMER_I386_REINIT_OPENGL_SIG.size <= end) {
+                if (matchesBytesAt(bytes, p, GSTREAMER_I386_REINIT_OPENGL_SIG)) {
+                    reinitMatch = p
+                    reinitCount++
+                }
+                p++
+            }
+        }
+        if (initCount != 1 || reinitCount != 1 || initMatch < 0 || reinitMatch < 0) return false
+
+        // movzx eax, bl / push eax / push 0 / call -> xor eax, eax / nop / push eax / push 0 / call
+        bytes[initMatch] = 0x31
+        bytes[initMatch + 1] = 0xc0.toByte()
+        bytes[initMatch + 2] = 0x90.toByte()
+        // movzx eax, byte ptr [ebp-0x10] / push eax / push ebx / call
+        // -> xor eax, eax / nop / nop / push eax / push ebx / call
+        bytes[reinitMatch] = 0x31
+        bytes[reinitMatch + 1] = 0xc0.toByte()
+        bytes[reinitMatch + 2] = 0x90.toByte()
+        bytes[reinitMatch + 3] = 0x90.toByte()
 
         RandomAccessFile(file, "rw").use { raf ->
             raf.seek(0L)
