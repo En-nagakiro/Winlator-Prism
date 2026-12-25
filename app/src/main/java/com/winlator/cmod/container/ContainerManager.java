@@ -71,6 +71,7 @@ public class ContainerManager {
                 if (!configFile.isFile() || configFile.length() == 0) continue;
                 JSONObject data = new JSONObject(FileUtils.readString(configFile));
                 container.loadData(data);
+                com.winlator.cmod.core.PrismRetiredComponents.sanitizeContainerDxConfig(context, container);
                 String configuredFexCore = container.getFEXCoreVersion();
                 if (DefaultVersion.isRetiredBundledFexCoreVersion(configuredFexCore)
                         && !ContentsManager.hasInstalledContentVersion(
@@ -162,6 +163,7 @@ public class ContainerManager {
             Container container = new Container(id, this);
             container.setRootDir(containerDir);
             container.loadData(data);
+            com.winlator.cmod.core.PrismRetiredComponents.sanitizeContainerDxConfig(context, container);
 
             container.setWineVersion(data.getString("wineVersion"));
 
@@ -215,6 +217,7 @@ public class ContainerManager {
                     extra.remove("imgVersion");
                 }
                 dstContainer.loadData(data);
+                com.winlator.cmod.core.PrismRetiredComponents.sanitizeContainerDxConfig(context, dstContainer);
                 loadedFromJson = true;
             } catch (JSONException e) {
                 Log.w("ContainerManager", "Failed to clone container JSON, falling back to field copy", e);
@@ -285,12 +288,14 @@ public class ContainerManager {
                             MSLink.createDesktopFile(file, context);
                             Shortcut sc = new Shortcut(container, desktopFile);
                             Shortcut.migrateRetiredBundledFexCore(sc, context);
+                            com.winlator.cmod.core.PrismRetiredComponents.sanitizeShortcutDxConfig(context, sc);
                             shortcuts.add(sc);
                         }
                     }
                     else if (fileName.endsWith(".desktop")) {
                         Shortcut sc = new Shortcut(container, file);
                         Shortcut.migrateRetiredBundledFexCore(sc, context);
+                        com.winlator.cmod.core.PrismRetiredComponents.sanitizeShortcutDxConfig(context, sc);
                         shortcuts.add(sc);
                     }
                 }

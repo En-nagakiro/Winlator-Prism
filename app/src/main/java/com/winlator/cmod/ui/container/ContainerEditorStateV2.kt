@@ -158,12 +158,15 @@ internal class ContainerEditorStateV2(
     }
     var wrapper by mutableStateOf(editing?.dxWrapper ?: Container.DEFAULT_DXWRAPPER)
     var wrapperConfig by mutableStateOf(
-        PrismFrameRatePolicy.withDxWrapperFramerate(
-            editing?.dxWrapperConfig ?: defaultNewContainerDxWrapperConfig(
-                Container.DEFAULT_DXWRAPPERCONFIG,
-                Container.DEFAULT_FRAME_RATE
-            ),
-            initialUnifiedFrameRate
+        com.winlator.cmod.core.PrismRetiredComponents.sanitizeDxWrapperConfig(
+            context,
+            PrismFrameRatePolicy.withDxWrapperFramerate(
+                editing?.dxWrapperConfig ?: defaultNewContainerDxWrapperConfig(
+                    Container.DEFAULT_DXWRAPPERCONFIG,
+                    Container.DEFAULT_FRAME_RATE
+                ),
+                initialUnifiedFrameRate
+            )
         )
     )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })

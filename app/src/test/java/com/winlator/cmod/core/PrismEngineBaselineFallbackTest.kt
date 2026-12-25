@@ -132,6 +132,21 @@ class PrismEngineBaselineFallbackTest {
     }
 
     @Test
+    fun engineBaselinesNeverExposeRecommendedComponentSwitch() {
+        val context = RuntimeEnvironment.getApplication()
+        PrismGamePresets.resetCatalogCacheForTest()
+        val baselines = PrismGamePresets.getEngineBaselines(context)
+        assertTrue(baselines.isNotEmpty())
+        for (baseline in baselines) {
+            val resolved = PrismGamePresets.resolveForSoc(baseline, SocTier.AUTO, context = context)
+            assertFalse(
+                "Engine baseline ${baseline.id} must stay non-destructive",
+                resolved.isRecommendedComponentSwitchAvailable()
+            )
+        }
+    }
+
+    @Test
     fun allNineEngineBaselinesLoadCleanlyAndResolveAcrossAllSocTiers() {
         val context = RuntimeEnvironment.getApplication()
         PrismGamePresets.resetCatalogCacheForTest()

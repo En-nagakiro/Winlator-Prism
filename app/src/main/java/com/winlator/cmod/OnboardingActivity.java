@@ -42,6 +42,7 @@ import com.winlator.cmod.ui.onboarding.OnboardingCallbacks;
 import com.winlator.cmod.ui.onboarding.OnboardingComponent;
 import com.winlator.cmod.ui.onboarding.OnboardingComposeController;
 import com.winlator.cmod.ui.onboarding.OnboardingComposeHost;
+import com.winlator.cmod.ui.toast.WinToast;
 import com.winlator.cmod.xenvironment.ImageFs;
 import com.winlator.cmod.xenvironment.ImageFsInstaller;
 
@@ -255,8 +256,8 @@ public class OnboardingActivity extends AppCompatActivity {
                 refreshBundledRuntimeState();
                 syncComposeCatalog();
                 if (!success) {
-                    Toast.makeText(OnboardingActivity.this,
-                            "WinZ core installation failed. Tap retry to try again.", Toast.LENGTH_LONG).show();
+                    WinToast.show(OnboardingActivity.this,
+                            "WinZ core installation failed. Tap retry to try again.", Toast.LENGTH_LONG);
                 }
             }
         });
@@ -289,7 +290,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 composeController.setInstallBusy(null, false);
                 refreshBundledRuntimeState();
                 syncComposeCatalog();
-                if (!installed) Toast.makeText(this, "Unable to install " + BUNDLED_RUNTIME_NAME + ".", Toast.LENGTH_LONG).show();
+                if (!installed) WinToast.show(this, "Unable to install " + BUNDLED_RUNTIME_NAME + ".", Toast.LENGTH_LONG);
             });
         });
     }
@@ -313,7 +314,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 installBusy = false;
                 composeController.setInstallBusy(null, false);
                 refreshBundledRuntimeState();
-                if (!removed) Toast.makeText(this, BUNDLED_RUNTIME_NAME + " could not be deleted.", Toast.LENGTH_LONG).show();
+                if (!removed) WinToast.show(this, BUNDLED_RUNTIME_NAME + " could not be deleted.", Toast.LENGTH_LONG);
             });
         });
     }
@@ -794,7 +795,7 @@ public class OnboardingActivity extends AppCompatActivity {
         installBusy = false;
         composeController.setInstallBusy(null, false);
         syncComposeCatalog();
-        if (error != null) Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+        if (error != null) WinToast.show(this, error, Toast.LENGTH_LONG);
     }
 
     private ContentProfile findInstalledProfile(String componentId) {
@@ -927,7 +928,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 composeController.setInstallBusy(null, false);
                 syncComposeCatalog();
                 if (installed == null || installed.isEmpty()) {
-                    Toast.makeText(this, "Unable to install " + driver.name + ".", Toast.LENGTH_LONG).show();
+                    WinToast.show(this, "Unable to install " + driver.name + ".", Toast.LENGTH_LONG);
                 }
             });
         });
@@ -1002,7 +1003,7 @@ public class OnboardingActivity extends AppCompatActivity {
             if (hasStoragePermission()) {
                 continuePermissionFlow();
             } else {
-                Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_storage_required), Toast.LENGTH_LONG).show();
+                WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_storage_required), Toast.LENGTH_LONG);
             }
         } else if (requestCode == REQUEST_BATTERY_OPTIMIZATION || requestCode == REQUEST_NOTIFICATION_SETTINGS) {
             refreshAccessStatus();
@@ -1072,7 +1073,7 @@ public class OnboardingActivity extends AppCompatActivity {
         }
         if (hasNotificationPermission()) {
             refreshAccessStatus();
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_already_granted), Toast.LENGTH_SHORT).show();
+            WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_already_granted), Toast.LENGTH_SHORT);
             return;
         }
         boolean askedBefore = preferences.getBoolean(PREF_ASKED_NOTIFICATIONS, false);
@@ -1097,7 +1098,7 @@ public class OnboardingActivity extends AppCompatActivity {
                     Uri.parse("package:" + getPackageName()));
             startActivityForResult(appSettings, REQUEST_NOTIFICATION_SETTINGS);
         } catch (Exception ignored) {
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();
+            WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG);
         }
     }
 
@@ -1105,7 +1106,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private void requestIgnoreBatteryOptimizations() {
         if (isIgnoringBatteryOptimizations()) {
             refreshAccessStatus();
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_granted), Toast.LENGTH_SHORT).show();
+            WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_granted), Toast.LENGTH_SHORT);
             return;
         }
         Uri packageUri = Uri.parse("package:" + getPackageName());
@@ -1121,7 +1122,7 @@ public class OnboardingActivity extends AppCompatActivity {
         }
         try {
             Intent appSettings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri);
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_settings_guide), Toast.LENGTH_LONG).show();
+            WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_settings_guide), Toast.LENGTH_LONG);
             startActivityForResult(appSettings, REQUEST_BATTERY_OPTIMIZATION);
             return;
         } catch (Exception ignored) {
@@ -1130,7 +1131,7 @@ public class OnboardingActivity extends AppCompatActivity {
             Intent batteryList = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
             startActivityForResult(batteryList, REQUEST_BATTERY_OPTIMIZATION);
         } catch (Exception ignored) {
-            Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_open_failed), Toast.LENGTH_SHORT).show();
+            WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_battery_open_failed), Toast.LENGTH_SHORT);
         }
     }
 
@@ -1156,7 +1157,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 try {
                     startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), REQUEST_ALL_FILES);
                 } catch (Exception ignored) {
-                    Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_storage_open_failed), Toast.LENGTH_LONG).show();
+                    WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_storage_open_failed), Toast.LENGTH_LONG);
                 }
             }
             return;
@@ -1188,16 +1189,16 @@ public class OnboardingActivity extends AppCompatActivity {
         refreshAccessStatus();
         if (requestCode == REQUEST_STORAGE) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) continuePermissionFlow();
-            else Toast.makeText(this, "Storage access is required to manage games.", Toast.LENGTH_LONG).show();
+            else WinToast.show(this, "Storage access is required to manage games.", Toast.LENGTH_LONG);
         } else if (requestCode == REQUEST_LEGACY_STORAGE) {
             continuePermissionFlow();
         } else if (requestCode == REQUEST_NOTIFICATIONS_ONLY) {
             if (!hasNotificationPermission()) {
-                Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();
+                WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG);
             }
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
             if (!hasNotificationPermission()) {
-                Toast.makeText(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG).show();
+                WinToast.show(this, com.winlator.cmod.ui.UiStrings.get(R.string.prism_onboarding_notif_denied_warn), Toast.LENGTH_LONG);
             }
             finishOnboarding();
         }
@@ -1232,8 +1233,8 @@ public class OnboardingActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         finishing = false;
                         if (isFinishing() || isDestroyed()) return;
-                        Toast.makeText(OnboardingActivity.this,
-                                "Install and select a Wine or Proton layer first.", Toast.LENGTH_LONG).show();
+                        WinToast.show(OnboardingActivity.this,
+                                "Install and select a Wine or Proton layer first.", Toast.LENGTH_LONG);
                     });
                     return;
                 }
@@ -1243,9 +1244,9 @@ public class OnboardingActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         finishing = false;
                         if (isFinishing() || isDestroyed()) return;
-                        Toast.makeText(OnboardingActivity.this,
+                        WinToast.show(OnboardingActivity.this,
                                 com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_the_selected_wine_proton_layer_is_no_longer_installed),
-                                Toast.LENGTH_LONG).show();
+                                Toast.LENGTH_LONG);
                     });
                     return;
                 }
@@ -1295,9 +1296,9 @@ public class OnboardingActivity extends AppCompatActivity {
                         if (isFinishing() || isDestroyed()) return;
                         if (created == null) {
                             finishing = false;
-                            Toast.makeText(OnboardingActivity.this,
+                            WinToast.show(OnboardingActivity.this,
                                     com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_unable_to_create_the_first_container),
-                                    Toast.LENGTH_LONG).show();
+                                    Toast.LENGTH_LONG);
                         } else {
                             enterMainApp();
                         }
@@ -1307,9 +1308,9 @@ public class OnboardingActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     finishing = false;
                     if (isFinishing() || isDestroyed()) return;
-                    Toast.makeText(OnboardingActivity.this,
+                    WinToast.show(OnboardingActivity.this,
                             com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_unable_to_prepare_the_first_container),
-                            Toast.LENGTH_LONG).show();
+                            Toast.LENGTH_LONG);
                 });
             }
         });

@@ -91,7 +91,7 @@ object PrismGameCompatEngine {
     )
 
     private val EXCLUDED_GRAPHICS_DLLS: Set<String> = setOf(
-        "d3d8", "d3d9", "d3d10", "d3d10core", "d3d11", "dxgi", "ddraw", "opengl32", "vulkan-1"
+        "d3d8", "d3d9", "d3d10", "d3d10_1", "d3d10core", "d3d11", "dxgi", "ddraw", "opengl32", "vulkan-1"
     )
 
     private val GALGAME_PATH_EXACT_TOKENS: Set<String> = setOf(

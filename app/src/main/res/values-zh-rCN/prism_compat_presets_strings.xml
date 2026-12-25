@@ -47,7 +47,7 @@
     <string name="prism_preset_match_banner">已匹配当前游戏</string>
     <string name="prism_preset_apply_btn">应用预设</string>
     <string name="prism_preset_applied_toast">已为《%1$s》套用「%2$s」预设（%3$s）</string>
-    <string name="prism_preset_safe_note">将套用兼容层类型、修复参数、运行库与推荐键位；不指定驱动和组件版本；分辨率、帧率与显存由本机策略自动计算；不改动路径与存档，重置可一键还原套用前配置。</string>
+    <string name="prism_preset_safe_note">将套用兼容层类型、修复参数、运行库与推荐键位；默认不指定驱动和组件版本；选中“切换推荐组件”标签后应用预设才会切换对应版本；分辨率、帧率与显存由本机策略自动计算；不改动路径与存档，重置可一键还原套用前配置。</string>
     <string name="prism_preset_empty">未找到匹配的游戏预设，可尝试搜索英文名或引擎类型</string>
     <string name="prism_preset_refresh_cd">从云端同步最新预设</string>
     <string name="prism_preset_refresh_ok">预设库已更新（共 %1$d 款游戏）</string>
@@ -79,6 +79,7 @@
     <string name="prism_preset_comp_optimal">已安装</string>
     <string name="prism_preset_comp_fallback">未安装（可下 %1$s）</string>
     <string name="prism_preset_quick_install_btn">下载组件并尝试（%1$s）</string>
+    <string name="prism_preset_switch_components_tag">切换推荐组件：%1$s</string>
     <string name="prism_preset_quick_installing">正在安装 %1$s（%2$d%%）…</string>
     <string name="prism_preset_quick_install_fetching">正在查询远程组件目录…</string>
     <string name="prism_preset_quick_install_ok">已安装 %1$s 并应用预设</string>

@@ -3,6 +3,7 @@ package com.winlator.cmod.core
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.Container
+import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.config.DxvkConfigParser
 import com.winlator.cmod.core.config.WineD3DConfigParser
 import com.winlator.cmod.inputcontrols.ControlsProfile
@@ -10,6 +11,7 @@ import com.winlator.cmod.session.GameSessionController
 import com.winlator.cmod.session.RuntimeAssetExtractor
 import com.winlator.cmod.session.SessionInputControlsBinder
 import com.winlator.cmod.widget.EnvVarsView
+import com.winlator.cmod.xenvironment.ImageFs
 import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +19,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -295,7 +300,7 @@ class PrismRuntimePlumbingTest {
         assertEquals("wined3d;cnc-ddraw;cnc-gdi-v1", RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("wined3d", cncCfg))
         assertEquals("wined3d;none", RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("wined3d", noneCfg))
         assertEquals(
-            "dxvk-2.3.1;vkd3d-None;cnc-ddraw;cnc-gdi-v1",
+            "dxvk-2.3.1;vkd3d-None;cnc-ddraw;cnc-gdi-v1;dxvk-frontend-v2",
             RuntimeAssetExtractor.resolveEffectiveDxWrapperCacheKey("dxvk", cncCfg)
         )
 
@@ -303,6 +308,52 @@ class PrismRuntimePlumbingTest {
         assertTrue(RuntimeAssetExtractor.shouldExportCncDdrawConfig("CNC-DDRAW"))
         assertFalse(RuntimeAssetExtractor.shouldExportCncDdrawConfig("none"))
         assertFalse(RuntimeAssetExtractor.shouldExportCncDdrawConfig("d7vk"))
+    }
+
+    @Test
+    fun dxvkExtractionRestoresLegacyFrontendDllsMissingFromModernPackages() {
+        val app = RuntimeEnvironment.getApplication()
+        val root = Files.createTempDirectory("dxvk-frontend-test").toFile()
+        try {
+            val imageFs = ImageFs.find(root)
+            val wineRoot = File(root, "opt/proton-11.0-7-arm64ec/lib/wine")
+            val system32Originals = File(wineRoot, "aarch64-windows").apply { mkdirs() }
+            val syswow64Originals = File(wineRoot, "i386-windows").apply { mkdirs() }
+            val prefixWindows = File(root, "${ImageFs.WINEPREFIX}/drive_c/windows")
+            val prefixSystem32 = File(prefixWindows, "system32").apply { mkdirs() }
+            val prefixSyswow64 = File(prefixWindows, "syswow64").apply { mkdirs() }
+            for (dll in listOf("d3d10.dll", "d3d10_1.dll")) {
+                File(system32Originals, dll).writeText("wine64-$dll")
+                File(syswow64Originals, dll).writeText("wine32-$dll")
+                File(prefixSystem32, dll).writeText("stale-dxvk-$dll")
+                File(prefixSyswow64, dll).writeText("stale-dxvk-$dll")
+            }
+
+            // Simulate a modern DXVK archive that only ships d3d10core/d3d11/dxgi and does not
+            // overwrite the legacy D3D10 front-end DLLs.
+            TarCompressorUtils.setAssetExtractInterceptor { _, _, _, _ -> true }
+            try {
+                val extractor = RuntimeAssetExtractor(app)
+                extractor.extractDXWrapperFiles(
+                    imageFs,
+                    ContentsManager(app),
+                    WineInfo("proton", "11.0", "7", "arm64ec", File(root, "opt/proton-11.0-7-arm64ec").path),
+                    null,
+                    EnvVars(),
+                    "dxvk-3.2.1-arm64ec;vkd3d-None;none"
+                )
+            } finally {
+                TarCompressorUtils.setAssetExtractInterceptor(null)
+            }
+
+            assertEquals("wine64-d3d10.dll", File(prefixSystem32, "d3d10.dll").readText())
+            assertEquals("wine64-d3d10_1.dll", File(prefixSystem32, "d3d10_1.dll").readText())
+            assertEquals("wine32-d3d10.dll", File(prefixSyswow64, "d3d10.dll").readText())
+            assertEquals("wine32-d3d10_1.dll", File(prefixSyswow64, "d3d10_1.dll").readText())
+        } finally {
+            TarCompressorUtils.setAssetExtractInterceptor(null)
+            root.deleteRecursively()
+        }
     }
 
     @Test

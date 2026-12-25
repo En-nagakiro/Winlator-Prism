@@ -47,7 +47,7 @@
     <string name="prism_preset_match_banner">Auto-Matched for This Game</string>
     <string name="prism_preset_apply_btn">Apply Preset</string>
     <string name="prism_preset_applied_toast">Applied "%2$s" preset to %1$s (%3$s)</string>
-    <string name="prism_preset_safe_note">Applies wrapper type, fixes, runtimes, and recommended controls; does not pin driver or component versions; resolution, FPS, and VRAM are chosen by device policy — keeps paths and saves untouched; reset restores previous settings.</string>
+    <string name="prism_preset_safe_note">Applies wrapper type, fixes, runtimes, and recommended controls; does not pin driver or component versions by default; applying the preset switches them only when the "Switch recommended components" tag is selected; resolution, FPS, and VRAM are chosen by device policy — keeps paths and saves untouched; reset restores previous settings.</string>
     <string name="prism_preset_empty">No matching game presets found</string>
     <string name="prism_preset_refresh_cd">Sync online preset catalog</string>
     <string name="prism_preset_refresh_ok">Preset catalog updated (%1$d games)</string>
@@ -79,6 +79,7 @@
     <string name="prism_preset_comp_optimal">Installed</string>
     <string name="prism_preset_comp_fallback">Not installed (get %1$s)</string>
     <string name="prism_preset_quick_install_btn">Download &amp; Try (%1$s)</string>
+    <string name="prism_preset_switch_components_tag">Switch recommended components: %1$s</string>
     <string name="prism_preset_quick_installing">Installing %1$s (%2$d%%)…</string>
     <string name="prism_preset_quick_install_fetching">Fetching remote catalog…</string>
     <string name="prism_preset_quick_install_ok">Installed %1$s and applied preset</string>

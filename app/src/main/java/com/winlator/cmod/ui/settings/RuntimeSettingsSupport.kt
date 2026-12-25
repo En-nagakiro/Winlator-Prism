@@ -66,6 +66,7 @@ import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
+import com.winlator.cmod.core.PrismRetiredComponents
 import com.winlator.cmod.core.ProtonPackageManager
 import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.core.WineRuntimeGuard
@@ -341,16 +342,33 @@ private fun buildSettingsCatalogFromManager(
         val allowed: (String) -> Boolean = { value ->
             !filterArm || arm64 || !value.contains("arm64ec", ignoreCase = true)
         }
-        val all = linkedSetOf<String>()
-        bundled.filter { it.isNotBlank() && allowed(it) }.forEach(all::add)
-        runCatching { manager.getProfiles(type) }.getOrNull().orEmpty()
-            .map { it.verName }.filter(allowed).forEach(all::add)
-        if (selected.isNotBlank()) all.add(selected)
-
+        val isRetired: (String) -> Boolean = { value ->
+            when (type) {
+                ContentProfile.ContentType.CONTENT_TYPE_DXVK -> PrismRetiredComponents.isRetiredDxvkVersion(value)
+                ContentProfile.ContentType.CONTENT_TYPE_VKD3D -> PrismRetiredComponents.isRetiredVkd3dVersion(value)
+                else -> false
+            }
+        }
         val installed = linkedSetOf<String>()
         bundled.filter { it.isNotBlank() && allowed(it) }.forEach(installed::add)
         runCatching { manager.getInstalledProfiles(type) }.getOrNull().orEmpty()
             .map { it.verName }.filter(allowed).forEach(installed::add)
+
+        val all = linkedSetOf<String>()
+        bundled.filter { it.isNotBlank() && allowed(it) }.forEach(all::add)
+        runCatching { manager.getProfiles(type) }.getOrNull().orEmpty().forEach { profile ->
+            val name = profile.verName
+            if (name.isNullOrBlank() || !allowed(name)) return@forEach
+            val retired = isRetired(name)
+            // Keep locally installed retired components visible, but never offer retired remote downloads.
+            if (retired && profile.remoteUrl != null) return@forEach
+            all.add(name)
+        }
+        if (selected.isNotBlank() && allowed(selected) &&
+            (!isRetired(selected) || installed.any { it.equals(selected, ignoreCase = true) })
+        ) {
+            all.add(selected)
+        }
         return VersionCatalog(orderSettingsVersions(type, all, installed), installed)
     }
 
@@ -459,6 +477,12 @@ internal fun SettingsCatalog.withSelectedValues(
 ): SettingsCatalog {
     fun ensureSelected(type: ContentProfile.ContentType, catalog: VersionCatalog, selected: String): VersionCatalog {
         if (selected.isBlank() || catalog.all.any { it.equals(selected, ignoreCase = true) }) return catalog
+        val retired = when (type) {
+            ContentProfile.ContentType.CONTENT_TYPE_DXVK -> PrismRetiredComponents.isRetiredDxvkVersion(selected)
+            ContentProfile.ContentType.CONTENT_TYPE_VKD3D -> PrismRetiredComponents.isRetiredVkd3dVersion(selected)
+            else -> false
+        }
+        if (retired && catalog.installed.none { it.equals(selected, ignoreCase = true) }) return catalog
         val merged = linkedSetOf<String>().apply {
             addAll(catalog.all)
             add(selected)
@@ -519,6 +543,12 @@ internal suspend fun installRuntimeComponent(
         try {
             syncRemoteContents(context, manager)
             val type = ContentProfile.ContentType.getTypeByName(typeName) ?: return@withContext null
+            if (type == ContentProfile.ContentType.CONTENT_TYPE_DXVK && PrismRetiredComponents.isRetiredDxvkVersion(version)) {
+                return@withContext null
+            }
+            if (type == ContentProfile.ContentType.CONTENT_TYPE_VKD3D && PrismRetiredComponents.isRetiredVkd3dVersion(version)) {
+                return@withContext null
+            }
             manager.getProfiles(type).orEmpty().firstOrNull {
                 it.verName == version && it.remoteUrl != null
             }

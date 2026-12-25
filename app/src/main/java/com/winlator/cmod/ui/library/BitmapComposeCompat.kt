@@ -87,7 +87,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -142,8 +144,7 @@ internal fun Bitmap.asImageBitmap(): ImageBitmap = this.composeAsImageBitmap()
 internal fun LibraryRoot(
     items: List<LibraryItem>,
     grid: Boolean,
-    query: String,
-    onQueryChanged: (String) -> Unit,
+    searchState: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
     cb: LibraryCallbacks,
     showAddGames: MutableState<Boolean>,
@@ -175,13 +176,28 @@ internal fun LibraryRoot(
             changeStores(if (steamFilterAvailable) 2 else 7)
         }
     }
-    val visible = remember(items, filter, query, storeMask) {
-        val source = filterLibraryStores(filterLibraryItems(items, filter), storeMask)
-        if (query.isBlank()) source else source.filter { it.name.contains(query, true) }
+    // Keep query-dependent state derived and read it only inside child composables so typing
+    // never recomposes the whole library screen or re-binds the persistent shell header.
+    val queryTextState = remember(searchState) {
+        derivedStateOf { searchState.fieldValue.value.text }
+    }
+    val visibleState = remember(items, filter, storeMask, queryTextState) {
+        derivedStateOf {
+            val source = filterLibraryStores(filterLibraryItems(items, filter), storeMask)
+            val q = queryTextState.value
+            if (q.isBlank()) source else source.filter { it.name.contains(q, true) }
+        }
     }
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
+    val landscapeStageState = remember(landscape, landscapeGrid, visibleState) {
+        derivedStateOf { landscape && !landscapeGrid && visibleState.value.isNotEmpty() }
+    }
+    val isLandscapeConsoleStage by landscapeStageState
+    val persistSelectedPath: (String) -> Unit = { path ->
+        storePrefs.edit().putString("selected_shortcut_path", path).apply()
+    }
 
     DisposableEffect(activity) {
         activity?.setBottomNavigationVisible(false)
@@ -257,28 +273,21 @@ internal fun LibraryRoot(
         }
     }
 
-    val isLandscapeConsoleStage = landscape && visible.isNotEmpty() && !landscapeGrid
     val effectiveGrid = if (landscape) landscapeGrid else grid
     val latestGrid by rememberUpdatedState(grid)
     val latestLandscape by rememberUpdatedState(landscape)
     val latestSearchExpanded by rememberUpdatedState(searchExpanded)
 
     val searchSubHeader: @Composable () -> Unit = {
-        AnimatedVisibility(
-            visible = searchExpanded || query.isNotBlank(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            LibraryInlineSearchBar(
-                query = query,
-                onArtwork = isLandscapeConsoleStage,
-                onQueryChanged = onQueryChanged,
-                onClose = {
-                    onQueryChanged("")
-                    searchExpanded = false
-                }
-            )
-        }
+        LibrarySearchSubHeader(
+            searchState = searchState,
+            searchExpanded = searchExpanded,
+            onArtwork = isLandscapeConsoleStage,
+            onClose = {
+                searchState.clear()
+                searchExpanded = false
+            }
+        )
     }
 
     val headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
@@ -288,7 +297,7 @@ internal fun LibraryRoot(
             onArtwork = isLandscapeConsoleStage,
             onClick = {
                 if (latestSearchExpanded) {
-                    onQueryChanged("")
+                    searchState.clear()
                     searchExpanded = false
                 } else {
                     searchExpanded = true
@@ -336,7 +345,7 @@ internal fun LibraryRoot(
         onArtwork = isLandscapeConsoleStage,
         subHeader = searchSubHeader,
         actions = headerActions,
-        slotKey = listOf(landscape, landscapeGrid, grid, searchExpanded, query, isLandscapeConsoleStage)
+        slotKey = listOf(landscape, landscapeGrid, grid, searchExpanded, isLandscapeConsoleStage)
     )
 
     val headerBlock: @Composable (Boolean) -> Unit = { onArtwork ->
@@ -354,184 +363,305 @@ internal fun LibraryRoot(
     }
 
     if (isLandscapeConsoleStage) {
-        val density = LocalDensity.current
-        val shellHeaderInsetDp = if (hostedByShell) {
-            with(density) { (activity?.prismShellController?.headerHeightPx?.intValue ?: 0).toDp() }
-        } else {
-            0.dp
-        }
-        var menu by remember { mutableStateOf<LibraryItem?>(null) }
-        LandscapePagerCore(
-            items = visible,
+        LibraryLandscapeStage(
+            visibleState = visibleState,
             selectedShortcutPath = selectedShortcutPath,
-            callbacks = cb,
-            header = {
-                if (hostedByShell) {
-                    Spacer(Modifier.height(shellHeaderInsetDp))
-                } else {
-                    headerBlock(true)
-                }
-                Box(Modifier.padding(horizontal = 20.dp)) {
-                    LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = true)
-                }
-            },
-            footerActions = { item ->
-                Surface(
-                    onClick = { menu = item },
-                    modifier = Modifier.size(42.dp),
-                    shape = CircleShape,
-                    color = Color(0xA6141416),
-                    contentColor = Color(0xFFF5F5F7),
-                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.MoreHoriz, uiStr(R.string.ui_more_options), modifier = Modifier.size(20.dp))
-                    }
+            cb = cb,
+            hostedByShell = hostedByShell,
+            headerBlock = headerBlock,
+            activity = activity,
+            filter = filter,
+            onFilterChange = { filterName = it.name },
+            storeMask = storeMask,
+            onStoreMaskChange = changeStores
+        )
+    } else {
+        LibraryPortraitStage(
+            visibleState = visibleState,
+            queryTextState = queryTextState,
+            hasAnyItems = items.isNotEmpty(),
+            landscape = landscape,
+            effectiveGrid = effectiveGrid,
+            headerBlock = headerBlock,
+            downloadBanner = downloadBanner,
+            activity = activity,
+            filter = filter,
+            onFilterChange = { filterName = it.name },
+            storeMask = storeMask,
+            onStoreMaskChange = changeStores,
+            selectedShortcutPath = selectedShortcutPath,
+            cb = cb,
+            persistSelectedPath = persistSelectedPath
+        )
+    }
+}
+
+@Composable
+private fun LibrarySearchSubHeader(
+    searchState: LibrarySearchState,
+    searchExpanded: Boolean,
+    onArtwork: Boolean,
+    onClose: () -> Unit
+) {
+    val queryText = searchState.fieldValue.value.text
+    AnimatedVisibility(
+        visible = searchExpanded || queryText.isNotBlank(),
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        LibraryInlineSearchBar(
+            searchState = searchState,
+            onArtwork = onArtwork,
+            onClose = onClose
+        )
+    }
+}
+
+@Composable
+private fun LibraryLandscapeStage(
+    visibleState: State<List<LibraryItem>>,
+    selectedShortcutPath: MutableState<String?>,
+    cb: LibraryCallbacks,
+    hostedByShell: Boolean,
+    headerBlock: @Composable (Boolean) -> Unit,
+    activity: MainActivity?,
+    filter: LibraryFilter,
+    onFilterChange: (LibraryFilter) -> Unit,
+    storeMask: Int,
+    onStoreMaskChange: (Int) -> Unit
+) {
+    val visible = visibleState.value
+    val density = LocalDensity.current
+    val shellHeaderInsetDp = if (hostedByShell) {
+        with(density) { (activity?.prismShellController?.headerHeightPx?.intValue ?: 0).toDp() }
+    } else {
+        0.dp
+    }
+    var menu by remember { mutableStateOf<LibraryItem?>(null) }
+    LandscapePagerCore(
+        items = visible,
+        selectedShortcutPath = selectedShortcutPath,
+        callbacks = cb,
+        header = {
+            if (hostedByShell) {
+                Spacer(Modifier.height(shellHeaderInsetDp))
+            } else {
+                headerBlock(true)
+            }
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                LibraryFilters(filter, onFilterChange, storeMask, onStoreMaskChange, onArtwork = true)
+            }
+        },
+        footerActions = { item ->
+            Surface(
+                onClick = { menu = item },
+                modifier = Modifier.size(42.dp),
+                shape = CircleShape,
+                color = Color(0xA6141416),
+                contentColor = Color(0xFFF5F5F7),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.MoreHoriz, uiStr(R.string.ui_more_options), modifier = Modifier.size(20.dp))
                 }
             }
+        }
+    )
+    var importTarget by remember { mutableStateOf<LibraryItem?>(null) }
+    menu?.let { target ->
+        LibraryItemMenuCompat(
+            item = target,
+            cb = cb,
+            onRequestImportConfig = { menu = null; importTarget = target },
+            close = { menu = null }
         )
-        var importTarget by remember { mutableStateOf<LibraryItem?>(null) }
-        menu?.let { target ->
-            LibraryItemMenuCompat(
-                item = target,
-                cb = cb,
-                onRequestImportConfig = { menu = null; importTarget = target },
-                close = { menu = null }
+    }
+    if (!com.winlator.cmod.BuildConfig.IS_LITE) {
+        importTarget?.let { target ->
+            com.winlator.cmod.ui.report.PrismConfigImportDialog(
+                targets = emptyList(),
+                initialTargetId = 0,
+                targetSubtitle = target.name,
+                onDismiss = { importTarget = null },
+                onApply = { _, payload ->
+                    importTarget = null
+                    cb.onImportConfigCode(target.shortcutPath, payload)
+                },
+                onOpenPresetCatalog = {
+                    importTarget = null
+                    cb.onAction(target.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
+                }
             )
         }
-        if (!com.winlator.cmod.BuildConfig.IS_LITE) {
-            importTarget?.let { target ->
-                com.winlator.cmod.ui.report.PrismConfigImportDialog(
-                    targets = emptyList(),
-                    initialTargetId = 0,
-                    targetSubtitle = target.name,
-                    onDismiss = { importTarget = null },
-                    onApply = { _, payload ->
-                        importTarget = null
-                        cb.onImportConfigCode(target.shortcutPath, payload)
-                    },
-                    onOpenPresetCatalog = {
-                        importTarget = null
-                        cb.onAction(target.shortcutPath, com.winlator.cmod.ui.report.PrismGamePresets.ACTION_OPEN_PRESETS)
+    }
+}
+
+@Composable
+private fun LibraryPortraitStage(
+    visibleState: State<List<LibraryItem>>,
+    queryTextState: State<String>,
+    hasAnyItems: Boolean,
+    landscape: Boolean,
+    effectiveGrid: Boolean,
+    headerBlock: @Composable (Boolean) -> Unit,
+    downloadBanner: (@Composable () -> Unit)?,
+    activity: MainActivity?,
+    filter: LibraryFilter,
+    onFilterChange: (LibraryFilter) -> Unit,
+    storeMask: Int,
+    onStoreMaskChange: (Int) -> Unit,
+    selectedShortcutPath: MutableState<String?>,
+    cb: LibraryCallbacks,
+    persistSelectedPath: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        headerBlock(false)
+        downloadBanner?.invoke()
+        LibraryPortraitVisibleContent(
+            visibleState = visibleState,
+            queryTextState = queryTextState,
+            hasAnyItems = hasAnyItems,
+            landscape = landscape,
+            effectiveGrid = effectiveGrid,
+            activity = activity,
+            filter = filter,
+            onFilterChange = onFilterChange,
+            storeMask = storeMask,
+            onStoreMaskChange = onStoreMaskChange,
+            selectedShortcutPath = selectedShortcutPath,
+            cb = cb,
+            persistSelectedPath = persistSelectedPath
+        )
+    }
+}
+
+@Composable
+private fun LibraryPortraitVisibleContent(
+    visibleState: State<List<LibraryItem>>,
+    queryTextState: State<String>,
+    hasAnyItems: Boolean,
+    landscape: Boolean,
+    effectiveGrid: Boolean,
+    activity: MainActivity?,
+    filter: LibraryFilter,
+    onFilterChange: (LibraryFilter) -> Unit,
+    storeMask: Int,
+    onStoreMaskChange: (Int) -> Unit,
+    selectedShortcutPath: MutableState<String?>,
+    cb: LibraryCallbacks,
+    persistSelectedPath: (String) -> Unit
+) {
+    val visible = visibleState.value
+    val queryText = queryTextState.value
+    if (visible.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            LibraryFilters(filter, onFilterChange, storeMask, onStoreMaskChange, onArtwork = false)
+            if (queryText.isNotBlank() || (filter != LibraryFilter.All && hasAnyItems)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (queryText.isNotBlank()) uiStr(R.string.ui_no_games_match_your_search) else uiStr(R.string.ui_no_games_in_this_section),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            } else {
+                PrismEmptyLibraryQuickStart(
+                    onScanLocal = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
+                    onOpenStores = {
+                        activity?.let { host ->
+                            val target = if (com.winlator.cmod.steam.SteamSettings.enabled(host)) {
+                                com.winlator.cmod.steam.SteamActivity::class.java
+                            } else {
+                                com.winlator.cmod.steam.StoreSettingsActivity::class.java
+                            }
+                            host.startActivity(Intent(host, target))
+                        }
                     }
                 )
             }
         }
         return
     }
+    val configuration = LocalConfiguration.current
+    val showPortraitCinemaStage = !landscape && queryText.isBlank()
+    val focusedIndex = remember(visible, selectedShortcutPath.value) {
+        visible.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
+            .takeIf { it >= 0 } ?: 0
+    }
+    val focusedItem = visible[focusedIndex.coerceIn(visible.indices)]
+    val selectHero: (LibraryItem) -> Unit = { chosen ->
+        selectedShortcutPath.value = chosen.shortcutPath
+        persistSelectedPath(chosen.shortcutPath)
+    }
+    val gridColumns = remember(configuration.screenWidthDp, effectiveGrid) {
+        com.winlator.cmod.ui.PrismEdgeLayout.libraryGridColumns(configuration.screenWidthDp, effectiveGrid)
+    }
+    val rows = remember(visible, gridColumns) {
+        if (gridColumns <= 1) emptyList() else visible.chunked(gridColumns)
+    }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        headerBlock(false)
-        downloadBanner?.invoke()
-        if (visible.isEmpty()) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = false)
-                if (query.isNotBlank() || (filter != LibraryFilter.All && items.isNotEmpty())) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            if (query.isNotBlank()) uiStr(R.string.ui_no_games_match_your_search) else uiStr(R.string.ui_no_games_in_this_section),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                } else {
-                    PrismEmptyLibraryQuickStart(
-                        onScanLocal = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
-                        onOpenStores = {
-                            activity?.let { host ->
-                                val target = if (com.winlator.cmod.steam.SteamSettings.enabled(host)) {
-                                    com.winlator.cmod.steam.SteamActivity::class.java
-                                } else {
-                                    com.winlator.cmod.steam.StoreSettingsActivity::class.java
-                                }
-                                host.startActivity(Intent(host, target))
-                            }
-                        }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp)
+    ) {
+        if (showPortraitCinemaStage) {
+            item(key = "portrait-hero-stage") {
+                PortraitHeroCinemaStage(
+                    item = focusedItem,
+                    cb = cb,
+                    screenHeightDp = configuration.screenHeightDp
+                )
+            }
+            if (visible.size > 1) {
+                item(key = "portrait-cover-dock") {
+                    PortraitOneHandCoverDock(
+                        items = visible,
+                        focusedIndex = focusedIndex,
+                        onSelect = selectHero,
+                        onOpenFocused = { cb.onOpen(it.shortcutPath) }
                     )
                 }
             }
+        }
+
+        item(key = "library-filters") {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                LibraryFilters(filter, onFilterChange, storeMask, onStoreMaskChange, onArtwork = false)
+            }
+        }
+
+        if (effectiveGrid) {
+            itemsIndexed(
+                items = rows,
+                key = { _, row -> "grid-row:" + row.joinToString("|") { it.id } }
+            ) { idx, rowItems ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (idx == 0) 2.dp else 11.dp
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        Box(Modifier.weight(1f)) {
+                            CoverArtworkCard(item, cb)
+                        }
+                    }
+                    repeat(gridColumns - rowItems.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
         } else {
-            val showPortraitCinemaStage = !landscape && query.isBlank()
-            val focusedIndex = remember(visible, selectedShortcutPath.value) {
-                visible.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
-                    .takeIf { it >= 0 } ?: 0
-            }
-            val focusedItem = visible[focusedIndex.coerceIn(visible.indices)]
-            val selectHero: (LibraryItem) -> Unit = { chosen ->
-                selectedShortcutPath.value = chosen.shortcutPath
-                storePrefs.edit().putString("selected_shortcut_path", chosen.shortcutPath).apply()
-            }
-            val gridColumns = remember(configuration.screenWidthDp, effectiveGrid) {
-                com.winlator.cmod.ui.PrismEdgeLayout.libraryGridColumns(configuration.screenWidthDp, effectiveGrid)
-            }
-            val rows = remember(visible, gridColumns) {
-                if (gridColumns <= 1) emptyList() else visible.chunked(gridColumns)
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp)
-            ) {
-                if (showPortraitCinemaStage) {
-                    item(key = "portrait-hero-stage") {
-                        PortraitHeroCinemaStage(
-                            item = focusedItem,
-                            cb = cb,
-                            screenHeightDp = configuration.screenHeightDp
-                        )
-                    }
-                    if (visible.size > 1) {
-                        item(key = "portrait-cover-dock") {
-                            PortraitOneHandCoverDock(
-                                items = visible,
-                                focusedIndex = focusedIndex,
-                                onSelect = selectHero,
-                                onOpenFocused = { cb.onOpen(it.shortcutPath) }
-                            )
-                        }
-                    }
-                }
-
-                item(key = "library-filters") {
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        LibraryFilters(filter, { filterName = it.name }, storeMask, changeStores, onArtwork = false)
-                    }
-                }
-
-                if (effectiveGrid) {
-                    itemsIndexed(
-                        items = rows,
-                        key = { _, row -> "grid-row:" + row.joinToString("|") { it.id } }
-                    ) { idx, rowItems ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = if (idx == 0) 2.dp else 11.dp
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(11.dp)
-                        ) {
-                            rowItems.forEach { item ->
-                                Box(Modifier.weight(1f)) {
-                                    CoverArtworkCard(item, cb)
-                                }
-                            }
-                            repeat(gridColumns - rowItems.size) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                } else {
-                    items(
-                        items = visible,
-                        key = { "compact:${it.id}" }
-                    ) { item ->
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 5.5.dp)) {
-                            CompactArtworkCard(item, cb)
-                        }
-                    }
+            items(
+                items = visible,
+                key = { "compact:${it.id}" }
+            ) { item ->
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 5.5.dp)) {
+                    CompactArtworkCard(item, cb)
                 }
             }
         }
@@ -1129,9 +1259,8 @@ private fun PrismEmptyLibraryQuickStart(
 
 @Composable
 private fun LibraryInlineSearchBar(
-    query: String,
+    searchState: LibrarySearchState,
     onArtwork: Boolean,
-    onQueryChanged: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val tokens = LocalPrismVisualTokens.current
@@ -1144,6 +1273,8 @@ private fun LibraryInlineSearchBar(
     }
     val ink = if (onArtwork) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
     val hint = if (onArtwork) Color(0xFFF5F5F7).copy(alpha = 0.56f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val fieldValue = searchState.fieldValue.value
+    val queryText = fieldValue.text
 
     Surface(
         modifier = Modifier
@@ -1161,25 +1292,24 @@ private fun LibraryInlineSearchBar(
             Icon(Icons.Outlined.Search, null, tint = hint, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(9.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    Text(
-                        uiStr(R.string.ui_search_games),
-                        color = hint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    uiStr(R.string.ui_search_games),
+                    color = hint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.alpha(if (queryText.isEmpty()) 1f else 0f)
+                )
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChanged,
+                    value = fieldValue,
+                    onValueChange = searchState::onValueChange,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
                     cursorBrush = SolidColor(if (onArtwork && tokens.isProTitanium) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.primary),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            if (query.isNotEmpty()) {
+            if (queryText.isNotEmpty()) {
                 IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
                     Icon(Icons.Outlined.Close, uiStr(R.string.ui_close), tint = hint, modifier = Modifier.size(16.dp))
                 }

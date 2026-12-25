@@ -11,6 +11,7 @@ import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DriverSpec
 import com.winlator.cmod.core.GpuFamily
 import com.winlator.cmod.core.PrismHardwareTuning
+import com.winlator.cmod.core.PrismRetiredComponents
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
@@ -120,12 +121,15 @@ object PrismComponentQuickInstaller {
                 } else {
                     PrismGamePresets.dxvkChainForPreset(resolved.preset).forEach { cand ->
                         val trimmed = cand.trim()
-                        if (trimmed.isNotEmpty() && (!block31 || !DXVK_31_SERIES_REGEX.containsMatchIn(trimmed))) {
+                        if (trimmed.isNotEmpty() &&
+                            !PrismRetiredComponents.isRetiredDxvkVersion(trimmed) &&
+                            (!block31 || !DXVK_31_SERIES_REGEX.containsMatchIn(trimmed))
+                        ) {
                             add(trimmed)
                         }
                     }
                 }
-            }.distinct()
+            }.distinct().filterNot { PrismRetiredComponents.isRetiredDxvkVersion(it) }
         } else {
             emptyList()
         }
@@ -136,11 +140,14 @@ object PrismComponentQuickInstaller {
                 add(vkd3dRes.missingDownloadHint.trim())
                 PrismGamePresets.vkd3dChainForPreset(resolved.preset).forEach { cand ->
                     val trimmed = cand.trim()
-                    if (trimmed.isNotEmpty() && !trimmed.equals("None", ignoreCase = true)) {
+                    if (trimmed.isNotEmpty() &&
+                        !trimmed.equals("None", ignoreCase = true) &&
+                        !PrismRetiredComponents.isRetiredVkd3dVersion(trimmed)
+                    ) {
                         add(trimmed)
                     }
                 }
-            }.distinct()
+            }.distinct().filterNot { PrismRetiredComponents.isRetiredVkd3dVersion(it) }
         } else {
             emptyList()
         }

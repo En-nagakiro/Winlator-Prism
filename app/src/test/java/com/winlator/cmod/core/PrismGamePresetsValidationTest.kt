@@ -4,6 +4,7 @@ import com.winlator.cmod.container.AudioDriverMigrationTest
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
+import com.winlator.cmod.core.PrismRetiredComponents
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.ui.report.ControlStyle
 import com.winlator.cmod.ui.report.DriverMode
@@ -302,8 +303,12 @@ class PrismGamePresetsValidationTest {
         assertTrue(sekiro.knownFrictionNote(true).isNotBlank())
         assertTrue(sekiro.knownFrictionNote(false).isNotBlank())
 
-        // DX12 titles: bundled VKD3D 3.2 + 12_1 + nodxr resolved by policy
-        for (dx12Id in listOf("elden_ring", "black_myth_wukong", "cyberpunk_2077", "resident_evil_village")) {
+        // DX12 titles: bundled VKD3D 3.2 + 12_1 + nodxr resolved by policy.
+        // RE Engine remakes (RE2/RE3/RE7/RE8) must use the DX12 + VKD3D path on Android.
+        for (dx12Id in listOf(
+            "elden_ring", "black_myth_wukong", "cyberpunk_2077",
+            "resident_evil_2", "resident_evil_3", "resident_evil_7", "resident_evil_village"
+        )) {
             val r = PrismGamePresets.resolveForSoc(byId.getValue(dx12Id), SocTier.SNAPDRAGON_TURNIP)
             assertEquals(GraphicsBackend.DXVK_VKD3D, r.preset.graphics)
             assertEquals("3.2", r.vkd3dVersion)
@@ -984,7 +989,7 @@ class PrismGamePresetsValidationTest {
                 setGraphicsDriver("freedreno")
                 setGraphicsDriverConfig("vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device")
                 setDXWrapper("dxvk")
-                setDXWrapperConfig("version=2.3.1-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=None,maxFrameLatency=0")
+                setDXWrapperConfig("version=2.4.1-arm64ec-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=None,maxFrameLatency=0")
                 setEmulator("FEXCore")
                 setAudioDriver("alsa-oboe")
             }
@@ -1017,7 +1022,7 @@ class PrismGamePresetsValidationTest {
                     "graphicsDriver=freedreno",
                     "graphicsDriverConfig=vulkanVersion=1.3;version=turnip27.0.0;maxDeviceMemory=4096;gpuName=Device",
                     "dxwrapper=dxvk",
-                    "dxwrapperConfig=version=2.3.1-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=None,maxFrameLatency=0",
+                    "dxwrapperConfig=version=2.4.1-arm64ec-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=None,maxFrameLatency=0",
                     "audioDriver=alsa-oboe",
                     "controlsProfile=102",
                     "envVars=TU_DEBUG=deck_emu MY_KEEP=1",
@@ -1034,7 +1039,7 @@ class PrismGamePresetsValidationTest {
                 forceOptimalDriver = false,
                 hardwareProfileOverride = hw830_16g,
                 installedDriversOverride = listOf("turnip27.0.0", "Mesa Turnip Driver v27.0.0 - Revision 3"),
-                installedDxvkOverride = listOf("2.3.1-gplasync", "dxvk-2.7.1-arm64ec-gplasync-fix-leegao"),
+                installedDxvkOverride = listOf("2.4.1-arm64ec-gplasync", "dxvk-2.7.1-arm64ec-gplasync-fix-leegao"),
                 installedVkd3dOverride = listOf("3.0.1-Gamesir")
             )
 
@@ -1045,7 +1050,7 @@ class PrismGamePresetsValidationTest {
             assertEquals("8192", gfx["maxDeviceMemory"])
             assertEquals("dxvk+vkd3d", reloaded.getExtra("dxwrapper"))
             val dxCfg = KeyValueSet(reloaded.getExtra("dxwrapperConfig"))
-            assertEquals("2.3.1-gplasync", dxCfg.get("version"))
+            assertEquals("2.4.1-arm64ec-gplasync", dxCfg.get("version"))
             assertEquals("1", dxCfg.get("async"))
             assertEquals("1", dxCfg.get("asyncCache"))
             assertEquals("None", dxCfg.get("vkd3dVersion"))
@@ -1072,7 +1077,7 @@ class PrismGamePresetsValidationTest {
             assertEquals("4096", restoredGfx["maxDeviceMemory"])
             assertEquals("dxvk", restored.getExtra("dxwrapper"))
             val restoredDx = KeyValueSet(restored.getExtra("dxwrapperConfig"))
-            assertEquals("2.3.1-gplasync", restoredDx.get("version"))
+            assertEquals("2.4.1-arm64ec-gplasync", restoredDx.get("version"))
             assertEquals("60", restoredDx.get("framerate"))
             assertEquals("60", restored.getExtra("nativeFpsLimit"))
             assertEquals("alsa-oboe", restored.getExtra("audioDriver"))
@@ -1267,6 +1272,146 @@ class PrismGamePresetsValidationTest {
         )
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version"))
         assertEquals("2.7.1-arm64ec-gplasync-fix-leegao", resolved.dxvkVersion)
+    }
+
+    @Test
+    fun retiredDxvk231VariantsAreRecognizedAndSanitizedUnlessLocallyInstalled() {
+        assertTrue(PrismRetiredComponents.isRetiredDxvkVersion("2.3.1"))
+        assertTrue(PrismRetiredComponents.isRetiredDxvkVersion("2.3.1-gplasync"))
+        assertTrue(PrismRetiredComponents.isRetiredDxvkVersion("2.3.1-arm64ec-gplasync"))
+        assertTrue(PrismRetiredComponents.isRetiredDxvkVersion("dxvk-2.3.1-gplasync.wcp"))
+        assertFalse(PrismRetiredComponents.isRetiredDxvkVersion("2.3.10-gplasync"))
+        assertFalse(PrismRetiredComponents.isRetiredDxvkVersion("2.4.1-arm64ec-gplasync"))
+        assertTrue(PrismRetiredComponents.isRetiredVkd3dVersion("2.14.1"))
+        assertTrue(PrismRetiredComponents.isRetiredVkd3dVersion("2.14.1-arm64ec"))
+        assertFalse(PrismRetiredComponents.isRetiredVkd3dVersion("3.2"))
+
+        // Without a locally installed copy, every retired variant migrates to the bundled fallback.
+        val sanitized = PrismRetiredComponents.sanitizeDxWrapperConfig(
+            null,
+            "version=2.3.1-gplasync,async=1,asyncCache=1,framerate=60,vkd3dVersion=2.14.1-arm64ec"
+        )
+        val cfg = KeyValueSet(sanitized)
+        assertEquals(DefaultVersion.DXVK, cfg.get("version"))
+        assertEquals("0", cfg.get("async"))
+        assertEquals("0", cfg.get("asyncCache"))
+        assertEquals("3.2", cfg.get("vkd3dVersion"))
+    }
+
+    @Test
+    fun installedRecommendedComponentTagDefaultsSelectedWhenShortcutAlreadyUsesRecommendedVersions() {
+        val dmc4se = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }.getValue("devil_may_cry_4_se")
+        val freqs = intArrayOf(2035200, 2035200, 2035200, 2803200, 2803200, 3187200, 3187200, 3187200)
+        val hw = PrismHardwareTuning.classifyHardware("Adreno (TM) 740", "Xiaomi", 12288L, freqs)
+        val installedDrivers = listOf("Turnip_v27.0.0-R4")
+        val (_, shortcut) = newTestShortcut("DMC4RecommendedApplied", "C:\\Games\\DMC4\\DevilMayCry4SpecialEdition.exe")
+        val recommended = PrismGamePresets.resolveForSoc(
+            preset = dmc4se,
+            requestedTier = SocTier.AUTO,
+            context = null,
+            hardwareProfileOverride = hw,
+            installedDriversOverride = installedDrivers,
+            installedDxvkOverride = emptyList()
+        )
+        assertFalse(recommended.isUsingRecommendedComponents(PrismGamePresets.readShortcutComponentVersions(shortcut)))
+
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = shortcut,
+            preset = dmc4se,
+            requestedTier = SocTier.AUTO,
+            forceOptimalDriver = true,
+            hardwareProfileOverride = hw,
+            installedDriversOverride = installedDrivers,
+            installedDxvkOverride = emptyList(),
+            installedDriverIdOverride = recommended.optimalDriverVersionOverride(),
+            installedDxvkVersionOverride = recommended.optimalDxvkVersionOverride(),
+            installedVkd3dVersionOverride = recommended.optimalVkd3dVersionOverride()
+        )
+        val current = PrismGamePresets.readShortcutComponentVersions(shortcut)
+        assertTrue(recommended.isUsingRecommendedComponents(current))
+        assertFalse(
+            recommended.isUsingRecommendedComponents(current.copy(dxvkVersion = "2.4.1-arm64ec-gplasync"))
+        )
+        assertFalse(
+            recommended.isUsingRecommendedComponents(current.copy(driverVersion = "Turnip_v26.3.0-R6"))
+        )
+    }
+
+    @Test
+    fun installedRecommendedComponentTagOnlySwitchesVersionsWhenExplicitlyApplied() {
+        val dmc4se = PrismGamePresets.BUILTIN_PRESETS.associateBy { it.id }.getValue("devil_may_cry_4_se")
+        val freqs = intArrayOf(2035200, 2035200, 2035200, 2803200, 2803200, 3187200, 3187200, 3187200)
+        val hw = PrismHardwareTuning.classifyHardware("Adreno (TM) 740", "Xiaomi", 12288L, freqs)
+        val installedDrivers = listOf("Turnip_v27.0.0-R4")
+
+        val (_, shortcut) = newTestShortcut(
+            name = "DMC4ComponentTag",
+            execPath = "C:\\Games\\DMC4\\DevilMayCry4SpecialEdition.exe",
+            extraLines = listOf(
+                "graphicsDriverConfig=vulkanVersion=1.3;version=Turnip_v26.3.0-R6;blacklistedExtensions=;maxDeviceMemory=4096;presentMode=fifo;gpuName=Device",
+                "dxwrapperConfig=version=2.7.1-arm64ec-gplasync-fix-leegao,framerate=60,async=1,asyncCache=1,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=Device,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
+            )
+        )
+
+        // Tag availability: all recommended components are installed; default apply keeps current versions.
+        val recommended = PrismGamePresets.resolveForSoc(
+            preset = dmc4se,
+            requestedTier = SocTier.AUTO,
+            context = null,
+            hardwareProfileOverride = hw,
+            installedDriversOverride = installedDrivers,
+            installedDxvkOverride = emptyList()
+        )
+        assertTrue(recommended.hasInstalledRecommendedComponents())
+        assertTrue(recommended.isRecommendedComponentSwitchAvailable())
+        val labels = recommended.recommendedComponentLabels("System Vulkan")
+        assertTrue(labels.any { it.contains("Turnip_v27.0.0-R4") })
+        assertTrue(labels.any { it.startsWith("DXVK ") })
+        assertEquals("Turnip_v27.0.0-R4", recommended.optimalDriverVersionOverride())
+        assertNotNull(recommended.optimalDxvkVersionOverride())
+        assertNull(recommended.optimalVkd3dVersionOverride())
+
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = shortcut,
+            preset = dmc4se,
+            requestedTier = SocTier.AUTO,
+            hardwareProfileOverride = hw,
+            installedDriversOverride = installedDrivers,
+            installedDxvkOverride = emptyList()
+        )
+        assertEquals(
+            "Turnip_v26.3.0-R6",
+            GraphicsDriverConfigParser.getVersion(shortcut.getExtra("graphicsDriverConfig"))
+        )
+        assertEquals(
+            "2.7.1-arm64ec-gplasync-fix-leegao",
+            KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version")
+        )
+
+        // Selecting the tag passes the optimal overrides explicitly and switches the versions.
+        PrismGamePresets.applyPresetToShortcut(
+            context = null,
+            shortcut = shortcut,
+            preset = dmc4se,
+            requestedTier = SocTier.AUTO,
+            forceOptimalDriver = true,
+            hardwareProfileOverride = hw,
+            installedDriversOverride = installedDrivers,
+            installedDxvkOverride = emptyList(),
+            installedDriverIdOverride = recommended.optimalDriverVersionOverride(),
+            installedDxvkVersionOverride = recommended.optimalDxvkVersionOverride(),
+            installedVkd3dVersionOverride = recommended.optimalVkd3dVersionOverride()
+        )
+        assertEquals(
+            "Turnip_v27.0.0-R4",
+            GraphicsDriverConfigParser.getVersion(shortcut.getExtra("graphicsDriverConfig"))
+        )
+        assertEquals(
+            recommended.optimalDxvkVersionOverride(),
+            KeyValueSet(shortcut.getExtra("dxwrapperConfig")).get("version")
+        )
     }
 
     @Test

@@ -49,6 +49,9 @@ public final class RuntimeAssetExtractor {
     public static final String CNC_DDRAW_DEFAULT_CONFIG_FILE = "C:\\windows\\syswow64\\ddraw.ini";
     public static final String CNC_DDRAW_GDI_CONFIG_FILE = "C:\\windows\\syswow64\\prism-cnc-ddraw-gdi.ini";
     private static final String CNC_DDRAW_CACHE_SIGNATURE = "cnc-gdi-v1";
+    private static final String DXVK_CACHE_SIGNATURE = "dxvk-frontend-v2";
+    /** D3D10 front-end DLLs shipped by legacy DXVK 1.x but dropped from DXVK 2.x/3.x packages. */
+    private static final String[] DXVK_LEGACY_FRONTEND_DLLS = {"d3d10.dll", "d3d10_1.dll"};
     private static final String CNC_DDRAW_GDI_CONFIG_CONTENT =
             "; Managed by Winlator Prism. Override CNC_DDRAW_CONFIG_FILE to use a custom config.\r\n" +
             "[ddraw]\r\n" +
@@ -307,6 +310,14 @@ public final class RuntimeAssetExtractor {
             String ddrawrapper = parts.length > 2 && !parts[2].isEmpty()
                     ? parts[2] : Container.DEFAULT_DDRAWRAPPER;
 
+            // Legacy DXVK 1.x packages ship d3d10.dll/d3d10_1.dll whose 32-bit import expects the
+            // decorated D3D10CoreCreateDevice@20 export. Modern DXVK only ships d3d10core.dll with the
+            // undecorated export, so leaving those stale front-end DLLs in the prefix crashes DX10.1
+            // games after downgrading to 1.x and switching back. Restore pristine Wine files first;
+            // DXVK 1.x archives still overwrite them with their matching versions below.
+            Log.d(DX_TAG, "Restoring original D3D10 front-end DLLs before applying DXVK");
+            restoreOriginalDllFiles(imageFs, wineInfo, DXVK_LEGACY_FRONTEND_DLLS);
+
             ContentProfile dxvkProfile = contentsManager.getProfileByEntryName(dxvkWrapper);
             if (dxvkProfile != null) {
                 Log.d(DX_TAG, "Applying user-defined DXVK content profile: " + dxvkWrapper);
@@ -409,7 +420,7 @@ public final class RuntimeAssetExtractor {
             if (dxvkVer == null || dxvkVer.isEmpty()) dxvkVer = DefaultVersion.DXVK;
             String vkd3dVer = dxwrapperConfig != null ? dxwrapperConfig.get("vkd3dVersion") : "";
             if (vkd3dVer == null || vkd3dVer.isEmpty()) vkd3dVer = DefaultVersion.VKD3D;
-            return "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawCache;
+            return "dxvk-" + dxvkVer + ";vkd3d-" + vkd3dVer + ";" + ddrawCache + ";" + DXVK_CACHE_SIGNATURE;
         }
         if (baseDxWrapper.contains("wined3d")) {
             return "wined3d;" + ddrawCache;

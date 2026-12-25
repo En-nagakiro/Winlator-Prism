@@ -44,7 +44,7 @@
     <string name="prism_preset_match_banner">Correspondência Automática para Este Jogo</string>
     <string name="prism_preset_apply_btn">Aplicar Predefinição</string>
     <string name="prism_preset_applied_toast">Predefinição "%2$s" aplicada em %1$s (%3$s)</string>
-    <string name="prism_preset_safe_note">Aplica o tipo de camada de compatibilidade, correções, runtimes e controles recomendados; não fixa versões de driver ou componentes; resolução, FPS e VRAM são definidos pela política do dispositivo — mantém caminhos e saves intactos; redefinir restaura as configurações anteriores.</string>
+    <string name="prism_preset_safe_note">Aplica o tipo de camada de compatibilidade, correções, runtimes e controles recomendados; por padrão não fixa versões de driver ou componentes; aplicar a predefinição só alterna essas versões quando a etiqueta "Alternar componentes recomendados" estiver selecionada; resolução, FPS e VRAM são definidos pela política do dispositivo — mantém caminhos e saves intactos; redefinir restaura as configurações anteriores.</string>
     <string name="prism_preset_empty">Nenhuma predefinição de jogo correspondente encontrada</string>
     <string name="prism_preset_refresh_cd">Sincronizar catálogo online de predefinições</string>
     <string name="prism_preset_refresh_ok">Catálogo de predefinições atualizado (%1$d jogos)</string>
@@ -76,6 +76,7 @@
     <string name="prism_preset_comp_optimal">Instalado</string>
     <string name="prism_preset_comp_fallback">Não instalado (baixar %1$s)</string>
     <string name="prism_preset_quick_install_btn">Baixar e testar (%1$s)</string>
+    <string name="prism_preset_switch_components_tag">Alternar componentes recomendados: %1$s</string>
     <string name="prism_preset_quick_installing">Instalando %1$s (%2$d%%)…</string>
     <string name="prism_preset_quick_install_fetching">Buscando catálogo remoto…</string>
     <string name="prism_preset_quick_install_ok">%1$s instalado e predefinição aplicada</string>

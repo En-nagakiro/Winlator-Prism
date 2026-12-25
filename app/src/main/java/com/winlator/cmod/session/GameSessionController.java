@@ -236,6 +236,7 @@ public final class GameSessionController {
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
             Shortcut.migrateRetiredBundledFexCore(shortcut, activity);
+            com.winlator.cmod.core.PrismRetiredComponents.sanitizeShortcutDxConfig(activity, shortcut);
             PrismGameCompatEngine.applyLaunchLocaleAutoDetection(shortcut);
             PrismGameCompatEngine.applyLaunchCncDdrawAutoDetection(shortcut);
             PrismGameCompatEngine.applyLaunchPresentModeMigration(shortcut);
@@ -545,13 +546,13 @@ public final class GameSessionController {
             String bundledFallback = null;
             if ("1.10.3-arm64ec-async".equals(selectedDXVK) || "1.11.1-sarek".equals(selectedDXVK)) {
                 bundledFallback = "1.10.3";
-            } else if ("2.3.1".equals(selectedDXVK) || "2.3.1-arm64ec-gplasync".equals(selectedDXVK)) {
-                // Bundled DXVK 2.3.1 was retired; keep user-installed copies but migrate
+            } else if (com.winlator.cmod.core.PrismRetiredComponents.isRetiredDxvkVersion(selectedDXVK)) {
+                // Bundled DXVK 2.3.1 variants were retired; keep user-installed copies but migrate
                 // legacy configs to the device-appropriate bundled fallback.
                 bundledFallback = DefaultVersion.DXVK;
             }
             if (bundledFallback != null
-                    && contentsManager.getProfileByEntryName("dxvk-" + selectedDXVK) == null) {
+                    && !com.winlator.cmod.core.PrismRetiredComponents.isDxvkInstalledLocally(activity, selectedDXVK)) {
                 Log.w(DX_TAG, "DXVK " + selectedDXVK + " is no longer bundled; using " + bundledFallback);
                 dxwrapperConfig.put("version", bundledFallback);
                 dxwrapperConfig.put("async", "0");
@@ -560,8 +561,8 @@ public final class GameSessionController {
 
             // Bundled VKD3D 2.14.1 was retired; keep user-installed copies, migrate legacy configs to 3.2.
             String selectedVKD3D = dxwrapperConfig.get("vkd3dVersion");
-            if (("2.14.1".equals(selectedVKD3D) || "2.14.1-arm64ec".equals(selectedVKD3D))
-                    && contentsManager.getProfileByEntryName("vkd3d-" + selectedVKD3D) == null) {
+            if (com.winlator.cmod.core.PrismRetiredComponents.isRetiredVkd3dVersion(selectedVKD3D)
+                    && !com.winlator.cmod.core.PrismRetiredComponents.isVkd3dInstalledLocally(activity, selectedVKD3D)) {
                 Log.w(DX_TAG, "VKD3D " + selectedVKD3D + " is no longer bundled; using 3.2");
                 dxwrapperConfig.put("vkd3dVersion", "3.2");
             }

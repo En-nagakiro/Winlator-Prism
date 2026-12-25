@@ -91,27 +91,22 @@ fun PrismConfigImportDialog(
                 val resolved = PrismGamePresets.applyPresetToContainerById(context, targetId, preset, socTier)
                 onApply(targetId, resolved.payload)
             },
-            onApplyWithOptimalDriver = { targetId, preset, socTier, freshResolved ->
+            onApplyWithOptimalComponents = { targetId, preset, socTier, freshResolved ->
                 showInlinePresetCatalog = false
-                val isWineD3d = freshResolved.payload.dxwrapper.equals("wined3d", ignoreCase = true)
                 val resolved = PrismGamePresets.applyPresetToContainerById(
                     context = context,
                     containerId = targetId,
                     preset = preset,
                     requestedTier = socTier,
                     forceOptimalDriver = true,
-                    installedDriverIdOverride = freshResolved.driverVersion.takeIf {
-                        freshResolved.driverResolution.isOptimalInstalled && it.isNotBlank()
-                    },
-                    installedDxvkVersionOverride = freshResolved.dxvkVersion.takeIf {
-                        !isWineD3d && freshResolved.dxvkResolution?.isOptimalInstalled == true && it.isNotBlank()
-                    },
-                    installedVkd3dVersionOverride = freshResolved.vkd3dVersion.takeIf {
-                        !isWineD3d && freshResolved.vkd3dResolution?.isOptimalInstalled == true &&
-                            it.isNotBlank() && !it.equals("None", ignoreCase = true)
-                    }
+                    installedDriverIdOverride = freshResolved.optimalDriverVersionOverride(),
+                    installedDxvkVersionOverride = freshResolved.optimalDxvkVersionOverride(),
+                    installedVkd3dVersionOverride = freshResolved.optimalVkd3dVersionOverride()
                 )
                 onApply(targetId, resolved.payload)
+            },
+            currentComponentVersions = { targetId ->
+                PrismGamePresets.readContainerComponentVersionsById(context, targetId)
             }
         )
         return

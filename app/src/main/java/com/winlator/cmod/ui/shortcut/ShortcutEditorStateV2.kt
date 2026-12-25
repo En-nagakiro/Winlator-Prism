@@ -115,9 +115,12 @@ internal class ShortcutEditorStateV2(val shortcut: Shortcut) {
     private val initialUnifiedFrameRate = PrismFrameRatePolicy.resolveEffectiveFpsLimit(container, shortcut)
     var wrapper by mutableStateOf(StringUtils.parseIdentifier(shortcut.getExtra("dxwrapper", container.getDXWrapper())))
     var wrapperConfig by mutableStateOf(
-        PrismFrameRatePolicy.withDxWrapperFramerate(
-            shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG },
-            initialUnifiedFrameRate
+        com.winlator.cmod.core.PrismRetiredComponents.sanitizeDxWrapperConfig(
+            container.manager.context,
+            PrismFrameRatePolicy.withDxWrapperFramerate(
+                shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()).ifBlank { Container.DEFAULT_DXWRAPPERCONFIG },
+                initialUnifiedFrameRate
+            )
         )
     )
     var dxvkVersion by mutableStateOf(readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK })

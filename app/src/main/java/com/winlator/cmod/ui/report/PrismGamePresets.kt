@@ -7,7 +7,6 @@ import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser
 import com.winlator.cmod.core.ComponentResolution
 import com.winlator.cmod.core.CpuAffinityProfile
@@ -22,6 +21,7 @@ import com.winlator.cmod.core.PrismCrashRecovery
 import com.winlator.cmod.core.PrismGameCompatEngine
 import com.winlator.cmod.core.PrismHardwareTuning
 import com.winlator.cmod.core.PrismPeInspector
+import com.winlator.cmod.core.PrismRetiredComponents
 import com.winlator.cmod.core.VramTier
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.inputcontrols.InputControlsManager
@@ -229,6 +229,13 @@ data class PrismGamePreset(
     }
 }
 
+data class PresetComponentVersions(
+    val dxwrapper: String = "",
+    val driverVersion: String = "",
+    val dxvkVersion: String = "",
+    val vkd3dVersion: String = ""
+)
+
 data class ResolvedPreset(
     val preset: PrismGamePreset,
     val effectiveSocTier: SocTier,
@@ -273,6 +280,54 @@ data class ResolvedPreset(
         !driverResolution.isOptimalInstalled ||
             (dxvkResolution?.let { !it.isOptimalInstalled } == true) ||
             (vkd3dResolution?.let { !it.isOptimalInstalled } == true)
+
+    fun hasInstalledRecommendedComponents(): Boolean =
+        driverResolution.isOptimalInstalled &&
+            (dxvkResolution?.isOptimalInstalled != false) &&
+            (vkd3dResolution?.isOptimalInstalled != false)
+
+    fun isRecommendedComponentSwitchAvailable(): Boolean =
+        !preset.isEngineBaseline && hasInstalledRecommendedComponents()
+
+    fun optimalDriverVersionOverride(): String? {
+        val v = driverVersion.trim()
+        return v.takeIf { driverResolution.isOptimalInstalled && it.isNotEmpty() }
+    }
+
+    fun optimalDxvkVersionOverride(): String? {
+        if (payload.dxwrapper.equals("wined3d", ignoreCase = true)) return null
+        val v = dxvkVersion.trim()
+        return v.takeIf { dxvkResolution?.isOptimalInstalled == true && it.isNotEmpty() }
+    }
+
+    fun optimalVkd3dVersionOverride(): String? {
+        if (payload.dxwrapper.equals("wined3d", ignoreCase = true)) return null
+        val v = vkd3dVersion.trim()
+        return v.takeIf {
+            vkd3dResolution?.isOptimalInstalled == true &&
+                it.isNotEmpty() &&
+                !it.equals("None", ignoreCase = true)
+        }
+    }
+
+    fun recommendedComponentLabels(systemDriverLabel: String): List<String> = buildList {
+        optimalDriverVersionOverride()?.let { v ->
+            add(if (v.equals(PrismHardwareTuning.SYSTEM_DRIVER, ignoreCase = true)) systemDriverLabel else v)
+        }
+        optimalDxvkVersionOverride()?.let { add("DXVK $it") }
+        optimalVkd3dVersionOverride()?.let { add("VKD3D $it") }
+    }
+
+    fun isUsingRecommendedComponents(current: PresetComponentVersions?): Boolean {
+        if (current == null || !isRecommendedComponentSwitchAvailable()) return false
+        val driver = optimalDriverVersionOverride() ?: return false
+        if (!current.driverVersion.equals(driver, ignoreCase = true)) return false
+        val dxvk = optimalDxvkVersionOverride()
+        if (dxvk != null && !current.dxvkVersion.equals(dxvk, ignoreCase = true)) return false
+        val vkd3d = optimalVkd3dVersionOverride()
+        if (vkd3d != null && !current.vkd3dVersion.equals(vkd3d, ignoreCase = true)) return false
+        return true
+    }
 
     fun dxSummaryLabel(): String {
         return when {
@@ -474,7 +529,7 @@ object PrismGamePresets {
     const val ASSET_CATALOG_PATH = "prism_catalog/prism_game_presets.json"
     const val DEFAULT_REMOTE_CATALOG_URL =
         "https://raw.githubusercontent.com/En-nagakiro/Winlator-Prism/prism-v6-presets/presets/prism_game_presets.json"
-    const val CACHE_FILENAME = "prism_v6_presets_cache_v2.json"
+    const val CACHE_FILENAME = "prism_v6_presets_cache_v3.json"
     const val SCHEMA_VERSION = 2
     private const val SAFE_DXWRAPPER_CONFIG_SEED =
         "version=3.2.1,framerate=0,async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3,gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1,OffscreenRenderingMode=fbo,renderer=gl"
@@ -1341,6 +1396,42 @@ object PrismGamePresets {
         val vkd3dVersion: String
     )
 
+    @JvmStatic
+    fun readShortcutComponentVersions(shortcut: Shortcut): PresetComponentVersions {
+        val captured = capturePresetComponentVersions(shortcut)
+        val wrapper = shortcut.getExtra("dxwrapper", shortcut.container?.dxWrapper ?: "")
+            .orEmpty()
+            .trim()
+        return PresetComponentVersions(
+            dxwrapper = wrapper,
+            driverVersion = captured.driverVersion,
+            dxvkVersion = captured.dxvkVersion,
+            vkd3dVersion = captured.vkd3dVersion
+        )
+    }
+
+    @JvmStatic
+    fun readContainerComponentVersions(container: Container): PresetComponentVersions {
+        val rawGfx = container.graphicsDriverConfig.orEmpty().ifBlank { SAFE_GFX_CONFIG_SEED }
+        val gfxMap = GraphicsDriverConfigParser.parseGraphicsDriverConfig(rawGfx)
+        val rawDx = container.dxWrapperConfig.orEmpty()
+        val dxCfg = KeyValueSet(if (rawDx.contains(",")) rawDx else SAFE_DXWRAPPER_CONFIG_SEED)
+        return PresetComponentVersions(
+            dxwrapper = container.dxWrapper.orEmpty().trim(),
+            driverVersion = gfxMap["version"].orEmpty().trim(),
+            dxvkVersion = dxCfg.get("version").trim(),
+            vkd3dVersion = dxCfg.get("vkd3dVersion").trim()
+        )
+    }
+
+    @JvmStatic
+    fun readContainerComponentVersionsById(context: Context, containerId: Int): PresetComponentVersions? {
+        if (containerId <= 0) return null
+        return runCatching {
+            ContainerManager(context.applicationContext).getContainerById(containerId)?.let(::readContainerComponentVersions)
+        }.getOrNull()
+    }
+
     private fun capturePresetComponentVersions(shortcut: Shortcut): PreservedPresetComponentVersions {
         val container = shortcut.container
         val rawGfx = shortcut.getExtra("graphicsDriverConfig", container?.graphicsDriverConfig ?: "")
@@ -1388,39 +1479,11 @@ object PrismGamePresets {
         shortcut.putExtra("dxwrapperConfig", dxCfg.toString())
     }
 
-    private fun isDxvkVersionInstalledLocally(context: Context?, version: String): Boolean {
-        if (context == null || version.isBlank()) return false
-        return runCatching {
-            val mgr = ContentsManager(context.applicationContext)
-            mgr.syncContents()
-            mgr.getProfileByEntryName("dxvk-$version") != null
-        }.getOrDefault(false)
-    }
+    private fun sanitizeRetiredDxvkVersion(context: Context?, version: String): String =
+        PrismRetiredComponents.sanitizeDxvkVersion(context, version)
 
-    private fun isVkd3dVersionInstalledLocally(context: Context?, version: String): Boolean {
-        if (context == null || version.isBlank()) return false
-        return runCatching {
-            val mgr = ContentsManager(context.applicationContext)
-            mgr.syncContents()
-            mgr.getProfileByEntryName("vkd3d-$version") != null
-        }.getOrDefault(false)
-    }
-
-    private fun sanitizeRetiredDxvkVersion(context: Context?, version: String): String {
-        val v = version.trim()
-        if (v.isEmpty()) return v
-        val retired = v == "2.3.1" || v == "2.3.1-arm64ec-gplasync"
-        if (!retired) return v
-        return if (isDxvkVersionInstalledLocally(context, v)) v else DefaultVersion.DXVK
-    }
-
-    private fun sanitizeRetiredVkd3dVersion(context: Context?, version: String): String {
-        val v = version.trim()
-        if (v.isEmpty()) return v
-        val retired = v == "2.14.1" || v == "2.14.1-arm64ec"
-        if (!retired) return v
-        return if (isVkd3dVersionInstalledLocally(context, v)) v else "3.2"
-    }
+    private fun sanitizeRetiredVkd3dVersion(context: Context?, version: String): String =
+        PrismRetiredComponents.sanitizeVkd3dVersion(context, version)
 
     private fun sanitizeDxWrapperRetiredVersions(context: Context?, dxCfg: KeyValueSet) {
         val currentDxvk = dxCfg.get("version").trim()

@@ -4891,14 +4891,16 @@
       ],
       "workload": "3d_standard",
       "engine": "unknown",
-      "graphics": "dxvk",
+      "graphics": "dxvk_vkd3d",
       "controlStyle": "gamepad",
       "recommendedControlsKey": "action_3d_minimal",
       "runtimePacks": [
         "vc_dx_pack",
         "dx11_audio_pack"
       ],
-      "summaryCn": "RE 引擎优化极佳，优先选 DX11 分支版本（dx11_non-rt），在手机端帧率与画质更均衡。"
+      "summaryCn": "RE 引擎需走 DX12（VKD3D）路径；实测 DX11 分支无法进入，建议关闭光追并开启 FSR。",
+      "knownIssuesCn": "实测仅 DX12 + VKD3D 可进入游戏；首次编译着色器可能短暂卡顿。",
+      "knownIssuesEn": "Tested: only the DX12 + VKD3D path enters the game; expect a brief shader-compilation hitch on first launch."
     },
     {
       "id": "devil_may_cry_5",
@@ -5228,14 +5230,14 @@
       ],
       "workload": "3d_standard",
       "engine": "unknown",
-      "graphics": "dxvk",
+      "graphics": "dxvk_vkd3d",
       "controlStyle": "gamepad",
       "recommendedControlsKey": "action_3d_minimal",
       "runtimePacks": [
         "vc_dx_pack",
         "dx11_audio_pack"
       ],
-      "summaryCn": "RE 引擎无 Denuvo，建议在 Steam 测试版切 dx11_non-rt（DX11 非光追分支）。"
+      "summaryCn": "RE 引擎建议走 DX12（VKD3D）路径；与 2 代重制版同引擎，关闭光追并开启 FSR 更稳。"
     },
     {
       "id": "resident_evil_7",
@@ -5262,16 +5264,16 @@
       ],
       "workload": "3d_standard",
       "engine": "unknown",
-      "graphics": "dxvk",
+      "graphics": "dxvk_vkd3d",
       "controlStyle": "gamepad",
       "recommendedControlsKey": "action_3d_minimal",
       "runtimePacks": [
         "vc_dx_pack",
         "dx11_audio_pack"
       ],
-      "summaryCn": "官方已移除 Denuvo；推荐切换 Steam dx11_non-rt 分支运行，阴影缓存设为关闭可减少室内闪烁。",
-      "knownIssuesCn": "Steam 默认分支已升级为 DX12 光追版，走本 DX11 预设须在 Steam 测试版切至 dx11_non-rt 分支。",
-      "knownIssuesEn": "Default Steam branch uses DX12 RT; opt into the dx11_non-rt beta branch on Steam for this DX11 preset."
+      "summaryCn": "官方已移除 Denuvo；RE 引擎建议走 DX12（VKD3D）路径，阴影缓存设为关闭可减少室内闪烁。",
+      "knownIssuesCn": "Android 上建议使用 DX12 + VKD3D 路径；阴影缓存关闭可减少室内闪烁。",
+      "knownIssuesEn": "Use the DX12 + VKD3D path on Android; disabling shadow cache reduces indoor flicker."
     },
     {
       "id": "devil_may_cry_4_se",

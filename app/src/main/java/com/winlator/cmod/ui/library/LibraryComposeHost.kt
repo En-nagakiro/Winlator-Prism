@@ -35,6 +35,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.ui.LibraryToolbarActions
 import com.winlator.cmod.ui.applyAppFullscreen
@@ -74,11 +76,36 @@ interface LibraryCallbacks {
     fun onImportConfigCode(shortcutPath: String, payload: com.winlator.cmod.ui.report.PrismConfigPayload) {}
 }
 
+@Stable
+class LibrarySearchState {
+    val fieldValue = mutableStateOf(TextFieldValue(""))
+
+    val text: String
+        get() = fieldValue.value.text
+
+    fun onValueChange(value: TextFieldValue) {
+        fieldValue.value = value
+    }
+
+    fun setQuery(value: String?) {
+        val normalized = value?.trim().orEmpty()
+        val current = fieldValue.value
+        if (current.text == normalized) return
+        fieldValue.value = TextFieldValue(normalized, selection = TextRange(normalized.length))
+    }
+
+    fun clear() {
+        val current = fieldValue.value
+        if (current.text.isEmpty() && current.composition == null && current.selection == TextRange(0)) return
+        fieldValue.value = TextFieldValue("")
+    }
+}
+
 class LibraryComposeController internal constructor(
     private val context: Context,
     private val items: MutableState<List<LibraryItem>>,
     private val grid: MutableState<Boolean>,
-    private val query: MutableState<String>,
+    private val searchState: LibrarySearchState,
     private val selectedShortcutPath: MutableState<String?>,
     private val showAddGames: MutableState<Boolean>
 ) {
@@ -104,7 +131,7 @@ class LibraryComposeController internal constructor(
 
     fun showAddGamesChooser() { showAddGames.value = true }
     fun setGridView(value: Boolean) { grid.value = value }
-    fun setSearchQuery(value: String?) { query.value = value?.trim().orEmpty() }
+    fun setSearchQuery(value: String?) { searchState.setQuery(value) }
 
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
@@ -144,7 +171,7 @@ object LibraryComposeHost {
 
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
-        val query = mutableStateOf("")
+        val searchState = LibrarySearchState()
         val showAddGames = mutableStateOf(false)
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
@@ -154,7 +181,7 @@ object LibraryComposeHost {
             context.applicationContext,
             items,
             grid,
-            query,
+            searchState,
             selectedShortcutPath,
             showAddGames
         )
@@ -246,8 +273,7 @@ object LibraryComposeHost {
                             LibraryRootWithoutEmptyDescription(
                                 items = merged,
                                 grid = grid.value,
-                                query = query.value,
-                                onQueryChanged = { query.value = it },
+                                searchState = searchState,
                                 selectedShortcutPath = selectedShortcutPath,
                                 callbacks = combined,
                                 showAddGames = showAddGames,
