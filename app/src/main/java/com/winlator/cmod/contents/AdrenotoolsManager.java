@@ -15,6 +15,7 @@ import com.winlator.cmod.core.DownloadProgressDialog;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.core.PathSafety;
 import com.winlator.cmod.core.config.GraphicsDriverConfigParser;
 import com.winlator.cmod.core.OnExtractFileListener;
 import com.winlator.cmod.core.TarCompressorUtils;
@@ -46,23 +47,36 @@ public class AdrenotoolsManager {
     public String getAssetPath(String adrenotoolsDriverId) {
         return "graphics_driver/adrenotools-" + adrenotoolsDriverId + ".tzst";
     }
-        
+
+    private File resolveDriverDir(String adrenoToolsDriverId) {
+        try {
+            return PathSafety.resolveChild(adrenotoolsContentDir, adrenoToolsDriverId);
+        } catch (IOException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     public String getLibraryName(String adrenoToolsDriverId) {
+        File driverPath = resolveDriverDir(adrenoToolsDriverId);
+        if (driverPath == null) return "";
         String libraryName = "";
-        File driverPath = new File(adrenotoolsContentDir, adrenoToolsDriverId);
         try {
             File metaProfile = new File(driverPath, "meta.json");
             JSONObject jsonObject = new JSONObject(FileUtils.readString(metaProfile));
             libraryName = jsonObject.getString("libraryName");
+            if (!PathSafety.isSafeSegment(libraryName)) return "";
+            PathSafety.resolveChild(driverPath, libraryName);
         }
-        catch (JSONException e) {
+        catch (JSONException | IOException e) {
+            return "";
         }
         return libraryName;
     }
     
     public String getDriverName(String adrenoToolsDriverId) {
+        File driverPath = resolveDriverDir(adrenoToolsDriverId);
+        if (driverPath == null) return "";
         String driverName = "";
-        File driverPath = new File(adrenotoolsContentDir, adrenoToolsDriverId);
         try {
             File metaProfile = new File(driverPath, "meta.json");
             JSONObject jsonObject = new JSONObject(FileUtils.readString(metaProfile));
@@ -74,8 +88,9 @@ public class AdrenotoolsManager {
     }
 
     public String getDriverVersion(String adrenoToolsDriverId) {
+        File driverPath = resolveDriverDir(adrenoToolsDriverId);
+        if (driverPath == null) return "";
         String driverVersion = "";
-        File driverPath = new File(adrenotoolsContentDir, adrenoToolsDriverId);
         try {
             File metaProfile = new File(driverPath, "meta.json");
             JSONObject jsonObject = new JSONObject(FileUtils.readString(metaProfile));
@@ -87,17 +102,24 @@ public class AdrenotoolsManager {
     }
 
     public String getDriverPath(String adrenotoolsDriverId) {
-        return adrenotoolsContentDir.getAbsolutePath() + "/" + adrenotoolsDriverId + "/";
+        File driverPath = resolveDriverDir(adrenotoolsDriverId);
+        return driverPath == null ? "" : driverPath.getAbsolutePath() + File.separator;
     }
 
     /** Resolve an installed library, extracting the bundled copy if its cache was removed. */
     public String ensureDriverLibrary(String id) {
-        if (id == null || id.isEmpty() || "System".equalsIgnoreCase(id)) return "";
+        if (id == null || id.isEmpty() || "System".equalsIgnoreCase(id) || !PathSafety.isSafeSegment(id)) return "";
         synchronized (AdrenotoolsManager.class) {
-            File directory = new File(adrenotoolsContentDir, id);
+            File directory = resolveDriverDir(id);
+            if (directory == null) return "";
             if (!directory.isDirectory() && isFromResources(id)) extractDriverFromResources(id);
             String library = getLibraryName(id);
-            return !library.isEmpty() && new File(directory, library).isFile() ? library : "";
+            if (library.isEmpty()) return "";
+            try {
+                return PathSafety.resolveChild(directory, library).isFile() ? library : "";
+            } catch (IOException e) {
+                return "";
+            }
         }
     }
 
@@ -126,7 +148,8 @@ public class AdrenotoolsManager {
     
     public void removeDriver(String adrenoToolsDriverId) {
         Log.d("AdrenotoolsManager", "Removing driver " + adrenoToolsDriverId);
-        File driverPath = new File(adrenotoolsContentDir, adrenoToolsDriverId);
+        File driverPath = resolveDriverDir(adrenoToolsDriverId);
+        if (driverPath == null) return;
         synchronized (AdrenotoolsManager.class) {
             // Bundled drivers can be restored on demand. Removing their cached
             // files does not change the user's driver selections.
@@ -168,6 +191,7 @@ public class AdrenotoolsManager {
     }
     
     public boolean isFromResources(String adrenotoolsDriverId) {
+        if (!PathSafety.isSafeSegment(adrenotoolsDriverId)) return false;
         String driver = "graphics_driver/adrenotools-" + adrenotoolsDriverId + ".tzst";
         AssetManager am = mContext.getResources().getAssets();
         InputStream is = null;
@@ -188,7 +212,12 @@ public class AdrenotoolsManager {
         String src = "graphics_driver/adrenotools-" + adrenotoolsDriverId + ".tzst";
         boolean hasExtracted;
 
-        File dst = new File(adrenotoolsContentDir, adrenotoolsDriverId);
+        File dst;
+        try {
+            dst = PathSafety.resolveChild(adrenotoolsContentDir, adrenotoolsDriverId);
+        } catch (IOException e) {
+            return false;
+        }
         if (dst.exists())
             return true;
 
@@ -206,7 +235,12 @@ public class AdrenotoolsManager {
         String src = "graphics_driver/adrenotools-" + adrenotoolsDriverId + ".tzst";
         boolean hasExtracted;
 
-        File dst = new File(adrenotoolsContentDir, adrenotoolsDriverId);
+        File dst;
+        try {
+            dst = PathSafety.resolveChild(adrenotoolsContentDir, adrenotoolsDriverId);
+        } catch (IOException e) {
+            return false;
+        }
         if (dst.exists())
             return true;
 
@@ -294,18 +328,20 @@ public class AdrenotoolsManager {
                 throw new IOException("Freedreno OpenGL packages must be imported through Components");
             String name = metadata.optString("name", "").trim();
             String libName = metadata.optString("libraryName", "").trim();
-            if (name.isEmpty() || libName.isEmpty() || name.equals(".")
-                    || name.equals("..") || name.indexOf('/') >= 0
-                    || name.indexOf('\\') >= 0 || name.indexOf('\u0000') >= 0) {
+            if (!PathSafety.isSafeSegment(name) || !PathSafety.isSafeSegment(libName)) {
                 throw new IOException("Invalid AdrenoTools metadata");
             }
-            File library = new File(base, libName).getCanonicalFile();
-            if (!library.getPath().startsWith(base.getCanonicalPath() + File.separator)
-                    || !library.isFile()) {
+            File library;
+            try {
+                library = PathSafety.resolveChild(base, libName);
+            } catch (IOException e) {
+                throw new IOException("Driver library is missing or outside the package", e);
+            }
+            if (!library.isFile()) {
                 throw new IOException("Driver library is missing or outside the package");
             }
 
-            File destination = new File(adrenotoolsContentDir, name);
+            File destination = PathSafety.resolveChild(adrenotoolsContentDir, name);
             if (destination.exists()) {
                 String existingLib = getLibraryName(name);
                 if (new File(destination, "meta.json").isFile()

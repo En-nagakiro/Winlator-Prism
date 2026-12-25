@@ -8,6 +8,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import com.winlator.cmod.core.FileUtils;
+import com.winlator.cmod.core.PathSafety;
 import com.winlator.cmod.core.TarCompressorUtils;
 
 import org.json.JSONArray;
@@ -15,6 +16,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -493,7 +495,13 @@ public class ContentsManager {
     }
 
     public void finishInstallContent(ContentProfile profile, OnInstallFinishedCallback callback) {
-        File installPath = getInstallDir(context, profile);
+        File installPath;
+        try {
+            installPath = getInstallDir(context, profile);
+        } catch (IllegalArgumentException e) {
+            callback.onFailed(InstallFailedReason.ERROR_UNTRUSTPROFILE, e);
+            return;
+        }
         File tmpPath = getTmpDir(context);
 
         if (installPath.exists()) {
@@ -526,6 +534,7 @@ public class ContentsManager {
             JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
             String typeName = profileJSONObject.getString(ContentProfile.MARK_TYPE);
             String verName = profileJSONObject.getString(ContentProfile.MARK_VERSION_NAME);
+            if (!PathSafety.isSafeSegment(verName)) return null;
             int verCode = profileJSONObject.getInt(ContentProfile.MARK_VERSION_CODE);
             String desc = profileJSONObject.getString(ContentProfile.MARK_DESC);
             JSONArray fileJSONArray = profileJSONObject.getJSONArray(ContentProfile.MARK_FILE_LIST);
@@ -544,6 +553,7 @@ public class ContentsManager {
                 profile.winePrefixPack = wineJSONObject.getString(ContentProfile.MARK_WINE_PREFIX_PACK);
             }
             profile.type = ContentProfile.ContentType.getTypeByName(typeName);
+            if (profile.type == null) return null;
             profile.verName = verName;
             profile.verCode = verCode;
             profile.desc = desc;
@@ -568,7 +578,14 @@ public class ContentsManager {
     }
 
     public static File getInstallDir(Context context, ContentProfile profile) {
-        return new File(getContentTypeDir(context, profile.type), profile.verName + "-" + profile.verCode);
+        if (profile == null || profile.type == null || !PathSafety.isSafeSegment(profile.verName)) {
+            throw new IllegalArgumentException("Unsafe content profile directory");
+        }
+        try {
+            return PathSafety.resolveChild(getContentTypeDir(context, profile.type), profile.verName + "-" + profile.verCode);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Unsafe content profile directory", e);
+        }
     }
 
     public static File getContentDir(Context context) {

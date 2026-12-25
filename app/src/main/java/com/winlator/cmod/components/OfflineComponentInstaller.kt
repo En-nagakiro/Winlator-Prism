@@ -10,6 +10,7 @@ import com.winlator.cmod.components.offline.RegValue
 import com.winlator.cmod.components.offline.WineRegistryFile
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.components.ComponentDownloads as Downloader
+import com.winlator.cmod.core.PathSafety
 import com.winlator.cmod.core.TarCompressorUtils
 import com.winlator.cmod.core.unpack.Innoextract
 import com.winlator.cmod.core.unpack.SevenZip
@@ -213,10 +214,21 @@ object OfflineComponentInstaller {
         context: Context, wine: File, c: Component, work: File, archives: HashMap<String, File>,
         onProgress: (Float) -> Unit, onStage: (String) -> Unit,
     ): String? {
-        val stage = Stage(File(work, "stage-${c.name}").apply { OfflineTools.deleteTree(this); mkdirs() })
+        if (!PathSafety.isSafeSegment(c.name)) return "invalid component name"
+        val stageRoot = try {
+            PathSafety.resolveChild(work, "stage-${c.name}")
+        } catch (e: Exception) {
+            return "invalid component path"
+        }
+        val stage = Stage(stageRoot.apply { OfflineTools.deleteTree(this); mkdirs() })
         val tools = SevenZipTools(context)
         val engine = PackageInstaller(tools, ImageFs.USER)
-        val temp = File(work, "temp-${c.name}").apply { OfflineTools.deleteTree(this); mkdirs() }
+        val tempRoot = try {
+            PathSafety.resolveChild(work, "temp-${c.name}")
+        } catch (e: Exception) {
+            return "invalid component path"
+        }
+        val temp = tempRoot.apply { OfflineTools.deleteTree(this); mkdirs() }
         // Archives the catalog opened, by the name a later get_from_cab step calls them.
         val named = HashMap<String, File>()
         val cabs = HashMap<String, File>()

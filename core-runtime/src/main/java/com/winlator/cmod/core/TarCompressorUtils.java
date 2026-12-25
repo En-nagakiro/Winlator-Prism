@@ -175,7 +175,7 @@ public abstract class TarCompressorUtils {
             if (handled != null) return handled;
         }
         try {
-            return extract(type, context.getAssets().open(assetFile), destination, onExtractFileListener);
+            return extract(type, context.getAssets().open(assetFile), destination, onExtractFileListener, true);
         }
         catch (IOException e) {
             return false;
@@ -238,17 +238,40 @@ public abstract class TarCompressorUtils {
     }
 
     private static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener) {
+        return extract(type, source, destination, onExtractFileListener, false);
+    }
+
+    private static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener,
+                                   boolean allowAbsoluteSymlinkTargets) {
         if (source == null) return false;
+        File root;
+        try {
+            root = destination.getCanonicalFile();
+        } catch (IOException e) {
+            return false;
+        }
         try (InputStream inStream = getCompressorInputStream(type, source);
              ArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
             TarArchiveEntry entry;
             while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
                 if (!tar.canReadEntryData(entry)) continue;
-                File file = new File(destination, entry.getName());
+                File file;
+                try {
+                    file = PathSafety.resolveInside(root, entry.getName());
+                } catch (IOException e) {
+                    Log.w("TarCompressorUtils", "Rejected unsafe tar entry: " + entry.getName());
+                    return false;
+                }
 
                 if (onExtractFileListener != null) {
                     file = onExtractFileListener.onExtractFile(file, entry.getSize());
                     if (file == null) continue;
+                    try {
+                        file = PathSafety.requireInside(root, file);
+                    } catch (IOException e) {
+                        Log.w("TarCompressorUtils", "Rejected unsafe tar entry mapping: " + file);
+                        return false;
+                    }
                 }
 
                 if (entry.isDirectory()) {
@@ -260,6 +283,12 @@ public abstract class TarCompressorUtils {
                         return false;
                     }
                     if (entry.isSymbolicLink()) {
+                        try {
+                            PathSafety.resolveSymlinkTarget(root, file, entry.getLinkName(), allowAbsoluteSymlinkTargets);
+                        } catch (IOException e) {
+                            Log.w("TarCompressorUtils", "Rejected unsafe tar symlink: " + entry.getName());
+                            return false;
+                        }
                         FileUtils.symlink(entry.getLinkName(), file.getAbsolutePath());
                     }
                     else {
@@ -324,6 +353,12 @@ public abstract class TarCompressorUtils {
 
     public static boolean extractTar(File source, File destination, OnExtractFileListener onExtractFileListener) {
         if (source == null || !source.isFile()) return false;
+        File root;
+        try {
+            root = destination.getCanonicalFile();
+        } catch (IOException e) {
+            return false;
+        }
         try (InputStream inStream = new BufferedInputStream(new FileInputStream(source), StreamUtils.BUFFER_SIZE);
              TarArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
             TarArchiveEntry entry;
@@ -345,17 +380,35 @@ public abstract class TarCompressorUtils {
                 }
 
                 String adjustedName = entryName.replaceFirst("^" + topLevelDirectory, "");
-                File file = new File(destination, adjustedName);
+                File file;
+                try {
+                    file = PathSafety.resolveInside(root, adjustedName);
+                } catch (IOException e) {
+                    Log.w("RestoreOp", "Rejected unsafe tar entry: " + entryName);
+                    return false;
+                }
 
                 if (onExtractFileListener != null) {
                     file = onExtractFileListener.onExtractFile(file, entry.getSize());
                     if (file == null) continue;
+                    try {
+                        file = PathSafety.requireInside(root, file);
+                    } catch (IOException e) {
+                        Log.w("RestoreOp", "Rejected unsafe tar entry mapping: " + file);
+                        return false;
+                    }
                 }
 
                 if (entry.isDirectory()) {
                     if (!file.isDirectory()) file.mkdirs();
                 } else {
                     if (entry.isSymbolicLink()) {
+                        try {
+                            PathSafety.resolveSymlinkTarget(root, file, entry.getLinkName());
+                        } catch (IOException e) {
+                            Log.w("RestoreOp", "Rejected unsafe tar symlink: " + entryName);
+                            return false;
+                        }
                         FileUtils.symlink(entry.getLinkName(), file.getAbsolutePath());
                     } else {
                         try (BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {

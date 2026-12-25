@@ -80,26 +80,22 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
-        File source = new File(sourceDocumentId);
-        File sourceParent = new File(sourceParentDocumentId);
-        File targetParent = new File(targetParentDocumentId);
-
-        if (!sourceParent.exists())
-            throw new FileNotFoundException("Source parent is not found: " + sourceParentDocumentId);
-
-        if (!source.exists())
-            throw new FileNotFoundException("Source file not found: " + sourceDocumentId);
+        File source = getFileForDocId(sourceDocumentId);
+        File sourceParent = getFileForDocId(sourceParentDocumentId);
+        File targetParent = getFileForDocId(targetParentDocumentId);
 
         if (!Objects.equals(source.getParentFile(), sourceParent))
             throw new FileNotFoundException("Source has wrong parent: " + sourceDocumentId + " " + sourceParentDocumentId);
 
-        if (!targetParent.exists())
-            throw new FileNotFoundException("Target parent not found: " + targetParentDocumentId);
-
         if (!targetParent.isDirectory())
             throw new FileNotFoundException("Target parent is not directory: " + targetParentDocumentId);
 
-        File target = new File(targetParentDocumentId, source.getName());
+        File target;
+        try {
+            target = PathSafety.resolveChild(targetParent, source.getName());
+        } catch (IOException e) {
+            throw new FileNotFoundException("Invalid target: " + targetParentDocumentId);
+        }
         if (target.exists())
             throw new FileNotFoundException("Target already exists: " + target.getAbsolutePath());
 
@@ -111,11 +107,8 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public void removeDocument(String documentId, String parentDocumentId) throws FileNotFoundException {
-        File parent = new File(parentDocumentId);
-        File target = new File(documentId);
-
-        if (!parent.exists())
-            throw new FileNotFoundException("Parent does not exist: " + parentDocumentId);
+        File parent = getFileForDocId(parentDocumentId);
+        File target = resolveDocumentFile(documentId);
 
         if (!parent.isDirectory())
             throw new FileNotFoundException("Parent is not directory: " + parentDocumentId);
@@ -206,13 +199,21 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public String createDocument(String parentDocumentId, String mimeType, String displayName) throws FileNotFoundException {
-        if (displayName == null || displayName.isEmpty() || displayName.contains("/") || displayName.equals("..")) {
+        if (!PathSafety.isSafeSegment(displayName)) {
             throw new FileNotFoundException("Invalid display name: " + displayName);
         }
-        File newFile = new File(parentDocumentId, displayName);
+        File parent = getFileForDocId(parentDocumentId);
+        File newFile;
         int noConflictId = 2;
-        while (newFile.exists()) {
-            newFile = new File(parentDocumentId, displayName + " (" + noConflictId++ + ")");
+        String candidateName = displayName;
+        while (true) {
+            try {
+                newFile = PathSafety.resolveChild(parent, candidateName);
+            } catch (IOException e) {
+                throw new FileNotFoundException("Invalid display name: " + candidateName);
+            }
+            if (!newFile.exists()) break;
+            candidateName = displayName + " (" + noConflictId++ + ")";
         }
         try {
             boolean succeeded;
@@ -232,7 +233,7 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public void deleteDocument(String documentId) throws FileNotFoundException {
-        File file = new File(documentId);
+        File file = resolveDocumentFile(documentId);
         if (!file.exists() && !Files.isSymbolicLink(file.toPath())) {
             throw new FileNotFoundException(file.getAbsolutePath() + " not found");
         }
@@ -259,12 +260,7 @@ public class WinlatorFilesProvider extends DocumentsProvider {
         final int MAX_SEARCH_RESULTS = 50;
         while (!pending.isEmpty() && result.getCount() < MAX_SEARCH_RESULTS) {
             final File file = pending.removeFirst();
-            boolean isInsideHome;
-            try {
-                isInsideHome = file.getCanonicalPath().startsWith(BASE_DIR.getAbsolutePath());
-            } catch (IOException e) {
-                isInsideHome = true;
-            }
+            boolean isInsideHome = PathSafety.isInside(BASE_DIR, file);
             if (isInsideHome) {
                 if (file.isDirectory()) {
                     File[] children = file.listFiles();
@@ -282,15 +278,29 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public boolean isChildDocument(String parentDocumentId, String documentId) {
-        return documentId != null && parentDocumentId != null && documentId.startsWith(parentDocumentId);
+        try {
+            File parent = PathSafety.resolveDocId(BASE_DIR, parentDocumentId);
+            File child = PathSafety.resolveDocId(BASE_DIR, documentId);
+            return PathSafety.isInside(parent, child);
+        } catch (IOException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static String getDocIdForFile(File file) {
         return file.getAbsolutePath();
     }
 
-    private static File getFileForDocId(String docId) throws FileNotFoundException {
-        final File f = new File(docId);
+    private File resolveDocumentFile(String docId) throws FileNotFoundException {
+        try {
+            return PathSafety.resolveDocId(BASE_DIR, docId);
+        } catch (IOException | IllegalArgumentException e) {
+            throw new FileNotFoundException("Invalid document id: " + docId);
+        }
+    }
+
+    private File getFileForDocId(String docId) throws FileNotFoundException {
+        final File f = resolveDocumentFile(docId);
         if (!f.exists()) throw new FileNotFoundException(f.getAbsolutePath() + " not found");
         return f;
     }
@@ -312,17 +322,20 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
-        if (displayName == null || displayName.isEmpty() || displayName.contains("/") || displayName.equals("..")) {
+        if (!PathSafety.isSafeSegment(displayName)) {
             throw new FileNotFoundException("Invalid display name: " + displayName);
         }
-        File oldFile = new File(documentId);
-
-        if (!oldFile.exists()) {
+        File oldFile = getFileForDocId(documentId);
+        File parentDir = oldFile.getParentFile();
+        if (parentDir == null) {
             throw new FileNotFoundException("File not found: " + documentId);
         }
-
-        File parentDir = oldFile.getParentFile();
-        File newFile = new File(parentDir, displayName);
+        File newFile;
+        try {
+            newFile = PathSafety.resolveChild(parentDir, displayName);
+        } catch (IOException e) {
+            throw new FileNotFoundException("Invalid display name: " + displayName);
+        }
 
         if (oldFile.renameTo(newFile)) {
             return newFile.getAbsolutePath();
