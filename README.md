@@ -2,7 +2,7 @@
   <img src="logo.png" width="108" alt="Winlator Prism" />
 </p>
 
-<h1 align="center">Winlator Prism · Caustic (6.0)</h1>
+<h1 align="center">Winlator Prism · Caustic (6.0.1)</h1>
 
 <p align="center">
   <b>简体中文</b> | <a href="README_EN.md">English</a>
@@ -52,7 +52,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 
 ## 安装与使用
 
-1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 或 [CNB 国内镜像（免登录直链）](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases) 下载 `Winlator_Prism_6.0.0_Caustic.apk` 并安装（包名 `com.winlator.prism`）。
+1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 或 [CNB 国内镜像（免登录直链）](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases) 下载 `Winlator_Prism_6.0.1_Caustic.apk` 并安装（包名 `com.winlator.prism`）。
 2. 首次启动按引导完成 GPU 驱动自动探测、存储访问权限与前台保活/忽略电池优化授权，避免系统后台清理运行中的容器。
 3. 在「游戏库」点击右上角 `+` 添加本地 `.exe`，或通过 Steam / Epic Games（实验性）安装游戏。本地游戏建议放在纯英文目录中，减少路径编码错误。
 4. 遇到闪退、黑屏、无背景音乐或中文乱码时，可在游戏详情页使用「游戏预设」「运行库 / BGM」或局内侧边栏的「黑屏 / 兼容修复」。

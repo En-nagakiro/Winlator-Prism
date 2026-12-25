@@ -187,7 +187,7 @@ class PrismBatch2UiTest {
     @Test
     fun performanceReportDualThemePalettesAndV2MetadataRenderCleanly() {
         val context = RuntimeEnvironment.getApplication()
-        assertEquals("v6.0", PrismReportPosterRenderer.editionBadgeText())
+        assertEquals("v6.0.1", PrismReportPosterRenderer.editionBadgeText())
         assertTrue(PrismReportPosterRenderer.editionTitleText().contains("Winlator Prism"))
         assertTrue(PrismReportPosterRenderer.editionTitleText().contains("Caustic"))
 

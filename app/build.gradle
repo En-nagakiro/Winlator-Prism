@@ -284,8 +284,8 @@ android {
         // We’re preserving Winlator’s request to keep targetSdkVersion at 28
         targetSdkVersion 28
 
-        versionCode 73
-        versionName "6.0.0-caustic"
+        versionCode 74
+        versionName "6.0.1-caustic"
         buildConfigField "boolean", "IS_LITE", "false"
 
         // External native build from Winlator

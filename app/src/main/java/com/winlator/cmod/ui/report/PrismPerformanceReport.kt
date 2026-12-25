@@ -773,7 +773,7 @@ object PrismReportPosterRenderer {
     }
 
     @JvmStatic
-    fun editionBadgeText(): String = if (BuildConfig.IS_LITE) "LITE" else "v6.0"
+    fun editionBadgeText(): String = if (BuildConfig.IS_LITE) "LITE" else "v6.0.1"
 
     @JvmStatic
     fun editionTitleText(): String = if (BuildConfig.IS_LITE) "Winlator Prism · Caustic Lite" else "Winlator Prism · Caustic"
