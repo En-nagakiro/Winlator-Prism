@@ -12,6 +12,7 @@ import android.util.Log;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -44,15 +45,27 @@ public class WineRequestHandler {
         this.context = context.getApplicationContext();
     }
 
+    static ServerSocket createBoundServerSocket(int port) throws IOException {
+        ServerSocket ss = new ServerSocket();
+        try {
+            ss.setReuseAddress(true);
+            ss.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
+            return ss;
+        } catch (IOException e) {
+            try {
+                ss.close();
+            } catch (IOException ignored) {}
+            throw e;
+        }
+    }
+
     public synchronized void start() {
         if (running) return;
         running = true;
         executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "WineRequestHandler"));
         executor.execute(() -> {
             try {
-                ServerSocket ss = new ServerSocket();
-                ss.setReuseAddress(true);
-                ss.bind(new InetSocketAddress(PORT));
+                ServerSocket ss = createBoundServerSocket(PORT);
                 serverSocket = ss;
                 while (running && !ss.isClosed()) {
                     try (Socket socket = ss.accept();
@@ -105,13 +118,39 @@ public class WineRequestHandler {
         }
     }
 
+    static boolean isAllowedOpenUrl(String rawUrl) {
+        if (rawUrl == null) return false;
+        String url = rawUrl.trim();
+        if (url.isEmpty()) return false;
+        for (int i = 0; i < url.length(); i++) {
+            char c = url.charAt(i);
+            if (Character.isWhitespace(c) || Character.isISOControl(c)) return false;
+        }
+        try {
+            Uri uri = Uri.parse(url);
+            if (uri == null) return false;
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
+                return false;
+            }
+            String authority = uri.getAuthority();
+            return authority != null && !authority.trim().isEmpty();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void openURL(DataInputStream inputStream, DataOutputStream outputStream) throws IOException {
         int messageLength = inputStream.readInt();
         if (messageLength <= 0 || messageLength > MAX_PAYLOAD_BYTES) return;
         byte[] data = new byte[messageLength];
         inputStream.readFully(data);
         String url = new String(data, StandardCharsets.UTF_8).trim();
-        if (url.isEmpty()) return;
+        if (!isAllowedOpenUrl(url)) {
+            Log.w(TAG, "Rejected OPEN_URL with disallowed scheme or malformed URL");
+            return;
+        }
         Log.d(TAG, "Received OPEN_URL: " + url);
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
