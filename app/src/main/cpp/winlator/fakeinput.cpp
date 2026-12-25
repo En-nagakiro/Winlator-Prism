@@ -561,10 +561,10 @@ EXPORT int ioctl(int fd, int op, ...) {
         char bitmask[ABS_MAX / 8] = {0};
         bitmask[ABS_X / 8] |= (1 << (ABS_X % 8));
         bitmask[ABS_Y / 8] |= (1 << (ABS_Y % 8));
+        bitmask[ABS_Z / 8] |= (1 << (ABS_Z % 8));
         bitmask[ABS_RX / 8] |= (1 << (ABS_RX % 8));
         bitmask[ABS_RY / 8] |= (1 << (ABS_RY % 8));
-        bitmask[ABS_GAS / 8] |= (1 << (ABS_GAS % 8));
-        bitmask[ABS_BRAKE / 8] |= (1 << (ABS_BRAKE % 8));
+        bitmask[ABS_RZ / 8] |= (1 << (ABS_RZ % 8));
         bitmask[ABS_HAT0X / 8] |= (1 << (ABS_HAT0X % 8));
         bitmask[ABS_HAT0Y / 8] |= (1 << (ABS_HAT0Y % 8));
         return copy_ioctl_out(argp, op, bitmask, sizeof(bitmask));
@@ -617,14 +617,14 @@ EXPORT int ioctl(int fd, int op, ...) {
         Logger::log("Hooking ioctl EVIOCGABS(ABS) for event %s\n", event);
         struct input_absinfo abs_info;
         memset(&abs_info, 0, sizeof(abs_info));
-        if (number >= 0x40 && number <= 0x44) {
-            abs_info.value = 0;
-            abs_info.minimum = -32768;
-            abs_info.maximum = 32767;
-        } else if (number >= 0x49 && number <= 0x4A) {
+        if (number == 0x42 || number == 0x45 || (number >= 0x49 && number <= 0x4A)) {
             abs_info.value = 0;
             abs_info.minimum = 0;
             abs_info.maximum = 255;
+        } else if (number >= 0x40 && number <= 0x44) {
+            abs_info.value = 0;
+            abs_info.minimum = -32768;
+            abs_info.maximum = 32767;
         } else if (number >= 0x50 && number <= 0x51) {
             abs_info.value = 0;
             abs_info.minimum = -1;

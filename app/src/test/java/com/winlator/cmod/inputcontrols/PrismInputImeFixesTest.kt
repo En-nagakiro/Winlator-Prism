@@ -276,8 +276,8 @@ class PrismInputImeFixesTest {
 
         val eventFile = File(dir, "event0")
         val initialEvents = readEvdevEvents(eventFile)
-        assertTrue(initialEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_BRAKE && it.value == 0 })
-        assertTrue(initialEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_GAS && it.value == 0 })
+        assertTrue(initialEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_Z && it.value == 0 })
+        assertTrue(initialEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_RZ && it.value == 0 })
 
         val state = GamepadState()
         state.triggerL = 1.0f
@@ -286,8 +286,8 @@ class PrismInputImeFixesTest {
 
         val allEvents = readEvdevEvents(eventFile)
         val delta = allEvents.drop(initialEvents.size)
-        assertTrue(delta.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_BRAKE && it.value == 255 })
-        assertTrue(delta.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_GAS && it.value == 255 })
+        assertTrue(delta.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_Z && it.value == 255 })
+        assertTrue(delta.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_RZ && it.value == 255 })
         assertTrue(delta.last().type == FakeInputWriter.EV_SYN && delta.last().code == FakeInputWriter.SYN_REPORT)
 
         assertEquals(0, FakeInputWriter.triggerToEvdev(-0.5f))
@@ -308,8 +308,8 @@ class PrismInputImeFixesTest {
         val neutralEvents = readEvdevEvents(event0)
         assertEquals(9, neutralEvents.size)
         assertEquals(216L, event0.length())
-        assertTrue(neutralEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_BRAKE && it.value == 0 })
-        assertTrue(neutralEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_GAS && it.value == 0 })
+        assertTrue(neutralEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_Z && it.value == 0 })
+        assertTrue(neutralEvents.any { it.type == FakeInputWriter.EV_ABS && it.code == FakeInputWriter.ABS_RZ && it.value == 0 })
         assertTrue(neutralEvents.last().type == FakeInputWriter.EV_SYN && neutralEvents.last().code == FakeInputWriter.SYN_REPORT)
 
         // When a FakeInputWriter is actively open on event0, prepareNeutralEventFile must not truncate under it.

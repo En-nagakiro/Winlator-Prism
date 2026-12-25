@@ -43,12 +43,12 @@ public class FakeInputWriter {
     // Absolute axis codes
     public static final short ABS_X = 0x00;
     public static final short ABS_Y = 0x01;
+    public static final short ABS_Z = 0x02;
     public static final short ABS_RX = 0x03;
     public static final short ABS_RY = 0x04;
+    public static final short ABS_RZ = 0x05;
     public static final short ABS_HAT0X = 0x10;
     public static final short ABS_HAT0Y = 0x11;
-    public static final short ABS_GAS = 0x09;
-    public static final short ABS_BRAKE = 0x0A;
 
     // Button mapping
     private static final short[] BUTTON_MAP = {
@@ -110,7 +110,7 @@ public class FakeInputWriter {
     /**
      * Eagerly truncates a stale evdev file (unless an active writer already owns it) and
      * writes an initial neutral evdev frame at container boot so Wine DInput initializes
-     * resting triggers (ABS_BRAKE / ABS_GAS) and sticks to 0 before the first controller input.
+     * resting triggers (ABS_Z / ABS_RZ) and sticks to 0 before the first controller input.
      */
     public static boolean prepareNeutralEventFile(File eventFile) {
         if (eventFile == null) return false;
@@ -131,10 +131,10 @@ public class FakeInputWriter {
                     long usec = (timeMs % 1000L) * 1000L;
                     putStaticEvent(neutral, sec, usec, EV_ABS, ABS_X, 0);
                     putStaticEvent(neutral, sec, usec, EV_ABS, ABS_Y, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_Z, 0);
                     putStaticEvent(neutral, sec, usec, EV_ABS, ABS_RX, 0);
                     putStaticEvent(neutral, sec, usec, EV_ABS, ABS_RY, 0);
-                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_BRAKE, 0);
-                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_GAS, 0);
+                    putStaticEvent(neutral, sec, usec, EV_ABS, ABS_RZ, 0);
                     putStaticEvent(neutral, sec, usec, EV_ABS, ABS_HAT0X, 0);
                     putStaticEvent(neutral, sec, usec, EV_ABS, ABS_HAT0Y, 0);
                     putStaticEvent(neutral, sec, usec, EV_SYN, SYN_REPORT, 0);
@@ -161,7 +161,7 @@ public class FakeInputWriter {
 
     /**
      * Emits an explicit neutral frame on freshly created evdev files so Wine's DInput/XInput
-     * layers initialize resting triggers (ABS_BRAKE / ABS_GAS) and sticks to 0 instead of
+     * layers initialize resting triggers (ABS_Z / ABS_RZ) and sticks to 0 instead of
      * treating uninitialized axes as half-pressed.
      */
     private void writeInitialNeutralState() {
@@ -178,10 +178,10 @@ public class FakeInputWriter {
         prevHatY = 0;
         writeEvent(EV_ABS, ABS_X, 0);
         writeEvent(EV_ABS, ABS_Y, 0);
+        writeEvent(EV_ABS, ABS_Z, 0);
         writeEvent(EV_ABS, ABS_RX, 0);
         writeEvent(EV_ABS, ABS_RY, 0);
-        writeEvent(EV_ABS, ABS_BRAKE, 0);
-        writeEvent(EV_ABS, ABS_GAS, 0);
+        writeEvent(EV_ABS, ABS_RZ, 0);
         writeEvent(EV_ABS, ABS_HAT0X, 0);
         writeEvent(EV_ABS, ABS_HAT0Y, 0);
         writeEvent(EV_SYN, SYN_REPORT, 0);
@@ -268,11 +268,11 @@ public class FakeInputWriter {
         }
         if (prevTriggerL != 0) {
             prevTriggerL = 0;
-            writeEvent(EV_ABS, ABS_BRAKE, 0);
+            writeEvent(EV_ABS, ABS_Z, 0);
         }
         if (prevTriggerR != 0) {
             prevTriggerR = 0;
-            writeEvent(EV_ABS, ABS_GAS, 0);
+            writeEvent(EV_ABS, ABS_RZ, 0);
         }
         if (prevHatX != 0) {
             prevHatX = 0;
@@ -387,17 +387,17 @@ public class FakeInputWriter {
             writeEvent(EV_ABS, ABS_RY, ry);
         }
 
-        // L2 (ABS_BRAKE) and R2 (ABS_GAS) stay strictly independent so holding both
-        // triggers simultaneously never cancels out on a shared Z axis.
+        // Standard Xbox evdev trigger axes: Z (L2) and RZ (R2).
+        // Wine maps the first six advertised axes as X, Y, Z, RX, RY, RZ.
         int tl = triggerToEvdev(state.triggerL);
         int tr = triggerToEvdev(state.triggerR);
         if (tl != prevTriggerL) {
             prevTriggerL = tl;
-            writeEvent(EV_ABS, ABS_BRAKE, tl);
+            writeEvent(EV_ABS, ABS_Z, tl);
         }
         if (tr != prevTriggerR) {
             prevTriggerR = tr;
-            writeEvent(EV_ABS, ABS_GAS, tr);
+            writeEvent(EV_ABS, ABS_RZ, tr);
         }
 
         // D-pad
