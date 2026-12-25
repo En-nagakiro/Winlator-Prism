@@ -28,7 +28,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 
 ![动作游戏双拇指渐隐键位实机](docs/screenshots/02-touch-gameplay.jpg)
 
-![自适应侧边栏、原生中文输入法与性能报告](docs/screenshots/03-sidebar-ime-report.jpg)
+![容器、设置、性能报告与关于](docs/screenshots/03-containers-settings-report.jpg)
 
 ---
 
@@ -54,7 +54,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 
 1. 从 [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) 或 [CNB 国内镜像（免登录直链）](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases) 下载 `Winlator_Prism_6.0.0_Caustic.apk` 并安装（包名 `com.winlator.prism`）。
 2. 首次启动按引导完成 GPU 驱动自动探测、存储访问权限与前台保活/忽略电池优化授权，避免系统后台清理运行中的容器。
-3. 在「游戏库」点击右上角 `+` 添加本地 `.exe`，或登录 Steam 安装游戏。本地游戏建议放在纯英文目录中，减少路径编码错误。
+3. 在「游戏库」点击右上角 `+` 添加本地 `.exe`，或通过 Steam / Epic Games（实验性）安装游戏。本地游戏建议放在纯英文目录中，减少路径编码错误。
 4. 遇到闪退、黑屏、无背景音乐或中文乱码时，可在游戏详情页使用「游戏预设」「运行库 / BGM」或局内侧边栏的「黑屏 / 兼容修复」。
 
 ---
@@ -66,7 +66,7 @@ Winlator Prism 是面向 Android 设备的开源 Windows 游戏与程序运行�
 - **为何不内置 `Lossless.dll`**：`Lossless.dll` 属于商业软件 *Lossless Scaling* 的受版权保护文件，不能随 GPL-3.0 开源项目分发。应用默认提供开源 WFG 补帧，已购买正版的用户可在设置中手动导入自己的 `Lossless.dll`。
 - **卸载与存档备份**：容器内的 C 盘数据会随卸载应用一并清空，重要存档请先使用备份功能导出或存放在外部存储目录。
 - **关闭左上角绿色 `Draw calls` 图表**：该图表属于 DXVK 调试叠加层而非 Prism 性能 HUD，可在对应容器或游戏的「高级设置」中关闭「DXVK 监控叠加层」，或移除环境变量中的 `DXVK_HUD` 及游戏目录 `dxvk.conf` 中的 `dxvk.hud` 项。
-- **兼容补丁与组件更新**：预设只是启动参数模板，不承载全部兼容性。兼容修复分为 App 层逻辑（locale、启动环境与组件探测，基本不随 Proton/FEX 更新失效）、Wine 运行时 DLL 补丁（按字节特征/字符串锚定并在文件变化后重新匹配；Proton 更新若改变二进制特征需重新适配 `msacm32` / `quartz` / `winegstreamer` 补丁）和 FEX 定制构建（修复 x86 `DIV`/`IDIV` 除零 `#DE` 异常，当前基于官方 FEX-2612.1 generic ARMv8.0 构建；升级 FEX 需移植补丁重编，且旧 FEX profile 可能覆盖内置修复）。组件策略是自维护关键组件版本清单、哈希、镜像、最小 FEX/Wine 补丁与更新回归矩阵，其余组件固定可信上游版本并保留回滚，不进行全量 fork。提取 CNC-DDraw 时会预置 Prism 管理的 GDI 配置（`renderer=gdi`、`maxfps=60`、`vsync=false`）；`TVP(KIRIKIRI) 2 core` 视觉小说会自动启用 CNC-DDraw 并使用该配置，避免 Wine 下自动 Direct3D9/OpenGL 渲染黑屏；可用 `CNC_DDRAW_CONFIG_FILE` 覆盖默认配置。
+- **兼容补丁与组件更新**：预设只提供启动与修复参数，不承载全部兼容性。实际修复覆盖应用层探测、Wine 音频/播片运行时补丁与定制构建的 **FEXCore 2612.1**（修复部分加壳游戏的除零异常；旧 FEX profile 可能覆盖内置修复）。提取 CNC-DDraw 时默认预置 GDI 配置，`TVP(KIRIKIRI) 2 core` 视觉小说会自动启用以避免黑屏，如需自定义可通过 `CNC_DDRAW_CONFIG_FILE` 覆盖。
 
 ---
 
@@ -93,10 +93,8 @@ export PRISM_KEY_ALIAS="prism"
 ```
 
 ### GitHub Actions CI
-仓库工作流 `.github/workflows/build.yml` 支持手动触发（`workflow_dispatch`）执行构建与签名打包。配置正式签名需要以下 Secrets：
-- `PRISM_KEYSTORE_B64`：PKCS12 Keystore 的 Base64 编码
-- `PRISM_STORE_PASSWORD`：Keystore 密码
-- `PRISM_KEY_ALIAS`（可选，默认 `prism`）
+- `.github/workflows/build.yml` 支持手动触发（`workflow_dispatch`）执行构建与签名打包（Secrets：`PRISM_KEYSTORE_B64`、`PRISM_STORE_PASSWORD`，可选 `PRISM_KEY_ALIAS`，默认 `prism`）。
+- `.github/workflows/sync-release-from-cnb.yml` 支持手动触发，将 CNB Releases 的签名 APK 与 SHA-256 校验文件同步至 GitHub Releases。
 
 ---
 
@@ -109,7 +107,7 @@ export PRISM_KEY_ALIAS="prism"
 - **[brunodev85/winlator](https://github.com/brunodev85/winlator)** — Winlator 原作者
 - **[Pipetto-crypto/winlator](https://github.com/Pipetto-crypto/winlator)** — Winlator Bionic 原作者
 - **[coffincolors/winlator](https://github.com/coffincolors/winlator)** — Winlator CMOD 维护者
-- **Wine** ([winehq.org](https://www.winehq.org/))、**Box86 / Box64** ([ptitSeb](https://github.com/ptitSeb))、**FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX))、**PRoot** ([proot-me.github.io](https://proot-me.github.io))
+- **Wine** ([winehq.org](https://www.winehq.org/))、**Box86 / Box64** ([ptitSeb](https://github.com/ptitSeb))、**FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX))（以及历史版本曾使用的 **PRoot**，[proot-me.github.io](https://proot-me.github.io)）
 - **Mesa (Turnip / Zink / VirGL)** ([mesa3d.org](https://www.mesa3d.org))、**DXVK** ([doitsujin/dxvk](https://github.com/doitsujin/dxvk))、**VKD3D** ([gitlab.winehq.org/wine/vkd3d](https://gitlab.winehq.org/wine/vkd3d))、**D8VK** ([AlpyneDreams/d8vk](https://github.com/AlpyneDreams/d8vk))、**CNC DDraw** ([FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw))
 - **Frame Generation (LSFG)**：改编自 [Eden LSFG 实现](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/frame_gen)
 - **WinNative** ([WinNative-Emu/WinNative](https://github.com/WinNative-Emu/WinNative))、**Bannerlator** ([The412Banner/Bannerlator](https://github.com/The412Banner/Bannerlator))、**DroidDeck** ([Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck))

@@ -28,7 +28,7 @@ Starting from **v2.0**, Prism ships as a single unified build (the separate Lite
 
 ![Minimal dual-thumb touch controls in action gameplay](docs/screenshots/02-touch-gameplay.jpg)
 
-![Adaptive in-game sidebar, native IME input, and performance report](docs/screenshots/03-sidebar-ime-report.jpg)
+![Containers, settings, performance report, and about dialog](docs/screenshots/03-containers-settings-report.jpg)
 
 ---
 
@@ -58,7 +58,7 @@ Starting from **v2.0**, Prism ships as a single unified build (the separate Lite
 
 1. Download `Winlator_Prism_6.0.0_Caustic.apk` (package ID `com.winlator.prism`) from [GitHub Releases](https://github.com/En-nagakiro/Winlator-Prism/releases) or [CNB Mirror (no login required)](https://cnb.cool/En-nagakiro/Winlator-Prism/-/releases).
 2. Follow the first-launch onboarding to run GPU driver detection, grant storage access, and allow foreground keep-alive / battery-optimization exemption so Android does not kill active containers in the background.
-3. Tap `+` in **Library** to add a local `.exe`, or sign in to Steam to install games. Keep local game folders on ASCII-only paths to avoid Wine path-encoding issues.
+3. Tap `+` in **Library** to add a local `.exe`, or install games through Steam / Epic Games (experimental). Keep local game folders on ASCII-only paths to avoid Wine path-encoding issues.
 4. If a game crashes, black-screens, loses BGM, or renders garbled text, use **Presets**, **Runtimes / BGM** on the game detail page, or the in-game recovery options.
 
 ---
@@ -70,7 +70,7 @@ Starting from **v2.0**, Prism ships as a single unified build (the separate Lite
 - **Why `Lossless.dll` Is Not Bundled**: `Lossless.dll` is proprietary software from *Lossless Scaling* and cannot be redistributed in a GPL-3.0 project. Prism includes open-source WFG frame generation by default; owners of *Lossless Scaling* can import their own `Lossless.dll` in settings.
 - **Uninstalling & Save Backups**: Container `C:` drive data is deleted when uninstalling the app. Export saves via backup tools or store them on external storage beforehand.
 - **Hiding the Green `Draw calls` Overlay**: That overlay is DXVK's debug HUD rather than Prism's performance HUD. Turn off **DXVK HUD** in the container/game expert settings, or remove `DXVK_HUD` from environment variables / `dxvk.hud` from `dxvk.conf`.
-- **Compatibility Patches & Component Updates**: Presets are launch-argument templates, not the whole compatibility layer. Fixes span app logic (locale, launch env, component probes; generally unaffected by Proton/FEX updates), runtime Wine DLL patches (byte-signature/string anchored and re-evaluated when files change; Proton updates may require refreshing `msacm32` / `quartz` / `winegstreamer` signatures), and a custom FEX build (adds x86 `DIV`/`IDIV` divide-by-zero `#DE` handling on official FEX-2612.1 with generic ARMv8.0 tuning; FEX upgrades require rebasing the patch, and older FEX profiles may override the bundled build). The component strategy is to own the critical version manifest, hashes, mirrors, minimal FEX/Wine patch set, and update regression matrix, while keeping other components pinned to trusted upstream builds with rollback rather than forking everything. CNC-DDraw extraction provisions a Prism-managed GDI config (`renderer=gdi`, `maxfps=60`, `vsync=false`); `TVP(KIRIKIRI) 2 core` visual novels auto-enable CNC-DDraw with that config to avoid black screens from automatic Direct3D9/OpenGL rendering under Wine, and an explicit `CNC_DDRAW_CONFIG_FILE` override is preserved.
+- **Compatibility Patches & Component Updates**: Presets only supply launch and fix arguments; compatibility also relies on app-level probes, runtime Wine audio/video patches, and a custom **FEXCore 2612.1** build (fixes divide-by-zero exceptions used by some protected games; older FEX profiles may override the bundled build). CNC-DDraw ships with a default GDI config auto-enabled for `TVP(KIRIKIRI) 2 core` visual novels to avoid black screens, and respects explicit `CNC_DDRAW_CONFIG_FILE` overrides.
 
 ---
 
@@ -111,7 +111,7 @@ Acknowledgments:
 - **[brunodev85/winlator](https://github.com/brunodev85/winlator)** — Original Winlator author
 - **[Pipetto-crypto/winlator](https://github.com/Pipetto-crypto/winlator)** — Original Winlator Bionic author
 - **[coffincolors/winlator](https://github.com/coffincolors/winlator)** — Winlator CMOD maintainer
-- **Wine** ([winehq.org](https://www.winehq.org/)), **Box86 / Box64** ([ptitSeb](https://github.com/ptitSeb)), **FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX)), **PRoot** ([proot-me.github.io](https://proot-me.github.io))
+- **Wine** ([winehq.org](https://www.winehq.org/)), **Box86 / Box64** ([ptitSeb](https://github.com/ptitSeb)), **FEX-Emu** ([FEX-Emu/FEX](https://github.com/FEX-Emu/FEX)) (and **PRoot**, [proot-me.github.io](https://proot-me.github.io), used in earlier releases)
 - **Mesa (Turnip / Zink / VirGL)** ([mesa3d.org](https://www.mesa3d.org)), **DXVK** ([doitsujin/dxvk](https://github.com/doitsujin/dxvk)), **VKD3D** ([gitlab.winehq.org/wine/vkd3d](https://gitlab.winehq.org/wine/vkd3d)), **D8VK** ([AlpyneDreams/d8vk](https://github.com/AlpyneDreams/d8vk)), **CNC DDraw** ([FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw))
 - **Frame Generation (LSFG)**: Adapted from [Eden LSFG](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/frame_gen)
 - **WinNative** ([WinNative-Emu/WinNative](https://github.com/WinNative-Emu/WinNative)), **Bannerlator** ([The412Banner/Bannerlator](https://github.com/The412Banner/Bannerlator)), **DroidDeck** ([Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck))
