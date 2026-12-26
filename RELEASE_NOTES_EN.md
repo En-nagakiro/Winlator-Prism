@@ -8,12 +8,8 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 
 ## v6.0.1-caustic (`Caustic`)
 
-Security hardening update for `v6.0.0-caustic` (`Winlator_Prism_6.0.1_Caustic.apk`, package `com.winlator.prism`). Supports direct in-place upgrade while keeping existing containers, components, and saves.
-
-### Security Hardening
-- **Path Traversal & Tar Slip Protection**: Added centralized path-containment validation that rejects empty segments, `..`, path separators, and symlink escapes across content package install/read paths, offline component staging, the DocumentsProvider, Adreno driver IDs/library names, and archive extraction. Downloaded or imported archives containing escaping paths or external symlinks are rejected, while system-library symlinks in trusted bundled archives (such as `/system/lib64/libdl.so`) remain supported.
-- **Local Request Handler Hardening**: `WineRequestHandler` now binds only to loopback `127.0.0.1:20000` instead of all interfaces; `OPEN_URL` accepts only case-insensitive `http` / `https` URLs and rejects `file`, `content`, `intent`, `javascript`, `market`, and empty/malformed URLs without changing the existing wire protocol.
-- **Version Sync**: App version is now `6.0.1-caustic` (versionCode `74`), with in-app About version copy, main header badge, and performance report badge updated to `6.0.1`.
+- Security hardening
+- Pointer fix
 
 ---
 
