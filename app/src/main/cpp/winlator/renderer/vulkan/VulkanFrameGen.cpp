@@ -302,7 +302,8 @@ void VulkanRendererContext::configureFrameGeneration(bool enabled, const char* c
     const bool topologyChanged = requestChanged ||
         (enabled && oldExtra != desiredFrameGenGenerations());
 
-    if (!requestChanged && !cacheChanged && !settingsChanged) return;
+    if (!requestChanged && !cacheChanged && !settingsChanged &&
+        (!enabled || frameGenerationActive())) return;
     // Disabled settings are only pending CPU state; no GPU drain or repaint.
     if ((!enabled && !requestChanged) || device == VK_NULL_HANDLE) return;
 

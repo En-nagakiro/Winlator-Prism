@@ -31,12 +31,16 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private volatile float zoom = 1f;
     private int filterMode, postFXMode, stretchMode;
     private float sharpness = .5f;
+    private static final int MAX_FRAME_GEN_RETRIES = 2;
+    private static final long FRAME_GEN_RETRY_DELAY_MS = 500L;
     private boolean frameGenRequested, frameGenEnabled, paused;
     private String frameGenCache;
     private String frameGenEngine = "wfg";
     private int frameGenMultiplier = 2, frameGenTargetRate = -1, frameGenFlowScale = 70;
     private float frameGenRefresh = 60f;
     private long visualRevision, generatedFrames;
+    private int frameGenRetryCount;
+    private long frameGenNextRetryAtMs;
     private Runnable frameGenListener;
     private final Runnable frameGenCheck = new Runnable() {
         @Override public void run() {
@@ -45,11 +49,37 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                 long[] state = nativeVisualState(handle);
                 boolean pending = state == null || state[0] < visualRevision || (state[1] & 1) == 0;
                 if (!pending) {
+                    boolean supported = (state[1] & 2) != 0;
                     boolean enabled = (state[1] & 4) != 0;
                     generatedFrames = state[2];
-                    boolean rejected = frameGenRequested && !enabled;
+                    if (enabled) {
+                        frameGenRetryCount = 0;
+                        frameGenNextRetryAtMs = 0L;
+                    }
+                    boolean rejected = frameGenRequested && !supported;
+                    if (frameGenRequested && supported && !enabled) {
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if (frameGenRetryCount >= MAX_FRAME_GEN_RETRIES) {
+                            rejected = true;
+                        } else if (frameGenNextRetryAtMs == 0L) {
+                            frameGenNextRetryAtMs = now + FRAME_GEN_RETRY_DELAY_MS;
+                            pending = true;
+                        } else if (now >= frameGenNextRetryAtMs) {
+                            frameGenRetryCount++;
+                            frameGenNextRetryAtMs = now + FRAME_GEN_RETRY_DELAY_MS;
+                            applyVisualOptions();
+                            pending = true;
+                        } else {
+                            pending = true;
+                        }
+                    } else if (!frameGenRequested) {
+                        frameGenRetryCount = 0;
+                        frameGenNextRetryAtMs = 0L;
+                    }
                     if (rejected) {
                         frameGenRequested = false;
+                        frameGenRetryCount = 0;
+                        frameGenNextRetryAtMs = 0L;
                         applyVisualOptions();
                         pending = true;
                     }
@@ -60,7 +90,10 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                 }
                 // No status timer when FG is off. Enabled sessions also detect
                 // an engine fallback without a Java callback on every frame.
-                if (pending || frameGenRequested || frameGenEnabled) postDelayed(this, 100L);
+                if (pending || frameGenRequested || frameGenEnabled) {
+                    removeCallbacks(this);
+                    postDelayed(this, 100L);
+                }
             }
         }
     };

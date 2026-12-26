@@ -1,6 +1,7 @@
 package com.winlator.cmod.winhandler;
 
 import android.content.Context;
+import android.view.KeyEvent;
 
 import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
@@ -10,6 +11,7 @@ import com.winlator.cmod.display.NativeDisplayInputSink;
 import com.winlator.cmod.inputcontrols.Binding;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
+import com.winlator.cmod.inputcontrols.ExternalControllerBinding;
 import com.winlator.cmod.inputcontrols.FakeInputWriter;
 import com.winlator.cmod.inputcontrols.GamepadState;
 import com.winlator.cmod.inputcontrols.InputControlsManager;
@@ -321,6 +323,38 @@ public class WinHandlerControlsLifecycleTest {
         assertSame("Reloading profile mid-game must keep the exact same open Slot 0 writer",
                 writerBeforeEdit, writers[0]);
         assertTrue("Slot 0 writer must remain open", writers[0].isOpen());
+    }
+
+    @Test
+    public void mergeControllerStateKeepsUnboundRawButtonsAndAxesWithCustomBinding() {
+        ExternalController controller = new ExternalController();
+        controller.state.setPressed(ExternalController.IDX_BUTTON_START, true);
+        controller.state.setPressed(ExternalController.IDX_BUTTON_SELECT, true);
+        controller.state.setPressed(ExternalController.IDX_BUTTON_A, true);
+        controller.state.thumbLX = 0.5f;
+
+        ExternalControllerBinding keyboardBinding = new ExternalControllerBinding();
+        keyboardBinding.setKeyCode(KeyEvent.KEYCODE_BUTTON_B);
+        keyboardBinding.setBinding(Binding.KEY_SPACE);
+        controller.addControllerBinding(keyboardBinding);
+
+        ExternalControllerBinding gamepadBinding = new ExternalControllerBinding();
+        gamepadBinding.setKeyCode(KeyEvent.KEYCODE_BUTTON_Y);
+        gamepadBinding.setBinding(Binding.GAMEPAD_BUTTON_X);
+        controller.addControllerBinding(gamepadBinding);
+        controller.remappedState.setPressed(ExternalController.IDX_BUTTON_X, true);
+
+        GamepadState merged = WinHandler.mergeControllerState(controller);
+        assertTrue("Unbound Start must survive custom controller bindings",
+                merged.isPressed(ExternalController.IDX_BUTTON_START));
+        assertTrue("Unbound Select must survive custom controller bindings",
+                merged.isPressed(ExternalController.IDX_BUTTON_SELECT));
+        assertTrue("Unbound face button must survive custom controller bindings",
+                merged.isPressed(ExternalController.IDX_BUTTON_A));
+        assertTrue("Mapped gamepad binding must overlay raw state",
+                merged.isPressed(ExternalController.IDX_BUTTON_X));
+        assertFalse(merged.isPressed(ExternalController.IDX_BUTTON_B));
+        assertEquals(0.5f, merged.thumbLX, 0.001f);
     }
 
     @Test

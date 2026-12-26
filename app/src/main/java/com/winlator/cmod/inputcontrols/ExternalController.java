@@ -930,9 +930,11 @@ public class ExternalController {
                 return IDX_BUTTON_R1;
             case KeyEvent.KEYCODE_BUTTON_SELECT:
             case KeyEvent.KEYCODE_BUTTON_9:
+            case KeyEvent.KEYCODE_BACK:
                 return IDX_BUTTON_SELECT;
             case KeyEvent.KEYCODE_BUTTON_START:
             case KeyEvent.KEYCODE_BUTTON_10:
+            case KeyEvent.KEYCODE_MENU:
                 return IDX_BUTTON_START;
             case KeyEvent.KEYCODE_BUTTON_THUMBL:
             case KeyEvent.KEYCODE_BUTTON_11:

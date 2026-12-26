@@ -126,7 +126,9 @@ u64 NativeScreen::SetVisualOptions(NativeVisualOptions options) {
     options.refresh = std::isfinite(options.refresh) ? std::clamp(options.refresh, 24.f, 240.f) : 60.f;
     options.frameGen = options.frameGen && (options.frameGenEngine == 1 || !options.frameGenCache.empty());
     std::lock_guard lock(state);
-    if (options == visualOptions) return visualRevision;
+    const bool retryFrameGen = options == visualOptions && options.frameGen &&
+            visualState.ready && visualState.supported && !visualState.enabled;
+    if (options == visualOptions && !retryFrameGen) return visualRevision;
     visualOptions = std::move(options);
     frameGenRequested.store(visualOptions.frameGen, std::memory_order_relaxed);
     ++visualRevision;

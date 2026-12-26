@@ -798,22 +798,52 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
             }
         }
 
-        ControlsProfile profile = activity.getInputControlsView().getProfile();
-        if (profile != null) {
-            ExternalController profileController = profile.getController(devId);
-            if (profileController != null && profileController.getControllerBindingCount() > 0) {
-                int slot = assignSlot(devId);
-                if (slot >= 0 && writers[slot] != null) {
-                    writers[slot].writeGamepadState(controller.remappedState);
-                }
-                return;
-            }
-        }
-
         int slot = assignSlot(devId);
         if (slot >= 0 && writers[slot] != null) {
-            writers[slot].writeGamepadState(controller.state);
+            writers[slot].writeGamepadState(mergeControllerState(controller));
         }
+    }
+
+    /**
+     * Raw controller state plus only the controls explicitly remapped to gamepad
+     * bindings. Unbound buttons (including Start/Select) and axes must survive
+     * when a profile carries any custom controller binding.
+     */
+    static GamepadState mergeControllerState(ExternalController controller) {
+        GamepadState merged = new GamepadState();
+        if (controller == null) return merged;
+        merged.copy(controller.state);
+        if (controller.getControllerBindingCount() == 0) return merged;
+        GamepadState remapped = controller.remappedState;
+        for (int i = 0; i < controller.getControllerBindingCount(); i++) {
+            Binding binding = controller.getControllerBindingAt(i).getBinding();
+            if (binding == null || !binding.isGamepad()) continue;
+            int buttonIdx = binding.ordinal() - Binding.GAMEPAD_BUTTON_A.ordinal();
+            if (buttonIdx >= 0 && buttonIdx <= ExternalController.IDX_BUTTON_R2) {
+                if (buttonIdx == ExternalController.IDX_BUTTON_L2) {
+                    merged.triggerL = remapped.triggerL;
+                } else if (buttonIdx == ExternalController.IDX_BUTTON_R2) {
+                    merged.triggerR = remapped.triggerR;
+                } else {
+                    merged.setPressed(buttonIdx, remapped.isPressed(buttonIdx));
+                }
+            } else if (binding == Binding.GAMEPAD_LEFT_THUMB_UP || binding == Binding.GAMEPAD_LEFT_THUMB_DOWN) {
+                merged.thumbLY = remapped.thumbLY;
+            } else if (binding == Binding.GAMEPAD_LEFT_THUMB_LEFT || binding == Binding.GAMEPAD_LEFT_THUMB_RIGHT) {
+                merged.thumbLX = remapped.thumbLX;
+            } else if (binding == Binding.GAMEPAD_RIGHT_THUMB_UP || binding == Binding.GAMEPAD_RIGHT_THUMB_DOWN) {
+                merged.thumbRY = remapped.thumbRY;
+            } else if (binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT || binding == Binding.GAMEPAD_RIGHT_THUMB_RIGHT) {
+                merged.thumbRX = remapped.thumbRX;
+            } else if (binding == Binding.GAMEPAD_DPAD_UP || binding == Binding.GAMEPAD_DPAD_RIGHT
+                    || binding == Binding.GAMEPAD_DPAD_DOWN || binding == Binding.GAMEPAD_DPAD_LEFT) {
+                int dpadIndex = binding.ordinal() - Binding.GAMEPAD_DPAD_UP.ordinal();
+                if (dpadIndex >= 0 && dpadIndex < merged.dpad.length) {
+                    merged.dpad[dpadIndex] = remapped.dpad[dpadIndex];
+                }
+            }
+        }
+        return merged;
     }
 
     static boolean shouldKeepSlotAliveOnRelease(int slot) {
@@ -948,6 +978,16 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     private ExternalController getController(int deviceId) {
+        InputControlsView inputControlsView = activity.getInputControlsView();
+        ControlsProfile profile = inputControlsView != null ? inputControlsView.getProfile() : null;
+        ExternalController profileController = profile != null ? profile.getController(deviceId) : null;
+        if (profileController != null) {
+            if (ExternalController.isBlocked(profileController.getId())) {
+                releaseSlot(deviceId);
+                return null;
+            }
+            return profileController;
+        }
         if (controllers.containsKey(deviceId)) {
             ExternalController cached = controllers.get(deviceId);
             if (cached != null && ExternalController.isBlocked(cached.getId())) {

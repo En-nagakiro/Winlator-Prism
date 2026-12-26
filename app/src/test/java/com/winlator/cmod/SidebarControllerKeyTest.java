@@ -6,27 +6,19 @@ import com.winlator.cmod.inputcontrols.ExternalController;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 public class SidebarControllerKeyTest {
-    public static class SidebarActivity extends XServerDisplayActivity {
-        int toggles;
-        @Override public void onBackPressed() { toggles++; }
-    }
-
-    @Test public void controllerBackOpensOnceAndConsumesItsRelease() {
-        SidebarActivity activity = Robolectric.buildActivity(SidebarActivity.class).get();
-        assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN, 0, 0,
-                InputDevice.SOURCE_GAMEPAD)));
-        assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN, 1, 0,
-                InputDevice.SOURCE_GAMEPAD)));
-        assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, 0, 0,
-                InputDevice.SOURCE_GAMEPAD)));
-        assertEquals(1, activity.toggles);
+    @Test public void controllerBackAndMenuMapToGamepadNotSidebar() {
+        assertFalse(sidebar(KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_GAMEPAD));
+        assertFalse(sidebar(KeyEvent.KEYCODE_MENU, 0, InputDevice.SOURCE_GAMEPAD));
+        assertEquals(ExternalController.IDX_BUTTON_SELECT,
+                ExternalController.getButtonIdxByKeyCode(KeyEvent.KEYCODE_BACK));
+        assertEquals(ExternalController.IDX_BUTTON_START,
+                ExternalController.getButtonIdxByKeyCode(KeyEvent.KEYCODE_MENU));
     }
 
     @Test public void selectKeyboardBackAndFallbackEventsRemainAvailableToNormalDispatch() {

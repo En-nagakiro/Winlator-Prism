@@ -559,9 +559,7 @@ public final class SessionInputCoordinator {
     public static boolean isSidebarKey(@NonNull KeyEvent event) {
         int code = event.getKeyCode();
         if (code == KeyEvent.KEYCODE_BUTTON_MODE) return true;
-        if (code == KeyEvent.KEYCODE_HOME) return ExternalController.isControllerKeyEvent(event);
-        return code == KeyEvent.KEYCODE_BACK && (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0
-                && ExternalController.isControllerKeyEvent(event);
+        return code == KeyEvent.KEYCODE_HOME && ExternalController.isControllerKeyEvent(event);
     }
 
     public boolean dispatchKeyEventBeforeSuper(@NonNull KeyEvent event, @Nullable WinHandler winHandler) {
