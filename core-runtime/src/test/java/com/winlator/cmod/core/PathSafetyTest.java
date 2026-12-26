@@ -49,6 +49,8 @@ public class PathSafetyTest {
         assertFalse(PathSafety.isSafeRelativePath("dir\\file"));
         assertTrue(PathSafety.isSafeRelativePath("dir/file.txt"));
         assertTrue(PathSafety.isSafeRelativePath("dir/"));
+        assertTrue(PathSafety.isSafeRelativePath("./"));
+        assertTrue(PathSafety.isSafeRelativePath("./dir/file.txt"));
     }
 
     @Test
@@ -67,8 +69,11 @@ public class PathSafetyTest {
         }
         assertRejected(() -> PathSafety.resolveInside(root, "../outside"));
         assertRejected(() -> PathSafety.resolveInside(root, "sub/../../outside"));
+        assertRejected(() -> PathSafety.resolveInside(root, "./../../outside"));
         assertRejected(() -> PathSafety.resolveDocId(root, new File(root, "../escape").getPath()));
         assertEquals(root.getCanonicalFile(), PathSafety.resolveDocId(root, root.getCanonicalPath()).getCanonicalFile());
+        assertEquals(root.getCanonicalFile(), PathSafety.resolveInside(root, "./").getCanonicalFile());
+        assertEquals(child.getCanonicalFile(), PathSafety.resolveInside(root, "./ok.txt").getCanonicalFile());
     }
 
     @Test

@@ -46,11 +46,14 @@ public final class PathSafety {
         return resolveContained(root, new File(root.getCanonicalFile(), name));
     }
 
-    /** Resolve a relative path under root and reject traversal or escaping symlinks. */
+    /**
+     * Resolve a relative path under root and reject traversal or escaping symlinks.
+     * A root entry such as "./" from tar archives resolves to root itself.
+     */
     public static File resolveInside(File root, String relativePath) throws IOException {
         if (root == null || !isSafeRelativePath(relativePath)) throw new IOException("Unsafe relative path");
         File canonicalRoot = root.getCanonicalFile();
-        return resolveContained(canonicalRoot, new File(canonicalRoot, relativePath));
+        return resolveContained(canonicalRoot, new File(canonicalRoot, relativePath), true);
     }
 
     /** Re-check a path produced by a listener or caller and keep it inside root. */

@@ -68,9 +68,36 @@ public class TarCompressorUtilsTest {
     }
 
     @Test
+    public void extractsDotRootAndDotPrefixedEntriesLikeWcpArchives() throws Exception {
+        File archive = temp.newFile("dot-root.tar.xz");
+        writeArchive(archive, tar -> {
+            TarArchiveEntry root = new TarArchiveEntry("./");
+            tar.putArchiveEntry(root);
+            tar.closeArchiveEntry();
+            addFile(tar, "./profile.json", "{}");
+            addFile(tar, "./system32/d3d11.dll", "dll");
+        });
+        File dest = temp.newFolder("dest");
+        assertTrue(TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, archive, dest));
+        assertEquals("{}", FileUtils.readString(new File(dest, "profile.json")));
+        assertEquals("dll", FileUtils.readString(new File(dest, "system32/d3d11.dll")));
+    }
+
+    @Test
     public void rejectsParentTraversalEntryWithoutWritingOutsideRoot() throws Exception {
         File archive = temp.newFile("traversal.tar.xz");
         writeArchive(archive, tar -> addFile(tar, "../escaped.txt", "bad"));
+        File dest = temp.newFolder("dest");
+        File escaped = new File(dest.getParentFile(), "escaped.txt");
+        assertFalse(escaped.exists());
+        assertFalse(TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, archive, dest));
+        assertFalse(escaped.exists());
+    }
+
+    @Test
+    public void rejectsDotPrefixedParentTraversalWithoutWritingOutsideRoot() throws Exception {
+        File archive = temp.newFile("dot-traversal.tar.xz");
+        writeArchive(archive, tar -> addFile(tar, "./../escaped.txt", "bad"));
         File dest = temp.newFolder("dest");
         File escaped = new File(dest.getParentFile(), "escaped.txt");
         assertFalse(escaped.exists());

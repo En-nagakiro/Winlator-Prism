@@ -379,7 +379,14 @@ public abstract class TarCompressorUtils {
                     continue;
                 }
 
-                String adjustedName = entryName.replaceFirst("^" + topLevelDirectory, "");
+                String adjustedName = topLevelDirectory != null
+                        ? entryName.replaceFirst("^" + java.util.regex.Pattern.quote(topLevelDirectory), "")
+                        : entryName;
+                if (adjustedName.isEmpty()) {
+                    if (entry.isDirectory()) continue;
+                    Log.w("RestoreOp", "Rejected unsafe tar entry: " + entryName);
+                    return false;
+                }
                 File file;
                 try {
                     file = PathSafety.resolveInside(root, adjustedName);
