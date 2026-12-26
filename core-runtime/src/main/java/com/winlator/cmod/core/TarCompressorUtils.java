@@ -228,9 +228,20 @@ public abstract class TarCompressorUtils {
     }
 
     public static boolean extract(Type type, File source, File destination, OnExtractFileListener onExtractFileListener) {
+        return extract(type, source, destination, onExtractFileListener, false);
+    }
+
+    /**
+     * Extract a trusted runtime template. Wine prefix packs intentionally contain
+     * absolute dosdevices drive links, so only pass true for vetted template archives.
+     */
+    public static boolean extract(Type type, File source, File destination,
+                                  OnExtractFileListener onExtractFileListener,
+                                  boolean allowAbsoluteSymlinkTargets) {
         if (source == null || !source.isFile()) return false;
         try {
-            return extract(type, new BufferedInputStream(new FileInputStream(source), StreamUtils.BUFFER_SIZE), destination, onExtractFileListener);
+            return extract(type, new BufferedInputStream(new FileInputStream(source), StreamUtils.BUFFER_SIZE),
+                    destination, onExtractFileListener, allowAbsoluteSymlinkTargets);
         }
         catch (FileNotFoundException e) {
             return false;

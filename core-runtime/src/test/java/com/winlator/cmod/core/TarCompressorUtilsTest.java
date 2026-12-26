@@ -122,6 +122,23 @@ public class TarCompressorUtilsTest {
     }
 
     @Test
+    public void trustedTemplateExtractionAllowsPrefixPackDriveLinks() throws Exception {
+        File archive = temp.newFile("prefix-pack.tar.xz");
+        writeArchive(archive, tar -> {
+            TarArchiveEntry root = new TarArchiveEntry("./");
+            tar.putArchiveEntry(root);
+            tar.closeArchiveEntry();
+            addFile(tar, "./.wine/drive_c/windows/system.ini", "ini");
+            addSymlink(tar, "./.wine/dosdevices/drive-c", "../drive_c");
+            addSymlink(tar, "./.wine/dosdevices/drive-d", "/storage/emulated/0/Download");
+            addSymlink(tar, "./.wine/dosdevices/drive-z", "/data/user/0/com.winlator.prism/files/imagefs");
+        });
+        File dest = temp.newFolder("dest");
+        assertTrue(TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, archive, dest, null, true));
+        assertEquals("ini", FileUtils.readString(new File(dest, ".wine/drive_c/windows/system.ini")));
+    }
+
+    @Test
     public void rejectsEntryThroughEscapingParentSymlink() throws Exception {
         File dest = temp.newFolder("dest");
         File outside = temp.newFolder("outside");

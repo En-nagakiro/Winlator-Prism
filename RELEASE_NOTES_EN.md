@@ -10,6 +10,7 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 
 - Security hardening
 - Pointer fix
+- Fixed container creation failing in some cases (more likely on fresh installs; in-place upgrades with existing containers usually avoid it — an oversight in this hardening pass)
 
 ---
 

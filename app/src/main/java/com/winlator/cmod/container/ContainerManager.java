@@ -349,7 +349,8 @@ public class ContainerManager {
 
         if (!result) {
             File containerPatternFile = new File(wineInfo.path + "/prefixPack.txz");
-            result = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, containerPatternFile, containerDir);
+            // Wine prefixes contain absolute drive symlinks (d:, e:, z:) under .wine/dosdevices.
+            result = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, containerPatternFile, containerDir, null, true);
         }
 
         if (result) {

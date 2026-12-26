@@ -93,6 +93,17 @@ public class PathSafetyTest {
     }
 
     @Test
+    public void trustedRuntimeTemplatesMayUseAbsoluteSymlinkTargets() throws Exception {
+        File root = temp.newFolder("root");
+        File outside = temp.newFolder("outside");
+        File outsideFile = new File(outside, "target.txt");
+        assertTrue(outsideFile.createNewFile());
+        File resolved = PathSafety.resolveSymlinkTarget(root, new File(root, "new-link"),
+                outsideFile.getAbsolutePath(), true);
+        assertEquals(outsideFile.getCanonicalFile(), resolved.getCanonicalFile());
+    }
+
+    @Test
     public void allowsContainedRelativeSymlinkTargets() throws Exception {
         File root = temp.newFolder("root");
         File dir = new File(root, "dir");

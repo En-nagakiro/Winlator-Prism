@@ -98,8 +98,9 @@ public final class PathSafety {
     }
 
     /**
-     * Validate a symlink target. Only trusted bundled-asset extraction may opt in to
-     * pre-existing absolute system-library links (e.g. /system/lib64/libdl.so).
+     * Validate a symlink target. Only trusted bundled assets and vetted runtime
+     * templates may opt in to pre-existing absolute links (e.g. /system/lib64/libdl.so
+     * or Wine dosdevices drive targets).
      */
     public static File resolveSymlinkTarget(File root, File linkFile, String linkName,
                                             boolean allowAbsoluteEscapes) throws IOException {
