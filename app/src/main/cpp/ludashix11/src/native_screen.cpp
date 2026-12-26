@@ -105,9 +105,9 @@ void NativeScreen::UpdateCursor(const sp<NativeDrawable>& image, s16 x, s16 y) {
             // Keep input and the next visible snapshot current, without waking
             // the compositor solely for an invisible pointer (unless IME offset tracks it).
             if (!cursorVisible && !imeOffsetY) return;
-            // Track cursor-only updates separately from content dirty so rapid
-            // pointer motion under fpsLimit / active GPU work cannot steal
-            // swapchain slots from real game or GDI button-hover repaints.
+            // Coalesce rapid cursor-only updates separately from content dirty;
+            // each wake redraws the latest pointer without waiting on the game
+            // FPS cap or unrelated in-flight GPU work.
             if (!std::exchange(cursorDirty, true) && !dirty) cv.notify_one();
             if (DiagnosticsEnabled()) metricCursorPatches.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -988,26 +988,19 @@ void NativeScreen::Worker() {
         int limit{}, selectedFrameGenEngine{}; float rate{}, zoom{};
         {
             std::unique_lock lock(state);
-            auto cursorReadyAt = [&]() -> Clock::time_point {
-                if (fps <= 0 || lastDrawTime == Clock::time_point{}) return Clock::time_point::min();
-                const int pacedHz = std::max(fps, 20);
-                return lastDrawTime + std::chrono::nanoseconds(1000000000LL / pacedHz);
-            };
             auto canDrawNow = [&]() -> bool {
                 if (stop || surfaceDirty) return true;
-                const bool hasContent = dirty;
-                const bool hasCursorOnly = !dirty && cursorDirty;
-                if (!hasContent && !hasCursorOnly) return false;
+                if (!dirty && !cursorDirty) return false;
                 if (hasSurface && renderer) {
                     if (!renderer->ReadyToDraw()) {
                         if (DiagnosticsEnabled()) ++metricBusy;
                         return false;
                     }
-                    // Reserve swapchain slot headroom for real repaints when only
-                    // the cursor moved while a prior GPU submission is still pending.
-                    if (hasCursorOnly && gpuPending > 0) return false;
                 }
-                if (hasCursorOnly && fps > 0 && Clock::now() < cursorReadyAt()) return false;
+                // Cursor-only redraws are pointer input latency, not producer
+                // frames: never gate them behind the game FPS cap or an
+                // unrelated in-flight GPU frame. ReadyToDraw already protects
+                // the swapchain slot that is about to be reused.
                 if (!hasSurface || !paceDisplayX) return true;
                 const auto timeline = displayXFrameTimeline.load(std::memory_order_relaxed);
                 if (timeline < 0 || timeline != lastDisplayXTimeline) return true;
@@ -1016,14 +1009,7 @@ void NativeScreen::Worker() {
                     return e.external && e.external->presentMode == 2;
                 });
             };
-            for (;;) {
-                if (canDrawNow()) break;
-                if (!dirty && cursorDirty && fps > 0 && (!hasSurface || gpuPending == 0)) {
-                    cv.wait_until(lock, cursorReadyAt(), canDrawNow);
-                } else {
-                    cv.wait(lock, canDrawNow);
-                }
-            }
+            cv.wait(lock, canDrawNow);
             if (stop) break;
             if (!dirty && !cursorDirty && !surfaceDirty) continue;
             // Select the scene under the lock returned by wait. No second slot
@@ -1110,7 +1096,6 @@ void NativeScreen::Worker() {
         {
             std::lock_guard lock(state);
             if (submitted) {
-                lastDrawTime = Clock::now();
                 inFlight.push_back(std::move(frame));
             }
             if (frameGenRequested.load(std::memory_order_relaxed)) visualState = renderer->VisualState();

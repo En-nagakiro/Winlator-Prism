@@ -278,7 +278,6 @@ private:
     bool stop{}, dirty{}, cursorDirty{}, surfaceDirty{}, optionsDirty{true}, drawing{}, sceneCurrent{};
     bool visualDirty{};
     bool imeOffsetY{};
-    std::chrono::steady_clock::time_point lastDrawTime{};
     NativeVisualOptions visualOptions;
     NativeVisualState visualState;
     u64 visualRevision{}, appliedVisualRevision{};
