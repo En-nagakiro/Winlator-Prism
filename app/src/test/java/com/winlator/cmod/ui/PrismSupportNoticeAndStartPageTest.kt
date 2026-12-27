@@ -232,6 +232,7 @@ class PrismSupportNoticeAndStartPageTest {
     fun aboutDialog_formatsVersionWithoutStaleSuffixAndPointsToPrismReleases() {
         assertEquals("v6.0.0-caustic", PrismAboutDialog.formatVersionLabel("6.0.0-caustic", isLite = false))
         assertEquals("v6.0.1-caustic", PrismAboutDialog.formatVersionLabel("6.0.1-caustic", isLite = false))
+        assertEquals("v6.0.2-caustic", PrismAboutDialog.formatVersionLabel("6.0.2-caustic", isLite = false))
         assertEquals("v5.0-prism-2.0.2", PrismAboutDialog.formatVersionLabel("5.0-prism-2.0.2", isLite = false))
         assertEquals("v5.0-prism-2.0.3 · Lite", PrismAboutDialog.formatVersionLabel("v5.0-prism-2.0.3", isLite = true))
         assertEquals("https://github.com/En-nagakiro/Winlator-Prism/releases", PrismAboutDialog.GITHUB_RELEASES_URL)

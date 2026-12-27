@@ -6,6 +6,14 @@ Open-source Android Windows compatibility layer (**GPL-3.0**, package `com.winla
 
 ---
 
+## v6.0.2-caustic (`Caustic`)
+
+- Fixed controller button offsets in some cases
+- Fixed configuration corruption and crashes in certain scenarios
+- Improved custom graphics driver loading
+
+---
+
 ## v6.0.1-caustic (`Caustic`)
 
 - Security hardening
