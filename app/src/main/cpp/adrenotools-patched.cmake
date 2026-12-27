@@ -14,6 +14,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${_adrenotools_src}/lib/linkernsbypass/android_linker_ns.cpp"
     "${_adrenotools_src}/lib/linkernsbypass/elf_soname_patcher.cpp"
     "${_adrenotools_src}/src/hook/hook_impl.cpp"
+    "${_adrenotools_src}/src/driver.cpp"
 )
 
 if(NOT EXISTS "${_adrenotools_dst}/CMakeLists.txt")
@@ -123,5 +124,19 @@ _adrenotools_replace_exact(_hook_impl_text
 )
 
 _adrenotools_write_if_changed("${_adrenotools_dst}/src/hook/hook_impl.cpp" "${_hook_impl_text}")
+
+# Patch 4: src/driver.cpp
+# - Always use memfd on Q+ (API >= 29) instead of reusing a shared on-disk patched library.
+file(READ "${_adrenotools_src}/src/driver.cpp" _driver_text)
+string(REPLACE "\r\n" "\n" _driver_text "${_driver_text}")
+
+_adrenotools_replace_exact(_driver_text
+    "    if (android_get_device_api_level() >= 29 && !tmpLibDir)\n        tmpLibDir = nullptr;"
+    "    if (android_get_device_api_level() >= 29)\n        tmpLibDir = nullptr;"
+    "driver.cpp:use-memfd-on-q-plus"
+)
+
+_adrenotools_write_if_changed("${_adrenotools_dst}/src/driver.cpp" "${_driver_text}")
+message(STATUS "adrenotools: patched src/driver.cpp to use memfd on API >= 29")
 
 add_subdirectory("${_adrenotools_dst}" "${CMAKE_BINARY_DIR}/adrenotools-build")

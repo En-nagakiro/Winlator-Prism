@@ -36,6 +36,12 @@ public class AdrenotoolsDriverRecoveryTest {
         assertEquals("", manager.ensureDriverLibrary(null));
         assertEquals("", manager.ensureDriverLibrary("missing-import"));
         assertEquals("libvulkan.so", manager.ensureDriverLibrary("bundled-test"));
+        File tempDir = new File(manager.getDriverPath("bundled-test"), "temp");
+        assertTrue(tempDir.mkdirs());
+        File stalePatched = new File(tempDir, "0_patched.so");
+        assertTrue(stalePatched.createNewFile());
+        assertEquals("libvulkan.so", manager.ensureDriverLibrary("bundled-test"));
+        assertFalse(stalePatched.exists());
         File library = new File(manager.getDriverPath("bundled-test"), "libvulkan.so");
         assertTrue(library.delete());
         assertEquals("", manager.ensureDriverLibrary("bundled-test"));

@@ -106,6 +106,24 @@ public class AdrenotoolsManager {
         return driverPath == null ? "" : driverPath.getAbsolutePath() + File.separator;
     }
 
+    static void cleanupStalePatchedLibraries(File driverDir) {
+        if (driverDir == null) return;
+        File tempDir = new File(driverDir, "temp");
+        File[] files;
+        try {
+            files = tempDir.listFiles();
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (files == null) return;
+        for (File file : files) {
+            try {
+                if (file == null || !file.isFile() || !file.getName().endsWith("_patched.so")) continue;
+                file.delete();
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
     /** Resolve an installed library, extracting the bundled copy if its cache was removed. */
     public String ensureDriverLibrary(String id) {
         if (id == null || id.isEmpty() || "System".equalsIgnoreCase(id) || !PathSafety.isSafeSegment(id)) return "";
@@ -113,6 +131,7 @@ public class AdrenotoolsManager {
             File directory = resolveDriverDir(id);
             if (directory == null) return "";
             if (!directory.isDirectory() && isFromResources(id)) extractDriverFromResources(id);
+            cleanupStalePatchedLibraries(directory);
             String library = getLibraryName(id);
             if (library.isEmpty()) return "";
             try {
