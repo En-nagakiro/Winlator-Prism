@@ -1897,10 +1897,8 @@ public class ControlElement {
                     invalidateSelf();
                 }
                 else if (isKeepButtonPressedAfterMinTime() && touchTime != null) {
-                    selected = (System.currentTimeMillis() - (long)touchTime) > BUTTON_MIN_TIME_TO_KEEP_PRESSED;
-                    if (!selected) {
-                        setButtonBindingsActive(false);
-                    }
+                    selected = false;
+                    setButtonBindingsActive(false);
                     touchTime = null;
                     invalidateSelf();
                 }

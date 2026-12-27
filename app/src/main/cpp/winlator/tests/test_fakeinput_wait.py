@@ -24,6 +24,9 @@ def run(root):
         reuse = temp / 'test-reuse'
         subprocess.run(flags + [str(root/'tests/test_fakeinput_wait_reuse.cpp'), '-o', str(reuse)], check=True)
         subprocess.run([str(reuse)], env=env, check=True, timeout=5)
+        contract = temp / 'test-contract'
+        subprocess.run(flags + [str(root/'tests/test_fakeinput_contract.cpp'), '-ldl', '-o', str(contract)], check=True)
+        subprocess.run([str(contract), str(lib)], env=env, check=True, timeout=5)
 
 if __name__ == '__main__':
     run(pathlib.Path(__file__).resolve().parents[1])

@@ -333,6 +333,39 @@ public final class SessionInputControlsBinder {
             });
         }
 
+        final boolean[] syncingSidebarControls = {false};
+        Runnable reloadSidebarPreferences = () -> {
+            syncingSidebarControls[0] = true;
+            try {
+                if (swShowTouchscreenControls != null) {
+                    swShowTouchscreenControls.setChecked(preferences.getBoolean(
+                            "show_touchscreen_controls_enabled",
+                            inputControlsView.isShowTouchscreenControls()));
+                }
+                if (swControlsIdleFade != null) {
+                    swControlsIdleFade.setChecked(PrismControlsConfig.isIdleFadeEnabled(preferences));
+                }
+                if (swControlsSlideAcross != null) {
+                    swControlsSlideAcross.setChecked(PrismControlsConfig.isSlideAcrossEnabled(preferences));
+                }
+                if (swEnableTimeout != null) {
+                    swEnableTimeout.setChecked(preferences.getBoolean("touchscreen_timeout_enabled", false));
+                }
+                if (swEnableHaptics != null) {
+                    swEnableHaptics.setChecked(PrismControlsConfig.isHapticsEnabled(preferences));
+                }
+                float opacity = preferences.getFloat(
+                        "overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY);
+                if (sbControlsOpacity != null) {
+                    sbControlsOpacity.setValue(opacity * 100f);
+                }
+                inputControlsView.setOverlayOpacity(opacity);
+                inputControlsView.invalidate();
+            } finally {
+                syncingSidebarControls[0] = false;
+            }
+        };
+
         Runnable applySidebarInputControls = () -> {
             if (swShowTouchscreenControls != null) {
                 boolean showControls = swShowTouchscreenControls.isChecked();
@@ -393,7 +426,7 @@ public final class SessionInputControlsBinder {
 
         if (swShowTouchscreenControls != null) {
             swShowTouchscreenControls.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (syncingShowControlsSwitch) return;
+                if (syncingShowControlsSwitch || syncingSidebarControls[0]) return;
                 if (isChecked && winHandler != null && winHandler.hasConnectedPhysicalController()) {
                     userManuallyShowedControlsWithGamepad = true;
                     virtualControlsAutoHiddenByGamepad = false;
@@ -404,16 +437,24 @@ public final class SessionInputControlsBinder {
             });
         }
         if (swControlsIdleFade != null) {
-            swControlsIdleFade.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+            swControlsIdleFade.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (!syncingSidebarControls[0]) applySidebarInputControls.run();
+            });
         }
         if (swControlsSlideAcross != null) {
-            swControlsSlideAcross.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+            swControlsSlideAcross.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (!syncingSidebarControls[0]) applySidebarInputControls.run();
+            });
         }
         if (swEnableTimeout != null) {
-            swEnableTimeout.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+            swEnableTimeout.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (!syncingSidebarControls[0]) applySidebarInputControls.run();
+            });
         }
         if (swEnableHaptics != null) {
-            swEnableHaptics.setOnCheckedChangeListener((buttonView, isChecked) -> applySidebarInputControls.run());
+            swEnableHaptics.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (!syncingSidebarControls[0]) applySidebarInputControls.run();
+            });
         }
 
         if (btQuickEditControls != null) {
@@ -433,6 +474,7 @@ public final class SessionInputControlsBinder {
                 editInputControlsCallback = () -> {
                     exitLiveControlsEditMode(preferences);
                     inputControlsManager.loadProfiles(true);
+                    reloadSidebarPreferences.run();
                     loadProfileSpinnerForId.accept(editedProfileId);
                     applySidebarInputControls.run();
                     activity.refreshSidebarControls();

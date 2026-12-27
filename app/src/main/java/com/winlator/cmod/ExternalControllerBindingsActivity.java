@@ -142,10 +142,8 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
         if (device != null && ExternalController.isGameController(device)
                 && controller.updateStateFromMotionEvent(event)) {
 
-            float l2Value = Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
-                    event.getAxisValue(MotionEvent.AXIS_BRAKE));
-            float r2Value = Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
-                    event.getAxisValue(MotionEvent.AXIS_GAS));
+            float l2Value = ExternalController.readTriggerValue(event, true);
+            float r2Value = ExternalController.readTriggerValue(event, false);
 
             boolean l2Pressed = l2Value > 0.8f;
             if (l2Pressed && !l2WasPressed) {

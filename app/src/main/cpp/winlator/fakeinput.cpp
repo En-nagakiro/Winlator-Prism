@@ -548,6 +548,8 @@ EXPORT int ioctl(int fd, int op, ...) {
                 bitmask[BTN_Y / 8] |= (1 << (BTN_Y % 8));
             else if (i == 0x135)
                 continue;
+            else if (i == 0x138 || i == 0x139)
+                continue; // BTN_TL2/BTN_TR2 are never emitted; skip them so SDL's X360 raw button indices stay aligned
             else
                 bitmask[i / 8] |= (1 << (i % 8));
         }

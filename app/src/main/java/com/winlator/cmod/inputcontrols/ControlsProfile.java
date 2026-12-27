@@ -358,11 +358,17 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         controllersLoaded = false;
 
         File file = getProfileFile(context, id);
-        if (!file.isFile()) return controllers;
+        if (!file.isFile()) {
+            controllersLoaded = true;
+            return controllers;
+        }
 
         try {
             JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
-            if (!profileJSONObject.has("controllers")) return controllers;
+            if (!profileJSONObject.has("controllers")) {
+                controllersLoaded = true;
+                return controllers;
+            }
             JSONArray controllersJSONArray = profileJSONObject.getJSONArray("controllers");
             for (int i = 0; i < controllersJSONArray.length(); i++) {
                 JSONObject controllerJSONObject = controllersJSONArray.getJSONObject(i);
@@ -385,6 +391,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         }
         catch (JSONException e) {
             e.printStackTrace();
+            controllersLoaded = true;
         }
         return controllers;
     }

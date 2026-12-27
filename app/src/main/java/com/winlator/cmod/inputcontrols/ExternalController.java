@@ -259,10 +259,65 @@ public class ExternalController {
                 || findMotionRange(device, secondaryAxis, source) != null;
     }
 
+    private static boolean isUnipolarTriggerRange(InputDevice.MotionRange range) {
+        return range != null && range.getMin() >= -0.1f && range.getMax() > range.getMin();
+    }
+
+    private static InputDevice.MotionRange findFallbackTriggerRange(InputDevice device, int source,
+                                                                    int primaryAxis, int secondaryAxis,
+                                                                    int fallbackAxis) {
+        if (hasTriggerMotionRange(device, source, primaryAxis, secondaryAxis)) return null;
+        InputDevice.MotionRange range = findMotionRange(device, fallbackAxis, source);
+        return isUnipolarTriggerRange(range) ? range : null;
+    }
+
+    private static boolean hasTriggerMotionRange(InputDevice device, int source, int primaryAxis,
+                                                 int secondaryAxis, int fallbackAxis) {
+        return hasTriggerMotionRange(device, source, primaryAxis, secondaryAxis)
+                || findFallbackTriggerRange(device, source, primaryAxis, secondaryAxis, fallbackAxis) != null;
+    }
+
+    public static float readTriggerValue(MotionEvent event, boolean isLeft) {
+        if (event == null) return 0.0f;
+        InputDevice device = event.getDevice();
+        int source = event.getSource();
+        int primaryAxis = isLeft ? MotionEvent.AXIS_LTRIGGER : MotionEvent.AXIS_RTRIGGER;
+        int secondaryAxis = isLeft ? MotionEvent.AXIS_BRAKE : MotionEvent.AXIS_GAS;
+        int fallbackAxis = isLeft ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RZ;
+        float value = 0.0f;
+        boolean hasRange = false;
+
+        InputDevice.MotionRange primaryRange = findMotionRange(device, primaryAxis, source);
+        if (primaryRange != null) {
+            hasRange = true;
+            value = Math.max(value, normalizeTriggerAxis(event.getAxisValue(primaryAxis),
+                    primaryRange.getMin(), primaryRange.getMax(), primaryRange.getFlat(), false));
+        }
+        InputDevice.MotionRange secondaryRange = findMotionRange(device, secondaryAxis, source);
+        if (secondaryRange != null) {
+            hasRange = true;
+            value = Math.max(value, normalizeTriggerAxis(event.getAxisValue(secondaryAxis),
+                    secondaryRange.getMin(), secondaryRange.getMax(), secondaryRange.getFlat(), false));
+        }
+        InputDevice.MotionRange fallbackRange = findFallbackTriggerRange(device, source,
+                primaryAxis, secondaryAxis, fallbackAxis);
+        if (fallbackRange != null) {
+            hasRange = true;
+            value = Math.max(value, normalizeTriggerAxis(event.getAxisValue(fallbackAxis),
+                    fallbackRange.getMin(), fallbackRange.getMax(), fallbackRange.getFlat(), false));
+        }
+        if (!hasRange) {
+            value = Math.max(normalizeTriggerAxis(event.getAxisValue(primaryAxis), 0.0f, 1.0f, 0.0f, false),
+                    normalizeTriggerAxis(event.getAxisValue(secondaryAxis), 0.0f, 1.0f, 0.0f, false));
+        }
+        return value;
+    }
+
     private float readIndependentTrigger(MotionEvent event, InputDevice device, int source,
-                                         int primaryAxis, int secondaryAxis, boolean isLeft) {
+                                         int primaryAxis, int secondaryAxis, int fallbackAxis, boolean isLeft) {
         float primaryVal = 0.0f;
         float secondaryVal = 0.0f;
+        float fallbackVal = 0.0f;
         boolean hasRange = false;
 
         InputDevice.MotionRange primaryRange = findMotionRange(device, primaryAxis, source);
@@ -291,12 +346,20 @@ public class ExternalController {
                     secondaryRange.getFlat(), seenNeg);
         }
 
+        InputDevice.MotionRange fallbackRange = findFallbackTriggerRange(device, source,
+                primaryAxis, secondaryAxis, fallbackAxis);
+        if (fallbackRange != null) {
+            hasRange = true;
+            fallbackVal = normalizeTriggerAxis(event.getAxisValue(fallbackAxis),
+                    fallbackRange.getMin(), fallbackRange.getMax(), fallbackRange.getFlat(), false);
+        }
+
         if (!hasRange) {
             primaryVal = normalizeTriggerAxis(event.getAxisValue(primaryAxis), 0.0f, 1.0f, 0.0f, false);
             secondaryVal = normalizeTriggerAxis(event.getAxisValue(secondaryAxis), 0.0f, 1.0f, 0.0f, false);
         }
 
-        float combined = Math.max(primaryVal, secondaryVal);
+        float combined = Math.max(Math.max(primaryVal, secondaryVal), fallbackVal);
         if (combined > 0.0f) {
             if (isLeft) analogTriggerLSeen = true;
             else analogTriggerRSeen = true;
@@ -307,31 +370,27 @@ public class ExternalController {
     private void processTriggerButton(MotionEvent event) {
         InputDevice device = event.getDevice();
         int source = event.getSource();
-        boolean hasAnalogL = hasTriggerMotionRange(device, source, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE);
-        boolean hasAnalogR = hasTriggerMotionRange(device, source, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
 
-        // Keep L2 (AXIS_LTRIGGER/AXIS_BRAKE) and R2 (AXIS_RTRIGGER/AXIS_GAS) completely independent
-        // so holding both triggers simultaneously never cancels out via shared AXIS_Z.
+        // Keep L2 (AXIS_LTRIGGER/BRAKE/Z) and R2 (AXIS_RTRIGGER/GAS/RZ) independent so holding
+        // both triggers simultaneously never cancels out via a shared axis.
         float l = readIndependentTrigger(event, device, source,
-                MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, true);
+                MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_Z, true);
         float r = readIndependentTrigger(event, device, source,
-                MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, false);
+                MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, MotionEvent.AXIS_RZ, false);
 
-        if (!hasAnalogL && triggerLPressedViaButton && l == 0.0f) {
+        boolean digitalL = triggerLPressedViaButton && !analogTriggerLSeen;
+        boolean digitalR = triggerRPressedViaButton && !analogTriggerRSeen;
+        if (digitalL && l == 0.0f) {
             l = 1.0f;
         }
-        if (!hasAnalogR && triggerRPressedViaButton && r == 0.0f) {
+        if (digitalR && r == 0.0f) {
             r = 1.0f;
         }
 
         state.triggerL = l;
         state.triggerR = r;
-        state.setPressed(IDX_BUTTON_L2, hasAnalogL
-                ? l >= TRIGGER_BUTTON_THRESHOLD
-                : (l >= TRIGGER_BUTTON_THRESHOLD || triggerLPressedViaButton));
-        state.setPressed(IDX_BUTTON_R2, hasAnalogR
-                ? r >= TRIGGER_BUTTON_THRESHOLD
-                : (r >= TRIGGER_BUTTON_THRESHOLD || triggerRPressedViaButton));
+        state.setPressed(IDX_BUTTON_L2, l >= TRIGGER_BUTTON_THRESHOLD || digitalL);
+        state.setPressed(IDX_BUTTON_R2, r >= TRIGGER_BUTTON_THRESHOLD || digitalR);
     }
 
     public boolean isXboxController() {
@@ -510,7 +569,7 @@ public class ExternalController {
             if (buttonIdx == IDX_BUTTON_L2) {
                 InputDevice device = event.getDevice();
                 boolean hasAnalog = hasTriggerMotionRange(device, InputDevice.SOURCE_JOYSTICK,
-                        MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE);
+                        MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_Z);
                 triggerLPressedViaButton = pressed;
                 if (!hasAnalog || !analogTriggerLSeen) {
                     state.triggerL = pressed ? 1.0f : 0.0f;
@@ -522,7 +581,7 @@ public class ExternalController {
             } else if (buttonIdx == IDX_BUTTON_R2) {
                 InputDevice device = event.getDevice();
                 boolean hasAnalog = hasTriggerMotionRange(device, InputDevice.SOURCE_JOYSTICK,
-                        MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
+                        MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, MotionEvent.AXIS_RZ);
                 triggerRPressedViaButton = pressed;
                 if (!hasAnalog || !analogTriggerRSeen) {
                     state.triggerR = pressed ? 1.0f : 0.0f;

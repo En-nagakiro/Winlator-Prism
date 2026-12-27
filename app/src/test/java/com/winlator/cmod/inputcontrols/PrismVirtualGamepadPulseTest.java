@@ -11,7 +11,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertFalse;
@@ -118,5 +120,38 @@ public class PrismVirtualGamepadPulseTest {
         view.setProfile(null);
         assertFalse("Switching profile must not leave a deferred gamepad release dangling",
                 state.isPressed(ExternalController.IDX_BUTTON_Y));
+    }
+
+    @Test
+    public void longPressL3AndR3ReleaseClearsPressedStateAndPressCount() {
+        for (Binding binding : new Binding[]{Binding.GAMEPAD_BUTTON_L3, Binding.GAMEPAD_BUTTON_R3}) {
+            ControlsProfile[] holder = new ControlsProfile[1];
+            InputControlsView view = createView(holder);
+            int buttonIdx = binding == Binding.GAMEPAD_BUTTON_L3
+                    ? ExternalController.IDX_BUTTON_L3 : ExternalController.IDX_BUTTON_R3;
+            GamepadState state = holder[0].getGamepadState();
+            ControlElement element = new ControlElement(view);
+            element.setType(ControlElement.Type.BUTTON);
+            element.setShape(ControlElement.Shape.CIRCLE);
+            element.setBindingAt(0, binding);
+            element.setX(600);
+            element.setY(540);
+            holder[0].addElement(element);
+
+            assertTrue(element.handleTouchDown(0, 600, 540));
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350L, TimeUnit.MILLISECONDS);
+            ReflectionHelpers.setField(element, "touchTime", System.currentTimeMillis() - 400L);
+            assertTrue(element.handleTouchUp(0));
+            assertFalse("Long-press release must clear " + binding, state.isPressed(buttonIdx));
+            Map<?, ?> states = ReflectionHelpers.getField(view, "virtualGamepadPressStates");
+            assertTrue("Long-press release must clear pressCount state for " + binding, states.isEmpty());
+
+            // Verify a following tap still releases normally.
+            assertTrue(element.handleTouchDown(1, 600, 540));
+            assertTrue(state.isPressed(buttonIdx));
+            assertTrue(element.handleTouchUp(1));
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(70L, TimeUnit.MILLISECONDS);
+            assertFalse("Release after long press must not stick " + binding, state.isPressed(buttonIdx));
+        }
     }
 }

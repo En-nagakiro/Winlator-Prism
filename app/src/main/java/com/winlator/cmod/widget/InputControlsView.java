@@ -1177,6 +1177,13 @@ public class InputControlsView extends View {
         return (((long) deviceId) << 32) | (keyCode & 0xFFFFFFFFL);
     }
 
+    private static boolean hasEffectiveControllerBinding(ExternalController controller, int keyCode) {
+        ExternalControllerBinding controllerBinding = controller.getControllerBinding(keyCode);
+        if (controllerBinding == null) return false;
+        Binding binding = controllerBinding.getBinding();
+        return binding != null && binding != Binding.NONE;
+    }
+
     private static boolean hasAnyAxisOrTriggerBinding(ExternalController controller) {
         final int[] axes = {
                 MotionEvent.AXIS_X, MotionEvent.AXIS_Y,
@@ -1184,13 +1191,13 @@ public class InputControlsView extends View {
                 MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y
         };
         for (int axis : axes) {
-            if (controller.getControllerBinding(ExternalControllerBinding.getKeyCodeForAxis(axis, (byte) -1)) != null
-                    || controller.getControllerBinding(ExternalControllerBinding.getKeyCodeForAxis(axis, (byte) 1)) != null) {
+            if (hasEffectiveControllerBinding(controller, ExternalControllerBinding.getKeyCodeForAxis(axis, (byte) -1))
+                    || hasEffectiveControllerBinding(controller, ExternalControllerBinding.getKeyCodeForAxis(axis, (byte) 1))) {
                 return true;
             }
         }
-        return controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_L2) != null
-                || controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_R2) != null;
+        return hasEffectiveControllerBinding(controller, KeyEvent.KEYCODE_BUTTON_L2)
+                || hasEffectiveControllerBinding(controller, KeyEvent.KEYCODE_BUTTON_R2);
     }
 
     private boolean dispatchExternalAxisBinding(ExternalController controller, int keyCode,
@@ -1227,34 +1234,34 @@ public class InputControlsView extends View {
                 controller.state.getDPadX(), controller.state.getDPadY()
         };
 
-        boolean gamepadStateUpdated = false;
         for (int i = 0; i < axes.length; i++) {
             float value = values[i];
             if (Math.abs(value) > ControlElement.STICK_DEAD_ZONE) {
                 byte sign = Mathf.sign(value);
                 // Release the opposite side first so fast flicks across center never stick a key.
                 int oppositeKeyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], (byte) -sign);
-                gamepadStateUpdated |= dispatchExternalAxisBinding(controller, oppositeKeyCode, false, 0f, false);
+                dispatchExternalAxisBinding(controller, oppositeKeyCode, false, 0f, false);
 
                 int keyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], sign);
-                gamepadStateUpdated |= dispatchExternalAxisBinding(controller, keyCode, true, value, false);
+                dispatchExternalAxisBinding(controller, keyCode, true, value, false);
             } else {
                 // Release only bindings that were previously active on this axis.
                 for (byte sign = -1; sign <= 1; sign += 2) {
                     int keyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], sign);
-                    gamepadStateUpdated |= dispatchExternalAxisBinding(controller, keyCode, false, 0f, false);
+                    dispatchExternalAxisBinding(controller, keyCode, false, 0f, false);
                 }
             }
         }
 
         // Handle Analog Triggers (L2/R2)
         // We use the binding for the digital button (e.g. KEYCODE_BUTTON_L2) to determine where to map the analog value
-        gamepadStateUpdated |= processTriggerInput(controller, controller.state.triggerL, KeyEvent.KEYCODE_BUTTON_L2, false);
-        gamepadStateUpdated |= processTriggerInput(controller, controller.state.triggerR, KeyEvent.KEYCODE_BUTTON_R2, false);
+        processTriggerInput(controller, controller.state.triggerL, KeyEvent.KEYCODE_BUTTON_L2, false);
+        processTriggerInput(controller, controller.state.triggerR, KeyEvent.KEYCODE_BUTTON_R2, false);
 
-        // Send the updated remapped gamepad state only when a gamepad binding was actually affected.
+        // InputControlsView consumed the event whenever any custom binding exists, so always
+        // forward the merged raw/remapped state; otherwise unbound axes and triggers freeze.
         WinHandler winHandler = inputSink != null ? inputSink.getWinHandler() : null;
-        if (winHandler != null && gamepadStateUpdated) {
+        if (winHandler != null) {
             winHandler.sendGamepadState(controller);
         }
     }
@@ -1682,15 +1689,16 @@ public class InputControlsView extends View {
             
             if (controller != null) {
                 ExternalControllerBinding controllerBinding = controller.getControllerBinding(event.getKeyCode());
-                
-                if (controllerBinding != null) {
+                Binding binding = controllerBinding != null ? controllerBinding.getBinding() : null;
+
+                if (binding != null && binding != Binding.NONE) {
                     int action = event.getAction();
 
                     if (action == KeyEvent.ACTION_DOWN) {
-                        handleInputEvent(controller, controllerBinding.getBinding(), true);
+                        handleInputEvent(controller, binding, true);
                     }
                     else if (action == KeyEvent.ACTION_UP) {
-                        handleInputEvent(controller, controllerBinding.getBinding(), false);
+                        handleInputEvent(controller, binding, false);
                     }
                     return true;
                 }
