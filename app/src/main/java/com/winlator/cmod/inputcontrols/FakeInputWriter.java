@@ -8,12 +8,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 public class FakeInputWriter {
     private static final String TAG = "FakeInputWriter";
-    private static final Set<String> ACTIVE_PATHS = new HashSet<>();
+    private static final Map<String, Integer> ACTIVE_PATH_COUNTS = new HashMap<>();
     private static final int EVENT_SIZE = 24;
     private static final int MAX_EVENTS_PER_UPDATE = 36; // Up to 10 buttons (2 events each) + 8 axes + sync
     private static final int BUFFER_SIZE = EVENT_SIZE * MAX_EVENTS_PER_UPDATE;
@@ -62,6 +62,7 @@ public class FakeInputWriter {
     private final ByteBuffer buffer;
     private boolean isOpen = false;
     private volatile boolean destroyed = false;
+    private boolean pathRegistered = false;
 
     private final boolean[] prevButtonStates = new boolean[12];
     private int prevThumbLX, prevThumbLY, prevThumbRX, prevThumbRY;
@@ -94,7 +95,7 @@ public class FakeInputWriter {
                 raf.seek(raf.length());
                 channel = raf.getChannel();
                 isOpen = true;
-                ACTIVE_PATHS.add(eventFile.getAbsolutePath());
+                registerActivePathLocked();
                 if (emptyFile) {
                     writeInitialNeutralState();
                 }
@@ -112,10 +113,32 @@ public class FakeInputWriter {
      * writes an initial neutral evdev frame at container boot so Wine DInput initializes
      * resting triggers (ABS_Z / ABS_RZ) and sticks to 0 before the first controller input.
      */
+    private static boolean isPathActiveLocked(String path) {
+        Integer count = ACTIVE_PATH_COUNTS.get(path);
+        return count != null && count > 0;
+    }
+
+    private void registerActivePathLocked() {
+        if (pathRegistered || eventFile == null) return;
+        String path = eventFile.getAbsolutePath();
+        Integer count = ACTIVE_PATH_COUNTS.get(path);
+        ACTIVE_PATH_COUNTS.put(path, count == null ? 1 : count + 1);
+        pathRegistered = true;
+    }
+
+    private void unregisterActivePathLocked() {
+        if (!pathRegistered || eventFile == null) return;
+        String path = eventFile.getAbsolutePath();
+        Integer count = ACTIVE_PATH_COUNTS.get(path);
+        if (count == null || count <= 1) ACTIVE_PATH_COUNTS.remove(path);
+        else ACTIVE_PATH_COUNTS.put(path, count - 1);
+        pathRegistered = false;
+    }
+
     public static boolean prepareNeutralEventFile(File eventFile) {
         if (eventFile == null) return false;
         synchronized (FakeInputWriter.class) {
-            if (ACTIVE_PATHS.contains(eventFile.getAbsolutePath())) {
+            if (isPathActiveLocked(eventFile.getAbsolutePath())) {
                 return true;
             }
             try {
@@ -207,7 +230,7 @@ public class FakeInputWriter {
 
     public synchronized void close() {
         synchronized (FakeInputWriter.class) {
-            ACTIVE_PATHS.remove(eventFile.getAbsolutePath());
+            unregisterActivePathLocked();
         }
         if (channel != null) {
             try {
@@ -304,9 +327,17 @@ public class FakeInputWriter {
         destroyed = true;
         reset();
         close();
-        if (eventFile != null && eventFile.exists()) {
-            boolean deleted = eventFile.delete();
-            Log.i(TAG, "Deleted fake input: " + eventFile.getAbsolutePath() + " (" + deleted + ")");
+        if (eventFile != null) {
+            synchronized (FakeInputWriter.class) {
+                if (isPathActiveLocked(eventFile.getAbsolutePath())) {
+                    Log.i(TAG, "Kept shared fake input: " + eventFile.getAbsolutePath());
+                    return;
+                }
+                if (eventFile.exists()) {
+                    boolean deleted = eventFile.delete();
+                    Log.i(TAG, "Deleted fake input: " + eventFile.getAbsolutePath() + " (" + deleted + ")");
+                }
+            }
         }
     }
 

@@ -2,10 +2,12 @@ package com.winlator.cmod.xenvironment.components
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.lang.reflect.Modifier
 
 class PulseAudioStagingTest {
 
@@ -30,5 +32,18 @@ class PulseAudioStagingTest {
         // Missing or zero-byte library invalidates staging.
         File(dir, PulseAudioComponent.LIBRARY_NAMES[1]).writeBytes(ByteArray(0))
         assertTrue(PulseAudioComponent.shouldCopyLibraries(dir, stamp, PulseAudioComponent.LIBRARY_NAMES))
+    }
+
+    @Test
+    fun pidIsAnInstanceFieldSoOldSessionStopCannotKillNewSession() {
+        val pidField = PulseAudioComponent::class.java.getDeclaredField("pid")
+        assertFalse("PulseAudio pid must not be shared statically across sessions",
+            Modifier.isStatic(pidField.modifiers))
+        pidField.isAccessible = true
+        val first = PulseAudioComponent(null)
+        val second = PulseAudioComponent(null)
+        pidField.setInt(first, 111)
+        pidField.setInt(second, 222)
+        assertNotSame(pidField.get(first), pidField.get(second))
     }
 }

@@ -6,6 +6,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import androidx.appcompat.app.AppCompatActivity;
+import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.inputcontrols.Binding;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.ExternalController;
@@ -35,11 +36,21 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
         Intent intent = getIntent();
         int profileId = intent.getIntExtra("profile_id", 0);
         profile = InputControlsManager.loadProfile(this, ControlsProfile.getProfileFile(this, profileId));
+        if (profile == null) {
+            AppUtils.showToast(this, R.string.no_profile_selected);
+            finish();
+            return;
+        }
         String controllerId = intent.getStringExtra("controller_id");
 
         controller = profile.getController(controllerId);
         if (controller == null) {
             controller = profile.addController(controllerId);
+            if (controller == null) {
+                AppUtils.showToast(this, R.string.ui_no_controllers_connected);
+                finish();
+                return;
+            }
             profile.save();
         }
 
@@ -90,7 +101,9 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
         List<ExternalControllerBindingItem> items = new ArrayList<>();
         for (int i = 0; i < controller.getControllerBindingCount(); i++) {
             ExternalControllerBinding item = controller.getControllerBindingAt(i);
+            if (item == null) continue;
             Binding binding = item.getBinding();
+            if (binding == null) binding = Binding.NONE;
             int type = binding.isMouse() ? 1 : binding.isGamepad() ? 2 : 0;
             items.add(new ExternalControllerBindingItem(
                     item.getKeyCode(), item.toString(), type, binding.toString()));

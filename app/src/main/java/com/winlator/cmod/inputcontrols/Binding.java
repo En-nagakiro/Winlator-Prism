@@ -75,17 +75,22 @@ public enum Binding {
     }
 
     public static Binding fromString(String name) {
-        switch (name) {
-            case "KEY_INSERT":
-                return Binding.KEY_INSERT;
-            case "KEY_CTRL":
-                return Binding.KEY_CTRL_L;
-            case "KEY_SHIFT":
-                return Binding.KEY_SHIFT_L;
-            case "KEY_ALT":
-                return Binding.KEY_ALT_L;
-            default:
-                return valueOf(name);
+        if (name == null) return Binding.NONE;
+        try {
+            switch (name) {
+                case "KEY_INSERT":
+                    return Binding.KEY_INSERT;
+                case "KEY_CTRL":
+                    return Binding.KEY_CTRL_L;
+                case "KEY_SHIFT":
+                    return Binding.KEY_SHIFT_L;
+                case "KEY_ALT":
+                    return Binding.KEY_ALT_L;
+                default:
+                    return valueOf(name);
+            }
+        } catch (IllegalArgumentException ignored) {
+            return Binding.NONE;
         }
     }
 

@@ -509,7 +509,7 @@ public class InputControlsManager {
         try {
             return loadProfile(context, new FileInputStream(file));
         }
-        catch (FileNotFoundException e) {
+        catch (IOException | RuntimeException e) {
             return null;
         }
     }
@@ -590,7 +590,7 @@ public class InputControlsManager {
             profile.setThemeColor(themeColor);
             return profile;
         }
-        catch (IOException | IllegalStateException e) {
+        catch (IOException | RuntimeException e) {
             return null;
         }
     }

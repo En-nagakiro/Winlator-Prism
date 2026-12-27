@@ -57,7 +57,7 @@ public class WinHandler {
     public static final byte FLAG_INPUT_TYPE_XINPUT = 0x04;
     public static final byte FLAG_INPUT_TYPE_DINPUT = 0x08;
     public static final byte DEFAULT_INPUT_TYPE = FLAG_INPUT_TYPE_XINPUT;
-    private DatagramSocket socket;
+    private volatile DatagramSocket socket;
     private final ByteBuffer sendData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
     private final ByteBuffer receiveData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
     private final DatagramPacket sendPacket = new DatagramPacket(sendData.array(), 64);
@@ -66,9 +66,9 @@ public class WinHandler {
     private volatile boolean initReceived = false;
     private volatile boolean running = false;
     private volatile ExecutorService sendExecutor;
-    private volatile ExecutorService receiveExecutor;
-    private volatile ExecutorService vibrationExecutor;
     private volatile ScheduledExecutorService delayedExecExecutor;
+    private volatile Thread receiveThread;
+    private final Object receiveLock = new Object();
     private final AtomicBoolean inputListenerRegistered = new AtomicBoolean(false);
     private OnGetProcessInfoListener onGetProcessInfoListener;
     private final Map<Integer, ExternalController> controllers = new HashMap<>();
@@ -90,6 +90,9 @@ public class WinHandler {
     private final Map<Integer, Runnable> pendingDeviceReleases = new HashMap<>();
     private LocalServerSocket vibrationServer;
     private volatile boolean vibrationRunning = false;
+    private volatile Thread vibrationThread;
+    private final Object vibrationLock = new Object();
+    private final Object lifecycleLock = new Object();
     private boolean[] vibrationEnabledSlots = new boolean[MAX_CONTROLLERS];
 
     private boolean xinputDisabled;
@@ -143,15 +146,17 @@ public class WinHandler {
     }
 
     private boolean sendPacket(int port) {
+        DatagramSocket current = socket;
+        if (current == null || localhost == null) return false;
         try {
             int size = sendData.position();
             if (size == 0)
                 return false;
             sendPacket.setAddress(localhost);
             sendPacket.setPort(port);
-            socket.send(sendPacket);
+            current.send(sendPacket);
             return true;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             return false;
         }
     }
@@ -348,15 +353,33 @@ public class WinHandler {
     }
 
     public void stop() {
-        running = false;
+        synchronized (lifecycleLock) {
+            running = false;
+        }
         closeFakeInputWriter();
 
-        DatagramSocket s = socket;
-        socket = null;
+        DatagramSocket s;
+        Thread recv;
+        synchronized (receiveLock) {
+            s = socket;
+            recv = receiveThread;
+        }
         if (s != null) {
             try {
                 s.close();
             } catch (Throwable ignored) {}
+        }
+        if (recv != null && recv != Thread.currentThread()) {
+            recv.interrupt();
+            try {
+                recv.join(2000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        synchronized (receiveLock) {
+            if (s != null && socket == s) socket = null;
+            if (recv != null && receiveThread == recv && !recv.isAlive()) receiveThread = null;
         }
 
         synchronized (actions) {
@@ -365,10 +388,6 @@ public class WinHandler {
 
         shutdownExecutor(sendExecutor);
         sendExecutor = null;
-        shutdownExecutor(receiveExecutor);
-        receiveExecutor = null;
-        shutdownExecutor(vibrationExecutor);
-        vibrationExecutor = null;
         shutdownExecutor(delayedExecExecutor);
         delayedExecExecutor = null;
     }
@@ -382,41 +401,105 @@ public class WinHandler {
     }
 
     public void startVibrationListener() {
-        if (vibrationRunning)
-            return;
-        vibrationRunning = true;
+        Thread listener;
+        synchronized (vibrationLock) {
+            if (vibrationRunning) return;
+            vibrationRunning = true;
+            listener = newDaemonThread("WinHandler-Vibration", this::runVibrationListener);
+            vibrationThread = listener;
+        }
+        listener.start();
+    }
 
-        ExecutorService exec = Executors.newSingleThreadExecutor(r -> newDaemonThread("WinHandler-Vibration", r));
-        vibrationExecutor = exec;
-        exec.execute(() -> {
-            try {
-                vibrationServer = new LocalServerSocket("winlator_vibration");
-                Log.d("WinHandler", "Vibration listener started on abstract socket: winlator_vibration");
+    private void runVibrationListener() {
+        LocalServerSocket server = null;
+        try {
+            synchronized (vibrationLock) {
+                if (!vibrationRunning) return;
+            }
+            server = new LocalServerSocket("winlator_vibration");
+            synchronized (vibrationLock) {
+                if (!vibrationRunning) return;
+                vibrationServer = server;
+            }
+            Log.d("WinHandler", "Vibration listener started on abstract socket: winlator_vibration");
 
-                while (vibrationRunning) {
-                    LocalSocket client = vibrationServer.accept();
-                    try {
-                        java.io.InputStream is = client.getInputStream();
-                        byte[] buf = new byte[8];
-                        int read = is.read(buf);
-                        if (read == 8) {
-                            int strong = (buf[0] & 0xFF) | ((buf[1] & 0xFF) << 8);
-                            int weak = (buf[2] & 0xFF) | ((buf[3] & 0xFF) << 8);
-                            int durationMs = (buf[4] & 0xFF) | ((buf[5] & 0xFF) << 8);
-                            int slot = (buf[6] & 0xFF) | ((buf[7] & 0xFF) << 8);
-                            triggerVibration(strong, weak, durationMs, slot);
-                        }
-                        client.close();
-                    } catch (IOException e) {
-                        Log.e("WinHandler", "Vibration client error: " + e.getMessage());
+            while (vibrationRunning) {
+                LocalSocket client = server.accept();
+                try {
+                    java.io.InputStream is = client.getInputStream();
+                    byte[] buf = new byte[8];
+                    int read = is.read(buf);
+                    if (read == 8) {
+                        int strong = (buf[0] & 0xFF) | ((buf[1] & 0xFF) << 8);
+                        int weak = (buf[2] & 0xFF) | ((buf[3] & 0xFF) << 8);
+                        int durationMs = (buf[4] & 0xFF) | ((buf[5] & 0xFF) << 8);
+                        int slot = (buf[6] & 0xFF) | ((buf[7] & 0xFF) << 8);
+                        triggerVibration(strong, weak, durationMs, slot);
                     }
-                }
-            } catch (IOException e) {
-                if (vibrationRunning) {
-                    Log.e("WinHandler", "Vibration listener error: " + e.getMessage());
+                } catch (IOException e) {
+                    Log.e("WinHandler", "Vibration client error: " + e.getMessage());
+                } catch (RuntimeException e) {
+                    Log.w("WinHandler", "Vibration client failure: " + e.getMessage());
+                } finally {
+                    try {
+                        client.close();
+                    } catch (IOException ignored) {}
                 }
             }
-        });
+        } catch (IOException e) {
+            boolean shouldLog = vibrationRunning;
+            synchronized (vibrationLock) {
+                vibrationRunning = false;
+            }
+            if (shouldLog) {
+                Log.e("WinHandler", "Vibration listener error: " + e.getMessage());
+            }
+        } catch (RuntimeException e) {
+            synchronized (vibrationLock) {
+                vibrationRunning = false;
+            }
+            Log.w("WinHandler", "Vibration listener stopped: " + e.getMessage());
+        } finally {
+            synchronized (vibrationLock) {
+                if (vibrationServer == server) vibrationServer = null;
+                if (vibrationThread == Thread.currentThread()) vibrationThread = null;
+            }
+            if (server != null) {
+                try {
+                    server.close();
+                } catch (IOException ignored) {}
+            }
+        }
+    }
+
+    private void stopVibrationListener() {
+        LocalServerSocket server;
+        Thread listener;
+        synchronized (vibrationLock) {
+            vibrationRunning = false;
+            server = vibrationServer;
+            vibrationServer = null;
+            listener = vibrationThread;
+        }
+        if (server != null) {
+            try {
+                server.close();
+            } catch (IOException ignored) {}
+        }
+        if (listener != null && listener != Thread.currentThread()) {
+            listener.interrupt();
+            try {
+                listener.join(2000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        synchronized (vibrationLock) {
+            if (listener != null && vibrationThread == listener && !listener.isAlive()) {
+                vibrationThread = null;
+            }
+        }
     }
 
     private void triggerVibration(int strong, int weak, int durationMs, int slot) {
@@ -614,28 +697,51 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
             }
         }
 
-        running = true;
-        startSendThread();
-        ExecutorService exec = Executors.newSingleThreadExecutor(r -> newDaemonThread("WinHandler-Recv", r));
-        receiveExecutor = exec;
-        exec.execute(() -> {
-            try {
-                socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
+        Thread receiver;
+        synchronized (lifecycleLock) {
+            if (running) return;
+            running = true;
+            startSendThread();
+            receiver = newDaemonThread("WinHandler-Recv", this::runReceiveLoop);
+            receiveThread = receiver;
+        }
+        receiver.start();
+    }
 
-                while (running) {
-                    socket.receive(receivePacket);
-
-                    synchronized (actions) {
-                        receiveData.rewind();
-                        byte requestCode = receiveData.get();
-                        handleRequest(requestCode, receivePacket.getPort());
-                    }
-                }
-            } catch (IOException e) {
+    private void runReceiveLoop() {
+        DatagramSocket localSocket = null;
+        try {
+            synchronized (receiveLock) {
+                if (!running) return;
+                localSocket = new DatagramSocket(null);
+                localSocket.setReuseAddress(true);
+                socket = localSocket;
             }
-        });
+            localSocket.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
+
+            while (running) {
+                localSocket.receive(receivePacket);
+
+                synchronized (actions) {
+                    receiveData.rewind();
+                    byte requestCode = receiveData.get();
+                    handleRequest(requestCode, receivePacket.getPort());
+                }
+            }
+        } catch (IOException ignored) {
+        } catch (RuntimeException e) {
+            Log.w("WinHandler", "Receive loop failure: " + e.getMessage());
+        } finally {
+            if (localSocket != null) {
+                try {
+                    localSocket.close();
+                } catch (Throwable ignored) {}
+            }
+            synchronized (receiveLock) {
+                if (socket == localSocket) socket = null;
+                if (receiveThread == Thread.currentThread()) receiveThread = null;
+            }
+        }
     }
 
     public boolean hasConnectedPhysicalController() {
@@ -968,14 +1074,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         fallbackSlot = -1;
         lastVirtualGamepadDiag = "";
 
-        vibrationRunning = false;
-        if (vibrationServer != null) {
-            try {
-                vibrationServer.close();
-            } catch (IOException e) {
-            }
-            vibrationServer = null;
-        }
+        stopVibrationListener();
     }
 
     private ExternalController getController(int deviceId) {

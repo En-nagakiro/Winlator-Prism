@@ -38,6 +38,7 @@ import org.robolectric.util.ReflectionHelpers;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
 
@@ -369,5 +370,39 @@ public class WinHandlerControlsLifecycleTest {
         assertEquals(0, ControlsProfile.resolveSpinnerPositionForProfileId(list, 999));
         assertEquals(0, ControlsProfile.resolveSpinnerPositionForProfileId(list, 0));
         assertEquals(0, ControlsProfile.resolveSpinnerPositionForProfileId(null, 101));
+    }
+
+    @Test
+    public void startStopRaceJoinsReceiverAndVibrationThreadsWithoutUncaughtErrors() throws Exception {
+        XServerDisplayActivity activity = Robolectric.buildActivity(XServerDisplayActivity.class).get();
+        activity.setTheme(R.style.AppTheme);
+        WinHandler winHandler = new WinHandler(activity);
+        activeWinHandler = winHandler;
+        AtomicReference<Throwable> uncaught = new AtomicReference<>();
+        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> uncaught.compareAndSet(null, error));
+        try {
+            for (int i = 0; i < 5; i++) {
+                winHandler.start();
+                winHandler.stop();
+            }
+            assertNull("WinHandler receiver stop race must not escape an uncaught exception",
+                    uncaught.get());
+            Thread receiver = ReflectionHelpers.getField(winHandler, "receiveThread");
+            assertTrue(receiver == null || !receiver.isAlive());
+            assertNull("WinHandler socket must be cleared after stop", ReflectionHelpers.getField(winHandler, "socket"));
+
+            File devInputDir = temporary.newFolder("dev_input_vibration_stop");
+            winHandler.setFakeInputPath(devInputDir.getAbsolutePath());
+            winHandler.closeFakeInputWriter();
+            Thread vibration = ReflectionHelpers.getField(winHandler, "vibrationThread");
+            assertTrue(vibration == null || !vibration.isAlive());
+            assertFalse("vibrationRunning must be reset after listener stop",
+                    (Boolean) ReflectionHelpers.getField(winHandler, "vibrationRunning"));
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous);
+            winHandler.stop();
+            activeWinHandler = null;
+        }
     }
 }

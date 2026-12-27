@@ -9,7 +9,7 @@ internal class EditorHistory(private val profile: ControlsProfile, private val c
     private val undo = ArrayDeque<Snapshot>()
     private var baseline: Snapshot? = null
     val canUndo get() = undo.isNotEmpty()
-    private fun snapshot() = Snapshot(profile.themeColor, profile.elements.map { it.toJSONObject().toString() })
+    private fun snapshot() = Snapshot(profile.themeColor, profile.elements.mapNotNull { it.toJSONObject()?.toString() })
     fun begin() { if (canvas.maxWidth <= 0 || canvas.maxHeight <= 0 || !profile.isElementsLoaded) return; if (baseline == null) baseline = snapshot() }
     fun commit() {
         if (canvas.maxWidth <= 0 || canvas.maxHeight <= 0 || !profile.isElementsLoaded) return

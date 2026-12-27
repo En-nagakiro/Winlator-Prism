@@ -183,7 +183,11 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public ExternalController addController(String id) {
         ExternalController controller = getController(id);
-        if (controller == null) controllers.add(controller = ExternalController.getController(id));
+        if (controller == null) {
+            controller = ExternalController.getController(id);
+            if (controller == null) return null;
+            controllers.add(controller);
+        }
         controllersLoaded = true;
         return controller;
     }
@@ -195,7 +199,10 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public ExternalController getController(String id) {
         if (!controllersLoaded) loadControllers();
-        for (ExternalController controller : controllers) if (controller.getId().equals(id)) return controller;
+        if (id == null) return null;
+        for (ExternalController controller : controllers) {
+            if (controller != null && id.equals(controller.getId())) return controller;
+        }
         return null;
     }
 
@@ -288,6 +295,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             }
             else {
                 for (ExternalController controller : controllers) {
+                    if (controller == null) continue;
                     JSONObject controllerJSONObject = controller.toJSONObject();
                     if (controllerJSONObject != null) controllersJSONArray.put(controllerJSONObject);
                 }
@@ -379,11 +387,15 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
                 JSONArray controllerBindingsJSONArray = controllerJSONObject.getJSONArray("controllerBindings");
                 for (int j = 0; j < controllerBindingsJSONArray.length(); j++) {
-                    JSONObject controllerBindingJSONObject = controllerBindingsJSONArray.getJSONObject(j);
-                    ExternalControllerBinding controllerBinding = new ExternalControllerBinding();
-                    controllerBinding.setKeyCode(controllerBindingJSONObject.getInt("keyCode"));
-                    controllerBinding.setBinding(Binding.fromString(controllerBindingJSONObject.getString("binding")));
-                    controller.addControllerBinding(controllerBinding);
+                    try {
+                        JSONObject controllerBindingJSONObject = controllerBindingsJSONArray.getJSONObject(j);
+                        ExternalControllerBinding controllerBinding = new ExternalControllerBinding();
+                        controllerBinding.setKeyCode(controllerBindingJSONObject.getInt("keyCode"));
+                        controllerBinding.setBinding(Binding.fromString(controllerBindingJSONObject.getString("binding")));
+                        controller.addControllerBinding(controllerBinding);
+                    } catch (IllegalArgumentException ignored) {
+                        // Skip malformed bindings instead of crashing the settings/editor entry.
+                    }
                 }
                 controllers.add(controller);
             }
@@ -419,69 +431,73 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             if (profileJSONObject.has("userModified")) userModified = profileJSONObject.optBoolean("userModified", false);
             JSONArray elementsJSONArray = profileJSONObject.getJSONArray("elements");
             for (int i = 0; i < elementsJSONArray.length(); i++) {
-                JSONObject elementJSONObject = elementsJSONArray.getJSONObject(i);
-                ControlElement element = new ControlElement(inputControlsView);
-                element.setType(ControlElement.Type.valueOf(elementJSONObject.getString("type")));
-                element.setShape(ControlElement.Shape.valueOf(elementJSONObject.getString("shape")));
-                element.setToggleSwitch(elementJSONObject.optBoolean("toggleSwitch", false));
-                float normX = (float) elementJSONObject.getDouble("x");
-                float normY = (float) elementJSONObject.getDouble("y");
-                if (elementJSONObject.has("anchor")) {
-                    element.setAnchor(elementJSONObject.optString("anchor", null));
-                }
-                element.setScale((float)elementJSONObject.getDouble("scale"));
-                if ((element.getType() == ControlElement.Type.STICK ||
-                        element.getType() == ControlElement.Type.DYNAMIC_STICK) && elementJSONObject.has("deadZone"))
-                    element.setDeadZone((float)elementJSONObject.getDouble("deadZone"));
-                if (element.getType() == ControlElement.Type.DYNAMIC_STICK) {
-                    if (elementJSONObject.has("areaWidthRatio"))
-                        element.setAreaWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
-                    if (elementJSONObject.has("areaHeightRatio"))
-                        element.setAreaHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
-                    if (elementJSONObject.has("stickRadiusRatio"))
-                        element.setStickRadiusRatio((float)elementJSONObject.getDouble("stickRadiusRatio"));
-                } else if (element.isFixedDirectionalControl()) {
-                    if (elementJSONObject.has("touchAreaWidthRatio"))
-                        element.setTouchAreaWidthRatio((float)elementJSONObject.getDouble("touchAreaWidthRatio"));
-                    if (elementJSONObject.has("touchAreaHeightRatio"))
-                        element.setTouchAreaHeightRatio((float)elementJSONObject.getDouble("touchAreaHeightRatio"));
-                } else if (element.getType() == ControlElement.Type.TRACKPAD) {
-                    if (elementJSONObject.has("widthRatio"))
-                        element.setWidthRatio((float)elementJSONObject.getDouble("widthRatio"));
-                    else if (elementJSONObject.has("areaWidthRatio"))
-                        element.setWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
-                    if (elementJSONObject.has("heightRatio"))
-                        element.setHeightRatio((float)elementJSONObject.getDouble("heightRatio"));
-                    else if (elementJSONObject.has("areaHeightRatio"))
-                        element.setHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
-                    if (elementJSONObject.has("invisibleZone"))
-                        element.setInvisibleZone(elementJSONObject.optBoolean("invisibleZone", false));
-                }
-                element.setText(elementJSONObject.optString("text", ""));
-                element.setSubText(elementJSONObject.optString("subText", ""));
-                element.setInDrawer(elementJSONObject.optBoolean("inDrawer", false));
-                element.setTier(elementJSONObject.optString("tier", ControlElement.TIER_SECONDARY));
-                element.setIconId(elementJSONObject.optInt("iconId", 0));
-                if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
-                if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));
-                if (elementJSONObject.has("opacity")) element.setOpacity((float)elementJSONObject.getDouble("opacity"));
-                if (elementJSONObject.has("customColor")) element.setCustomColor(elementJSONObject.getInt("customColor"));
-                if (elementJSONObject.has("mouseMoveMode")) element.setMouseMoveMode(elementJSONObject.getBoolean("mouseMoveMode"));
-                if (elementJSONObject.has("customIconPath")) element.setCustomIconPath(elementJSONObject.getString("customIconPath"));
+                try {
+                    JSONObject elementJSONObject = elementsJSONArray.getJSONObject(i);
+                    ControlElement element = new ControlElement(inputControlsView);
+                    element.setType(ControlElement.Type.valueOf(elementJSONObject.getString("type")));
+                    element.setShape(ControlElement.Shape.valueOf(elementJSONObject.getString("shape")));
+                    element.setToggleSwitch(elementJSONObject.optBoolean("toggleSwitch", false));
+                    float normX = (float) elementJSONObject.getDouble("x");
+                    float normY = (float) elementJSONObject.getDouble("y");
+                    if (elementJSONObject.has("anchor")) {
+                        element.setAnchor(elementJSONObject.optString("anchor", null));
+                    }
+                    element.setScale((float)elementJSONObject.getDouble("scale"));
+                    if ((element.getType() == ControlElement.Type.STICK ||
+                            element.getType() == ControlElement.Type.DYNAMIC_STICK) && elementJSONObject.has("deadZone"))
+                        element.setDeadZone((float)elementJSONObject.getDouble("deadZone"));
+                    if (element.getType() == ControlElement.Type.DYNAMIC_STICK) {
+                        if (elementJSONObject.has("areaWidthRatio"))
+                            element.setAreaWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
+                        if (elementJSONObject.has("areaHeightRatio"))
+                            element.setAreaHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
+                        if (elementJSONObject.has("stickRadiusRatio"))
+                            element.setStickRadiusRatio((float)elementJSONObject.getDouble("stickRadiusRatio"));
+                    } else if (element.isFixedDirectionalControl()) {
+                        if (elementJSONObject.has("touchAreaWidthRatio"))
+                            element.setTouchAreaWidthRatio((float)elementJSONObject.getDouble("touchAreaWidthRatio"));
+                        if (elementJSONObject.has("touchAreaHeightRatio"))
+                            element.setTouchAreaHeightRatio((float)elementJSONObject.getDouble("touchAreaHeightRatio"));
+                    } else if (element.getType() == ControlElement.Type.TRACKPAD) {
+                        if (elementJSONObject.has("widthRatio"))
+                            element.setWidthRatio((float)elementJSONObject.getDouble("widthRatio"));
+                        else if (elementJSONObject.has("areaWidthRatio"))
+                            element.setWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
+                        if (elementJSONObject.has("heightRatio"))
+                            element.setHeightRatio((float)elementJSONObject.getDouble("heightRatio"));
+                        else if (elementJSONObject.has("areaHeightRatio"))
+                            element.setHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
+                        if (elementJSONObject.has("invisibleZone"))
+                            element.setInvisibleZone(elementJSONObject.optBoolean("invisibleZone", false));
+                    }
+                    element.setText(elementJSONObject.optString("text", ""));
+                    element.setSubText(elementJSONObject.optString("subText", ""));
+                    element.setInDrawer(elementJSONObject.optBoolean("inDrawer", false));
+                    element.setTier(elementJSONObject.optString("tier", ControlElement.TIER_SECONDARY));
+                    element.setIconId(elementJSONObject.optInt("iconId", 0));
+                    if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
+                    if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));
+                    if (elementJSONObject.has("opacity")) element.setOpacity((float)elementJSONObject.getDouble("opacity"));
+                    if (elementJSONObject.has("customColor")) element.setCustomColor(elementJSONObject.getInt("customColor"));
+                    if (elementJSONObject.has("mouseMoveMode")) element.setMouseMoveMode(elementJSONObject.getBoolean("mouseMoveMode"));
+                    if (elementJSONObject.has("customIconPath")) element.setCustomIconPath(elementJSONObject.getString("customIconPath"));
 
-                JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
-                boolean hasGamepadBinding = false;
-                for (int j = 0; j < bindingsJSONArray.length(); j++) {
-                    Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
-                    element.setBindingAt(j, binding);
-                    if (binding.isGamepad()) hasGamepadBinding = true;
+                    JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
+                    boolean hasGamepadBinding = false;
+                    for (int j = 0; j < bindingsJSONArray.length(); j++) {
+                        Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
+                        element.setBindingAt(j, binding);
+                        if (binding.isGamepad()) hasGamepadBinding = true;
+                    }
+
+                    element.setNormalizedPosition(normX, normY);
+                    element.applyNormalizedPosition(this);
+
+                    if (!virtualGamepad && hasGamepadBinding) virtualGamepad = true;
+                    elements.add(element);
+                } catch (IllegalArgumentException ignored) {
+                    // Skip elements with unknown enum values rather than aborting the editor.
                 }
-
-                element.setNormalizedPosition(normX, normY);
-                element.applyNormalizedPosition(this);
-
-                if (!virtualGamepad && hasGamepadBinding) virtualGamepad = true;
-                elements.add(element);
             }
             elementsLoaded = true;
             cachedElementCount = elements.size();

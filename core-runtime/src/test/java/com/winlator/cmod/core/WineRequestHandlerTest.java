@@ -47,6 +47,30 @@ public class WineRequestHandlerTest {
     }
 
     @Test
+    public void startStopImmediatelyReleasesPortAndJoinsExecutor() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        int port;
+        try (ServerSocket probe = new ServerSocket()) {
+            probe.setReuseAddress(true);
+            probe.bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+            port = probe.getLocalPort();
+        }
+        WineRequestHandler handler = new WineRequestHandler(app, port);
+        for (int i = 0; i < 3; i++) {
+            handler.start();
+            ServerSocket bound = org.robolectric.util.ReflectionHelpers.getField(handler, "serverSocket");
+            assertNotNull("start() must bind synchronously before returning", bound);
+            assertTrue(bound.isBound());
+            handler.stop();
+            assertNull(org.robolectric.util.ReflectionHelpers.getField(handler, "serverSocket"));
+            assertNull(org.robolectric.util.ReflectionHelpers.getField(handler, "executor"));
+            try (ServerSocket rebound = WineRequestHandler.createBoundServerSocket(port)) {
+                assertTrue("stop() must release port immediately for the next session", rebound.isBound());
+            }
+        }
+    }
+
+    @Test
     public void allowsOnlyHttpAndHttpsUrls() {
         assertTrue(WineRequestHandler.isAllowedOpenUrl("http://example.com"));
         assertTrue(WineRequestHandler.isAllowedOpenUrl("https://example.com/path?q=1#frag"));

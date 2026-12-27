@@ -36,13 +36,19 @@ public class WineRequestHandler {
     }
 
     private final Context context;
+    private final int port;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile ServerSocket serverSocket;
     private volatile ExecutorService executor;
     private volatile boolean running = false;
 
     public WineRequestHandler(Context context) {
+        this(context, PORT);
+    }
+
+    WineRequestHandler(Context context, int port) {
         this.context = context.getApplicationContext();
+        this.port = port;
     }
 
     static ServerSocket createBoundServerSocket(int port) throws IOException {
@@ -61,31 +67,42 @@ public class WineRequestHandler {
 
     public synchronized void start() {
         if (running) return;
+        ServerSocket bound;
+        try {
+            bound = createBoundServerSocket(port);
+        } catch (IOException e) {
+            Log.w(TAG, "Unable to bind WineRequestHandler on port " + port + ": " + e.getMessage());
+            return;
+        }
         running = true;
+        serverSocket = bound;
         executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "WineRequestHandler"));
-        executor.execute(() -> {
-            try {
-                ServerSocket ss = createBoundServerSocket(PORT);
-                serverSocket = ss;
-                while (running && !ss.isClosed()) {
-                    try (Socket socket = ss.accept();
-                         DataInputStream inputStream = new DataInputStream(socket.getInputStream());
-                         DataOutputStream outputStream = new DataOutputStream(socket.getOutputStream())) {
-                        socket.setSoTimeout(3000);
-                        int requestCode = inputStream.readInt();
-                        handleRequest(inputStream, outputStream, requestCode);
-                        outputStream.flush();
-                    } catch (IOException e) {
-                        if (!running || ss.isClosed()) break;
-                        Log.w(TAG, "Client request error: " + e.getMessage());
-                    } catch (Throwable t) {
-                        Log.w(TAG, "Unexpected request failure", t);
-                    }
+        executor.execute(() -> serve(bound));
+    }
+
+    private void serve(ServerSocket ss) {
+        try {
+            while (running && !ss.isClosed()) {
+                try (Socket socket = ss.accept();
+                     DataInputStream inputStream = new DataInputStream(socket.getInputStream());
+                     DataOutputStream outputStream = new DataOutputStream(socket.getOutputStream())) {
+                    socket.setSoTimeout(3000);
+                    int requestCode = inputStream.readInt();
+                    handleRequest(inputStream, outputStream, requestCode);
+                    outputStream.flush();
+                } catch (IOException e) {
+                    if (!running || ss.isClosed()) break;
+                    Log.w(TAG, "Client request error: " + e.getMessage());
+                } catch (Throwable t) {
+                    Log.w(TAG, "Unexpected request failure", t);
                 }
-            } catch (IOException e) {
-                if (running) Log.w(TAG, "Unable to bind WineRequestHandler on port " + PORT + ": " + e.getMessage());
             }
-        });
+        } finally {
+            if (serverSocket == ss) serverSocket = null;
+            try {
+                ss.close();
+            } catch (IOException ignored) {}
+        }
     }
 
     public synchronized void stop() {
@@ -101,6 +118,11 @@ public class WineRequestHandler {
         executor = null;
         if (exec != null) {
             exec.shutdownNow();
+            try {
+                exec.awaitTermination(1500L, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

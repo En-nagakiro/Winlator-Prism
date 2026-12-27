@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.compose.ui.platform.ComposeView;
 import androidx.fragment.app.Fragment;
@@ -116,7 +117,17 @@ public class InputControlsFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(R.string.input_controls);
+        if (getActivity() instanceof AppCompatActivity) {
+            ActionBar actionBar = ((AppCompatActivity) getActivity()).getSupportActionBar();
+            if (actionBar != null) actionBar.setTitle(R.string.input_controls);
+        }
+    }
+
+    @Nullable
+    private MainActivity getAttachedMainActivity() {
+        if (!isAdded()) return null;
+        Activity activity = getActivity();
+        return activity instanceof MainActivity ? (MainActivity) activity : null;
     }
 
     @Override
@@ -137,6 +148,9 @@ public class InputControlsFragment extends Fragment {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != MainActivity.OPEN_FILE_REQUEST_CODE
                 || resultCode != Activity.RESULT_OK || data == null) return;
+        if (!isAdded()) return;
+        Context context = getContext();
+        if (context == null) return;
 
         ArrayList<Uri> uris = new ArrayList<>();
         ClipData clipData = data.getClipData();
@@ -154,7 +168,7 @@ public class InputControlsFragment extends Fragment {
         for (Uri uri : uris) {
             try {
                 ControlsProfile imported = manager.importProfile(
-                        new JSONObject(FileUtils.readString(requireContext(), uri)));
+                        new JSONObject(FileUtils.readString(context, uri)));
                 if (imported != null) lastImported = imported;
                 else failed++;
             } catch (Exception e) {
@@ -166,10 +180,10 @@ public class InputControlsFragment extends Fragment {
             rememberSelectedProfile(currentProfile);
             refreshCompose();
         }
-        if (failed > 0) {
+        if (failed > 0 && isAdded()) {
             String message = getString(R.string.unable_to_import_profile);
             if (uris.size() > 1) message += " (" + failed + "/" + uris.size() + ")";
-            AppUtils.showToast(requireContext(), message);
+            AppUtils.showToast(context, message);
         }
     }
 
@@ -498,13 +512,15 @@ public class InputControlsFragment extends Fragment {
     }
 
     private void downloadSelectedProfiles(String[] items, ArrayList<Integer> positions) {
-        MainActivity activity = (MainActivity) requireActivity();
+        MainActivity activity = getAttachedMainActivity();
+        if (activity == null) return;
         activity.preloaderDialog.show(R.string.downloading_file);
         AtomicInteger processedItemCount = new AtomicInteger();
         AtomicReference<ControlsProfile> lastDownloaded = new AtomicReference<>();
 
         for (int position : positions) {
             HttpUtils.download(String.format(INPUT_CONTROLS_URL, items[position]), content -> {
+                if (!isAdded()) return;
                 try {
                     if (content != null) {
                         ControlsProfile imported;
@@ -519,7 +535,8 @@ public class InputControlsFragment extends Fragment {
                 if (processedItemCount.incrementAndGet() == positions.size()) {
                     activity.runOnUiThread(() -> {
                         activity.preloaderDialog.close();
-                        if (!isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
+                        MainActivity attached = getAttachedMainActivity();
+                        if (attached != activity || activity.isFinishing() || activity.isDestroyed()) return;
                         ControlsProfile newest = lastDownloaded.get();
                         if (newest != null) {
                             currentProfile = newest;
@@ -533,12 +550,14 @@ public class InputControlsFragment extends Fragment {
     }
 
     private void downloadProfileList() {
-        MainActivity activity = (MainActivity) requireActivity();
+        MainActivity activity = getAttachedMainActivity();
+        if (activity == null) return;
         activity.preloaderDialog.show(R.string.loading);
         HttpUtils.download(String.format(INPUT_CONTROLS_URL, "index.txt"), content ->
                 activity.runOnUiThread(() -> {
                     activity.preloaderDialog.close();
-                    if (!isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
+                    MainActivity attached = getAttachedMainActivity();
+                    if (attached != activity || activity.isFinishing() || activity.isDestroyed()) return;
                     if (content == null) {
                         AppUtils.showToast(activity, R.string.unable_to_load_profile_list);
                         return;

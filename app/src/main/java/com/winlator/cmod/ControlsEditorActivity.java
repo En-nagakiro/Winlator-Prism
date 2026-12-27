@@ -31,6 +31,18 @@ public class ControlsEditorActivity extends AppCompatActivity {
     private int pendingBuiltinOverrideId = -1;
     private static final int PICK_ICON_REQUEST = 7001;
     private View editorView;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mixWarningRunnable = () -> {
+        if (isFinishing() || isDestroyed()) return;
+        View contentRoot = findViewById(android.R.id.content);
+        if (contentRoot == null) return;
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        if (!prefs.getBoolean("mix_warning_shown_v4", false)) {
+            ContentDialog.alert(this, R.string.warning_gamepad_mouse_mix, () -> {
+                prefs.edit().putBoolean("mix_warning_shown_v4", true).apply();
+            });
+        }
+    };
 
     private static File getCustomIconsDir() {
         return new File(Environment.getExternalStorageDirectory(), "winlator/custom_icons");
@@ -71,14 +83,20 @@ public class ControlsEditorActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-            if (!prefs.getBoolean("mix_warning_shown_v4", false)) {
-                ContentDialog.alert(this, R.string.warning_gamepad_mouse_mix, () -> {
-                    prefs.edit().putBoolean("mix_warning_shown_v4", true).apply();
-                });
-            }
-        }, 500);
+        mainHandler.removeCallbacks(mixWarningRunnable);
+        mainHandler.postDelayed(mixWarningRunnable, 500);
+    }
+
+    @Override
+    protected void onPause() {
+        mainHandler.removeCallbacks(mixWarningRunnable);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        mainHandler.removeCallbacks(mixWarningRunnable);
+        super.onDestroy();
     }
 
     private Bitmap loadAndScaleBitmap(String path) {

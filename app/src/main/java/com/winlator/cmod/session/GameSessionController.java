@@ -181,18 +181,6 @@ public final class GameSessionController {
         contentsManager.syncContents();
 
         imageFs = ImageFs.find(activity);
-        File devInputDir = new File(imageFs.getRootDir(), "dev/input");
-        if (devInputDir.exists() || devInputDir.mkdirs()) {
-            for (int i = 0; i < 4; i++) {
-                File eventFile = new File(devInputDir, "event" + i);
-                if (eventFile.exists()) eventFile.delete();
-            }
-        }
-
-        winHandler = new WinHandler(activity);
-        wineRequestHandler = new WineRequestHandler(activity);
-        winHandler.setFakeInputPath(devInputDir.getAbsolutePath());
-
         containerManager = new ContainerManager(activity);
         String shortcutPath = intent.getStringExtra("shortcut_path");
         Log.d("XServerDisplayActivity", "Shortcut Path: " + shortcutPath);
@@ -230,6 +218,18 @@ public final class GameSessionController {
         if (!lifecycle.acquirePrefixLease(container)) {
             return false;
         }
+
+        winHandler = new WinHandler(activity);
+        wineRequestHandler = new WineRequestHandler(activity);
+        File devInputDir = new File(imageFs.getRootDir(), "dev/input");
+        if (devInputDir.exists() || devInputDir.mkdirs()) {
+            for (int i = 0; i < 4; i++) {
+                File eventFile = new File(devInputDir, "event" + i);
+                if (eventFile.exists()) eventFile.delete();
+            }
+        }
+        winHandler.setFakeInputPath(devInputDir.getAbsolutePath());
+
         containerManager.activateContainer(container);
 
         Shortcut shortcut = null;
@@ -506,6 +506,7 @@ public final class GameSessionController {
             MidiManager.OnMidiLoadedCallback callback = new MidiManager.OnMidiLoadedCallback() {
                 @Override
                 public void onSuccess(SF2Soundbank soundbank) {
+                    if (lifecycle.isStopping() || activity.isFinishing() || activity.isDestroyed()) return;
                     midiHandler = new MidiHandler();
                     midiHandler.setSoundBank(soundbank);
                     midiHandler.start();

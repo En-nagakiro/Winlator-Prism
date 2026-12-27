@@ -42,7 +42,7 @@ public class PulseAudioComponent extends EnvironmentComponent {
     };
 
     private final UnixSocketConfig socketConfig;
-    private static int pid = -1;
+    private int pid = -1;
     private static final Object lock = new Object();
 
     public PulseAudioComponent(UnixSocketConfig socketConfig) {

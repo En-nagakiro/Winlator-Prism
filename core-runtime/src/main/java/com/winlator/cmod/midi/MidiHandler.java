@@ -1,5 +1,7 @@
 package com.winlator.cmod.midi;
 
+import android.util.Log;
+
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -7,6 +9,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -18,8 +21,10 @@ import jp.kshoji.javax.sound.midi.ShortMessage;
 
 public class MidiHandler {
     private static final String TAG = "MidiHandler";
-    private DatagramSocket socket;
-    private boolean running = false;
+    private volatile DatagramSocket socket;
+    private volatile boolean running = false;
+    private volatile ExecutorService receiveExecutor;
+    private final Object socketLock = new Object();
     private static final short SERVER_PORT = 7942;
     private static final short CLIENT_PORT = 7941;
     private static final int BUF_SIZE = 9;
@@ -39,38 +44,80 @@ public class MidiHandler {
         this.sf2SoundBank = soundBank;
     }
 
-    public void start() {
+    public synchronized void start() {
+        if (running) return;
         running = true;
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
-
-                while (running) {
-                    socket.receive(receivePacket);
-                    receiveData.rewind();
-                    handleRequest(receiveData);
-
-                }
-            } catch (IOException e) {
-            }
+        ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "MidiHandler-Recv");
+            thread.setDaemon(true);
+            return thread;
         });
+        receiveExecutor = exec;
+        exec.execute(this::runReceiveLoop);
     }
 
-    public void stop() {
+    private void runReceiveLoop() {
+        DatagramSocket localSocket = null;
+        try {
+            synchronized (socketLock) {
+                if (!running) return;
+                localSocket = new DatagramSocket(null);
+                localSocket.setReuseAddress(true);
+                socket = localSocket;
+            }
+            localSocket.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
+
+            while (running) {
+                localSocket.receive(receivePacket);
+                receiveData.rewind();
+                handleRequest(receiveData);
+            }
+        } catch (IOException ignored) {
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Receive loop failure: " + e.getMessage());
+        } finally {
+            if (localSocket != null) {
+                try {
+                    localSocket.close();
+                } catch (Throwable ignored) {}
+            }
+            synchronized (socketLock) {
+                if (socket == localSocket) socket = null;
+            }
+        }
+    }
+
+    public synchronized void stop() {
         running = false;
 
-        if (socket != null) {
-            socket.close();
-            socket = null;
+        DatagramSocket current;
+        synchronized (socketLock) {
+            current = socket;
+        }
+        if (current != null) {
+            try {
+                current.close();
+            } catch (Throwable ignored) {}
+        }
+        ExecutorService exec = receiveExecutor;
+        receiveExecutor = null;
+        if (exec != null) {
+            exec.shutdownNow();
+            try {
+                exec.awaitTermination(1500L, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        synchronized (socketLock) {
+            if (socket == current) socket = null;
         }
 
         clearRecv();
         clearSynth();
 
         if (scheduler != null) {
-            scheduler.shutdown();
+            scheduler.shutdownNow();
             scheduler = null;
         }
     }

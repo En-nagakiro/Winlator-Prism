@@ -6,6 +6,7 @@ import com.winlator.cmod.inputcontrols.Binding
 import com.winlator.cmod.inputcontrols.ControlElement
 import com.winlator.cmod.inputcontrols.ControlsProfile
 import com.winlator.cmod.widget.InputControlsView
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -78,5 +79,17 @@ class EditorHistoryTest {
         assertEquals(0, profile.themeColor)
         assertEquals(7654, profile.id)
         assertFalse(history.undo())
+    }
+
+    @Test fun snapshotSkipsElementsWhoseJsonSerializationReturnsNull() {
+        val badElement = object : ControlElement(canvas) {
+            override fun toJSONObject(): JSONObject? = null
+        }
+        profile.addElement(badElement)
+        history.begin()
+        original.scale = 1.5f
+        history.commit()
+        assertTrue("Valid element changes must still be recorded when another element serializes to null",
+                history.canUndo)
     }
 }
