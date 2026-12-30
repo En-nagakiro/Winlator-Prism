@@ -4891,14 +4891,16 @@
       ],
       "workload": "3d_standard",
       "engine": "unknown",
-      "graphics": "dxvk",
+      "graphics": "dxvk_vkd3d",
       "controlStyle": "gamepad",
       "recommendedControlsKey": "action_3d_minimal",
       "runtimePacks": [
         "vc_dx_pack",
         "dx11_audio_pack"
       ],
-      "summaryCn": "RE 引擎优化极佳，优先选 DX11 分支版本（dx11_non-rt），在手机端帧率与画质更均衡。"
+      "summaryCn": "RE 引擎需走 DX12（VKD3D）路径；实测 DX11 分支无法进入，建议关闭光追并开启 FSR。",
+      "knownIssuesCn": "实测仅 DX12 + VKD3D 可进入游戏；首次编译着色器可能短暂卡顿。",
+      "knownIssuesEn": "Tested: only the DX12 + VKD3D path enters the game; expect a brief shader-compilation hitch on first launch."
     },
     {
       "id": "devil_may_cry_5",
@@ -5228,14 +5230,14 @@
       ],
       "workload": "3d_standard",
       "engine": "unknown",
-      "graphics": "dxvk",
+      "graphics": "dxvk_vkd3d",
       "controlStyle": "gamepad",
       "recommendedControlsKey": "action_3d_minimal",
       "runtimePacks": [
         "vc_dx_pack",
         "dx11_audio_pack"
       ],
-      "summaryCn": "RE 引擎无 Denuvo，建议在 Steam 测试版切 dx11_non-rt（DX11 非光追分支）。"
+      "summaryCn": "RE 引擎建议走 DX12（VKD3D）路径；与 2 代重制版同引擎，关闭光追并开启 FSR 更稳。"
     },
     {
       "id": "resident_evil_7",
@@ -5262,16 +5264,16 @@
       ],
       "workload": "3d_standard",
       "engine": "unknown",
-      "graphics": "dxvk",
+      "graphics": "dxvk_vkd3d",
       "controlStyle": "gamepad",
       "recommendedControlsKey": "action_3d_minimal",
       "runtimePacks": [
         "vc_dx_pack",
         "dx11_audio_pack"
       ],
-      "summaryCn": "官方已移除 Denuvo；推荐切换 Steam dx11_non-rt 分支运行，阴影缓存设为关闭可减少室内闪烁。",
-      "knownIssuesCn": "Steam 默认分支已升级为 DX12 光追版，走本 DX11 预设须在 Steam 测试版切至 dx11_non-rt 分支。",
-      "knownIssuesEn": "Default Steam branch uses DX12 RT; opt into the dx11_non-rt beta branch on Steam for this DX11 preset."
+      "summaryCn": "官方已移除 Denuvo；RE 引擎建议走 DX12（VKD3D）路径，阴影缓存设为关闭可减少室内闪烁。",
+      "knownIssuesCn": "Android 上建议使用 DX12 + VKD3D 路径；阴影缓存关闭可减少室内闪烁。",
+      "knownIssuesEn": "Use the DX12 + VKD3D path on Android; disabling shadow cache reduces indoor flicker."
     },
     {
       "id": "devil_may_cry_4_se",
@@ -6520,7 +6522,7 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "nwjs",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "controlStyle": "touch",
       "runtimePacks": [
         "vc_dx_pack",
@@ -6570,7 +6572,7 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "unknown",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "controlStyle": "touch",
       "runtimePacks": [
         "galgame_vn_pack",
@@ -6579,9 +6581,9 @@
       "fixes": {
         "softVideoDecode": true
       },
-      "summaryCn": "启用直触屏、WineD3D、PulseAudio 音频与 FFmpeg 软解，覆盖吉里吉里/BGI/Siglus/Artemis/Ren'Py 等引擎，减少 OP 播片黑屏与语音静音。",
-      "knownIssuesCn": "日文原版若出现乱码请切至 ja_JP.UTF-8 区域，缺失语音或 OP 时请安装「Galgame 专项补丁包」。",
-      "knownIssuesEn": "Switch locale to ja_JP.UTF-8 for unpatched Japanese VNs and install the Visual Novel pack if OP videos or voices fail."
+      "summaryCn": "启用直触屏、默认 DXVK 渲染、PulseAudio 音频与 FFmpeg 软解，覆盖吉里吉里/BGI/Siglus/Artemis/Ren'Py 等引擎，减少 OP 播片黑屏与语音静音；不强制切换图形后端。",
+      "knownIssuesCn": "日文原版若出现乱码请切至 ja_JP.UTF-8 区域，缺失语音或 OP 时请安装「Galgame 专项补丁包」；若默认 DXVK 出现黑屏/花屏，可在兼容急救中手动切换 WineD3D。",
+      "knownIssuesEn": "Switch locale to ja_JP.UTF-8 for unpatched Japanese VNs and install the Visual Novel pack if OP videos or voices fail; if DXVK shows a black screen or artifacts, switch to WineD3D manually in Compat Rescue."
     },
     {
       "id": "engine_classic_ddraw_baseline",
@@ -6609,7 +6611,7 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "unknown",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "ddrawWrapper": "cnc-ddraw",
       "controlStyle": "touch",
       "runtimePacks": [
@@ -6646,12 +6648,12 @@
       "exeNames": [],
       "workload": "2d",
       "engine": "unknown",
-      "graphics": "wined3d",
+      "graphics": "dxvk",
       "controlStyle": "gamepad",
       "runtimePacks": [
         "vc_dx_pack"
       ],
-      "summaryCn": "针对纯 OpenGL 渲染的游戏直接走 WineD3D / 原生 OpenGL 管线，避免套用 DXVK 或错误 D3D 参数导致的黑屏。",
+      "summaryCn": "针对纯 OpenGL 渲染的游戏保留原生 OpenGL 管线，不强制切换 DX 包装器或附加错误的 D3D 参数，避免黑屏。",
       "knownIssuesCn": "若高版本 OpenGL 着色器编译异常，可在容器内切换 Freedreno 原生 GL 或 Zink 测试。",
       "knownIssuesEn": "Try switching between native Freedreno GL and Zink if modern OpenGL shaders fail to compile."
     },
